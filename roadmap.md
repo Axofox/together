@@ -88,6 +88,11 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Pick flowers, carry a bouquet, tap a friend to give it (or wave hello)
 - [ ] Help a friend build, decorate your hut, friendship meter, village goal (ideas in rules.md)
 
+## First steps and friends
+- [x] First-steps checklist with a gold marker, edge arrow and Show me
+- [x] Friends list (who, how far, Go to), edge arrows for friends out of view, Invite a friend
+- [ ] Next UX ideas: labels on tappable things, sound, chat log
+
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut

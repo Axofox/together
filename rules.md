@@ -113,3 +113,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - Decorate your hut: buy furniture with coins and place it inside.
 - A friendship meter: gifts, drinks together and building together raise it.
 - A village goal everyone works toward (a well, then a mill, then the castle), stage by stage from the storehouse.
+
+## First steps and friends (Decided)
+- New players get a 5-step checklist: chop, deliver, drink, pick a flower, give it to a friend (or wave). A gold marker and an edge arrow point to the next step; "Show me" walks you there. Hide shrinks it. Done once per browser.
+- Tap the "on the island" pill to see who is here and how far; "Go to" walks you to them. Friends you can't see get an arrow at the screen edge (tap it to walk there). "Invite a friend" shares the link.

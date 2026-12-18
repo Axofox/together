@@ -351,6 +351,7 @@ function groundUnder(x, y, r) {
   }
   return g;
 }
+const DIRT = new THREE.Color('#8f7a55'), DRY_GRASS = new THREE.Color('#a9a862'), LUSH = new THREE.Color('#5f8f3e'), WORN = new THREE.Color('#9c9a63');
 function buildTerrain() {
   if (terrainMesh) {                                         // rebuilding after a new building site
     scene.remove(terrainMesh);
@@ -390,13 +391,18 @@ function buildTerrain() {
     if (h < 0.35) k = C.sand_wet;
     else if (sd < 0.8 && mh < 1 && h < 1.45) k = C.sand;
     else if (p[2].yard && q[2].yard && r[2].yard) k = C.path;
+    else if (p[2].yard || q[2].yard || r[2].yard) k = WORN;                 // worn grass where a yard meets the meadow
     else if (mh > 1.2) {
       const m = L.mountains.reduce((best, mm) => (mountainH(mm, cx, cy) > mountainH(best, cx, cy) ? mm : best));
       const f = mh / m.height;
       k = n.y < 0.62 ? C.rock_dark : n.y < 0.78 ? C.rock : f > 0.82 ? C.hill4 : f > 0.6 ? C.hill3 : f > 0.38 ? C.hill2 : f > 0.15 ? C.moss : C.grass;
     } else if (inMeadow(cx, cy)) k = C.meadow;
-    else k = noise(cx * 0.6, cy * 0.6) > 0.35 ? C.grass_light : C.grass;
-    tmp.copy(k).multiplyScalar(1 + (hsh(Math.round(cx * 3), Math.round(cy * 3), 3) - 0.5) * 0.07);
+    else {                                                                 // grass with a little life in it: dry patches, bare earth, lush hollows
+      const n2 = noise(cx * 0.21 + 17, cy * 0.19 - 9), n3 = hsh(Math.round(cx * 0.7), Math.round(cy * 0.7), 7);
+      k = n2 > 0.62 && n3 > 0.55 ? DIRT : n2 > 0.42 ? DRY_GRASS : n2 < -0.55 ? LUSH : noise(cx * 0.6, cy * 0.6) > 0.35 ? C.grass_light : C.grass;
+      if (n.y < 0.86 && mh <= 1.2) k = k.clone().lerp(DIRT, 0.35);       // steeper banks show some earth
+    }
+    tmp.copy(k).multiplyScalar(1 + (hsh(Math.round(cx * 3), Math.round(cy * 3), 3) - 0.5) * 0.1);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     addTri(a, b, c);
     for (let i = 0; i < 3; i++) col.push(tmp.r, tmp.g, tmp.b);
@@ -1389,6 +1395,7 @@ async function buildCamp() {
   storeObj.userData.what = 'storehouse';
   await buildWorkshop(SITES.find(st => st.name === 'workshop'));
   buildDistrict();
+  await addLanterns();
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
   for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
@@ -2236,6 +2243,21 @@ function bigTreeGeom() {                      // an ancient village tree: squat 
   for (const [x, z] of [[0, 0], [3.5, 2.5], [-3.5, -2.0], [2.0, -4.0], [-2.5, 3.8]]) parts.push(clump(x, 14.0, z, rr(4.0, 4.8), col, 0.7, 0.12));
   return { geom: mergeGeometries(parts), tips: tips.filter((_, i) => i % 2 === 0) };
 }
+function benchGeom(len = 1.9, back = true) {   // a real bench: two seat boards, two leg frames with a rail, a stretcher, a backrest
+  const W = C.plank, D = C.wood_dark, P = [];
+  for (const z of [-0.1, 0.1]) P.push(paint(at(box(len, 0.05, 0.18), 0, 0.455, z, 0, 0, rr(-0.01, 0.01)), W, 0.06));
+  for (const x of [-len / 2 + 0.22, len / 2 - 0.22]) {
+    for (const z of [-0.16, 0.16]) P.push(paint(at(box(0.07, 0.43, 0.07), x, 0.215, z), D, 0.04));
+    P.push(paint(at(box(0.07, 0.06, 0.4), x, 0.405, 0), D, 0.04));        // under the seat
+    P.push(paint(at(box(0.06, 0.06, 0.34), x, 0.12, 0), D, 0.04));        // low rail
+  }
+  P.push(paint(at(box(len - 0.44, 0.06, 0.06), 0, 0.12, 0), D, 0.04));   // stretcher between the frames
+  if (back) {
+    for (const x of [-len / 2 + 0.22, len / 2 - 0.22]) P.push(paint(at(box(0.07, 0.5, 0.07), x, 0.7, 0.2, -0.12, 0, 0), D, 0.04));
+    for (const y of [0.72, 0.9]) P.push(paint(at(box(len - 0.1, 0.12, 0.04), 0, y, 0.22 + (y - 0.6) * 0.12, -0.12, 0, 0), W, 0.06));
+  }
+  return mergeGeometries(P);
+}
 function buildSquare(st) {
   if (!st) return;
   const g = new THREE.Group();
@@ -2244,14 +2266,12 @@ function buildSquare(st) {
   tree.castShadow = tree.receiveShadow = true;
   g.add(tree);
   const P = [];
-  for (let k = 0; k < 8; k++) {                                            // a round bench around the trunk
-    const a = k / 8 * Math.PI * 2;
-    P.push(paint(at(box(1.6, 0.1, 0.55), Math.cos(a) * 5.4, 0.5, Math.sin(a) * 5.4, 0, -a + Math.PI / 2, 0), C.plank, 0.06));
-    P.push(paint(at(box(0.12, 0.48, 0.12), Math.cos(a) * 5.6, 0.24, Math.sin(a) * 5.6), C.wood_dark, 0.04));
+  for (let k = 0; k < 10; k++) {                                           // a ring of benches round the roots, seats facing out
+    const a = k / 10 * Math.PI * 2;
+    P.push(at(benchGeom(3.2, false), Math.cos(a) * 5.6, 0, Math.sin(a) * 5.6, 0, -a + Math.PI / 2, 0));
   }
-  for (const [lx, ly, rot] of [[-8.5, 7.0, 0.7], [8.5, 7.0, -0.7], [-8.5, -7.0, -0.7], [8.5, -7.0, 0.7]]) {   // benches further out
-    const b = [paint(at(box(1.9, 0.1, 0.5), 0, 0.48, 0), C.plank, 0.06), paint(at(box(0.12, 0.45, 0.45), -0.75, 0.22, 0), C.wood_dark), paint(at(box(0.12, 0.45, 0.45), 0.75, 0.22, 0), C.wood_dark)];
-    P.push(at(mergeGeometries(b), lx, 0, -ly, 0, rot, 0));
+  for (const [lx, ly] of [[-8.5, 7.0], [8.5, 7.0], [-8.5, -7.0], [8.5, -7.0]]) {     // benches further out, backs to the edge, facing the tree
+    P.push(at(benchGeom(1.9, true), lx, 0, -ly, 0, Math.atan2(lx, -ly), 0));
   }
   const bench = new THREE.Mesh(mergeGeometries(P), SEE);
   bench.castShadow = bench.receiveShadow = true;
@@ -2320,6 +2340,23 @@ function buildDistrict() {
     plotMarks.set(p.n, g);
   }
   refreshPlots();
+}
+async function addLanterns() {                // warm lights along the places people meet and walk at night
+  const spots = [];
+  const sq = SQUARE.site;
+  for (const [lx, ly] of [[-10.5, -10.5], [10.5, -10.5], [-10.5, 10.5], [10.5, 10.5]]) spots.push(siteToIsland(sq, lx, ly));   // square corners
+  for (let v = -24; v <= 24; v += 12) spots.push(districtXY(v % 24 === 0 ? 2.4 : -2.4, v));              // along Willow Lane, alternating sides
+  spots.push(districtXY(-22, 2.2), districtXY(-36, -2.2));                                                  // the lane back to the island
+  for (const b of bridges) {                                                                                // both ends of the bridge
+    const a = b.rot * Math.PI / 180;
+    for (const t of [-6.4, 6.4]) spots.push([b.x + Math.cos(a) * t - Math.sin(a) * 1.9, b.y + Math.sin(a) * t + Math.cos(a) * 1.9]);
+  }
+  const before = campLights.length;
+  for (const [x, y] of spots) {
+    const [fx, fy] = freeSpot(x, y);
+    await placeProp('lantern_post', fx, fy, rr(0, 6.28), null, 0.35);
+  }
+  for (const l of campLights.splice(before)) scene.remove(l);   // glowing glass only: real lights are costly on phones
 }
 function refreshPlots() { for (const p of PLOTS) { const g = plotMarks.get(p.n); if (g) g.visible = !plotTaken(p); } }
 
@@ -3034,6 +3071,12 @@ spawnPeople().then(async () => {
   if (/demo=bigtree/.test(location.search)) {              // test: the village tree from the ground
     const st = SQUARE.site, h = st.level, a = st.yaw;
     camMode = 'free'; controls.target.set(st.x, h + 1.5, -st.y); camera.position.set(st.x + Math.sin(a) * 9, h + 2.5, -st.y + Math.cos(a) * 9); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=bench/.test(location.search)) {                // test: close look at the benches
+    const st = SQUARE.site, [bx, by] = siteToIsland(st, 7.2, 4.6), [cx, cy] = siteToIsland(st, 12.5, 2.0), h = st.level;
+    camMode = 'free'; controls.target.set(bx, h + 0.6, -by); camera.position.set(cx, h + 2.2, -cy); controls.update();
     window.__shot1 = true;
     return;
   }

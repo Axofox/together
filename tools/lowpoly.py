@@ -75,6 +75,7 @@ def color(c):
 # ---------------------------------------------------------------------------
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    PARTS.clear()
 
 
 def _link(obj, parent=None):
@@ -181,6 +182,27 @@ def empty(name, loc=(0, 0, 0), parent=None):
 # ---------------------------------------------------------------------------
 # Prop builder: add coloured parts, then build() one flat-shaded object
 # ---------------------------------------------------------------------------
+PARTS = {}   # prop name -> [(min xyz, max xyz, colour, glow)], filled as parts are added
+
+
+def check_build(names, ground=0.0, gap=0.03):
+    """Real-life check: every part must rest on the ground or touch another part.
+    Returns the floating parts as (prop, colour, centre, size). Boxes are axis-aligned,
+    so this catches floating and detached parts, not every overlap."""
+    parts = [(n, *p) for n in names for p in PARTS.get(n, [])]
+    bad = []
+    for i, (n, lo, hi, col, glow) in enumerate(parts):
+        if lo[2] <= ground + gap:
+            continue
+        touching = any(j != i and all(lo[k] <= h2[k] + gap and l2[k] <= hi[k] + gap for k in range(3))
+                       for j, (_, l2, h2, _, _) in enumerate(parts))
+        if not touching:
+            c = tuple(round((lo[k] + hi[k]) / 2, 2) for k in range(3))
+            s = tuple(round(hi[k] - lo[k], 2) for k in range(3))
+            bad.append((n, col, c, s))
+    return bad
+
+
 class Prop:
     """Collects parts into one mesh. Every part gets its colour painted per face.
 
@@ -192,6 +214,7 @@ class Prop:
         self.name = name
         self.rng = random.Random(seed)
         self.bm = bmesh.new()
+        PARTS.setdefault(name, [])                     # every part's box, for check_build()
 
     # -- internals ---------------------------------------------------------
     def _finish(self, bm, col, jitter, top, top_min, wobble, glow=False):
@@ -208,6 +231,8 @@ class Prop:
             for loop in f.loops:
                 loop[lay] = rgba
             f.material_index = 1 if glow else 0
+        xs = [v.co.x for v in bm.verts]; ys = [v.co.y for v in bm.verts]; zs = [v.co.z for v in bm.verts]
+        PARTS.setdefault(self.name, []).append(((min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)), col, glow))
         me = bpy.data.meshes.new("_part")
         bm.to_mesh(me)
         bm.free()
@@ -286,7 +311,7 @@ class Prop:
         ground_shade darkens the bottom 0.6 m a little (contact shadow baked into
         the vertex colours, so the game gets it too). Ignored for jointed parts."""
         bm = self.bm
-        shade = ground_shade if pivot is None else 0.0
+        shade = ground_shade if (pivot is None or self.name == "shell") else 0.0   # building walls get grime near the ground too
         if pivot is None:
             zs = [v.co.z for v in bm.verts]
             xs = [v.co.x for v in bm.verts]
@@ -303,7 +328,7 @@ class Prop:
                 if f.material_index == 1:
                     continue
                 for loop in f.loops:
-                    k = 1.0 - shade * max(0.0, 1.0 - loop.vert.co.z / 0.6)
+                    k = 1.0 - shade * max(0.0, 1.0 - loop.vert.co.z / 0.9)   # rain splash and dirt, fading up to 0.9 m
                     c = loop[lay]
                     loop[lay] = (c[0] * k, c[1] * k, c[2] * k, 1.0)
         me = bpy.data.meshes.new(self.name)
@@ -1048,7 +1073,7 @@ def storehouse(loc=(0, 0, 0), seed=0, rot_z=0.0):
             _log(p, 1.3, 0.15, (-1.7 + i * 0.36 + row * 0.18, 0.45, 0.16 + row * 0.27), 90, col="trunk")
     for (x, y, sz) in ((1.6, 0.5, 0.5), (1.7, -0.2, 0.42)):
         p.box((sz, sz, sz), (x, y, sz / 2), col="plank", bevel=0.03)
-    p.blob(0.28, (1.4, -0.75, 0.25), col="cream", scale=(1, 0.8, 1.1), subdiv=1, wobble=0.06, flat_bottom=True)
+    p.blob(0.28, (1.4, -0.75, 0.11), col="cream", scale=(1, 0.8, 1.1), subdiv=1, wobble=0.06, flat_bottom=True)   # the sack sits on the ground
     return p.build(loc, rot_z=rot_z)
 
 
@@ -1230,7 +1255,7 @@ def swoop_roof(p, W, D, z_eave, rise, over=0.6, col="terracotta", row=0.5, thick
     m = int(L_ / 0.5)
     for i in range(m):                       # ridge cap
         x = -L_ / 2 + (i + 0.5) * L_ / m
-        p.box((L_ / m + 0.04, 0.4, 0.2), (x, 0, z_eave + rise + bend(x) + 0.12), rot=(0, r.uniform(-3, 3), 0),
+        p.box((L_ / m + 0.04, 0.4, 0.2 + thick * 0.5), (x, 0, z_eave + rise + bend(x) + 0.12 - thick * 0.25), rot=(0, r.uniform(-3, 3), 0),   # sits down into the top tiles
               col=col + "_dark" if col == "terracotta" else col, bevel=0.04)
     return lambda x, y: prof(abs(y)) + bend(x, abs(y))
 
@@ -1338,7 +1363,7 @@ def chimney(p, x, y, z_base, height, seed_lean=1, smoke=True):
 
 def wall_lantern(p, x, y, z, nx, ny):
     """Lantern on an iron bracket, out from a wall whose outward normal is (nx, ny)."""
-    p.box((0.06 + abs(ny) * 0.5, 0.06 + abs(nx) * 0.5, 0.06), (x + nx * 0.25, y + ny * 0.25, z + 0.35), col="iron", jitter=0)
+    p.box((0.06 + abs(nx) * 0.56, 0.06 + abs(ny) * 0.56, 0.06), (x + nx * 0.25, y + ny * 0.25, z + 0.35), col="iron", jitter=0)   # the arm points out from the wall
     lx, ly = x + nx * 0.48, y + ny * 0.48
     p.box((0.2, 0.2, 0.05), (lx, ly, z + 0.22), col="iron")
     p.cone(0.16, 0.12, (lx, ly, z + 0.3), col="iron", segments=4, rot=(0, 0, 45))
@@ -1383,7 +1408,9 @@ def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
         p.box((W - 0.05, th + 0.1, 0.24), (0, y, z0 + H - 0.32), col="wood_dark", bevel=0.04)   # under the eave, not through the tiles
     p.box((0.5, 0.7, 0.2), (door["c"], -D / 2 - 0.5, -0.04), col="stone", bevel=0.04)          # door step
     wall_lantern(p, door["c"] + 1.35, -D / 2 - th / 2, z0 + 2.0, 0, -1)
-    p.box((0.1, 1.0, 0.12), (-3.6, -D / 2 - 0.55, 2.75), col="iron", jitter=0)                 # sign bracket
+    p.box((0.1, 1.3, 0.12), (-3.6, -D / 2 - 0.5, 2.75), col="iron", jitter=0)                  # sign bracket, set into the wall
+    for dy in (-0.28, 0.24):                                                                      # two chains down to the sign
+        p.box((0.03, 0.03, 0.22), (-3.6, -D / 2 - 0.75 + dy, 2.6), col="iron", jitter=0)
     p.box((0.08, 0.72, 0.56), (-3.6, -D / 2 - 0.75, 2.25), col="plank", bevel=0.03, jitter=0.06)
     p.cyl(0.13, 0.24, (-3.6, -D / 2 - 0.8, 2.22), rot=(0, 90, 0), col="mustard", segments=7)
     sh = p.build(parent=root, pivot=(0, 0, 0))

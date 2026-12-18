@@ -64,3 +64,18 @@ Person 400 to 700 tris. Small prop under 300. Tree or rock under 400. House exte
 ## Roof check (every building)
 - Run `python3 scenes/eave_check.py` and look at all corners: nothing (beams, post tops, wall tops, signs) may poke through a curved roof.
 - Beams and posts stay below the eave; the roof's sag only bends the ridge, never the eaves.
+
+## Built like in real life (every model)
+Build in the order a carpenter would, and every part must be held by something:
+1. Ground first: a footing or stone base that sits on (or slightly into) the ground. Nothing hovers.
+2. Posts and walls stand on the base. Beams rest on posts or walls, never float between them.
+3. Roofs rest on the walls; the eave is the lowest roof line, and nothing (beams, post tops, wall tops, signs, chimneys) pokes through tiles. A roof's sag only bends the ridge.
+4. Things that hang (signs, lanterns, buckets) hang from something: a bracket set into the wall, a chain or a rope you can see.
+5. Things that lean or sit (sacks, barrels, tools) rest on the ground, a shelf or a hook.
+6. Parts may meet and sink a little into each other (a post into its footing), but visible faces must not cut through other visible faces.
+7. Sizes are real: doors about 2 m, benches 0.45 m seats, steps 0.2 m, a person about 1.8 m.
+
+Checks before calling a model done:
+- `python3 scenes/build_check.py`: must say TOTAL floating parts: 0 (every part touches the ground or another part).
+- `python3 scenes/eave_check.py` for buildings: look at every corner; nothing through the roof.
+- Look at a close render from a low angle, not just the overview.

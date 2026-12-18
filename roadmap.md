@@ -129,8 +129,8 @@ Nature
 - [ ] If trees get scarce, seeds appear around the island; pick them up and plant trees to bring nature back
 - [ ] Weather: rain, snow, wind
 Look and feel
-- [ ] Build everything the way it is built in real life: no parts overlapping or floating, joints that make sense; improve the Blender skills and options for that
-- [ ] Textures: a bit of dirt and material variation so it feels more real, still storybook
-- [ ] Better benches (they look odd now)
+- [x] Build everything the way it is built in real life: no parts overlapping or floating, joints that make sense; improve the Blender skills and options for that
+- [x] Textures: a bit of dirt and material variation so it feels more real, still storybook
+- [x] Better benches (they look odd now)
 - [ ] Better avatars
-- [ ] More lanterns around the island
+- [x] More lanterns around the island

@@ -2269,10 +2269,6 @@ function buildSquare(st) {
   tree.castShadow = tree.receiveShadow = true;
   g.add(tree);
   const P = [];
-  for (let k = 0; k < 10; k++) {                                           // a ring of benches round the roots, seats facing out
-    const a = k / 10 * Math.PI * 2;
-    P.push(at(benchGeom(3.2, false), Math.cos(a) * 5.6, 0, Math.sin(a) * 5.6, 0, -a + Math.PI / 2, 0));
-  }
   for (const [lx, ly] of [[-8.5, 7.0], [8.5, 7.0], [-8.5, -7.0], [8.5, -7.0]]) {     // benches further out, backs to the edge, facing the tree
     P.push(at(benchGeom(1.9, true), lx, 0, -ly, 0, Math.atan2(lx, -ly), 0));
   }

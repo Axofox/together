@@ -137,7 +137,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - Accounts: see roadmap (Waiting on Tina).
 
 ## Village square (Decided)
-- The tavern, storehouse, workshop and a hut stand around one levelled square with a huge village tree (round bench, hanging lanterns) and benches: the place to meet, shop and chat. "Village square" is in Places.
+- The tavern, storehouse, workshop and a hut stand around one levelled square with a huge village tree (hanging lanterns) and four benches: the place to meet, shop and chat. "Village square" is in Places.
 - The layout lives in `planSites` (`LAYOUT`, square-local metres) so buildings can be moved around later.
 
 ## Willow Lane, the housing district (Decided)

@@ -60,3 +60,7 @@ Person 400 to 700 tris. Small prop under 300. Tree or rock under 400. House exte
 - `bpy` must be imported before `bmesh`, or you get `ModuleNotFoundError: bmesh`.
 - After `bmesh.from_mesh`, call `ensure_lookup_table()` before indexing faces.
 - Eevee needs a GPU. Use Cycles on CPU (`lp.render` already does).
+
+## Roof check (every building)
+- Run `python3 scenes/eave_check.py` and look at all corners: nothing (beams, post tops, wall tops, signs) may poke through a curved roof.
+- Beams and posts stay below the eave; the roof's sag only bends the ridge, never the eaves.

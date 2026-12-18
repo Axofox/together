@@ -1201,9 +1201,9 @@ def swoop_roof(p, W, D, z_eave, rise, over=0.6, col="terracotta", row=0.5, thick
     half = D / 2
     L_ = W + 2 * over
 
-    def bend(x):
+    def bend(x, u=0.0):                      # the ridge sags in the middle; the eaves stay level on the walls
         q = (2 * x / L_) ** 2
-        return -sag * (1 - q) + kick * q * q
+        return -sag * (1 - q) * max(0.0, 1 - u / half) + kick * q * q
 
     def prof(u):                             # u = horizontal distance from the ridge
         t = min(u / half, 1.3)
@@ -1223,7 +1223,7 @@ def swoop_roof(p, W, D, z_eave, rise, over=0.6, col="terracotta", row=0.5, thick
                 x = -L_ / 2 + sw * (si + 0.5) + (r.uniform(-0.1, 0.1) if k % 2 else 0)
                 du = (half + over) / n                       # horizontal step between rows
                 along = du / max(0.25, math.cos(math.radians(ang))) * 1.45   # slope length + overlap
-                p.box((sw + 0.04, along, thick), (x, side * u, prof(u) + bend(x) + thick / 2),
+                p.box((sw + 0.04, along, thick), (x, side * u, prof(u) + bend(x, u) + thick / 2),
                       rot=(-side * ang + r.uniform(-1.2, 1.2), r.uniform(-1, 1), r.uniform(-1, 1)),
                       col=(col + "_dark") if (col == "terracotta" and r.random() < 0.18) else col,
                       bevel=bevel, jitter=0.09)
@@ -1232,7 +1232,7 @@ def swoop_roof(p, W, D, z_eave, rise, over=0.6, col="terracotta", row=0.5, thick
         x = -L_ / 2 + (i + 0.5) * L_ / m
         p.box((L_ / m + 0.04, 0.4, 0.2), (x, 0, z_eave + rise + bend(x) + 0.12), rot=(0, r.uniform(-3, 3), 0),
               col=col + "_dark" if col == "terracotta" else col, bevel=0.04)
-    return lambda x, y: prof(abs(y)) + bend(x)
+    return lambda x, y: prof(abs(y)) + bend(x, abs(y))
 
 
 def gable_ends(p, W, D, z_eave, rise, th, prof_fn, col="cottage_wall"):
@@ -1377,10 +1377,10 @@ def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
         arch_window(p, axis, fixed, u, z0 + 1.05, w=1.0, h=1.4, th=th)
     for x in (-W / 2, W / 2):                # timber corner posts, a little crooked
         for y in (-D / 2, D / 2):
-            p.box((0.34, 0.34, H + 0.1), (x, y, z0 + H / 2), rot=(r.uniform(-1.5, 1.5), r.uniform(-1.5, 1.5), 0),
+            p.box((0.34, 0.34, H - 0.2), (x, y, z0 + (H - 0.2) / 2), rot=(r.uniform(-1.5, 1.5), r.uniform(-1.5, 1.5), 0),
                   col="wood_dark", bevel=0.05)
     for y in (-D / 2, D / 2):                # top beam along the long walls
-        p.box((W + 0.5, th + 0.1, 0.24), (0, y, z0 + H - 0.05), col="wood_dark", bevel=0.04)
+        p.box((W - 0.05, th + 0.1, 0.24), (0, y, z0 + H - 0.32), col="wood_dark", bevel=0.04)   # under the eave, not through the tiles
     p.box((0.5, 0.7, 0.2), (door["c"], -D / 2 - 0.5, -0.04), col="stone", bevel=0.04)          # door step
     wall_lantern(p, door["c"] + 1.35, -D / 2 - th / 2, z0 + 2.0, 0, -1)
     p.box((0.1, 1.0, 0.12), (-3.6, -D / 2 - 0.55, 2.75), col="iron", jitter=0)                 # sign bracket

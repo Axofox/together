@@ -44,6 +44,7 @@
   .chat { position: fixed; left: 12px; top: calc(150px + env(safe-area-inset-top)); width: min(70vw, 300px); max-height: 30vh; overflow: auto; display: grid; gap: 3px; background: rgba(46, 42, 40, .55); color: #f6efe2; border-radius: 12px; padding: 7px 10px; font: 13px/1.3 system-ui, sans-serif; cursor: pointer; box-sizing: border-box; }
   .chat b { color: #f2c14e; font-weight: 600; }
   .chat .mine b { color: #bfe3a8; }
+  .chat[hidden] { display: none; }
   .chat.open { background: rgba(46, 42, 40, .85); max-height: 40vh; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }

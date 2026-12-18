@@ -100,6 +100,7 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Workshop with tools (axe, hammer), hammer needed to build
 - [x] Remove your own hut (15 coins back)
 - [x] Chat box with recent messages
+- [x] Village square: buildings around a levelled square with a well and benches
 - [ ] Next UX ideas: labels on tappable things, sound
 - [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)
 

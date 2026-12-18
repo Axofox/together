@@ -263,13 +263,13 @@ function islandToSite(st, x, y) {
   const c = Math.cos(st.yaw), sn = Math.sin(st.yaw), dx = x - st.x, dy = y - st.y;
   return [dx * c + dy * sn, -dx * sn + dy * c];
 }
-function makeSite(name, x, y, yaw, fp, margin, raise) {
+function makeSite(name, x, y, yaw, fp, margin, raise, level = null) {
   const st = { name, x, y, yaw, fp, margin, raise, skirt: 6 };
   let sum = 0, n = 0;
   for (let lx = fp[0]; lx <= fp[2] + 1e-6; lx += 0.5) for (let ly = fp[1]; ly <= fp[3] + 1e-6; ly += 0.5) {
     sum += naturalAt(...siteToIsland(st, lx, ly)).h; n++;
   }
-  st.level = sum / n;                       // balanced cut and fill
+  st.level = level ?? sum / n;              // balanced cut and fill (or the square's level, so everything around it is flush)
   SITES.push(st);
   return st;
 }
@@ -679,19 +679,31 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
 const CAMP = findCamp();
+const SQUARE = { site: null };
 (function planSites() {
   const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
   const fx = toRoad[0] / dl, fy = toRoad[1] / dl;           // forward: toward the road
   const face = (dx, dy) => Math.atan2(dx, -dy);              // yaw so the door (local -Y) faces (dx, dy)
-  makeSite('tavern', CAMP.x, CAMP.y, face(fx, fy), [-4.5, -3.5, 4.5, 3.5], 1.6, 0.1);
-  const hx = CAMP.x + fx * 4 - fy * 15, hy = CAMP.y + fy * 4 + fx * 15;
-  makeSite('hut', hx, hy, face(CAMP.x - fy - hx, CAMP.y + fx - hy), HUT_FP, 1.2, 0.02);
-  const tSite = SITES[0], [hlx] = islandToSite(tSite, hx, hy), side = hlx > 0 ? -1 : 1;
-  const [sx, sy] = siteToIsland(tSite, side * 9.8, 1.2);
-  makeSite('storehouse', sx, sy, tSite.yaw, [-2.5, -1.5, 2.5, 1.5], 1.4, 0.0);
-  const [wx, wy] = siteToIsland(tSite, side * 10.5, -10.5);                       // the workshop, facing the tavern door
-  const [ddx, ddy] = siteToIsland(tSite, -1.4, -5);
-  makeSite('workshop', wx, wy, face(ddx - wx, ddy - wy), [-2.8, -2.0, 2.8, 2.0], 1.4, 0.0);
+  // The village square: tavern, storehouse, workshop and a hut all face one levelled square
+  // (meet, shop, chat). Positions are in square-local metres (-Y = toward the road); change them here.
+  const yaw = face(fx, fy);
+  const SQ = { x: CAMP.x + fx * 14, y: CAMP.y + fy * 14, yaw };
+  const at = (lx, ly) => siteToIsland(SQ, lx, ly);
+  const sq = makeSite('square', SQ.x, SQ.y, yaw, [-9, -9, 9, 9], 1.0, 0.0);
+  SITES.pop();                                                         // planned first for its level, added last
+  const toCentre = (x, y) => face(SQ.x - x, SQ.y - y);
+  const LAYOUT = {
+    tavern: [0, 14, [-4.5, -3.5, 4.5, 3.5], 1.6, 0.1],
+    hut: [12.5, -12.5, HUT_FP, 1.2, 0.02],
+    storehouse: [14, 1, [-2.5, -1.5, 2.5, 1.5], 1.4, 0.0],
+    workshop: [-14.5, 1, [-2.8, -2.0, 2.8, 2.0], 1.4, 0.0],
+  };
+  for (const [name, [lx, ly, fp, margin, raise]] of Object.entries(LAYOUT)) {
+    const [x, y] = at(lx, ly);
+    makeSite(name, x, y, name === 'tavern' ? yaw : toCentre(x, y), fp, margin, raise, sq.level);
+  }
+  SITES.push(sq);
+  SQUARE.site = sq;
   for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
 const bounds = buildTerrain();
@@ -1218,6 +1230,8 @@ async function buildCamp() {
   storeObj.userData.spot = siteToIsland(sSite, -1.0, -2.9);
   storeObj.userData.what = 'storehouse';
   buildWorkshop(SITES.find(st => st.name === 'workshop'));
+  for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
+  buildSquare(SQUARE.site);
   for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
@@ -1964,6 +1978,34 @@ function pointersUpdate(dt) {
   for (const el of edgeEls.values()) if (!el.dataset.seen) el.hidden = true;
 }
 
+// ---------------------------------------------------------------- the square: a well in the middle, benches to sit and chat
+function buildSquare(st) {
+  if (!st) return;
+  const g = new THREE.Group(), P = [];
+  for (let k = 0; k < 10; k++) {                                       // round stone well
+    const a = k / 10 * Math.PI * 2;
+    P.push(paint(at(box(0.62, 0.8, 0.35), Math.cos(a) * 1.05, 0.4, Math.sin(a) * 1.05, 0, -a + Math.PI / 2, Math.sin(k * 2.3) * 0.03), k % 3 ? C.rock : C.rock_dark, 0.06));
+  }
+  P.push(paint(at(new THREE.CylinderGeometry(0.95, 0.95, 0.06, 10), 0, 0.62, 0), C.water, 0.02));
+  for (const x of [-1.1, 1.1]) P.push(paint(at(box(0.16, 2.2, 0.16), x, 1.1, 0), C.wood_dark, 0.04));
+  P.push(paint(at(box(2.5, 0.14, 0.14), 0, 2.15, 0), C.wood_dark, 0.04));
+  for (let i = 0; i < 5; i++) P.push(paint(at(box(0.55, 0.1, 1.7), -1.1 + i * 0.55, 2.55 - Math.abs(i - 2) * 0.18, 0, 0, 0, (i - 2) * 0.3), i % 2 ? new THREE.Color('#c46a4a') : new THREE.Color('#a9553b'), 0.05));
+  P.push(paint(at(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 7), 0.3, 1.6, 0), C.trunk, 0.05));   // bucket on the rope
+  for (const [lx, ly, rot] of [[-4.2, 3.6, 0.6], [4.2, 3.6, -0.6], [-4.2, -3.6, -0.6], [4.2, -3.6, 0.6]]) {   // benches round the well
+    const b = [paint(at(box(1.9, 0.1, 0.5), 0, 0.48, 0), C.plank, 0.06), paint(at(box(0.12, 0.45, 0.45), -0.75, 0.22, 0), C.wood_dark), paint(at(box(0.12, 0.45, 0.45), 0.75, 0.22, 0), C.wood_dark)];
+    P.push(at(mergeGeometries(b), lx, 0, -ly, 0, rot, 0));
+  }
+  const m = new THREE.Mesh(mergeGeometries(P), SEE);
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  g.position.set(st.x, st.level, -st.y);
+  g.rotation.y = st.yaw;
+  scene.add(g);
+  const [wx, wy] = siteToIsland(st, 0, 0);
+  addObstacle(wx, wy, 1.5, 'prop');
+  for (const [lx, ly] of [[-4.2, 3.6], [4.2, 3.6], [-4.2, -3.6], [4.2, -3.6]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
+}
+
 // ---------------------------------------------------------------- workshop: an open shed where you buy tools
 let workshopObj = null;
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
@@ -1994,10 +2036,10 @@ function buildWorkshop(st) {
   m.castShadow = m.receiveShadow = true;
   g.add(m);
   g.position.set(st.x, st.level, -st.y);
-  g.rotation.y = st.yaw + Math.PI;            // open side faces the tavern
+  g.rotation.y = st.yaw;                      // open side (local -Y) faces the square
   scene.add(g);
   g.userData.what = 'workshop';
-  g.userData.spot = siteToIsland(st, 0, 3.0);
+  g.userData.spot = siteToIsland(st, 0, -3.0);
   workshopObj = g;
   g.updateMatrixWorld(true);
   for (const [lx, lz, r] of [[-2.5, 1.7, 0.3], [2.5, 1.7, 0.3], [-2.5, -1.7, 0.3], [2.5, -1.7, 0.3], [-1.1, -1.15, 0.6], [0, -1.15, 0.6], [1.6, -0.2, 0.5], [-2.1, -1.8, 0.4], [-1.0, -1.8, 0.4], [0.1, -1.8, 0.4], [1.2, -1.8, 0.4], [2.3, -1.8, 0.4]]) {
@@ -2104,6 +2146,7 @@ function addPlace(name, x, y, opts = {}) {
 }
 function buildPlaces() {
   const T = tavernB.obj;
+  addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -5));
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
   if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
   if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
@@ -2652,10 +2695,12 @@ spawnPeople().then(async () => {
     const st = SITES.find(x => x.name === view) || SITES[0];
     const [cx, cy] = siteToIsland(st, 0, 0);
     controls.target.set(cx, st.level + 1.5, -cy);
-    const a = st.yaw + 2.3;                                  // from the front, a bit to the side
-    camera.position.set(cx + Math.sin(a) * 19, st.level + 13, -cy + Math.cos(a) * 19);
+    const a = st.yaw + 2.3, far = view === 'square' ? 34 : 19;       // from the front, a bit to the side
+    camera.position.set(cx + Math.sin(a) * far, st.level + (view === 'square' ? 26 : 13), -cy + Math.cos(a) * far);
+    camMode = 'free';
     controls.update();
     player.x += 1000;                                        // keep the player out of the shot
+    window.__shot1 = true;
     return;
   }
   if (/[?&]demo/.test(location.search)) {                // test hook: walk a little way on load

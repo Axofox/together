@@ -135,3 +135,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - Districts: build huts along a named street with a street sign, so friends can find each other's homes.
 - More tools later: pickaxe (stones), saw (planks), fishing rod upgrade.
 - Accounts: see roadmap (Waiting on Tina).
+
+## Village square (Decided)
+- The tavern, storehouse, workshop and a hut stand around one levelled square with a well and benches: the place to meet, shop and chat. "Village square" is in Places.
+- The layout lives in `planSites` (`LAYOUT`, square-local metres) so buildings can be moved around later.

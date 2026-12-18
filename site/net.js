@@ -90,6 +90,14 @@ class OnlineWorld extends Emitter {
     await this.channel.track({ name: this.me.name, look: this.me.look, x, y });
     return this.me;
   }
+  async rename(name, look) {        // change your name or villager; friends see it right away
+    store.set('name', name); store.set('look', look);
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: this.me.x, p_y: this.me.y });
+    if (error) throw new Error(error.message);
+    Object.assign(this.me, { name: data[0].name, look: data[0].look });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, x: this.me.x, y: this.me.y });
+    return this.me;
+  }
   sendPos(p) {            // a few times a second while moving
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, ...p } });
   }
@@ -145,6 +153,12 @@ class OfflineWorld extends Emitter {
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
     this.emit('count', 1);
+    return this.me;
+  }
+  async rename(name, look) {
+    store.set('name', name); store.set('look', look);
+    Object.assign(this.me, { name, look });
+    this.persist();
     return this.me;
   }
   sendPos() {}

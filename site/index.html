@@ -22,10 +22,10 @@
   .status #coins { background: #e2b23c; }
   .toast { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translate(-50%, -8px); max-width: min(92vw, 420px); background: rgba(46, 42, 40, .9); color: #f6efe2; padding: 10px 16px; border-radius: 14px; font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
-  .zoom { position: fixed; right: 14px; bottom: calc(118px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
   .zoom .btn { width: 46px; height: 46px; font-size: 24px; font-weight: 700; }
-  .big { position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; background: #e2b23c; color: #2e2a28; font: 700 16px system-ui, sans-serif; padding: 0 20px; height: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
-  .buildbar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .92); color: #f6efe2; border-radius: 18px; padding: 10px 12px; display: grid; gap: 8px; width: min(94vw, 420px); }
+  .big { position: fixed; right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; background: #e2b23c; color: #2e2a28; font: 700 16px system-ui, sans-serif; padding: 0 20px; height: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
+  .buildbar { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .92); color: #f6efe2; border-radius: 18px; padding: 10px 12px; display: grid; gap: 8px; width: min(94vw, 420px); }
   .buildbar[hidden], .join[hidden], .big[hidden] { display: none; }
   .buildbar .row { display: flex; gap: 8px; }
   .buildbar .row button { flex: 1; height: 44px; border: 0; border-radius: 12px; font: 600 15px system-ui, sans-serif; cursor: pointer; background: #5a5250; color: #f6efe2; }
@@ -42,6 +42,20 @@
   .look[aria-pressed=true] { border-color: #2e2a28; }
   .join .go { height: 50px; border: 0; border-radius: 14px; background: #e2b23c; color: #2e2a28; font: 700 17px system-ui, sans-serif; cursor: pointer; }
   button:focus-visible, input:focus-visible { outline: 3px solid #e2b23c; outline-offset: 2px; }
+  .mebtn { pointer-events: auto; border: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: 14px; }
+  .mebtn #meName::after { content: " ✎"; opacity: .7; }
+  .ghost { height: 44px; border: 0; border-radius: 14px; background: transparent; color: #2e2a28; font: 600 15px system-ui, sans-serif; cursor: pointer; text-decoration: underline; }
+  .ghost[hidden], .sheet[hidden] { display: none; }
+  .actbtn { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(46, 42, 40, .88); color: #f6efe2; font: 700 15px system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .sheet { position: fixed; left: 10px; bottom: calc(70px + env(safe-area-inset-bottom)); width: min(94vw, 400px); background: rgba(246, 239, 226, .97); color: #2e2a28; border-radius: 18px; padding: 12px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.3); box-sizing: border-box; }
+  .sheet .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .sheet .grid button, .sayform button { height: 44px; border: 0; border-radius: 12px; background: #e9dcc4; color: #2e2a28; font: 600 14px system-ui, sans-serif; cursor: pointer; }
+  .sheet .says button { background: #f3e7c9; }
+  .sayform { display: flex; gap: 8px; } .sayform input { flex: 1; min-width: 0; font: 16px system-ui, sans-serif; padding: 10px; border-radius: 12px; border: 2px solid #c9b28a; }
+  .sayform button { padding: 0 16px; background: #e2b23c; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .join .card { background: #f6efe2; color: #2e2a28; border-radius: 20px; padding: 22px; width: min(92vw, 400px); max-height: 82vh; overflow: auto; display: grid; gap: 12px; box-sizing: border-box; }
+  .join .card ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.45; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #2e2a28; font-weight: 600; }
 </style>
 <script type="importmap">
@@ -54,7 +68,7 @@
 <body>
 <div id="loading">Growing the island…</div>
 <div class="hud">
-  <div class="pill">Together<small id="seed"></small></div>
+  <button class="pill mebtn" id="meBtn" aria-label="Change your name and villager" title="Change your name and villager"><span id="meName">Together</span><small id="seed"></small></button>
   <button class="btn" id="reset" aria-label="Back to my villager" title="Back to my villager">⟲</button>
   <button class="btn wide" id="island" aria-label="See the whole island" title="See the whole island">Island</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
@@ -69,7 +83,7 @@
 </div>
 <div class="join" id="join" hidden>
   <form id="joinForm" novalidate>
-    <h1>Together</h1>
+    <h1 id="joinTitle">Together</h1>
     <p id="joinNote"></p>
     <label for="nameIn">Your name<input id="nameIn" maxlength="24" autocomplete="nickname" aria-describedby="nameErr"></label>
     <div id="nameErr"></div>
@@ -80,8 +94,28 @@
         <button type="button" class="look" data-look="3" style="background:#e0907a">Blue cap</button>
         <button type="button" class="look" data-look="4" style="background:#8fa7c4">Hood</button>
       </div></div>
-    <button class="go" type="submit">Join the island</button>
+    <button class="go" type="submit" id="joinGo">Join the island</button>
+    <button class="ghost" type="button" id="joinCancel" hidden>Cancel</button>
   </form>
+</div>
+<button class="actbtn" id="actBtn" aria-expanded="false" aria-controls="actSheet">Actions</button>
+<div class="sheet" id="actSheet" hidden>
+  <div class="grid" id="emotes">
+    <button data-act="wave">Wave</button><button data-act="cheer">Cheer</button><button data-act="dance">Dance</button>
+    <button data-act="sit">Sit down</button><button data-act="bow">Bow</button><button id="helpBtn">How to play</button>
+  </div>
+  <div class="grid says" id="says">
+    <button data-say="Hi!">Hi!</button><button data-say="Follow me">Follow me</button><button data-say="Drinks at the tavern?">Drinks?</button>
+    <button data-say="Help me build">Help me build</button><button data-say="Thanks!">Thanks!</button><button data-say="Good night">Good night</button>
+  </div>
+  <form class="sayform" id="sayForm"><label for="sayIn" class="vh">Say something</label><input id="sayIn" maxlength="60" placeholder="Say something" autocomplete="off"><button type="submit">Say</button></form>
+</div>
+<div class="join" id="help" hidden>
+  <div class="card">
+    <h1>How to play</h1>
+    <ul id="rulesList"></ul>
+    <button class="go" type="button" id="helpClose">Got it</button>
+  </div>
 </div>
 <div class="hint" id="hint">Tap to walk · tap a tree to chop · drag to turn</div>
 <script type="module" src="./main.js"></script>

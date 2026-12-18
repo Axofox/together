@@ -860,7 +860,24 @@ class Walker {
     walkers.push(this);
     this.place();
   }
-  place() { this.obj.position.set(this.x, groundY(this.x, this.y), -this.y); this.obj.rotation.y = this.yaw; }
+  place() { this.obj.position.set(this.x, groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0), -this.y); this.obj.rotation.y = this.yaw; }
+  stopActing() {
+    const P = this.parts;
+    this.acting = null; this.drop = 0; this.bounce = 0;
+    for (const n of ['arm_L', 'arm_R', 'body', 'head', 'leg_L', 'leg_R']) if (P[n]) { P[n].rotation.z = 0; P[n].rotation.x = 0; }
+    if (this.mug) this.mug.visible = false;
+  }
+  swapModel(obj) {                 // a new villager look, same place, same tags
+    const old = this.obj;
+    for (const c of [...old.children]) if (c.isSprite || c === this.log) obj.add(c);
+    scene.remove(old);
+    this.obj = obj;
+    this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
+    this.baseY = Object.fromEntries(Object.entries(this.parts).map(([n, o]) => [n, o ? o.position.y : 0]));
+    this.mug = null;
+    scene.add(obj);
+    this.place();
+  }
   walkTo(x, y, usePath = true) {
     const path = usePath && NAV.walk ? findPath(this.x, this.y, x, y) : null;
     this.path = path && path.length ? path : [[x, y]];
@@ -895,6 +912,7 @@ class Walker {
       }
       if (!moving) { this.target = null; this.path = []; }        // stuck: give up quietly
     }
+    if (moving && this.acting?.loop) this.stopActing();          // walking ends sitting and dancing
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
     this.phase += dt * (moving ? this.speed * 3.1 : 1.6);
     this.animate(dt);
@@ -910,6 +928,7 @@ class Walker {
       this.x += dx / d * step; this.y += dy / d * step; moving = d > 0.25;
       if (moving) { const want = Math.atan2(dx / d, -dy / d); let dY = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += dY * Math.min(1, dt * 10); }
     }
+    if (moving && this.acting?.loop) this.stopActing();
     if (!moving && n.yaw != null) { let dY = Math.atan2(Math.sin(n.yaw - this.yaw), Math.cos(n.yaw - this.yaw)); this.yaw += dY * Math.min(1, dt * 6); }
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
     this.phase += dt * (moving ? this.speed * 3.1 : 1.6);
@@ -936,11 +955,36 @@ class Walker {
       if (a.kind === 'cheer' && P.arm_R && P.arm_L) {
         P.arm_R.rotation.x = -2.9 + Math.sin(k * 10) * 0.25; P.arm_L.rotation.x = -2.9 - Math.sin(k * 10) * 0.25;
       }
+      if (a.kind === 'wave' && P.arm_R) {
+        P.arm_R.rotation.x = -2.75; P.arm_R.rotation.z = Math.sin(k * 11) * 0.45;
+        if (P.head) P.head.rotation.z = Math.sin(k * 3) * 0.08;
+      }
+      if (a.kind === 'dance' && P.arm_R && P.arm_L) {
+        const b = Math.sin(k * 7);
+        P.arm_R.rotation.x = -2.3 + b * 0.7; P.arm_L.rotation.x = -2.3 - b * 0.7;
+        P.arm_R.rotation.z = -0.3; P.arm_L.rotation.z = 0.3;
+        if (P.body) P.body.rotation.z = Math.sin(k * 3.5) * 0.14;
+        if (P.head) P.head.rotation.z = -Math.sin(k * 3.5) * 0.12;
+        if (P.leg_L) P.leg_L.rotation.x = Math.max(0, b) * -0.5;
+        if (P.leg_R) P.leg_R.rotation.x = Math.max(0, -b) * -0.5;
+        this.bounce = Math.abs(Math.sin(k * 7)) * 0.1;
+        this.yaw += dt * 1.2;
+      }
+      if (a.kind === 'sit') {
+        const s2 = Math.min(1, k * 3);
+        if (P.leg_L) P.leg_L.rotation.x = -1.45 * s2;
+        if (P.leg_R) P.leg_R.rotation.x = -1.45 * s2;
+        if (P.arm_L) P.arm_L.rotation.x = -0.5 * s2;
+        if (P.arm_R) P.arm_R.rotation.x = -0.5 * s2;
+        this.drop = 0.36 * s2;
+      }
+      if (a.kind === 'bow' && P.body) {
+        const s2 = Math.sin(Math.min(1, k / a.dur) * Math.PI);
+        P.body.rotation.x = 0.6 * s2; if (P.head) P.head.rotation.x = 0.25 * s2;
+        if (P.arm_R) P.arm_R.rotation.x = -0.9 * s2;
+      }
       if (a.t >= a.dur) {
-        this.acting = null;
-        if (P.body) P.body.rotation.x = 0;
-        if (P.head) P.head.rotation.x = 0;
-        if (this.mug) this.mug.visible = false;
+        this.stopActing();
         a.done?.();
       }
     }
@@ -1105,33 +1149,117 @@ function refreshHud() {
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
-// ask for a name the first time; afterwards it's remembered in this browser
+// ask for a name the first time (remembered in this browser); tap your name to change it later
+function profileForm({ first, name = '', look = 1 }) {
+  return new Promise(res => {
+    const panel = $('join'), input = $('nameIn');
+    $('joinTitle').textContent = first ? 'Together' : 'Your villager';
+    $('joinGo').textContent = first ? 'Join the island' : 'Save';
+    $('joinCancel').hidden = first;
+    $('joinNote').textContent = !first ? 'Change your name or your villager. Friends see it right away.'
+      : WORLD.online ? 'Pick a name your friends will see. Your villager is kept in this browser.'
+      : 'Solo mode: this page can\'t reach the island server, so you play alone and your progress stays in this browser. On the live site, friends join you.';
+    input.value = name;
+    let pick = look;
+    const mark = (n) => { pick = n; panel.querySelectorAll('.look').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.look === n))); };
+    mark(look);
+    const looks = [...panel.querySelectorAll('.look')];
+    const onLook = (e) => mark(+e.currentTarget.dataset.look);
+    looks.forEach(b => b.addEventListener('click', onLook));
+    panel.hidden = false;
+    input.focus();
+    if (!first) input.select();             // typing replaces the old name
+    const close = (val) => {
+      panel.hidden = true;
+      looks.forEach(b => b.removeEventListener('click', onLook));
+      $('joinForm').removeEventListener('submit', go);
+      $('joinCancel').removeEventListener('click', cancel);
+      input.removeEventListener('input', clear);
+      res(val);
+    };
+    const go = (e) => {
+      e?.preventDefault();
+      const v = input.value.trim();
+      if (!v) { input.setAttribute('aria-invalid', 'true'); $('nameErr').textContent = 'Type a name first, so friends know who you are.'; return; }
+      close({ name: v.slice(0, 24), look: pick });
+    };
+    const cancel = () => close(null);
+    const clear = () => { input.removeAttribute('aria-invalid'); $('nameErr').textContent = ''; };
+    $('joinForm').addEventListener('submit', go);
+    $('joinCancel').addEventListener('click', cancel);
+    input.addEventListener('input', clear);
+  });
+}
 function askName() {
   const saved = WORLD.savedName();
   let look = (() => { try { return +JSON.parse(localStorage.getItem('together.look')) || 1; } catch { return 1; } })();
   if (saved || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
-  return new Promise(res => {
-    const panel = $('join');
-    $('joinNote').textContent = WORLD.online
-      ? 'Pick a name your friends will see. Your villager is kept in this browser.'
-      : 'Solo mode: this page can\'t reach the island server, so you play alone and your progress stays in this browser. On the live site, friends join you.';
-    const pick = (n) => { look = n; panel.querySelectorAll('.look').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.look === n))); };
-    panel.querySelectorAll('.look').forEach(b => b.addEventListener('click', () => pick(+b.dataset.look)));
-    pick(look);
-    panel.hidden = false;
-    const name = $('nameIn');
-    name.focus();
-    const go = (e) => {
-      e?.preventDefault();
-      const v = name.value.trim();
-      if (!v) { name.setAttribute('aria-invalid', 'true'); $('nameErr').textContent = 'Type a name first, so friends know who you are.'; return; }
-      panel.hidden = true;
-      res({ name: v.slice(0, 24), look });
-    };
-    $('joinForm').addEventListener('submit', go);
-    name.addEventListener('input', () => { name.removeAttribute('aria-invalid'); $('nameErr').textContent = ''; });
-  });
+  return profileForm({ first: true, look });
 }
+async function editProfile() {
+  if (!player || !WORLD.me) return;
+  const v = await profileForm({ first: false, name: WORLD.me.name, look: WORLD.me.look });
+  if (!v) return;
+  try {
+    const oldLook = WORLD.me.look;
+    await WORLD.rename(v.name, v.look);
+    addTag(player, WORLD.me.name, true);
+    if (v.look !== oldLook) player.swapModel(await loadGLB(`./assets/characters/villager_${v.look}.json`));
+    $('meName').textContent = WORLD.me.name;
+    lastSent = '';
+    toast(`You're ${WORLD.me.name} now.`);
+  } catch (e) { toast(e.message); }
+}
+
+// actions: emotes and things to say
+const EMOTE_TIME = { wave: 2.2, cheer: 1.4, dance: 6, sit: Infinity, bow: 1.6 };
+function emote(kind) {
+  if (!player) return;
+  act(player, kind, EMOTE_TIME[kind]);
+  WORLD.sendAct(kind);
+  closeSheet();
+}
+function speak(text) {
+  text = String(text).trim().slice(0, 60);
+  if (!text || !player) return;
+  say(player, text);
+  WORLD.sendAct('say', { text });
+  closeSheet();
+}
+function closeSheet() { $('actSheet').hidden = true; $('actBtn').setAttribute('aria-expanded', 'false'); }
+$('actBtn').addEventListener('click', () => {
+  const open = $('actSheet').hidden;
+  $('actSheet').hidden = !open;
+  $('hint').style.opacity = 0;
+  $('actBtn').setAttribute('aria-expanded', String(open));
+});
+$('emotes').querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => emote(b.dataset.act)));
+$('says').querySelectorAll('[data-say]').forEach(b => b.addEventListener('click', () => speak(b.dataset.say)));
+$('sayForm').addEventListener('submit', (e) => { e.preventDefault(); speak($('sayIn').value); $('sayIn').value = ''; });
+$('meBtn').addEventListener('click', editProfile);
+
+// how to play: the rules as they are right now
+function showHelp() {
+  closeSheet();
+  const R = RULES;
+  const items = [
+    'Tap the ground to walk. Your villager finds the way around trees, walls and water.',
+    'One finger turns the camera, pinch or + and − to zoom. ⟲ brings you back, Island shows everything.',
+    `Tap a tree to chop it. You carry the log until you deliver it. Trees regrow after ${R.regrowMs / 60000} minutes.`,
+    `Tap the storehouse to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
+    `Tap the tavern bar for a drink: ${R.drink} coins.`,
+    `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared storehouse. Pick a flat spot away from roads, streams and other buildings.`,
+    'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
+    'Tap your name at the top to change your name or villager.',
+    WORLD.online ? 'Everyone on this link shares the same island.' : 'Solo mode right now: on the live site, friends share the island with you.',
+  ];
+  const ul = $('rulesList');
+  ul.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
+  $('help').hidden = false;
+  $('helpClose').focus();
+}
+$('helpBtn').addEventListener('click', showHelp);
+$('helpClose').addEventListener('click', () => { $('help').hidden = true; });
 
 // name tags over heads
 function addTag(w, text, mine = false) {
@@ -1153,8 +1281,40 @@ function addTag(w, text, mine = false) {
   sp.scale.set(h * tw / 72, h, 1);
   sp.position.y = 2.0;
   sp.renderOrder = 10;
+  if (w.tag) { w.obj.remove(w.tag); w.tag.material.map.dispose(); }
   w.obj.add(sp);
   w.tag = sp;
+  w.name = text;
+}
+
+// speech bubbles over heads (a few seconds)
+function say(w, text) {
+  if (w.bubble) { w.obj.remove(w.bubble); w.bubble.material.map.dispose(); }
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = '500 40px system-ui, sans-serif';
+  const words = String(text).slice(0, 60).split(' '), lines = [];
+  let line = '';
+  for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > 420 && line) { lines.push(line); line = wd; } else line = t; }
+  lines.push(line);
+  const tw = Math.ceil(Math.max(...lines.map(l => g.measureText(l).width))) + 48, th = lines.length * 48 + 44;
+  c.width = tw; c.height = th;
+  g.font = '500 40px system-ui, sans-serif';
+  g.fillStyle = 'rgba(255,250,240,0.96)';
+  g.beginPath(); g.roundRect(0, 0, tw, th - 18, 26); g.fill();
+  g.beginPath(); g.moveTo(tw / 2 - 14, th - 19); g.lineTo(tw / 2 + 14, th - 19); g.lineTo(tw / 2, th - 2); g.fill();
+  g.fillStyle = '#2e2a28'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, tw / 2, 34 + i * 48));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, transparent: true }));
+  const h = 0.5 * th / 72;
+  sp.scale.set(h * tw / th, h, 1);
+  sp.position.y = 2.5 + h / 2;
+  sp.renderOrder = 11;
+  w.obj.add(sp);
+  w.bubble = sp;
+  clearTimeout(w.bubbleT);
+  w.bubbleT = setTimeout(() => { if (w.bubble === sp) { w.obj.remove(sp); tex.dispose(); w.bubble = null; } }, 5000);
 }
 
 // a log on the shoulder, a mug in the hand
@@ -1172,7 +1332,8 @@ function setCarrying(w, on) {
   w.log.visible = on;
 }
 function act(w, kind, dur, done) {
-  w.acting = { kind, t: 0, dur, done };
+  if (w.acting) w.stopActing();
+  w.acting = { kind, t: 0, dur, done, loop: dur === Infinity };
   if (kind === 'drink') {
     if (!w.mug && w.parts.arm_R) { w.mug = MUG.clone(); w.mug.position.set(0, -0.44, 0.05); w.parts.arm_R.add(w.mug); }
     if (w.mug) w.mug.visible = true;
@@ -1370,7 +1531,7 @@ async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
   const w = new Walker(await loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`), p.x ?? 0, p.y ?? 0, 3.4);
-  w.remote = true; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
+  w.remote = true; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
   peers.set(p.id, w);
@@ -1386,6 +1547,8 @@ function hookNetwork() {
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
+    if (p.name && p.name !== w.name) addTag(w, p.name);
+    if (p.look && w.look && p.look !== w.look) { w.look = p.look; loadGLB(`./assets/characters/villager_${p.look}.json`).then(o => w.swapModel(o)); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
   });
   WORLD.on('leave', removePeer);
@@ -1396,6 +1559,8 @@ function hookNetwork() {
     if (p.act === 'drink') act(w, 'drink', 3.2);
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
     if (p.act === 'carry') setCarrying(w, true);
+    if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
+    if (p.act === 'say' && p.text) say(w, String(p.text).slice(0, 60));
   });
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
@@ -1461,6 +1626,7 @@ async function spawnPeople() {
   player = new Walker(await loadGLB(`./assets/characters/villager_${look}.json`), back ? me.x : sx, back ? me.y : sy, 3.4);
   player.name = me.name;
   addTag(player, me.name, true);
+  $('meName').textContent = me.name;
   setCarrying(player, me.carrying === 'wood');
   hookNetwork();
   refreshHud();

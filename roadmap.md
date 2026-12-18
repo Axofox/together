@@ -57,6 +57,13 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Phone gestures: one finger turns, pinch zooms; + and - buttons
 - [x] See-through: trees and walls fade so your villager is never hidden
 - [x] Typing your name works (walking keys ignored while typing)
+- [x] Buttons moved above the Netlify badge
+
+### Your villager
+- [x] Change your name and villager (tap your name at the top)
+- [x] Actions: wave, cheer, dance, sit, bow
+- [x] Speech bubbles: quick messages or your own text, friends see them
+- [x] How to play page with the rules and live numbers
 
 ### Setup
 - [x] GitHub repo `Axofox/together-`, work on `claude/` branches
@@ -72,5 +79,4 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut
-3. [ ] **Chat and emotes:** short messages over heads, wave and cheer buttons
 4. [ ] More art: house levels 2 to 5, clothes, interior kit, more trees to chop (pines vs leafy)

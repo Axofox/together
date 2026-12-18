@@ -85,6 +85,13 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - **A drink at the tavern:** 2 coins.
 - **Build a hut:** 30 coins from you and 10 wood from the shared storehouse. It goes up in about 20 seconds, on a levelled site, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
 
+## Your villager (Decided, live in the game)
+
+- **Decided:** Anyone opening the link picks a name and one of four villagers. The browser remembers them.
+- **Decided:** Tap your name at the top to change your name or villager at any time. Friends see the change right away.
+- **Decided:** Actions: wave, cheer, dance, sit, bow, and say something (quick messages or up to 60 characters of your own) in a speech bubble everyone nearby sees. Walking ends sitting and dancing.
+- **Decided:** A "How to play" page in the game lists these rules with the live numbers.
+
 ## Open questions
 
 1. Can a poor player catch up quickly enough, so being poor stays fun?

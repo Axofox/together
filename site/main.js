@@ -104,6 +104,34 @@ function addSurfaceNoise(mat) {
 addSurfaceNoise(MAT);
 addSurfaceNoise(MAT2);
 
+// See-through: trees, buildings and props between the camera and your villager
+// fade out in a soft, dithered circle around the villager, so you're never hidden.
+const SEE_U = { uPlayer: { value: new THREE.Vector2(-1e4, -1e4) }, uDepth: { value: 0 }, uRadius: { value: 0 }, uNear: { value: 0 } };
+const SEE = MAT.clone();
+addSurfaceNoise(SEE);
+(function addSeeThrough(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, rd) => {
+    prev(sh, rd);
+    Object.assign(sh.uniforms, SEE_U);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec2 uPlayer; uniform float uDepth; uniform float uRadius; uniform float uNear;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float nd = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+        if (uNear > 0.0 && vViewPosition.z < uNear && nd > smoothstep(uNear * 0.45, uNear, vViewPosition.z)) discard;   // right in front of the camera
+        if (uRadius > 0.0 && vViewPosition.z < uDepth - 0.9) {
+          float dpx = distance(gl_FragCoord.xy, uPlayer);
+          if (dpx < uRadius) {
+            float edge = smoothstep(uRadius * 0.55, uRadius, dpx);
+            float n = fract(sin(dot(floor(gl_FragCoord.xy * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
+            if (n > edge) discard;
+          }
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'see-through';
+})(SEE);
+
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -136,10 +164,14 @@ scene.fog = new THREE.Fog(C.sky, 520, 1300);
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.minDistance = 15;
+controls.dampingFactor = 0.12;
+controls.minDistance = 4;
 controls.maxDistance = 820;
 controls.maxPolarAngle = 1.38;
 controls.screenSpacePanning = false;
+controls.rotateSpeed = 0.75;
+controls.zoomSpeed = 1.1;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };   // one finger turns, pinch zooms and turns
 
 const sun = new THREE.DirectionalLight('#fff0dc', 2.8);
 sun.castShadow = true;
@@ -461,8 +493,8 @@ function rockGeom() {
 }
 
 const instanced = [];
-function instance(geom, items, place) {
-  const mesh = new THREE.InstancedMesh(geom, MAT, items.length);
+function instance(geom, items, place, mat = SEE) {
+  const mesh = new THREE.InstancedMesh(geom, mat, items.length);
   const tint = new THREE.Color();
   mesh.userData.slots = items.map((it, i) => {
     const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3 } = place(it);
@@ -666,7 +698,7 @@ async function loadGLB(path) {
     glb[path] = loader.loadAsync(path).then(g => {
       g.scene.traverse(o => {
         if (!o.isMesh) return;
-        o.material = /Glow/.test(o.material.name) ? GLOW : MAT;
+        o.material = /Glow/.test(o.material.name) ? GLOW : (/characters/.test(path) ? MAT : SEE);
         o.castShadow = o.receiveShadow = true;
       });
       return g.scene;
@@ -1436,25 +1468,77 @@ async function spawnPeople() {
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
 }
 
+// ---------------------------------------------------------------- camera
+// follow: locked on your villager, smooth, a bit behind and above; turns to look
+//         from behind while you walk and leave the screen alone
+// free:   the island overview, pan and zoom far out
+let camMode = 'free', lastTouch = -1e9;
+const FOLLOW = { dist: () => (innerWidth < innerHeight ? 14 : 11), elev: 0.6 };   // elev: radians above the horizon
+function headOf(p) { return new THREE.Vector3(p.obj.position.x, p.obj.position.y + 1.1, p.obj.position.z); }
 function playerView() {
   if (!player) return;
-  const t = player.obj.position;
-  const dir = new THREE.Vector3().subVectors(HOME.pos, HOME.target).normalize();
-  controls.target.set(t.x, t.y + 1.0, t.z);
-  camera.position.copy(controls.target).addScaledVector(dir, innerWidth < innerHeight ? 30 : 22);
+  camMode = 'follow';
+  controls.enablePan = false;
+  controls.minDistance = 4;
+  controls.maxDistance = 45;
+  controls.minPolarAngle = 0.3;
+  controls.maxPolarAngle = 1.3;
+  const t = headOf(player);
+  const back = player.yaw + Math.PI, e = FOLLOW.elev, d = FOLLOW.dist();
+  controls.target.copy(t);
+  camera.position.set(t.x + Math.sin(back) * Math.cos(e) * d, t.y + Math.sin(e) * d, t.z + Math.cos(back) * Math.cos(e) * d);
   controls.update();
+}
+function zoomBy(f) {
+  const off = new THREE.Vector3().subVectors(camera.position, controls.target);
+  const len = THREE.MathUtils.clamp(off.length() * f, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
+  lastTouch = performance.now();
+}
+controls.addEventListener('start', () => { lastTouch = performance.now(); });
+controls.addEventListener('end', () => { lastTouch = performance.now(); });
+function followCamera(dt) {
+  if (camMode !== 'follow' || !player) return;
+  const want = headOf(player);
+  const step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 9));
+  controls.target.add(step);
+  camera.position.add(step);                     // keep the same angle and distance: no jumps, no drift
+  if (player.move > 0.5 && performance.now() - lastTouch > 1800) {   // swing round behind while walking
+    const off = new THREE.Vector3().subVectors(camera.position, controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    const behind = player.yaw + Math.PI;
+    let dA = Math.atan2(Math.sin(behind - sph.theta), Math.cos(behind - sph.theta));
+    sph.theta += dA * (1 - Math.exp(-dt * 0.9));
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
+  }
+}
+function seeThroughUpdate() {
+  if (camMode !== 'follow' || !player) { SEE_U.uRadius.value = 0; SEE_U.uNear.value = 0; return; }
+  const head = headOf(player);
+  const v = head.clone().project(camera), size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  SEE_U.uPlayer.value.set((v.x + 1) / 2 * size.x, (v.y + 1) / 2 * size.y);
+  SEE_U.uDepth.value = -head.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  const dist = camera.position.distanceTo(head);
+  SEE_U.uRadius.value = size.y * 0.13 * THREE.MathUtils.clamp(13 / dist, 0.55, 1.6);
+  SEE_U.uNear.value = Math.min(dist * 0.55, 7);
 }
 
 const HOME = { pos: new THREE.Vector3(-150, 175, 235), target: new THREE.Vector3(10, 4, -5) };
 function islandView() {
+  camMode = 'free';
+  controls.enablePan = true;
+  controls.maxDistance = 820;
+  controls.minPolarAngle = 0;
+  controls.maxPolarAngle = 1.38;
   const k = Math.max(1, 1.35 / (innerWidth / innerHeight));
   camera.position.copy(HOME.pos).sub(HOME.target).multiplyScalar(Math.min(k, 2.3)).add(HOME.target);
   controls.target.copy(HOME.target);
   controls.update();
 }
 const resetView = playerView;
-controls.minDistance = 6;
 islandView();
+document.getElementById('zoomIn').addEventListener('click', () => zoomBy(0.75));
+document.getElementById('zoomOut').addEventListener('click', () => zoomBy(1.33));
 document.getElementById('reset').addEventListener('click', playerView);
 document.getElementById('island').addEventListener('click', islandView);
 
@@ -1536,10 +1620,7 @@ function tick(dt) {
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer());
-    // camera follows the player: move target and camera by the same step
-    const d = new THREE.Vector3().subVectors(player.obj.position, last);
-    const near = controls.target.distanceTo(player.obj.position) < 40;
-    if (near) { controls.target.add(d); camera.position.add(d); }
+    followCamera(dt);
     for (const w of walkers) {
       if (!w.npc) continue;
       if (!w.stay && !w.target && (w.idleT -= dt) < 0) {   // villagers potter about the camp
@@ -1568,11 +1649,29 @@ function tick(dt) {
     if (b.roof) b.roof.visible = !inside;
   }
   marker.material.opacity *= 0.985;
+  seeThroughUpdate();
 }
 
 spawnPeople().then(() => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=forest/.test(location.search)) {              // test: stand in a dense clump of tall trees
+    let best = null;
+    for (const [, t] of treeById) {
+      if (t.sl.hidden) continue;
+      let n = 0;
+      for (const [, u] of treeById) if (Math.abs(u.sl.x - t.sl.x) < 9 && Math.abs(u.sl.y - t.sl.y) < 9) n++;
+      if (!best || n > best.n) best = { n, t };
+    }
+    for (let k = 0; k < 40; k++) {
+      const a = k * 0.7, r = 1.5 + k * 0.15, x = best.t.sl.x + Math.cos(a) * r, y = best.t.sl.y + Math.sin(a) * r;
+      if (!blocked(x, y, heightAt(x, y).h)) { player.x = x; player.y = y; break; }
+    }
+    player.place();
+    playerView();
+    run(0.5).then(() => console.log('FOREST trees around: ' + best.n));
+    return;
+  }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
   if (view) {                                              // test views: low angle at a building

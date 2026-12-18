@@ -52,6 +52,12 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Build a hut anywhere: placement preview, rules for good spots, levelled site, trees cleared, goes up in 20 s, everyone sees it
 - [x] Solo mode when the server can't be reached (the artifact preview): same rules, saved in the browser
 
+### Camera
+- [x] Follow camera: closer, lower, smooth, swings behind while walking
+- [x] Phone gestures: one finger turns, pinch zooms; + and - buttons
+- [x] See-through: trees and walls fade so your villager is never hidden
+- [x] Typing your name works (walking keys ignored while typing)
+
 ### Setup
 - [x] GitHub repo `Axofox/together-`, work on `claude/` branches
 - [x] Main has everything up to the tavern, hut and ground fix (merged)

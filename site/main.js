@@ -403,6 +403,7 @@ function buildTerrain() {
   mesh.castShadow = true;
   scene.add(mesh);
   terrainMesh = mesh;
+  mesh.name = "terrain";
   return { x0, x1, y0, y1 };
 }
 
@@ -417,6 +418,7 @@ function buildSea(bounds) {
     color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
   }));
   sea.receiveShadow = true;
+  sea.name = 'sea';
   scene.add(sea);
   return sea;
 }
@@ -453,6 +455,7 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, MAT2);
+  m.name = 'ribbon';
   m.receiveShadow = true;
   scene.add(m);
 }
@@ -1069,7 +1072,7 @@ async function placeBuilding(st) {
     const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 0.4));
     for (let k = 0; k <= n; k++) {
       const [ix, iy] = localToIsland(o, x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n);
-      addObstacle(ix, iy, 0.22);
+      addObstacle(ix, iy, 0.22, 'wall');
     }
   }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(fp[2] - fp[0], fp[3] - fp[1]).rotateX(-Math.PI / 2),
@@ -1099,11 +1102,11 @@ async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null, atY 
     const n = Math.ceil(len / wid);
     for (let k = 0; k < n; k++) {
       const p = c.clone().addScaledVector(axis, ((k + 0.5) / n - 0.5) * len);
-      addObstacle(p.x, -p.z, wid * 0.5);
+      addObstacle(p.x, -p.z, wid * 0.5, 'prop');
     }
   } else {
     const c = mid.clone().setY(0).applyAxisAngle(Y, yaw).add(o.position);
-    addObstacle(c.x, -c.z, blockR ?? Math.max(0.4, Math.min(2.2, len * 0.45)));
+    addObstacle(c.x, -c.z, blockR ?? Math.max(0.4, Math.min(2.2, len * 0.45)), 'prop');
   }
   addGlowLights(o);
   return o;
@@ -1229,7 +1232,7 @@ function profileForm({ first, name = '', look = 1 }) {
 function askName() {
   const saved = WORLD.savedName();
   let look = (() => { try { return +JSON.parse(localStorage.getItem('together.look')) || 1; } catch { return 1; } })();
-  if (saved || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
+  if (saved || /[?&](demo|export)/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
   return profileForm({ first: true, look });
 }
 async function editProfile() {
@@ -1871,6 +1874,80 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/export=godot/.test(location.search)) {              // tool: hand the island to the Godot version (godot/tools/export_island.js)
+    const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+    const ex = new GLTFExporter();
+    const glb = async (obj) => { const buf = await ex.parseAsync(obj, { binary: true }); let b = '', u = new Uint8Array(buf);
+      for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(b); };
+    const skip = new Set([...buildings.map(b => b.obj), ...walkers.map(w => w.obj), ...walkers.map(w => w.blob), ...instanced]);
+    const world = new THREE.Scene();
+    for (const o of scene.children) {
+      if (skip.has(o) || o.isLight || o.isSprite) continue;
+      const c = o.clone();
+      const drop = [];
+      c.traverse(n => { if (n.isSprite || (n.isMesh && (n.material?.visible === false || !n.visible))) drop.push(n); });
+      drop.forEach(n => n.parent && n.parent.remove(n));
+      let has = false; c.traverse(n => { if (n.isMesh) has = true; });
+      if (has) world.add(c);
+    }
+    const T0 = performance.now(), tl = (k) => console.log('GODOT step ' + k + ' ' + Math.round(performance.now() - T0) + ' ms');
+    tl('start');
+    const out = { world: await glb(world), kinds: [] };
+    tl('world');
+    for (const m of instanced) {
+      const one = new THREE.Mesh(m.geometry, m.material);
+      const xf = [], col = [];
+      const M = new THREE.Matrix4(), S = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), cc = new THREE.Color();
+      for (let i = 0; i < m.count; i++) {
+        m.getMatrixAt(i, M); M.decompose(P, Q, S);
+        if (S.x < 0.01) continue;                              // cut trees
+        xf.push(...M.elements); if (m.instanceColor) { m.getColorAt(i, cc); col.push(+cc.r.toFixed(3)); } else col.push(1);
+      }
+      out.kinds.push({ mesh: await glb(one), xf, col });
+    }
+    tl('kinds');
+    const W = (x, y) => [+x.toFixed(2), +(-y).toFixed(2)];   // island (x, y) -> world (x, z)
+    const obst = [];
+    for (const list of grid.values()) for (const [x, y, r, tag] of list) if (tag !== 'wall' && tag !== 'prop') obst.push([...W(x, y), +r.toFixed(2), tag || '', +groundAt(x, y).toFixed(2)]);
+    const segD = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+      return Math.hypot(px - ax - vx * t, py - ay - vy * t); };
+    const decks = (L.spots || []).filter(sp => sp.kind === 'bridge' || sp.kind === 'fishing spot');
+    const onDeck = (x, y) => decks.some(sp => { const a = sp.rot * Math.PI / 180, u = (x - sp.x) * Math.cos(a) + (y - sp.y) * Math.sin(a), v = -(x - sp.x) * Math.sin(a) + (y - sp.y) * Math.cos(a);
+      return sp.kind === 'bridge' ? Math.abs(u) < 5.6 && Math.abs(v) < 1.7 : u > -1.2 && u < 4.5 && Math.abs(v) < 1.7; });
+    const wet = (x, y) => heightAt(x, y).h < 0.55 || (!onDeck(x, y) && L.streams.some(st => st.some((p, i) => i && segD(x, y, ...st[i - 1], ...p) < 1.6)));
+    // water you can't walk into: 0.5 m cells, only the ones next to land, merged into runs per row
+    const S2 = 0.5, xs = L.coast.map(p => p[0]), ys = L.coast.map(p => p[1]);
+    const x0 = Math.min(...xs) - 3, x1 = Math.max(...xs) + 3, y0 = Math.min(...ys) - 3, y1 = Math.max(...ys) + 3;
+    const nx = Math.ceil((x1 - x0) / S2), ny = Math.ceil((y1 - y0) / S2), wm = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) wm[j * nx + i] = wet(x0 + (i + 0.5) * S2, y0 + (j + 0.5) * S2) ? 1 : 0;
+    tl('mask');
+    const water = [];
+    for (let j = 0; j < ny; j++) {
+      let run = null;
+      for (let i = 0; i <= nx; i++) {
+        let edge = false;
+        if (i < nx && wm[j * nx + i]) for (let dj = -3; dj <= 3 && !edge; dj++) for (let di = -3; di <= 3; di++) {
+          const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < nx && b < ny && !wm[b * nx + a]) { edge = true; break; } }
+        if (edge) { if (!run) run = [i, i]; else run[1] = i; }
+        else if (run) { water.push([+(x0 + run[0] * S2).toFixed(2), +(x0 + (run[1] + 1) * S2).toFixed(2), ...W(0, y0 + j * S2).slice(1), +(-(y0 + (j + 1) * S2)).toFixed(2)]); run = null; }
+      }
+    }
+    out.data = {
+      buildings: buildings.map(b => ({ name: b.obj.userData.placed, m: b.obj.matrixWorld.elements.map(v => +v.toFixed(4)) })),
+      obstacles: obst, water,
+      decks: decks.map(sp => {
+        const a = sp.rot * Math.PI / 180, at = (t) => groundAt(sp.x + Math.cos(a) * t, sp.y + Math.sin(a) * t);
+        if (sp.kind === 'bridge') return { kind: sp.kind, x: sp.x, z: -sp.y, rot: sp.rot, y: groundUnder(sp.x, sp.y, 1.5),
+          top: Math.max(at(-5), at(5)) + 0.35 + 0.08, foot: [at(-7.8), at(7.8)] };
+        return { kind: sp.kind, x: sp.x, z: -sp.y, rot: sp.rot, y: groundUnder(sp.x, sp.y, 1.5),
+          top: groundUnder(sp.x, sp.y, 1.5) + 0.15 + 0.42, foot: [at(-2.8)] };
+      }),
+      spawn: [+player.x.toFixed(2), +player.obj.position.y.toFixed(2), +(-player.y).toFixed(2)],
+    };
+    window.__godot = out;
+    console.log('GODOT ready ' + water.length + ' water strips, ' + obst.length + ' obstacles, ' + out.kinds.length + ' kinds');
+    return;
+  }
   if (/demo=closeup/.test(location.search)) {              // test: feet and shadow, close and low, on a slope
     player.walkTo(player.x - 30, player.y + 14);
     await run(5);

@@ -82,6 +82,11 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Walk on the bridge deck and the fishing platform
 - [x] Villagers push apart instead of overlapping
 
+## Godot test (branch claude/godot-test)
+- [x] Island, trees, buildings and villager in Godot 4.8, real collisions (walls, water, railings), door, ramps onto bridge and platform
+- [x] Web build at /godot/
+- [ ] Tina tries it on her laptop and phone, then we decide: move to Godot or stay on the web version
+
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut

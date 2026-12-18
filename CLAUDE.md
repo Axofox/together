@@ -17,6 +17,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Camera: follow mode (locked on your villager, swings behind while walking, no pan) and free mode (Island button). Trees, buildings and props use the `SEE` material: they fade near the camera and in a circle around your villager (`seeThroughUpdate`). People stay solid.
 - Villager: tap your name (`#meBtn`) to rename or change look (`WORLD.rename`); Actions sheet for emotes (`EMOTE_TIME`) and speech bubbles (`say`), sent to friends as `act` broadcasts; How to play (`showHelp`) builds the rules from `RULES`.
 - Play test modes: `?demo=forest` (stand in a dense clump, checks the see-through), `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).
+- Godot test: `godot/` (Godot 4.8, Compatibility renderer). See `godot/README.md`. Web build in `site/godot/` (open `/godot/` on the site).
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:

@@ -2214,7 +2214,9 @@ function bigTreeGeom() {                      // an ancient village tree: squat 
     const a = rr(0, 6.28), y = rr(1.2, 5.5);
     parts.push(paint(at(lumpy(new THREE.IcosahedronGeometry(rr(0.45, 0.75), 0), 0.12), Math.cos(a) * 1.75, y, Math.sin(a) * 1.75), TD, 0.06));
   }
-  parts.push(paint(at(new THREE.CylinderGeometry(0.75, 0.9, 1.7, 7).scale(1, 1, 0.35), 0, 0.85, 1.95), new THREE.Color('#2a1e17'), 0.02));   // the hollow at the foot
+  const HOL = new THREE.Color('#3d2b20');                                 // a small arched hollow, sunk into the bark
+  parts.push(paint(at(new THREE.CylinderGeometry(0.42, 0.5, 1.0, 7).scale(1, 1, 0.3), 0, 0.55, 1.5), HOL, 0.04));
+  parts.push(paint(at(new THREE.SphereGeometry(0.42, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 0.3), 0, 1.05, 1.5), HOL, 0.04));
   for (let k = 0; k < 9; k++) {                                            // thick buttress roots
     const a = k / 9 * Math.PI * 2 + 0.2, r = rr(3.6, 4.8);
     parts.push(limb(Math.cos(a) * 1.3, 1.2, Math.sin(a) * 1.3, Math.cos(a) * r, -0.25, Math.sin(a) * r, 0.75, 0.15, k % 2 ? T : TD));
@@ -2456,7 +2458,7 @@ function addPlace(name, x, y, opts = {}) {
 }
 function buildPlaces() {
   const T = tavernB.obj;
-  addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -5));
+  addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -10));   // at the edge, clear of the big tree's roots
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
   addPlace(STREET + ' (building plots)', ...districtXY(-4, 0));
   if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
@@ -3030,8 +3032,8 @@ spawnPeople().then(async () => {
     return;
   }
   if (/demo=bigtree/.test(location.search)) {              // test: the village tree from the ground
-    const st = SQUARE.site, [x, y] = siteToIsland(st, 0, -15), h = st.level;
-    camMode = 'free'; controls.target.set(st.x, h + 6, -st.y); camera.position.set(x, h + 3, -y); controls.update();
+    const st = SQUARE.site, h = st.level, a = st.yaw;
+    camMode = 'free'; controls.target.set(st.x, h + 1.5, -st.y); camera.position.set(st.x + Math.sin(a) * 9, h + 2.5, -st.y + Math.cos(a) * 9); controls.update();
     window.__shot1 = true;
     return;
   }

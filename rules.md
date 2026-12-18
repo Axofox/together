@@ -16,6 +16,8 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 - **Decided:** No forest zone. Trees grow in **scattered natural clumps** and **regrow** after cutting.
 - **Decided:** **Tina defines the roads and mountains** herself (`layout/tina_map.json`). The generator makes the coast, tree clumps, rocks, meadows, streams and islets around them. Current roads and mountains are placeholders.
 - **Decided:** Players can **place roads** too, wherever they like. Tina's roads are only the starting ones.
+- **Decided:** Trees **don't block building**. Players can build where trees stand, and the trees get cleared.
+- **Proposal:** Cleared trees drop their wood into the builder's inventory, so clearing land pays a little.
   - Building snaps to a 1 m grid.
   - The whole island stays visible as one place (no loading screens). The game streams detail by distance.
 - **Decided:** Players can **build**, and can **go inside** the buildings they built.

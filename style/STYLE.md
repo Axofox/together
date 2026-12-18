@@ -5,6 +5,12 @@ This is the locked look. Every asset follows it. Change it only on purpose, and 
 References: `style/references/world-diorama.png` (world, nature) and `style/references/characters-blocky.png` (people).
 Proof renders: `renders/style_test.png`, `renders/characters_test.png`.
 
+## Originality (Decided)
+
+- The references set the **style only**. Never copy them: no reproducing their compositions, characters, props or layouts.
+- Every asset and scene is an original design: randomised shapes, proportions, colour picks and layouts, built from seeds, all inside the rules below.
+- The small diorama in `renders/style_test.png` is a style test, not the world.
+
 ## In one line
 
 Faceted low poly world plus chunky blocky people, flat matte colours, soft warm studio light, cosy and slightly toy-like.

@@ -14,6 +14,12 @@ Builds assets for the Together game in the locked style: faceted low poly world,
 3. In scripts: `sys.path.insert(0, "tools")` then `import lowpoly as lp`. `import bpy` must come before `bmesh` and `mathutils`, and `lowpoly` already does this.
 4. Scenes live in `scenes/`, renders in `renders/`, finished GLBs in `assets/<category>/`.
 
+## Originality
+
+- `style/references/` shows the style only. Never copy a reference image's composition, characters or props.
+- Generate original designs: randomise shapes, proportions, colour picks and placement with seeds, inside the style rules.
+- The game world is a big island. Small diorama tiles are only for check renders.
+
 ## How to build
 
 - Use `lp.Prop(name, seed)` and add parts: `box`, `cyl`, `cone`, `blob`. Then call `.build(loc)`. Every part gets its colour as it is added. See the together-texturing skill.

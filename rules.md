@@ -8,6 +8,8 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 
 - **Decided:** Everyone lives on **one shared island**.
 - **Decided:** Medieval era.
+- **Decided:** The island is **big**, a real world to explore, not a small diorama tile. The test render was only a style sample.
+- **Proposal:** Room for 10 homes with yards, the tavern and village square, workplaces, a forest, a quarry, farmland, a beach and the castle hill, with walking distances short enough to feel cosy.
 - **Decided:** Players can **build**, and can **go inside** the buildings they built.
 - **Proposal:** Only some buildings get interiors at first: your home, the tavern, and one workplace per job. The rest stay outside-only until later.
 

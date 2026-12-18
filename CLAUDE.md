@@ -9,6 +9,8 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:
+- References set the style only. Never copy the reference art: every asset and layout is an original, seeded, randomised design in that style.
+- The island is big. Small dioramas are only for style tests.
 - Tina works from her phone. Show renders, keep replies short, no em dashes.
 - Look at every render before calling an asset done.
 - Work on `claude/` branches. Merge only when Tina says so.

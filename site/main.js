@@ -56,6 +56,7 @@ function mountainH(m, x, y) {
 // Give every triangle of a non-indexed geometry one colour with a little jitter.
 function paint(geom, color, jitter = 0.05, topColor = null, topMin = 0.75) {
   const g = geom.index ? geom.toNonIndexed() : geom;
+  if (g.attributes.uv) g.deleteAttribute('uv');      // painted parts don't use textures; same attributes everywhere so they merge
   g.computeVertexNormals();
   const n = g.attributes.normal, cols = new Float32Array(g.attributes.position.count * 3);
   const tmp = new THREE.Color();
@@ -562,7 +563,8 @@ const lighten = (c, k) => c.clone().lerp(new THREE.Color('#fff6dc'), k);
 const TREE_COL = { oak: new THREE.Color('#7fae4a'), round: new THREE.Color('#94b955'), birch: new THREE.Color('#a9c464'),
   cypress: new THREE.Color('#5f8a45'), fir: new THREE.Color('#5d9a3e'), trunk: new THREE.Color('#9a6b4c'), birchBark: new THREE.Color('#ece6da') };
 function lumpy(g, amt) {                      // nudge shared corners so a clump looks hand-made, without cracks
-  g = mergeVertices(g);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');   // or the corners don't count as shared and faces drift apart
+  g = mergeVertices(g, 1e-4);
   const p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + rr(-amt, amt)); p.setXYZ(i, v.x, v.y, v.z); }
   return g;
@@ -612,7 +614,8 @@ function pineGeom() {                          // fir: many thin tiers with star
   const n = 10;
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1), rad = 2.3 * (1 - t * 0.85), y = 1.4 + t * 7.0;
-    const g = mergeVertices(new THREE.ConeGeometry(rad, 0.9, 10, 1));
+    const cg = new THREE.ConeGeometry(rad, 0.9, 10, 1); cg.deleteAttribute('normal'); cg.deleteAttribute('uv');
+    const g = mergeVertices(cg, 1e-4);
     const p = g.attributes.position;
     for (let j = 0; j < p.count; j++) {
       if (p.getY(j) > 0) continue;                                         // rim: alternate long points and short dips

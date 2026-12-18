@@ -1,0 +1,11 @@
+{
+  "_help": "Tina's hand-made parts of the island. Metres, origin = island centre, +x east, +y north. Land is about 320 x 240 m (x -160..160, y -120..120). The generator does everything else (coast, trees, rocks) around these. The values below are placeholders until Tina draws her own.",
+  "mountains": [
+    {"name": "the mountain", "x": 72, "y": 38, "rx": 46, "ry": 32, "rot": 25, "height": 38},
+    {"name": "small hill", "x": -95, "y": -48, "rx": 20, "ry": 14, "rot": -10, "height": 9}
+  ],
+  "roads": [
+    {"name": "old road", "width": 4, "pts": [[-138, 12], [-96, 22], [-58, 6], [-22, 14], [12, -6], [38, 4], [52, 20]]},
+    {"name": "beach track", "width": 3, "pts": [[-22, 14], [-30, -22], [-12, -58], [14, -86], [22, -104]]}
+  ]
+}

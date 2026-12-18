@@ -6,6 +6,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Style lock: `style/STYLE.md` (read before making any asset)
 - Props to build: `props.md` (tick items when the GLB exists)
 - Blender toolkit: `tools/lowpoly.py` (`pip install --break-system-packages bpy`, runs headless)
+- Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:

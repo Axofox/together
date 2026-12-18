@@ -2200,31 +2200,56 @@ function pointersUpdate(dt) {
 }
 
 // ---------------------------------------------------------------- the square: a well in the middle, benches to sit and chat
+function bigTreeGeom() {                      // the village tree: thick trunk, roots, wide branches, a huge lumpy crown
+  const T = TREE_COL.trunk, col = new THREE.Color('#86b24c'), parts = [limb(0, -0.3, 0, 0.3, 6.2, 0.1, 1.25, 0.75, T)];
+  for (let k = 0; k < 6; k++) {                                            // roots spreading over the ground
+    const a = k / 6 * Math.PI * 2 + 0.3, r = rr(2.2, 3.0);
+    parts.push(limb(Math.cos(a) * 0.6, 0.6, Math.sin(a) * 0.6, Math.cos(a) * r, -0.15, Math.sin(a) * r, 0.42, 0.12, T));
+  }
+  const tips = [];
+  for (let k = 0; k < 6; k++) {                                            // branches
+    const a = k / 6 * Math.PI * 2 + 0.6, r = rr(4.2, 5.4), y = rr(9.5, 11.5);
+    tips.push([Math.cos(a) * r, y, Math.sin(a) * r]);
+    parts.push(limb(0.3, 5.4, 0.1, Math.cos(a) * r * 0.8, y - 1.2, Math.sin(a) * r * 0.8, 0.5, 0.18, T));
+  }
+  for (const [x, y, z] of tips) parts.push(clump(x, y + 0.8, z, rr(3.0, 3.6), col, 0.85, 0.1));
+  parts.push(clump(0.3, 14.0, 0, 4.4, col, 0.8, 0.1), clump(-2.2, 12.6, 2.0, 3.3, col), clump(2.4, 12.8, -1.8, 3.4, col));
+  return { geom: mergeGeometries(parts), tips };
+}
 function buildSquare(st) {
   if (!st) return;
-  const g = new THREE.Group(), P = [];
-  for (let k = 0; k < 10; k++) {                                       // round stone well
-    const a = k / 10 * Math.PI * 2;
-    P.push(paint(at(box(0.62, 0.8, 0.35), Math.cos(a) * 1.05, 0.4, Math.sin(a) * 1.05, 0, -a + Math.PI / 2, Math.sin(k * 2.3) * 0.03), k % 3 ? C.rock : C.rock_dark, 0.06));
+  const g = new THREE.Group();
+  const { geom, tips } = bigTreeGeom();
+  const tree = new THREE.Mesh(geom, SEE);                                  // fades when it's between you and the camera
+  tree.castShadow = tree.receiveShadow = true;
+  g.add(tree);
+  const P = [];
+  for (let k = 0; k < 8; k++) {                                            // a round bench around the trunk
+    const a = k / 8 * Math.PI * 2;
+    P.push(paint(at(box(1.55, 0.1, 0.55), Math.cos(a) * 2.35, 0.5, Math.sin(a) * 2.35, 0, -a + Math.PI / 2, 0), C.plank, 0.06));
+    P.push(paint(at(box(0.12, 0.48, 0.12), Math.cos(a) * 2.6, 0.24, Math.sin(a) * 2.6), C.wood_dark, 0.04));
   }
-  P.push(paint(at(new THREE.CylinderGeometry(0.95, 0.95, 0.06, 10), 0, 0.62, 0), C.water, 0.02));
-  for (const x of [-1.1, 1.1]) P.push(paint(at(box(0.16, 2.2, 0.16), x, 1.1, 0), C.wood_dark, 0.04));
-  P.push(paint(at(box(2.5, 0.14, 0.14), 0, 2.15, 0), C.wood_dark, 0.04));
-  for (let i = 0; i < 5; i++) P.push(paint(at(box(0.55, 0.1, 1.7), -1.1 + i * 0.55, 2.55 - Math.abs(i - 2) * 0.18, 0, 0, 0, (i - 2) * 0.3), i % 2 ? new THREE.Color('#c46a4a') : new THREE.Color('#a9553b'), 0.05));
-  P.push(paint(at(new THREE.CylinderGeometry(0.22, 0.18, 0.3, 7), 0.3, 1.6, 0), C.trunk, 0.05));   // bucket on the rope
-  for (const [lx, ly, rot] of [[-4.2, 3.6, 0.6], [4.2, 3.6, -0.6], [-4.2, -3.6, -0.6], [4.2, -3.6, 0.6]]) {   // benches round the well
+  for (const [lx, ly, rot] of [[-6.5, 5.5, 0.7], [6.5, 5.5, -0.7], [-6.5, -5.5, -0.7], [6.5, -5.5, 0.7]]) {   // benches further out
     const b = [paint(at(box(1.9, 0.1, 0.5), 0, 0.48, 0), C.plank, 0.06), paint(at(box(0.12, 0.45, 0.45), -0.75, 0.22, 0), C.wood_dark), paint(at(box(0.12, 0.45, 0.45), 0.75, 0.22, 0), C.wood_dark)];
     P.push(at(mergeGeometries(b), lx, 0, -ly, 0, rot, 0));
   }
-  const m = new THREE.Mesh(mergeGeometries(P), SEE);
-  m.castShadow = m.receiveShadow = true;
-  g.add(m);
+  const bench = new THREE.Mesh(mergeGeometries(P), SEE);
+  bench.castShadow = bench.receiveShadow = true;
+  g.add(bench);
+  const glow = new THREE.MeshBasicMaterial({ color: '#ffd27a' });          // lanterns hanging from the branches
+  tips.forEach(([x, y, z], i) => {
+    if (i % 2) return;
+    const hx = x * 0.62, hz = z * 0.62, hy = y - 2.6;
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.4, 0.03), MAT); rope.position.set(hx, hy + 0.9, hz); g.add(rope);
+    const lamp = new THREE.Mesh(paint(at(box(0.32, 0.4, 0.32), 0, 0, 0), C.iron, 0.04), MAT); lamp.position.set(hx, hy, hz); g.add(lamp);
+    const light = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.22), glow); light.position.set(hx, hy, hz); light.scale.set(1.02, 1, 1.02); g.add(light);
+  });
   g.position.set(st.x, st.level, -st.y);
   g.rotation.y = st.yaw;
   scene.add(g);
   const [wx, wy] = siteToIsland(st, 0, 0);
-  addObstacle(wx, wy, 1.5, 'prop');
-  for (const [lx, ly] of [[-4.2, 3.6], [4.2, 3.6], [-4.2, -3.6], [4.2, -3.6]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
+  addObstacle(wx, wy, 1.6, 'prop');                                        // the trunk (the round bench sits around it)
+  for (const [lx, ly] of [[-6.5, 5.5], [6.5, 5.5], [-6.5, -5.5], [6.5, -5.5]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
 }
 
 // ---------------------------------------------------------------- the district: a named street with building plots

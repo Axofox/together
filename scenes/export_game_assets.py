@@ -49,6 +49,8 @@ lp.reset()
 lp.export_glb(os.path.join(ROOT, "assets", "props", "hearth.glb"), [lp.hearth((0, 0, 0), seed=1)])
 lp.reset()
 lp.export_glb(os.path.join(ROOT, "assets", "props", "barrel.glb"), [lp.barrel((0, 0, 0))])
+lp.reset()
+lp.export_glb(os.path.join(ROOT, "assets", "props", "storehouse.glb"), [lp.storehouse((0, 0, 0), seed=5)])
 
 # write every model the game uses into the web folder as glTF JSON
 for old in glob.glob(os.path.join(ROOT, "site", "assets", "*", "*.glb")):

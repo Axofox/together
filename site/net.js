@@ -1,0 +1,179 @@
+// Together: network layer.
+// Online: Supabase (database functions for anything that moves coins or goods,
+// Realtime broadcast for positions and actions, presence for who's here,
+// database change feeds for trees, buildings and the storehouse).
+// Offline (no network, or the artifact preview): the same rules, run locally and
+// saved in this browser, so the game is always playable solo.
+import { createClient } from './vendor/supabase.js';
+
+export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
+export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000 };
+
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem('together.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('together.' + k, JSON.stringify(v)); } catch { /* storage off: fine */ } },
+};
+const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+}
+
+class Emitter {
+  constructor() { this.h = {}; }
+  on(e, f) { (this.h[e] ||= []).push(f); return this; }
+  emit(e, ...a) { (this.h[e] || []).forEach(f => f(...a)); }
+}
+
+// ---------------------------------------------------------------- shared shape
+// world: { online, village: {wood}, cut: Map(tree -> cutAt ms), buildings: [{id, kind, x, y, yaw, doneAt}] }
+export async function loadWorld() {
+  const id = store.get('id') || rid(8), secret = store.get('secret') || rid(16);
+  store.set('id', id); store.set('secret', secret);
+  try {
+    const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+    const [v, c, b] = await withTimeout(Promise.all([
+      sb.from('village').select('wood').eq('id', 1).single(),
+      sb.from('cut_trees').select('tree,cut_at'),
+      sb.from('buildings').select('id,kind,x,y,yaw,done_at'),
+    ]), 4000);
+    if (v.error || c.error || b.error) throw v.error || c.error || b.error;
+    return new OnlineWorld(sb, id, secret, v.data, c.data, b.data);
+  } catch (e) {
+    return new OfflineWorld(id, secret, String(e.message || e));
+  }
+}
+
+// ---------------------------------------------------------------- online
+class OnlineWorld extends Emitter {
+  constructor(sb, id, secret, village, cut, buildings) {
+    super();
+    Object.assign(this, { sb, id, secret, online: true });
+    this.village = { wood: village.wood };
+    this.cut = new Map(cut.map(r => [r.tree, Date.parse(r.cut_at)]));
+    this.buildings = buildings.map(b => ({ ...b, doneAt: Date.parse(b.done_at) }));
+    this.me = null;
+    this.peers = new Map();
+  }
+  savedName() { return store.get('name'); }
+  async join(name, look, x, y) {
+    store.set('name', name); store.set('look', look);
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: x, p_y: y });
+    if (error) throw new Error(error.message);
+    this.me = data[0];
+    this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
+      .on('broadcast', { event: 'pos' }, ({ payload }) => this.emit('peer', payload))
+      .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
+      .on('presence', { event: 'sync' }, () => {
+        const here = this.channel.presenceState();
+        for (const pid of [...this.peers.keys()]) if (!here[pid]) { this.peers.delete(pid); this.emit('leave', pid); }
+        for (const [pid, metas] of Object.entries(here)) {
+          if (pid === this.id) continue;
+          const m = metas[0];
+          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, x: m.x, y: m.y, yaw: 0 }); }
+        }
+        this.emit('count', Object.keys(here).length);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cut_trees' }, ({ new: r }) => {
+        if (r && r.tree != null) { this.cut.set(r.tree, Date.parse(r.cut_at)); this.emit('tree', r.tree); }
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'village' }, ({ new: r }) => {
+        this.village.wood = r.wood; this.emit('village', this.village);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buildings' }, ({ new: r }) => {
+        if (this.buildings.some(b => b.id === r.id)) return;
+        const b = { ...r, doneAt: Date.parse(r.done_at) };
+        this.buildings.push(b); this.emit('building', b);
+      });
+    await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
+    await this.channel.track({ name: this.me.name, look: this.me.look, x, y });
+    return this.me;
+  }
+  sendPos(p) {            // a few times a second while moving
+    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, ...p } });
+  }
+  sendAct(act, extra = {}) { this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
+  savePos(x, y) { this.sb.rpc('save_position', { p_id: this.id, p_secret: this.secret, p_x: x, p_y: y }).then(() => {}); }
+  async chop(tree) {
+    const { data, error } = await this.sb.rpc('chop_tree', { p_id: this.id, p_secret: this.secret, p_tree: tree });
+    if (!error && data) { this.me.carrying = 'wood'; this.cut.set(tree, Date.now()); }
+    return !error && data;
+  }
+  async deliver() {
+    const { data, error } = await this.sb.rpc('deliver', { p_id: this.id, p_secret: this.secret });
+    if (error || data == null) return null;
+    this.me.coins = data; this.me.carrying = null;
+    return data;
+  }
+  async drink() {
+    const { data, error } = await this.sb.rpc('buy_drink', { p_id: this.id, p_secret: this.secret });
+    if (error || data == null) return null;
+    this.me.coins = data;
+    return data;
+  }
+  async build(kind, x, y, yaw) {
+    const { data, error } = await this.sb.rpc('build', { p_id: this.id, p_secret: this.secret, p_kind: kind, p_x: x, p_y: y, p_yaw: yaw });
+    if (error) throw new Error(error.message);
+    this.me.coins -= RULES.hutCoins;
+    const b = { ...data, doneAt: Date.parse(data.done_at) };
+    if (!this.buildings.some(o => o.id === b.id)) this.buildings.push(b);
+    return b;
+  }
+}
+
+// ---------------------------------------------------------------- offline (solo, saved in this browser)
+class OfflineWorld extends Emitter {
+  constructor(id, secret, why) {
+    super();
+    Object.assign(this, { id, secret, online: false, why });
+    const s = store.get('solo', {});
+    this.village = { wood: s.wood ?? 0 };
+    this.cut = new Map(s.cut || []);
+    this.buildings = s.buildings || [];
+    this.me = null;
+    this.peers = new Map();
+  }
+  savedName() { return store.get('name'); }
+  persist() {
+    store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, me: this.me });
+  }
+  async join(name, look, x, y) {
+    store.set('name', name); store.set('look', look);
+    const old = store.get('solo', {}).me;
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null };
+    if (!old) { this.me.x = x; this.me.y = y; }
+    this.persist();
+    this.emit('count', 1);
+    return this.me;
+  }
+  sendPos() {}
+  sendAct() {}
+  savePos(x, y) { if (this.me) { this.me.x = x; this.me.y = y; this.persist(); } }
+  async chop(tree) {
+    const at = this.cut.get(tree);
+    if (this.me.carrying || (at && Date.now() - at < RULES.regrowMs)) return false;
+    this.cut.set(tree, Date.now()); this.me.carrying = 'wood'; this.persist();
+    return true;
+  }
+  async deliver() {
+    if (this.me.carrying !== 'wood') return null;
+    this.me.carrying = null; this.me.coins += RULES.pay; this.village.wood += 1; this.persist();
+    this.emit('village', this.village);
+    return this.me.coins;
+  }
+  async drink() {
+    if (this.me.coins < RULES.drink) return null;
+    this.me.coins -= RULES.drink; this.persist();
+    return this.me.coins;
+  }
+  async build(kind, x, y, yaw) {
+    if (this.village.wood < RULES.hutWood) throw new Error(`The storehouse needs ${RULES.hutWood} wood`);
+    if (this.me.coins < RULES.hutCoins) throw new Error(`You need ${RULES.hutCoins} coins`);
+    this.me.coins -= RULES.hutCoins; this.village.wood -= RULES.hutWood;
+    const b = { id: rid(8), kind, x, y, yaw, doneAt: Date.now() + RULES.buildMs };
+    this.buildings.push(b); this.persist();
+    this.emit('village', this.village);
+    return b;
+  }
+}

@@ -75,6 +75,16 @@ Build → work → earn → spend → hang out → build more.
 - **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
 - **Proposal:** 5 house levels: Hut, Cottage, Timber house, Stone house, Manor. Each upgrade costs coins plus materials.
 
+## Numbers in the game now (Proposal, easy to change)
+
+These are live in the first playable version (`RULES` in `site/net.js` and the database functions). Change them freely.
+
+- **Start:** 20 coins.
+- **Chop a tree:** you carry 1 wood (hands full until you deliver). The tree leaves a stump and regrows after 20 minutes.
+- **Deliver to the storehouse:** +5 coins for you, +1 wood in the shared storehouse.
+- **A drink at the tavern:** 2 coins.
+- **Build a hut:** 30 coins from you and 10 wood from the shared storehouse. It goes up in about 20 seconds, on a levelled site, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
+
 ## Open questions
 
 1. Can a poor player catch up quickly enough, so being poor stays fun?

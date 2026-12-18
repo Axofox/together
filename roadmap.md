@@ -41,21 +41,29 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Starter village: tavern and hut on levelled pads, lanterns, two villagers who potter about
 - [x] Works on phone and desktop (WASD on desktop)
 
+### Friends and the first loop
+- [x] Supabase project `together` (Frankfurt): players, storehouse, cut trees, buildings, game rules as database functions
+- [x] Join with a name and a villager look; a secret key in your browser protects your coins
+- [x] See friends walk around live, names over heads, their chopping and drinking
+- [x] Your position, coins and what you carry are saved; you come back where you left off
+- [x] Chop a tree (stump, regrows in 20 min), carry the log, deliver to the storehouse for coins
+- [x] Buy a drink at the tavern bar
+- [x] Build a hut anywhere: placement preview, rules for good spots, levelled site, trees cleared, goes up in 20 s, everyone sees it
+- [x] Solo mode when the server can't be reached (the artifact preview): same rules, saved in the browser
+
 ### Setup
 - [x] GitHub repo `Axofox/together-`, work on `claude/` branches
-- [x] Main has everything up to walking (merged)
+- [x] Main has everything up to the tavern, hut and ground fix (merged)
 - [x] Island preview artifact in Claude, kept up to date
 - [x] Netlify project `together-island` created
 
 ## Waiting on Tina
-- [ ] Say "merge claude/buildings into main" (tavern, hut, ground fix)
 - [ ] Netlify: open together-island, Link repository, Axofox/together- (main). Then the game is live at a link
 - [ ] Draw the real roads and mountains (placeholders now)
 - [ ] Go through the Proposals in `rules.md`
 
 ## Next
-1. [ ] **Friends join:** Supabase project, simple login, see each other walk around live, names over heads
-2. [ ] **First loop:** chop a tree, carry wood to the storehouse, get coins, buy a drink at the tavern
-3. [ ] **Build anywhere:** pick a spot, place a hut, it gets built (uses the levelled-pad system)
-4. [ ] **Jobs:** first three jobs with shift timers
-5. [ ] More art: storehouse, house levels 2 to 5, clothes, interior kit
+1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
+2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut
+3. [ ] **Chat and emotes:** short messages over heads, wave and cheer buttons
+4. [ ] More art: house levels 2 to 5, clothes, interior kit, more trees to chop (pines vs leafy)

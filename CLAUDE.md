@@ -13,6 +13,8 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Walking: tap to walk with A* pathfinding over a 1 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach, `?demo=inside` walks into the tavern; all log `DEMO ...` to the console. `?demo=ground` logs a ground-contact report, `?demo=view-tavern` / `?demo=view-hut` show low-angle views.
 - Ground: building sites are levelled pads (cut and fill, `makeSite`, `padAt`); everything else stands on the real terrain triangles (`groundAt`, `groundUnder`). See STYLE.md, Standing on the ground.
 - Buildings: `tavern()` and `hut()` in `tools/lowpoly.py` are an empty with `shell` and `roof`; the empty's custom properties (walls, footprint, door) reach the game as glTF extras. The game turns walls into obstacles, adds an invisible floor to walk on, and hides the roof while you're inside (`placeBuilding` in `site/main.js`).
+- Network: `site/net.js`. Online = Supabase project `together` (id gchsnjqwenqoqnsjkjtz, Frankfurt), database functions `join_island`, `save_position`, `chop_tree`, `deliver`, `buy_drink`, `build` (each checks the player's secret); Realtime channel `island` for positions, actions and presence. Offline = same rules in the browser (the artifact preview can't reach Supabase). The cloud workspace can't reach supabase.co either: test game rules with SQL through the Supabase tools, and the game in solo mode.
+- Play test modes: `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:

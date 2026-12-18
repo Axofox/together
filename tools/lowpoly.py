@@ -1130,3 +1130,37 @@ def hearth(loc=(0, 0, 0), seed=0, rot_z=0.0):
     mug(p, (-0.6, -0.1, 1.72))
     p.cyl(0.08, 0.25, (0.6, -0.1, 1.845), col="cream", segments=6)  # candle on the mantle
     return p.build(loc, rot_z=rot_z)
+
+
+def storehouse(loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """Shared storehouse: open-fronted timber shed (front = -Y) with a lean-to
+    plank roof, plank back and side walls, firewood stacked inside, a few crates
+    and sacks. Players deliver wood at the open front."""
+    p = Prop("storehouse", seed)
+    r = p.rng
+    W, D, hf, hb = 4.6, 2.8, 2.6, 2.0
+    for x in (-W / 2, 0, W / 2):          # posts: taller at the front
+        p.box((0.18, 0.18, hf), (x, -D / 2, hf / 2), col="wood_dark", bevel=0.012)
+        p.box((0.18, 0.18, hb), (x, D / 2, hb / 2), col="wood_dark", bevel=0.012)
+    for x in (-W / 2, W / 2):
+        p.box((0.16, D, 0.14), (x, 0, hb - 0.1), col="wood_dark")
+    p.box((W + 0.2, 0.16, 0.16), (0, -D / 2, hf - 0.08), col="wood_dark")
+    p.box((W + 0.2, 0.16, 0.16), (0, D / 2, hb - 0.08), col="wood_dark")
+    for k in range(int(hb / 0.22)):        # back wall planks
+        p.box((W, 0.06, 0.21), (0, D / 2 + 0.1, 0.12 + k * 0.22), col="plank", jitter=0.08)
+    for x in (-W / 2 - 0.1, W / 2 + 0.1):  # side walls, lower half
+        for k in range(5):
+            p.box((0.06, D, 0.21), (x, 0, 0.12 + k * 0.22), col="plank", jitter=0.08)
+    ang = math.degrees(math.atan2(hf - hb, D))
+    for i in range(int((W + 0.6) / 0.3)):  # lean-to roof planks
+        p.box((0.29, D + 0.7, 0.06), (-W / 2 - 0.3 + 0.15 + i * 0.3, 0, (hf + hb) / 2 + 0.12),
+              rot=(-ang + r.uniform(-1, 1), 0, r.uniform(-0.6, 0.6)), col="wood", jitter=0.09)
+    for row in range(4):                   # firewood stacked inside
+        for i in range(7 - row):
+            x = -1.7 + i * 0.36 + row * 0.18
+            _log(p, 1.3, 0.15, (x, 0.45, 0.16 + row * 0.27), 90, col="trunk")
+    for (x, y, s) in ((1.6, 0.5, 0.5), (1.7, -0.2, 0.42)):
+        p.box((s, s, s), (x, y, s / 2), col="plank", bevel=0.015)
+    p.blob(0.28, (1.4, -0.75, 0.25), col="cream", scale=(1, 0.8, 1.1), subdiv=1, wobble=0.06, flat_bottom=True)
+    p.box((1.2, 0.8, 0.05), (-1.0, -D / 2 - 0.6, 0.02), col="earth", jitter=0.08)   # worn ground at the front
+    return p.build(loc, rot_z=rot_z)

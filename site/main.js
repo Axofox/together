@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadWorld, RULES } from './net.js';
 
 const PAL = {
   sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
@@ -20,6 +21,8 @@ const C = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, new THREE.C
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const rr = (a, b) => a + (b - a) * rand();
+// fixed pseudo-random number for a grid point: same every time, so the terrain can be rebuilt identically
+const hsh = (i, j, k = 0) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7 + 0.5) * 43758.5453; return v - Math.floor(v); };
 
 function insidePoly(x, y, poly) {
   let res = false;
@@ -304,6 +307,12 @@ function groundUnder(x, y, r) {
   return g;
 }
 function buildTerrain() {
+  if (terrainMesh) {                                         // rebuilding after a new building site
+    scene.remove(terrainMesh);
+    terrainMesh.geometry.dispose();
+    tris3.length = 0;
+    tgrid.clear();
+  }
   const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15));
   const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15));
   const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
@@ -315,8 +324,8 @@ function buildTerrain() {
     const row = [];
     for (let i = 0; i <= nx; i++) {
       const edge = i === 0 || j === 0 || i === nx || j === ny;
-      const x = x0 + i * step + (edge ? 0 : rr(-0.32, 0.32) * step);
-      const y = y0 + j * step + (edge ? 0 : rr(-0.32, 0.32) * step);
+      const x = x0 + i * step + (edge ? 0 : (hsh(i, j, 1) - 0.5) * 0.64 * step);
+      const y = y0 + j * step + (edge ? 0 : (hsh(i, j, 2) - 0.5) * 0.64 * step);
       row.push([x, y, heightAt(x, y)]);
     }
     P.push(row);
@@ -341,7 +350,7 @@ function buildTerrain() {
       k = n.y < 0.62 ? C.rock_dark : n.y < 0.78 ? C.rock : f > 0.82 ? C.hill4 : f > 0.6 ? C.hill3 : f > 0.38 ? C.hill2 : f > 0.15 ? C.moss : C.grass;
     } else if (inMeadow(cx, cy)) k = C.meadow;
     else k = noise(cx * 0.6, cy * 0.6) > 0.35 ? C.grass_light : C.grass;
-    tmp.copy(k).multiplyScalar(1 + rr(-0.035, 0.035));
+    tmp.copy(k).multiplyScalar(1 + (hsh(Math.round(cx * 3), Math.round(cy * 3), 3) - 0.5) * 0.07);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
     addTri(a, b, c);
     for (let i = 0; i < 3; i++) col.push(tmp.r, tmp.g, tmp.b);
@@ -442,24 +451,38 @@ function rockGeom() {
   return paint(g, C.rock, 0.07, C.moss, 0.85);
 }
 
+const instanced = [];
 function instance(geom, items, place) {
   const mesh = new THREE.InstancedMesh(geom, MAT, items.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const tint = new THREE.Color();
-  items.forEach((it, i) => {
+  mesh.userData.slots = items.map((it, i) => {
     const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3 } = place(it);
-    p.set(x, z ?? groundUnder(x, y, foot * scale[0]) - 0.06, -y);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
-    s.set(...scale);
-    mesh.setMatrixAt(i, m.compose(p, q, s));
     mesh.setColorAt(i, tint.setScalar(shade));
+    return { x, y, z, scale, rotY, foot, hidden: false, item: it };
   });
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
+  instanced.push(mesh);
+  settle(mesh);
   return mesh;
 }
+// (re)place every instance on the ground as it is now; hidden ones shrink to nothing
+function settle(mesh, only = null) {
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const Y = new THREE.Vector3(0, 1, 0);
+  mesh.userData.slots.forEach((sl, i) => {
+    if (only && !only(sl)) return;
+    p.set(sl.x, sl.z ?? groundUnder(sl.x, sl.y, sl.foot * sl.scale[0]) - 0.06, -sl.y);
+    q.setFromAxisAngle(Y, sl.rotY);
+    s.set(...(sl.hidden ? [1e-4, 1e-4, 1e-4] : sl.scale)).multiplyScalar(sl.grow ?? 1);
+    mesh.setMatrixAt(i, m.compose(p, q, s));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+}
 
+const treeMeshes = [], treeById = new Map();
 function buildTrees() {
   const pines = L.trees.filter(t => t[2] === 'pine');
   const rounds = L.trees.filter(t => t[2] !== 'pine');
@@ -467,9 +490,10 @@ function buildTrees() {
     const s = rr(0.8, 1.35);
     return { x, y, scale: [s, s * rr(0.9, 1.15), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
   };
-  instance(pineGeom(), pines, place);
-  instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3), place);
-  instance(roundTreeGeom(C.leaf_olive), rounds.filter((_, i) => !(i % 3)), place);
+  treeMeshes.push(instance(pineGeom(), pines, place));
+  treeMeshes.push(instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3), place));
+  treeMeshes.push(instance(roundTreeGeom(C.leaf_olive), rounds.filter((_, i) => !(i % 3)), place));
+  for (const mesh of treeMeshes) mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
 }
 
 function buildRocks() {
@@ -588,6 +612,8 @@ function findCamp() {
 }
 
 // ---------------------------------------------------------------- build
+const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
+const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
 const CAMP = findCamp();
 (function planSites() {
   const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
@@ -595,13 +621,18 @@ const CAMP = findCamp();
   const face = (dx, dy) => Math.atan2(dx, -dy);              // yaw so the door (local -Y) faces (dx, dy)
   makeSite('tavern', CAMP.x, CAMP.y, face(fx, fy), [-4.5, -3.5, 4.5, 3.5], 1.6, 0.1);
   const hx = CAMP.x + fx * 4 - fy * 15, hy = CAMP.y + fy * 4 + fx * 15;
-  makeSite('hut', hx, hy, face(CAMP.x - fy - hx, CAMP.y + fx - hy), [-2.1, -1.8, 2.1, 1.8], 1.2, 0.02);
+  makeSite('hut', hx, hy, face(CAMP.x - fy - hx, CAMP.y + fx - hy), HUT_FP, 1.2, 0.02);
+  const tSite = SITES[0], [hlx] = islandToSite(tSite, hx, hy), side = hlx > 0 ? -1 : 1;
+  const [sx, sy] = siteToIsland(tSite, side * 9.8, 1.2);
+  makeSite('storehouse', sx, sy, tSite.yaw, [-2.5, -1.5, 2.5, 1.5], 1.4, 0.0);
+  for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
 const bounds = buildTerrain();
 const sea = buildSea(bounds);
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) ribbon(s, 3.4, C.water, 0.09, 0.02);
-L.trees = L.trees.filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i])           // keep each tree's id (its place in the layout)
+  .filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
 buildRocks();
 buildFlowers();
@@ -650,12 +681,15 @@ function groundY(x, y) {
 // Circles that block walking (layout coords). Kept in an 8 m grid for speed.
 const CELL = 8, grid = new Map();
 const key = (cx, cy) => cx + ',' + cy;
-function addObstacle(x, y, r) {
+function addObstacle(x, y, r, tag = null) {
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
   if (!grid.has(key(cx, cy))) grid.set(key(cx, cy), []);
-  grid.get(key(cx, cy)).push([x, y, r]);
+  grid.get(key(cx, cy)).push([x, y, r, tag]);
 }
-L.trees.forEach(([x, y]) => addObstacle(x, y, 0.8));
+function removeObstacles(test) {          // e.g. trees cleared for a new building
+  for (const [k, list] of grid) grid.set(k, list.filter(o => !test(o)));
+}
+L.trees.forEach(([x, y, , id]) => addObstacle(x, y, 0.8, 'tree:' + id));
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
 for (const sp of L.spots || []) {
   if (sp.kind === 'lookout rock') addObstacle(sp.x, sp.y, 4.2);
@@ -792,6 +826,7 @@ class Walker {
     return !!path;
   }
   update(dt, steer = null) {
+    if (this.remote) return this.remoteUpdate(dt);
     let dx = 0, dy = 0;
     if (steer) { [dx, dy] = steer; }
     else if (this.target) {
@@ -823,7 +858,52 @@ class Walker {
     this.animate(dt);
     this.place();
   }
-  animate() {
+  remoteUpdate(dt) {            // other players: glide toward where the network says they are
+    const n = this.net;
+    const dx = n.x - this.x, dy = n.y - this.y, d = Math.hypot(dx, dy);
+    let moving = false;
+    if (d > 12) { this.x = n.x; this.y = n.y; }
+    else if (d > 0.05) {
+      const step = Math.min(d, Math.max(this.speed, d * 2) * dt);
+      this.x += dx / d * step; this.y += dy / d * step; moving = d > 0.25;
+      if (moving) { const want = Math.atan2(dx / d, -dy / d); let dY = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += dY * Math.min(1, dt * 10); }
+    }
+    if (!moving && n.yaw != null) { let dY = Math.atan2(Math.sin(n.yaw - this.yaw), Math.cos(n.yaw - this.yaw)); this.yaw += dY * Math.min(1, dt * 6); }
+    this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
+    this.phase += dt * (moving ? this.speed * 3.1 : 1.6);
+    this.animate(dt);
+    this.place();
+  }
+  animate(dt = 0) {
+    this.animateBase();
+    const P = this.parts;
+    if (this.carrying && P.arm_R) P.arm_R.rotation.x = -2.5;          // steadying the log on the shoulder
+    const a = this.acting;
+    if (a) {
+      a.t += dt;
+      const k = a.t;
+      if (a.kind === 'chop' && P.arm_R && P.arm_L) {
+        const sw = Math.sin(k * 9);
+        P.arm_R.rotation.x = -1.6 + sw * 1.1; P.arm_L.rotation.x = -1.3 + sw * 1.0;
+        if (P.body) P.body.rotation.x = 0.12 + sw * 0.08;
+      }
+      if (a.kind === 'drink' && P.arm_R) {
+        P.arm_R.rotation.x = k < 0.5 ? -k * 4.2 : -2.1 + Math.sin(k * 3) * 0.15;
+        if (P.head) P.head.rotation.x = k > 0.5 ? -0.25 : 0;
+      }
+      if (a.kind === 'cheer' && P.arm_R && P.arm_L) {
+        P.arm_R.rotation.x = -2.9 + Math.sin(k * 10) * 0.25; P.arm_L.rotation.x = -2.9 - Math.sin(k * 10) * 0.25;
+      }
+      if (a.t >= a.dur) {
+        this.acting = null;
+        if (P.body) P.body.rotation.x = 0;
+        if (P.head) P.head.rotation.x = 0;
+        if (this.mug) this.mug.visible = false;
+        a.done?.();
+      }
+    }
+  }
+  animateBase() {
     const P = this.parts, m = this.move, s = Math.sin(this.phase);
     if (P.leg_L) P.leg_L.rotation.x = s * 0.7 * m;
     if (P.leg_R) P.leg_R.rotation.x = -s * 0.7 * m;
@@ -880,13 +960,13 @@ async function placeBuilding(st) {
   addGlowLights(o);
   return b;
 }
-async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null) {
+async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null, atY = null) {
   const o = await loadGLB(`./assets/props/${asset}.json`);
   const box = new THREE.Box3().setFromObject(o);             // measured unrotated, at the origin
   const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   o.rotation.y = yaw;
   o.userData.placed = asset + (onFloorOf ? ' (inside)' : '');
-  o.position.set(x, onFloorOf ? onFloorOf.floorY : groundUnder(x, y, Math.min(size.x, size.z) * 0.5) - 0.03, -y);
+  o.position.set(x, atY ?? (onFloorOf ? onFloorOf.floorY : groundUnder(x, y, Math.min(size.x, size.z) * 0.5) - 0.03), -y);
   scene.add(o);
   const Y = new THREE.Vector3(0, 1, 0);
   const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z);
@@ -918,7 +998,7 @@ function addGlowLights(o) {
   });
 }
 
-let tavernB = null, hutB = null;
+let tavernB = null, hutB = null, barObj = null, storeObj = null;
 async function buildCamp() {
   const [tSite, hSite] = SITES;
   const yaw = tSite.yaw;
@@ -928,7 +1008,10 @@ async function buildCamp() {
   for (const [asset, lx, ly, rot, r] of [
     ['bar_counter', -1.5, 2.4, 0, null], ['tavern_table', 1.6, -0.6, 0, null], ['tavern_table', -2.6, 0.2, 0, null],
     ['hearth', 3.95, 0.6, -90, 1.0], ['barrel', -3.9, 2.8, 0, 0.45], ['barrel', -3.3, 2.9, 0, 0.45],
-  ]) await placeProp(asset, ...at(lx, ly), yaw + rot * Math.PI / 180, tavernB, r);
+  ]) {
+    const o = await placeProp(asset, ...at(lx, ly), yaw + rot * Math.PI / 180, tavernB, r);
+    if (asset === 'bar_counter') { barObj = o; o.userData.spot = at(-1.5, 1.3); o.userData.what = 'bar'; }
+  }
   // outside: by the door and around
   await placeProp('notice_board', ...at(-4.0, -5.0), yaw, null);
   await placeProp('lantern_post', ...at(0.4, -4.8), yaw, null, 0.4);
@@ -939,6 +1022,11 @@ async function buildCamp() {
   await placeProp('log_pile', ...H(-3.4, 0.4), hutYaw + 1.57, null);
   await placeProp('lantern_post', ...H(1.9, -2.4), hutYaw, null, 0.4);
   await placeProp('stone_pile', ...at(6.5, 3.0), yaw + 0.3, null);
+  const sSite = SITES.find(st => st.name === 'storehouse');
+  storeObj = await placeProp('storehouse', sSite.x, sSite.y, sSite.yaw, null, null, sSite.level);
+  storeObj.userData.spot = siteToIsland(sSite, -1.0, -2.9);
+  storeObj.userData.what = 'storehouse';
+  for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
     const [li, gi] = glowFor[name];
@@ -949,26 +1037,393 @@ async function buildCamp() {
   apply(moodName);
 }
 
+
+// ---------------------------------------------------------------- play: friends, chopping, storehouse, drinks, building
+let task = null;               // what the player walks off to do: {kind, at: [x, y], tree?}
+let placing = null;            // build mode: {ghost, x, y, yaw, why}
+const peers = new Map();       // other players: id -> Walker
+const constructing = [];       // buildings going up: {obj, start, end, label}
+const falling = [];            // trees being felled: {slot, mesh, t}
+const stumps = new Map();      // tree id -> stump mesh
+const $ = (id) => document.getElementById(id);
+
+function toast(text, ms = 3200) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('on'), ms);
+}
+function refreshHud() {
+  const me = WORLD.me;
+  if (!me) return;
+  $('coins').textContent = `${me.coins} coins`;
+  $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : 'hands free';
+  $('wood').textContent = `storehouse ${WORLD.village.wood} wood`;
+  $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
+}
+
+// ask for a name the first time; afterwards it's remembered in this browser
+function askName() {
+  const saved = WORLD.savedName();
+  let look = (() => { try { return +JSON.parse(localStorage.getItem('together.look')) || 1; } catch { return 1; } })();
+  if (saved || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
+  return new Promise(res => {
+    const panel = $('join');
+    $('joinNote').textContent = WORLD.online
+      ? 'Pick a name your friends will see. Your villager is kept in this browser.'
+      : 'Solo mode: this page can\'t reach the island server, so you play alone and your progress stays in this browser. On the live site, friends join you.';
+    const pick = (n) => { look = n; panel.querySelectorAll('.look').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.look === n))); };
+    panel.querySelectorAll('.look').forEach(b => b.addEventListener('click', () => pick(+b.dataset.look)));
+    pick(look);
+    panel.hidden = false;
+    const name = $('nameIn');
+    name.focus();
+    const go = (e) => {
+      e?.preventDefault();
+      const v = name.value.trim();
+      if (!v) { name.setAttribute('aria-invalid', 'true'); $('nameErr').textContent = 'Type a name first, so friends know who you are.'; return; }
+      panel.hidden = true;
+      res({ name: v.slice(0, 24), look });
+    };
+    $('joinForm').addEventListener('submit', go);
+    name.addEventListener('input', () => { name.removeAttribute('aria-invalid'); $('nameErr').textContent = ''; });
+  });
+}
+
+// name tags over heads
+function addTag(w, text, mine = false) {
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  g.font = '600 44px system-ui, sans-serif';
+  const tw = Math.ceil(g.measureText(text).width) + 40;
+  c.width = tw; c.height = 72;
+  g.font = '600 44px system-ui, sans-serif';
+  g.fillStyle = mine ? 'rgba(226,178,60,0.92)' : 'rgba(46,42,40,0.82)';
+  g.beginPath(); g.roundRect(0, 6, tw, 60, 30); g.fill();
+  g.fillStyle = mine ? '#2e2a28' : '#f6efe2';
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.fillText(text, tw / 2, 37);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  const h = 0.5;
+  sp.scale.set(h * tw / 72, h, 1);
+  sp.position.y = 2.0;
+  sp.renderOrder = 10;
+  w.obj.add(sp);
+  w.tag = sp;
+}
+
+// a log on the shoulder, a mug in the hand
+const LOG = new THREE.Mesh(paint(at(new THREE.CylinderGeometry(0.13, 0.13, 1.3, 7), 0, 0, 0, Math.PI / 2, 0, 0), C.trunk, 0.06, C.plank), MAT);
+const MUG = new THREE.Mesh(mergeGeometries([paint(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 7), C.plank, 0.04),
+  paint(at(new THREE.CylinderGeometry(0.05, 0.05, 0.01, 7), 0, 0.066, 0), C.flower_white, 0)]), MAT);
+function setCarrying(w, on) {
+  w.carrying = on;
+  if (!w.log) {
+    w.log = LOG.clone();
+    w.log.position.set(-0.27, 1.02, 0);
+    w.log.castShadow = true;
+    w.obj.add(w.log);
+  }
+  w.log.visible = on;
+}
+function act(w, kind, dur, done) {
+  w.acting = { kind, t: 0, dur, done };
+  if (kind === 'drink') {
+    if (!w.mug && w.parts.arm_R) { w.mug = MUG.clone(); w.mug.position.set(0, -0.44, 0.05); w.parts.arm_R.add(w.mug); }
+    if (w.mug) w.mug.visible = true;
+  }
+}
+
+// trees: felling, stumps, regrowing
+const STUMP = paint(at(new THREE.CylinderGeometry(0.2, 0.25, 0.35, 6), 0, 0.17, 0), C.trunk, 0.06, C.plank, 0.9);
+function cutTree(id, animated = true) {
+  const t = treeById.get(id);
+  if (!t || t.sl.hidden) return;
+  if (animated) falling.push({ ...t, k: 0 });
+  else { t.sl.hidden = true; settle(t.mesh, sl => sl === t.sl); }
+  if (!stumps.has(id)) {
+    const m = new THREE.Mesh(STUMP, MAT);
+    m.position.set(t.sl.x, groundAt(t.sl.x, t.sl.y) - 0.03, -t.sl.y);
+    m.scale.setScalar(t.sl.scale[0]);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    stumps.set(id, m);
+  }
+}
+function regrowTrees() {
+  for (const [id, m] of stumps) {
+    const at = WORLD.cut.get(id);
+    if (at && Date.now() - at < RULES.regrowMs) continue;
+    const t = treeById.get(id);
+    if (t?.cleared) continue;
+    scene.remove(m); stumps.delete(id);
+    if (t) { t.sl.hidden = false; t.sl.grow = 0.2; falling.push({ ...t, k: 0, grow: true }); }
+  }
+}
+function clearTreesFor(st) {             // building sites: trees on them are cleared (rules: trees don't block building)
+  for (const [id, t] of treeById) {
+    const [lx, ly] = islandToSite(st, t.sl.x, t.sl.y);
+    if (lx > st.fp[0] - st.margin - 1 && lx < st.fp[2] + st.margin + 1 && ly > st.fp[1] - st.margin - 1 && ly < st.fp[3] + st.margin + 1) {
+      t.sl.hidden = true; t.cleared = true;
+      removeObstacles(o => o[3] === 'tree:' + id);
+    }
+  }
+  treeMeshes.forEach(m => settle(m));
+}
+
+// what did the tap hit? trees, the storehouse, the bar
+function onTapThing(ray, groundHit) {
+  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj].filter(Boolean), true);
+  const h = hits[0];
+  if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
+  if (treeMeshes.includes(h.object)) {
+    const sl = h.object.userData.slots[h.instanceId];
+    if (!sl || sl.hidden) return false;
+    const id = sl.item[3];
+    if (WORLD.me.carrying) { toast('Your hands are full. Take the wood to the storehouse first.'); return true; }
+    const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
+    task = { kind: 'chop', tree: id, at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
+    player.walkTo(...task.at);
+    return true;
+  }
+  let o = h.object;
+  while (o && !o.userData.what) o = o.parent;
+  if (!o) return false;
+  task = { kind: o.userData.what, at: o.userData.spot, near: 1.6 };
+  player.walkTo(...task.at);
+  return true;
+}
+
+async function doTask(tk) {
+  if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
+  if (tk.kind === 'chop') {
+    WORLD.sendAct('chop');
+    act(player, 'chop', 2.4, async () => {
+      const ok = await WORLD.chop(tk.tree);
+      if (!ok) { toast('Someone was quicker, or this tree is still regrowing.'); return refreshHud(); }
+      cutTree(tk.tree);
+      setCarrying(player, true);
+      WORLD.sendAct('carry', { tree: tk.tree });
+      toast('Got wood! Take it to the storehouse.');
+      refreshHud();
+    });
+  }
+  if (tk.kind === 'storehouse') {
+    if (WORLD.me.carrying !== 'wood') return toast('Nothing to deliver yet. Tap a tree to chop it.');
+    const coins = await WORLD.deliver();
+    if (coins == null) return toast('That didn\'t go through. Try again.');
+    setCarrying(player, false);
+    act(player, 'cheer', 1.2);
+    WORLD.sendAct('cheer');
+    toast(`+${RULES.pay} coins. The storehouse has ${WORLD.village.wood} wood.`);
+    refreshHud();
+  }
+  if (tk.kind === 'bar') {
+    const coins = await WORLD.drink();
+    if (coins == null) return toast(`A drink costs ${RULES.drink} coins. Chop and deliver some wood first.`);
+    act(player, 'drink', 3.2);
+    WORLD.sendAct('drink');
+    toast(`Cheers! -${RULES.drink} coins.`);
+    refreshHud();
+  }
+}
+
+// ---------------------------------------------------------------- building
+function siteProblem(x, y, yaw) {
+  const st = { x, y, yaw, fp: HUT_FP, margin: 1.2 };
+  let lo = 1e9, hi = -1e9;
+  for (const [lx, ly] of [[-3.3, -3], [3.3, -3], [-3.3, 3], [3.3, 3], [0, 0], [0, -3], [0, 3], [-3.3, 0], [3.3, 0]]) {
+    const [ix, iy] = siteToIsland(st, lx, ly), n = naturalAt(ix, iy);
+    if (n.sd < 6) return 'Too close to the shore';
+    if (n.mh > 0.6) return 'Too steep on the mountain';
+    lo = Math.min(lo, n.h); hi = Math.max(hi, n.h);
+  }
+  if (hi - lo > 2.2) return 'Too steep here';
+  for (const o of SITES) {
+    const r1 = Math.hypot(o.fp[2] - o.fp[0], o.fp[3] - o.fp[1]) / 2 + o.margin, r2 = 2.8 + 1.2;
+    if (Math.hypot(o.x - x, o.y - y) < r1 + r2 + 1.5) return 'Too close to another building';
+  }
+  if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 7.5))) return 'Too close to the road';
+  if (L.streams.some(st2 => st2.some(([px, py]) => Math.hypot(px - x, py - y) < 7))) return 'Too close to the stream';
+  return null;
+}
+const GHOST_OK = new THREE.MeshBasicMaterial({ color: '#9fe07a', transparent: true, opacity: 0.45, depthWrite: false });
+const GHOST_NO = new THREE.MeshBasicMaterial({ color: '#e0796a', transparent: true, opacity: 0.45, depthWrite: false });
+async function startPlacing() {
+  if (placing || !player) return;
+  const g = await loadGLB('./assets/buildings/hut.json');
+  g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
+  scene.add(g);
+  placing = { ghost: g, yaw: player.yaw };
+  const ahead = [player.x + Math.sin(player.yaw) * 9, player.y - Math.cos(player.yaw) * 9];
+  movePlacement(...ahead);
+  $('buildbar').hidden = false;
+  $('buildBtn').hidden = true;
+  toast('Tap the ground where the hut should go.', 2500);
+}
+function movePlacement(x, y) {
+  if (!placing) return;
+  Object.assign(placing, { x, y });
+  placing.why = siteProblem(x, y, placing.yaw);
+  const g = placing.ghost;
+  g.position.set(x, naturalAt(x, y).h + 0.05, -y);
+  g.rotation.y = placing.yaw;
+  const mat = placing.why ? GHOST_NO : GHOST_OK;
+  g.traverse(m => { if (m.isMesh) m.material = mat; });
+  $('buildWhy').textContent = placing.why || 'Good spot';
+}
+function stopPlacing() {
+  if (!placing) return;
+  scene.remove(placing.ghost);
+  placing = null;
+  $('buildbar').hidden = true;
+  $('buildBtn').hidden = false;
+}
+async function confirmPlacing() {
+  if (!placing) return;
+  if (placing.why) return toast(placing.why);
+  const { x, y, yaw } = placing;
+  try {
+    const b = await WORLD.build('hut', x, y, yaw);
+    stopPlacing();
+    await constructHut(b);
+    WORLD.sendAct('cheer');
+    toast('Building your hut. It takes about 20 seconds.');
+    refreshHud();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+// a new hut: level its site, clear the trees, rebuild the ground, raise the building
+async function constructHut(b) {
+  if (SITES.some(st => st.id === b.id)) return;
+  const st = makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02);
+  st.id = b.id;
+  buildTerrain();
+  clearTreesFor(st);
+  instanced.forEach(m => settle(m));
+  for (const [id, m] of stumps) { const t = treeById.get(id); if (t) m.position.y = groundAt(t.sl.x, t.sl.y) - 0.03; }
+  buildNav();
+  await raiseHut(st, b);
+}
+async function raiseHut(st, b) {
+  const bb = await placeBuilding(st);
+  bb.obj.userData.what = null;
+  const end = b?.doneAt ?? 0;
+  if (end > Date.now()) {
+    constructing.push({ obj: bb.obj, start: Date.now(), end });
+    bb.obj.scale.y = 0.05;
+  }
+}
+$('buildBtn').addEventListener('click', startPlacing);
+$('cancelBtn').addEventListener('click', stopPlacing);
+$('placeBtn').addEventListener('click', confirmPlacing);
+$('turnBtn').addEventListener('click', () => { if (placing) { placing.yaw += Math.PI / 4; movePlacement(placing.x, placing.y); } });
+
+// ---------------------------------------------------------------- the network
+async function addPeer(p) {
+  if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
+  peers.set(p.id, null);                               // reserve while the model loads
+  const w = new Walker(await loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`), p.x ?? 0, p.y ?? 0, 3.4);
+  w.remote = true; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
+  addTag(w, p.name || 'friend');
+  setCarrying(w, !!p.carrying);
+  peers.set(p.id, w);
+  return w;
+}
+function removePeer(id) {
+  const w = peers.get(id);
+  if (w) { scene.remove(w.obj); walkers.splice(walkers.indexOf(w), 1); }
+  peers.delete(id);
+}
+function hookNetwork() {
+  WORLD.on('peer', async (p) => {
+    const w = peers.get(p.id) || await addPeer(p);
+    if (!w) return;
+    Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
+    if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
+  });
+  WORLD.on('leave', removePeer);
+  WORLD.on('act', (p) => {
+    const w = peers.get(p.id);
+    if (!w) return;
+    if (p.act === 'chop') act(w, 'chop', 2.4);
+    if (p.act === 'drink') act(w, 'drink', 3.2);
+    if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
+    if (p.act === 'carry') setCarrying(w, true);
+  });
+  WORLD.on('tree', (id) => cutTree(id));
+  WORLD.on('village', () => refreshHud());
+  WORLD.on('building', (b) => constructHut(b));
+  WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
+  addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
+}
+
+let sendT = 0, saveT = 0, regrowT = 0, lastSent = '';
+function playTick(dt) {
+  for (const w of peers.values()) if (w) w.update(dt);
+  for (let i = falling.length - 1; i >= 0; i--) {     // trees toppling (or growing back)
+    const f = falling[i];
+    f.k += dt * (f.grow ? 0.5 : 2.5);
+    f.sl.grow = f.grow ? Math.min(1, 0.2 + f.k) : Math.max(0, 1 - f.k);
+    if (!f.grow && f.sl.grow <= 0) { f.sl.hidden = true; f.sl.grow = 1; }
+    settle(f.mesh, sl => sl === f.sl);
+    if (f.grow ? f.sl.grow >= 1 : f.sl.hidden) falling.splice(i, 1);
+  }
+  for (let i = constructing.length - 1; i >= 0; i--) {   // huts going up
+    const c = constructing[i], k = Math.min(1, (Date.now() - c.start) / Math.max(1, c.end - c.start));
+    c.obj.scale.y = 0.05 + 0.95 * (1 - (1 - k) ** 2);
+    if (k >= 1) { c.obj.scale.y = 1; constructing.splice(i, 1); toast('A hut is finished!'); }
+  }
+  if (!player || !WORLD.me) return;
+  if (task && !player.acting && !player.target && !player.path?.length) {
+    const d = Math.hypot(player.x - task.at[0], player.y - task.at[1]);
+    const tk = task; task = null;
+    if (d < tk.near + 1.5) doTask(tk); else toast('Couldn\'t get there. Try another spot.');
+  }
+  if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); }
+  if ((sendT += dt) > 0.15) {
+    sendT = 0;
+    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying };
+    const k = JSON.stringify(msg);
+    if (k !== lastSent) { lastSent = k; WORLD.sendPos(msg); }
+  }
+  if ((saveT += dt) > 5) { saveT = 0; WORLD.savePos(player.x, player.y); }
+}
+
 // ---------------------------------------------------------------- player, villagers, camera
 let player = null;
 async function spawnPeople() {
   await buildCamp();
   buildNav();
-  // start on clear ground in front of the tavern door
   const T = tavernB.obj;
-  let [sx, sy] = localToIsland(T, -1.2, -7);
-  for (const d of [-7, -9, -5.5, -11]) {
-    const [x, y] = localToIsland(T, -1.2, d);
-    if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
-  }
-  player = new Walker(await loadGLB('./assets/characters/villager_1.json'), sx, sy, 3.4);
   const [bx, by] = localToIsland(T, -1.3, 3.15);                 // bartender behind the counter
   const keeper = new Walker(await loadGLB('./assets/characters/villager_3.json'), bx, by, 0.8);
   keeper.yaw = T.rotation.y; keeper.npc = true; keeper.home = [bx, by]; keeper.stay = true;
   const [gx, gy] = localToIsland(T, 2.5, -7);
   const guest = new Walker(await loadGLB('./assets/characters/villager_2.json'), gx, gy, 1.4);
   guest.npc = true; guest.home = [gx, gy];
+  for (const [tree, at] of WORLD.cut) if (Date.now() - at < RULES.regrowMs) cutTree(tree, false);
+  // start on clear ground in front of the tavern door (new players)
+  let [sx, sy] = localToIsland(T, -1.2, -7);
+  for (const d of [-7, -9, -5.5, -11]) {
+    const [x, y] = localToIsland(T, -1.2, d);
+    if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
+  }
+  const { name, look } = await askName();
+  const me = await WORLD.join(name, look, sx, sy);
+  const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
+  player = new Walker(await loadGLB(`./assets/characters/villager_${look}.json`), back ? me.x : sx, back ? me.y : sy, 3.4);
+  player.name = me.name;
+  addTag(player, me.name, true);
+  setCarrying(player, me.carrying === 'wood');
+  hookNetwork();
+  refreshHud();
   playerView();
+  toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
 }
 
 function playerView() {
@@ -1005,6 +1460,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   press = touches === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
 });
 addEventListener('pointerup', e => {
+  if (e.target !== renderer.domElement && touches <= 1) { touches = Math.max(0, touches - 1); press = null; return; }
   touches = Math.max(0, touches - 1);
   if (!press || !player) return;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = performance.now() - press.t < 400;
@@ -1013,7 +1469,10 @@ addEventListener('pointerup', e => {
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects([terrainMesh, ...floors], false)[0];
+  if (placing) { if (hit) movePlacement(hit.point.x, -hit.point.z); return; }
+  if (onTapThing(ray, hit)) { hint.style.opacity = 0; return; }
   if (!hit) return;
+  task = null;
   player.walkTo(hit.point.x, -hit.point.z);
   marker.position.copy(hit.point).add(new THREE.Vector3(0, 0.08, 0));
   marker.material.opacity = 0.9;
@@ -1048,8 +1507,15 @@ const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
 const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  const dt = Math.min(clock.getDelta(), 0.05);
+  tick(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+function tick(dt) {
+  const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = Math.sin(t * 0.6) * 0.06;
+  playTick(dt);
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer());
@@ -1085,12 +1551,12 @@ renderer.setAnimationLoop(() => {
     if (b.roof) b.roof.visible = !inside;
   }
   marker.material.opacity *= 0.985;
-  controls.update();
-  renderer.render(scene, camera);
-});
+}
 
 spawnPeople().then(() => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
+  if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
   if (view) {                                              // test views: low angle at a building
     const st = SITES.find(x => x.name === view) || SITES[0];
@@ -1163,6 +1629,71 @@ function groundReport() {
   });
   rows.push({ name: `instanced sample (${trees})`, floating: floatTrees, maxFloat: +maxTree.toFixed(2) });
   return rows;
+}
+
+// ---------------------------------------------------------------- scripted tests (?demo=play, ?demo=friends)
+async function run(seconds) {             // fast-forward the game: same tick as the real loop
+  for (let i = 0; i < seconds * 30; i++) {
+    tick(1 / 30);
+    if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+}
+async function playTest() {
+  const log = [];
+  const say = (k) => log.push(`${k}: coins ${WORLD.me.coins}, carrying ${WORLD.me.carrying}, storehouse ${WORLD.village.wood}`);
+  say('start');
+  let best = null;                        // nearest standing tree
+  for (const [id, t] of treeById) {
+    if (t.sl.hidden) continue;
+    const d = Math.hypot(t.sl.x - player.x, t.sl.y - player.y);
+    if (!best || d < best.d) best = { id, d, sl: t.sl };
+  }
+  const d = best.d;
+  task = { kind: 'chop', tree: best.id, at: [best.sl.x + (player.x - best.sl.x) / d * 1.3, best.sl.y + (player.y - best.sl.y) / d * 1.3], near: 2.6, look: [best.sl.x, best.sl.y] };
+  player.walkTo(...task.at);
+  await run(Math.min(60, d / 3 + 6));
+  say(`chopped tree ${best.id} (${d.toFixed(0)} m away), stump ${stumps.has(best.id)}`);
+  task = { kind: 'storehouse', at: storeObj.userData.spot, near: 1.6 };
+  player.walkTo(...task.at);
+  await run(40);
+  say('delivered');
+  task = { kind: 'bar', at: barObj.userData.spot, near: 1.6 };
+  player.walkTo(...task.at);
+  await run(25);
+  say('drink');
+  WORLD.village.wood = 12; WORLD.me.coins = 45;            // skip a few rounds of chopping for the build test
+  let spot = null;
+  for (let r = 22; r < 70 && !spot; r += 4) for (let k = 0; k < 24 && !spot; k++) {
+    const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
+    if (!siteProblem(x, y, 0.3)) spot = [x, y];
+  }
+  await startPlacing();
+  movePlacement(...spot);
+  await confirmPlacing();
+  say(`building at ${spot.map(v => v.toFixed(0))}, constructing ${constructing.length}`);
+  await run(22);
+  say(`after 22 s, constructing ${constructing.length}, huts ${SITES.filter(s => s.id).length}`);
+  const st = SITES[SITES.length - 1], [cx, cy] = siteToIsland(st, 0, 0);
+  controls.target.set(cx, st.level + 1.2, -cy);
+  camera.position.set(cx + 14, st.level + 11, -cy + 16);
+  controls.update();
+  console.log('PLAY ' + JSON.stringify(log));
+}
+async function friendsTest() {
+  const T = tavernB.obj;
+  const ppl = [['a1', 'Martin', 2, -3, -8], ['a2', 'Sophie', 4, 1.5, -9], ['a3', 'Jonas', 3, 4, -6]];
+  for (const [id, name, look, lx, ly] of ppl) {
+    const [x, y] = localToIsland(T, lx, ly);
+    WORLD.emit('peer', { id, name, look, x, y, yaw: 0 });
+  }
+  await run(1);
+  for (const [id, , , lx, ly] of ppl) {   // they walk a few metres
+    const [x, y] = localToIsland(T, lx + 2, ly - 3);
+    WORLD.emit('peer', { id, x, y, yaw: 0, carrying: id === 'a2' });
+  }
+  WORLD.emit('act', { id: 'a3', act: 'drink' });
+  await run(0.8);
+  console.log('FRIENDS ' + peers.size);
 }
 
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };

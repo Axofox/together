@@ -16,7 +16,30 @@
   .btn.wide { width: auto; padding: 0 14px; font-size: 14px; font-weight: 600; }
   .btn:focus-visible { outline: 3px solid #e2b23c; outline-offset: 2px; }
   .hint { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .7); color: #f6efe2; border-radius: 999px; padding: 6px 14px; font-size: 13px; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
-  @media (max-width: 480px) { .pill small { display: none; } .hud { gap: 6px; left: 8px; } .btn.wide { padding: 0 11px; } }
+  @media (max-width: 480px) { .big { height: 44px; font-size: 15px; padding: 0 16px; } .hint { bottom: calc(68px + env(safe-area-inset-bottom)); } .pill small { display: none; } .hud { gap: 6px; left: 8px; } .btn.wide { padding: 0 11px; } }
+  .status { position: fixed; left: 12px; top: calc(60px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; max-width: calc(100vw - 24px); }
+  .status span { background: rgba(246, 239, 226, .92); color: #2e2a28; border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; }
+  .status #coins { background: #e2b23c; }
+  .toast { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translate(-50%, -8px); max-width: min(92vw, 420px); background: rgba(46, 42, 40, .9); color: #f6efe2; padding: 10px 16px; border-radius: 14px; font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .big { position: fixed; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; background: #e2b23c; color: #2e2a28; font: 700 16px system-ui, sans-serif; padding: 0 20px; height: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
+  .buildbar { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .92); color: #f6efe2; border-radius: 18px; padding: 10px 12px; display: grid; gap: 8px; width: min(94vw, 420px); }
+  .buildbar[hidden], .join[hidden], .big[hidden] { display: none; }
+  .buildbar .row { display: flex; gap: 8px; }
+  .buildbar .row button { flex: 1; height: 44px; border: 0; border-radius: 12px; font: 600 15px system-ui, sans-serif; cursor: pointer; background: #5a5250; color: #f6efe2; }
+  .buildbar .row #placeBtn { background: #e2b23c; color: #2e2a28; }
+  .buildbar p { margin: 0; font-size: 14px; } .buildbar #buildWhy { font-weight: 700; }
+  .join { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(46, 42, 40, .45); padding: 16px; }
+  .join *, .buildbar, .buildbar * { box-sizing: border-box; }
+  .join form { background: #f6efe2; color: #2e2a28; border-radius: 20px; padding: 22px; width: min(92vw, 380px); display: grid; gap: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+  .join h1 { margin: 0; font-size: 30px; line-height: 1.05; } .join p { margin: 0; font-size: 15px; line-height: 1.45; }
+  .join label { font-weight: 600; font-size: 15px; display: grid; gap: 6px; }
+  .join input { font: 16px system-ui, sans-serif; padding: 12px; border-radius: 12px; border: 2px solid #c9b28a; background: #fff; }
+  .join input[aria-invalid=true] { border-color: #a8453a; } #nameErr { color: #a8453a; font-size: 14px; min-height: 1em; }
+  .looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .look { height: 48px; border-radius: 12px; border: 3px solid transparent; cursor: pointer; font: 600 13px system-ui, sans-serif; color: #2e2a28; }
+  .look[aria-pressed=true] { border-color: #2e2a28; }
+  .join .go { height: 50px; border: 0; border-radius: 14px; background: #e2b23c; color: #2e2a28; font: 700 17px system-ui, sans-serif; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #e2b23c; outline-offset: 2px; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #2e2a28; font-weight: 600; }
 </style>
 <script type="importmap">
@@ -34,7 +57,30 @@
   <button class="btn wide" id="island" aria-label="See the whole island" title="See the whole island">Island</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
-<div class="hint" id="hint">Tap the ground to walk · drag to turn · pinch to zoom</div>
+<div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><span id="online">connecting</span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="big" id="buildBtn" aria-label="Build a hut">Build a hut</button>
+<div class="buildbar" id="buildbar" hidden>
+  <p>Hut: 30 coins + 10 wood from the storehouse. <span id="buildWhy"></span></p>
+  <div class="row"><button id="turnBtn">Turn</button><button id="cancelBtn">Cancel</button><button id="placeBtn">Build here</button></div>
+</div>
+<div class="join" id="join" hidden>
+  <form id="joinForm" novalidate>
+    <h1>Together</h1>
+    <p id="joinNote"></p>
+    <label for="nameIn">Your name<input id="nameIn" maxlength="24" autocomplete="nickname" aria-describedby="nameErr"></label>
+    <div id="nameErr"></div>
+    <div><p style="font-weight:600;margin-bottom:6px">Your villager</p>
+      <div class="looks">
+        <button type="button" class="look" data-look="1" style="background:#d9a63a">Straw hat</button>
+        <button type="button" class="look" data-look="2" style="background:#8fae6a">Ginger</button>
+        <button type="button" class="look" data-look="3" style="background:#e0907a">Blue cap</button>
+        <button type="button" class="look" data-look="4" style="background:#8fa7c4">Hood</button>
+      </div></div>
+    <button class="go" type="submit">Join the island</button>
+  </form>
+</div>
+<div class="hint" id="hint">Tap to walk · tap a tree to chop · drag to turn</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

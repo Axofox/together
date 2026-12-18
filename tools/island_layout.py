@@ -31,7 +31,7 @@ PAL = {
     "meadow": "#86a851", "pine": "#2f5f33", "leaf": "#7f9a3a", "leaf_dark": "#5f7a30",
     "rock": "#aeadab", "rock_dark": "#82817f", "hill1": "#8f9a62", "hill2": "#9a9378",
     "hill3": "#a9a59a", "hill4": "#c9c6bd", "path": "#c9ad7c", "water": "#8fb2d6",
-    "ink": "#2e2a28", "flower": "#e39ab8",
+    "ink": "#2e2a28", "flower": "#e39ab8", "plank": "#b88a5a",
 }
 
 
@@ -220,6 +220,78 @@ def generate(seed, tina):
             pts.append((round(x + dx * C["beach"], 1), round(y + dy * C["beach"], 1)))
             L["streams"].append(pts)
 
+    # --- special spots ---------------------------------------------------
+    spots = L["spots"] = []
+    road_pts = [pt for rd in roads for pt in rd["pts"]]
+
+    def road_dist(x, y):
+        return min([math.hypot(x - px, y - py) for px, py in road_pts] + [1e9])
+
+    # bridge where a stream crosses a road (else mid-stream), fishing spot beside it
+    for st in L["streams"]:
+        cross = None
+        for i in range(1, len(st) - 1):
+            for rd in roads:
+                if any(math.hypot(st[i][0] - px, st[i][1] - py) < rd["width"] / 2 + 1.5 for px, py in rd["pts"]):
+                    cross = i
+                    break
+            if cross:
+                break
+        i = cross or len(st) // 2
+        (x0, y0), (x1, y1) = st[i - 1], st[i + 1]
+        ang = math.degrees(math.atan2(y1 - y0, x1 - x0))
+        spots.append(dict(kind="bridge", x=st[i][0], y=st[i][1], rot=ang + 90, clear=7))
+        j = min(len(st) - 2, i + 4)  # a few metres downstream, on the bank
+        (fx, fy), (gx, gy) = st[j], st[j + 1]
+        nx, ny = -(gy - fy), gx - fx
+        n = math.hypot(nx, ny) + 1e-9
+        spots.append(dict(kind="fishing spot", x=round(fx + nx / n * 4, 1), y=round(fy + ny / n * 4, 1),
+                          rot=math.degrees(math.atan2(-ny, -nx)), clear=6))
+        break  # one bridge for now
+
+    # hidden cave on the big mountain's flank, facing away from roads, wrapped in trees
+    if mountains:
+        m = max(mountains, key=lambda mm: mm["height"])
+        best = None
+        for k in range(36):
+            a = k * math.tau / 36
+            c, sn = math.cos(math.radians(m["rot"])), math.sin(math.radians(m["rot"]))
+            u, v = math.cos(a) * m["rx"] * 0.8, math.sin(a) * m["ry"] * 0.8
+            x, y = m["x"] + u * c - v * sn, m["y"] + u * sn + v * c
+            if inside((x, y), land) and edge_dist((x, y), land) > 12:
+                score = road_dist(x, y) + rng.uniform(0, 10)
+                if not best or score > best[0]:
+                    best = (score, x, y, math.degrees(math.atan2(y - m["y"], x - m["x"])))
+        if best:
+            _, x, y, face = best
+            spots.append(dict(kind="cave", x=round(x, 1), y=round(y, 1), rot=face, clear=4, hidden=True))
+            for _ in range(40):  # screen of trees in front of the entrance
+                a = math.radians(face) + rng.uniform(-0.9, 0.9)
+                d = rng.uniform(7, 16)
+                tx, ty = x + math.cos(a) * d, y + math.sin(a) * d
+                if inside((tx, ty), land):
+                    L["trees"].append((round(tx, 1), round(ty, 1), rng.choice(("pine", "pine", "round"))))
+
+    # lookout rock: a coastal point far from roads and from the cave
+    cave = next((sp for sp in spots if sp["kind"] == "cave"), None)
+    best = None
+    for i in range(0, len(land), 3):
+        x, y = land[i]
+        d = math.hypot(x, y)
+        x, y = x * (d - 7) / d, y * (d - 7) / d
+        score = road_dist(x, y) + (math.hypot(x - cave["x"], y - cave["y"]) * 0.5 if cave else 0) + rng.uniform(0, 15)
+        if not best or score > best[0]:
+            best = (score, x, y)
+    if best:
+        _, x, y = best
+        spots.append(dict(kind="lookout rock", x=round(x, 1), y=round(y, 1), rot=math.degrees(math.atan2(y, x)), clear=6))
+        L["rocks"].append((round(x, 1), round(y, 1), 3.2))
+
+    def open_ground(x, y):
+        return all(math.hypot(x - sp["x"], y - sp["y"]) > sp["clear"] for sp in spots)
+    L["trees"] = [t for t in L["trees"] if open_ground(t[0], t[1])]
+    L["rocks"] = [rk for rk in L["rocks"] if rk[2] >= 3.2 or open_ground(rk[0], rk[1])]
+
     # keep trees and rocks out of the streams
     wet = [pt for st in L["streams"] for pt in st]
     def dry(x, y):
@@ -347,6 +419,30 @@ def draw(L, path, px_per_m=3.2):
     for r in L["roads"]:
         line(r["pts"], "path", r["width"])
 
+    for sp in L.get("spots", []):  # ground under special spots
+        if sp["kind"] == "fishing spot":
+            cx.save()
+            cx.translate(*P(sp["x"], sp["y"]))
+            cx.rotate(-math.radians(sp["rot"]))
+            cx.rectangle(-1 * S, -1.6 * S, 5 * S, 3.2 * S)
+            fill("plank")
+            cx.fill_preserve()
+            fill("ink")
+            cx.set_line_width(1.5)
+            cx.stroke()
+            cx.restore()
+        if sp["kind"] == "bridge":
+            cx.save()
+            cx.translate(*P(sp["x"], sp["y"]))
+            cx.rotate(-math.radians(sp["rot"]))
+            cx.rectangle(-5 * S, -2.2 * S, 10 * S, 4.4 * S)
+            fill("plank")
+            cx.fill_preserve()
+            fill("ink")
+            cx.set_line_width(2)
+            cx.stroke()
+            cx.restore()
+
     for x, y, sz in L["rocks"]:
         cx.arc(*P(x, y), (1 + sz) * S, 0, math.tau)
         fill("rock_dark" if sz > 1.4 else "rock")
@@ -367,6 +463,18 @@ def draw(L, path, px_per_m=3.2):
             fill(rr.choice(("leaf", "leaf", "leaf_dark")))
         cx.fill()
 
+    for sp in L.get("spots", []):
+        if sp["kind"] == "cave":
+            X, Y = P(sp["x"], sp["y"])
+            a = -math.radians(sp["rot"])
+            cx.arc(X, Y, 3.2 * S, a - math.pi / 2, a + math.pi / 2)
+            cx.close_path()
+            fill("ink")
+            cx.fill()
+    labels = {"bridge": "bridge", "fishing spot": "fishing spot", "cave": "hidden cave", "lookout rock": "lookout rock"}
+    for sp in L.get("spots", []):
+        dy = -7 if sp["kind"] == "fishing spot" else 7
+        label(labels[sp["kind"]], sp["x"], sp["y"] + dy, 18)
     for m in L["mountains"]:
         label(m["name"], m["x"], m["y"], 26 if m["height"] > 20 else 20)
     for r in L["roads"]:

@@ -16,6 +16,9 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 - [x] Bush, [ ] flowers (3 colours), [ ] tall grass tufts, [x] mushrooms
 - [ ] Player-placed roads: dirt path, gravel, cobblestone (pieces that join smoothly at curves and crossings), bridge over streams
 - [ ] Small waterfall and stream
+- [ ] Hidden cave entrance (rock arch, dark inside, a few crystals)
+- [ ] Lookout rock (big coastal rock with a worn path up and a flat top)
+- [ ] Stream bridge (wooden, railings) and fishing spot (small plank platform, stool, bucket)
 
 ## 2. Gathering (P1)
 

@@ -205,13 +205,58 @@ function landHeight(x, y) {
   for (const m of L.mountains) mh = Math.max(mh, mountainH(m, x, y));
   return { h: h + mh, sd, mh };
 }
-// cache by grid point (terrain vertices are reused by neighbouring triangles)
+// natural ground, cached by point (terrain vertices are shared by neighbouring triangles)
 const hcache = new Map();
-const heightAt = (x, y) => {
+const naturalAt = (x, y) => {
   const k = `${x.toFixed(2)},${y.toFixed(2)}`;
   let v = hcache.get(k);
   if (!v) { v = landHeight(x, y); hcache.set(k, v); }
   return v;
+};
+
+// Building sites, levelled the way it's done for real: a flat pad at the average
+// ground height under the building (cut into the uphill side, filled on the
+// downhill side), a margin of flat yard around it, then the earth graded back to
+// the natural slope over a skirt. The building stands on a stone footing on the pad.
+const SITES = [];
+function siteToIsland(st, lx, ly) {
+  const c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
+  return [st.x + lx * c - ly * sn, st.y + lx * sn + ly * c];
+}
+function islandToSite(st, x, y) {
+  const c = Math.cos(st.yaw), sn = Math.sin(st.yaw), dx = x - st.x, dy = y - st.y;
+  return [dx * c + dy * sn, -dx * sn + dy * c];
+}
+function makeSite(name, x, y, yaw, fp, margin, raise) {
+  const st = { name, x, y, yaw, fp, margin, raise, skirt: 6 };
+  let sum = 0, n = 0;
+  for (let lx = fp[0]; lx <= fp[2] + 1e-6; lx += 0.5) for (let ly = fp[1]; ly <= fp[3] + 1e-6; ly += 0.5) {
+    sum += naturalAt(...siteToIsland(st, lx, ly)).h; n++;
+  }
+  st.level = sum / n;                       // balanced cut and fill
+  SITES.push(st);
+  return st;
+}
+function padAt(x, y, h) {
+  let out = h, yard = false;
+  for (const st of SITES) {
+    const [lx, ly] = islandToSite(st, x, y);
+    const ox = Math.max(st.fp[0] - st.margin - lx, 0, lx - st.fp[2] - st.margin);
+    const oy = Math.max(st.fp[1] - st.margin - ly, 0, ly - st.fp[3] - st.margin);
+    const d = Math.hypot(ox, oy);
+    if (d >= st.skirt) continue;
+    let t = 1 - d / st.skirt;
+    t = t * t * (3 - 2 * t);
+    out = out + (st.level - out) * t;
+    if (d < 0.8) yard = true;
+  }
+  return { h: out, yard };
+}
+const heightAt = (x, y) => {
+  const n = naturalAt(x, y);
+  if (!SITES.length) return n;
+  const p = padAt(x, y, n.h);
+  return p.h === n.h && !p.yard ? n : { ...n, h: p.h, yard: p.yard };
 };
 
 // ---------------------------------------------------------------- terrain
@@ -223,6 +268,41 @@ function inMeadow(x, y) {
   });
 }
 let terrainMesh = null;
+// Exact ground: the height of the terrain triangle you actually see, found through
+// a 4 m grid of triangles. Everything that stands on the ground uses this.
+const TCELL = 4, tgrid = new Map(), tris3 = [];
+function addTri(a, b, c) {
+  const id = tris3.length;
+  tris3.push([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]);
+  const x0 = Math.floor(Math.min(a.x, b.x, c.x) / TCELL), x1 = Math.floor(Math.max(a.x, b.x, c.x) / TCELL);
+  const y0 = Math.floor(Math.min(-a.z, -b.z, -c.z) / TCELL), y1 = Math.floor(Math.max(-a.z, -b.z, -c.z) / TCELL);
+  for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
+    const k = i + ',' + j;
+    if (!tgrid.has(k)) tgrid.set(k, []);
+    tgrid.get(k).push(id);
+  }
+}
+function groundAt(x, y) {
+  const z = -y;
+  for (const id of tgrid.get(Math.floor(x / TCELL) + ',' + Math.floor(y / TCELL)) || []) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris3[id];
+    const v0x = bx - ax, v0z = bz - az, v1x = cx - ax, v1z = cz - az, v2x = x - ax, v2z = z - az;
+    const den = v0x * v1z - v1x * v0z;
+    if (Math.abs(den) < 1e-9) continue;
+    const u = (v2x * v1z - v1x * v2z) / den, v = (v0x * v2z - v2x * v0z) / den;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return ay + u * (by - ay) + v * (cy - ay);
+  }
+  return heightAt(x, y).h;
+}
+// lowest ground under a small round footprint (so nothing hangs over a slope)
+function groundUnder(x, y, r) {
+  let g = groundAt(x, y);
+  if (r > 0.05) for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3;
+    g = Math.min(g, groundAt(x + Math.cos(a) * r, y + Math.sin(a) * r));
+  }
+  return g;
+}
 function buildTerrain() {
   const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15));
   const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15));
@@ -254,6 +334,7 @@ function buildTerrain() {
     let k;
     if (h < 0.35) k = C.sand_wet;
     else if (sd < 0.8 && mh < 1 && h < 1.45) k = C.sand;
+    else if (p[2].yard && q[2].yard && r[2].yard) k = C.path;
     else if (mh > 1.2) {
       const m = L.mountains.reduce((best, mm) => (mountainH(mm, cx, cy) > mountainH(best, cx, cy) ? mm : best));
       const f = mh / m.height;
@@ -262,6 +343,7 @@ function buildTerrain() {
     else k = noise(cx * 0.6, cy * 0.6) > 0.35 ? C.grass_light : C.grass;
     tmp.copy(k).multiplyScalar(1 + rr(-0.035, 0.035));
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    addTri(a, b, c);
     for (let i = 0; i < 3; i++) col.push(tmp.r, tmp.g, tmp.b);
   };
   for (let j = 0; j < ny; j++) {
@@ -299,7 +381,13 @@ function buildSea(bounds) {
 }
 
 // ---------------------------------------------------------------- ribbons (roads, streams)
-function ribbon(pts, width, color, lift, jitter = 0.04) {
+function ribbon(pts0, width, color, lift, jitter = 0.04) {
+  const pts = [pts0[0]];                     // resample to 1 m so the strip follows every bump
+  for (let i = 1; i < pts0.length; i++) {
+    const [x0, y0] = pts0[i - 1], [x1, y1] = pts0[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+    for (let k = 1; k <= n; k++) pts.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+  }
   const pos = [], col = [];
   const tmp = new THREE.Color();
   const side = [];
@@ -310,7 +398,7 @@ function ribbon(pts, width, color, lift, jitter = 0.04) {
     dx /= n; dy /= n;
     const [x, y] = pts[i];
     const l = [x - dy * width / 2, y + dx * width / 2], r = [x + dy * width / 2, y - dx * width / 2];
-    side.push([l, r].map(([sx, sy]) => [sx, Math.max(heightAt(sx, sy).h, 0.25) + lift, -sy]));
+    side.push([l, r].map(([sx, sy]) => [sx, Math.max(groundAt(sx, sy), 0.25) + lift, -sy]));
   }
   for (let i = 0; i < side.length - 1; i++) {
     const [a, b] = side[i], [c, d] = side[i + 1];
@@ -359,8 +447,8 @@ function instance(geom, items, place) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const tint = new THREE.Color();
   items.forEach((it, i) => {
-    const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1 } = place(it);
-    p.set(x, z ?? heightAt(x, y).h - 0.15, -y);
+    const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3 } = place(it);
+    p.set(x, z ?? groundUnder(x, y, foot * scale[0]) - 0.06, -y);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     s.set(...scale);
     mesh.setMatrixAt(i, m.compose(p, q, s));
@@ -377,7 +465,7 @@ function buildTrees() {
   const rounds = L.trees.filter(t => t[2] !== 'pine');
   const place = ([x, y]) => {
     const s = rr(0.8, 1.35);
-    return { x, y, scale: [s, s * rr(0.9, 1.15), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1) };
+    return { x, y, scale: [s, s * rr(0.9, 1.15), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
   };
   instance(pineGeom(), pines, place);
   instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3), place);
@@ -387,7 +475,7 @@ function buildTrees() {
 function buildRocks() {
   instance(rockGeom(), L.rocks.filter(r => r[2] < 3), ([x, y, sz]) => {
     const s = 0.6 + sz;
-    return { x, y, scale: [s * rr(1, 1.4), s * rr(0.6, 0.9), s], rotY: rr(0, 6.28), shade: rr(0.9, 1.08) };
+    return { x, y, scale: [s * rr(1, 1.4), s * rr(0.6, 0.9), s], rotY: rr(0, 6.28), shade: rr(0.9, 1.08), foot: 0.8 };
   });
 }
 
@@ -405,13 +493,13 @@ function buildFlowers() {
     paint(at(new THREE.IcosahedronGeometry(0.16, 0), 0, 0.45, 0), col, 0.05),
   ]);
   [C.flower_pink, C.flower_yellow, C.flower_white].forEach((col, k) =>
-    instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1] })));
+    instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1], foot: 0 })));
 }
 
 // ---------------------------------------------------------------- special spots
-function group(x, y, rotDeg, zOff = 0) {
+function group(x, y, rotDeg, zOff = 0, foot = 1.5) {
   const g = new THREE.Group();
-  g.position.set(x, heightAt(x, y).h + zOff, -y);
+  g.position.set(x, groundUnder(x, y, foot) + zOff, -y);
   g.rotation.y = rotDeg * Math.PI / 180;
   scene.add(g);
   return g;
@@ -426,7 +514,7 @@ function buildSpots() {
   for (const sp of L.spots || []) {
     if (sp.kind === 'bridge') {
       const a = sp.rot * Math.PI / 180;
-      const hs = [-5, 5].map(t => heightAt(sp.x + Math.cos(a) * t, sp.y + Math.sin(a) * t).h);
+      const hs = [-5, 5].map(t => groundAt(sp.x + Math.cos(a) * t, sp.y + Math.sin(a) * t));
       const g = group(sp.x, sp.y, sp.rot);
       g.position.y = Math.max(...hs) + 0.35;
       const parts = [];
@@ -500,11 +588,19 @@ function findCamp() {
 }
 
 // ---------------------------------------------------------------- build
+const CAMP = findCamp();
+(function planSites() {
+  const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
+  const fx = toRoad[0] / dl, fy = toRoad[1] / dl;           // forward: toward the road
+  const face = (dx, dy) => Math.atan2(dx, -dy);              // yaw so the door (local -Y) faces (dx, dy)
+  makeSite('tavern', CAMP.x, CAMP.y, face(fx, fy), [-4.5, -3.5, 4.5, 3.5], 1.6, 0.1);
+  const hx = CAMP.x + fx * 4 - fy * 15, hy = CAMP.y + fy * 4 + fx * 15;
+  makeSite('hut', hx, hy, face(CAMP.x - fy - hx, CAMP.y + fx - hy), [-2.1, -1.8, 2.1, 1.8], 1.2, 0.02);
+})();
 const bounds = buildTerrain();
 const sea = buildSea(bounds);
-for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.28);
-for (const s of L.streams) ribbon(s, 3.4, C.water, 0.32, 0.02);
-const CAMP = findCamp();
+for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
+for (const s of L.streams) ribbon(s, 3.4, C.water, 0.09, 0.02);
 L.trees = L.trees.filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
 buildRocks();
@@ -541,9 +637,13 @@ async function loadGLB(path) {
 // ground height under a point, from the real terrain triangles (falls back to the formula)
 const down = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), tmpV = new THREE.Vector3();
 function groundY(x, y) {
-  down.set(tmpV.set(x, 200, -y), DOWN);
-  const hit = terrainMesh ? down.intersectObjects([terrainMesh, ...floors], false)[0] : null;
-  return hit ? hit.point.y : heightAt(x, y).h;
+  let g = tris3.length ? groundAt(x, y) : heightAt(x, y).h;
+  if (floors.length) {                       // inside a building: stand on its floor
+    down.set(tmpV.set(x, 200, -y), DOWN);
+    const hit = down.intersectObjects(floors, false)[0];
+    if (hit) g = Math.max(g, hit.point.y);
+  }
+  return g;
 }
 
 // ---------------------------------------------------------------- obstacles
@@ -754,19 +854,14 @@ function islandToLocal(obj, x, y) {
 // rotation so the building's door (its local -Y) faces a direction on the island
 const faceToward = (dx, dy) => Math.atan2(dx, -dy);
 
-async function placeBuilding(asset, x, y, yaw) {
+async function placeBuilding(st) {
+  const asset = st.name, x = st.x, y = st.y, yaw = st.yaw;
   const o = await loadGLB(`./assets/buildings/${asset}.json`);
   const data = o.userData || {};
   const walls = JSON.parse(data.walls || '[]'), fp = JSON.parse(data.footprint || '[-2,-2,2,2]');
   o.rotation.y = yaw;
-  o.position.set(x, 0, -y);
-  // sit the floor above the ground at every corner, the stone plinth hides the gap
-  let top = -1e9;
-  for (const [lx, ly] of [[fp[0], fp[1]], [fp[2], fp[1]], [fp[0], fp[3]], [fp[2], fp[3]], [0, 0]]) {
-    const [ix, iy] = localToIsland(o, lx, ly);
-    top = Math.max(top, heightAt(ix, iy).h);
-  }
-  o.position.y = top + 0.02;
+  o.userData.placed = asset;
+  o.position.set(x, st.level + st.raise, -y);                 // on the levelled pad, a little raised on its footing
   scene.add(o);
   for (const [x1, y1, x2, y2] of walls) {             // walls block, every 0.4 m
     const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 0.4));
@@ -790,7 +885,8 @@ async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null) {
   const box = new THREE.Box3().setFromObject(o);             // measured unrotated, at the origin
   const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
   o.rotation.y = yaw;
-  o.position.set(x, onFloorOf ? onFloorOf.floorY : groundY(x, y) - 0.05, -y);
+  o.userData.placed = asset + (onFloorOf ? ' (inside)' : '');
+  o.position.set(x, onFloorOf ? onFloorOf.floorY : groundUnder(x, y, Math.min(size.x, size.z) * 0.5) - 0.03, -y);
   scene.add(o);
   const Y = new THREE.Vector3(0, 1, 0);
   const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z);
@@ -824,10 +920,9 @@ function addGlowLights(o) {
 
 let tavernB = null, hutB = null;
 async function buildCamp() {
-  const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
-  const fx = toRoad[0] / dl, fy = toRoad[1] / dl;           // forward: toward the road
-  const yaw = faceToward(fx, fy);
-  tavernB = await placeBuilding('tavern', CAMP.x, CAMP.y, yaw);
+  const [tSite, hSite] = SITES;
+  const yaw = tSite.yaw;
+  tavernB = await placeBuilding(tSite);
   const T = tavernB.obj, at = (lx, ly) => localToIsland(T, lx, ly);
   // inside the tavern (tavern-local metres, door at -Y)
   for (const [asset, lx, ly, rot, r] of [
@@ -838,9 +933,8 @@ async function buildCamp() {
   await placeProp('notice_board', ...at(-4.0, -5.0), yaw, null);
   await placeProp('lantern_post', ...at(0.4, -4.8), yaw, null, 0.4);
   // the hut: beside the tavern, door turned toward the tavern door
-  const hx = CAMP.x + fx * 4 - fy * 15, hy = CAMP.y + fy * 4 + fx * 15;
-  const hutYaw = faceToward(CAMP.x - fy * 1 - hx, CAMP.y + fx * 1 - hy);
-  hutB = await placeBuilding('hut', hx, hy, hutYaw);
+  const hutYaw = hSite.yaw;
+  hutB = await placeBuilding(hSite);
   const H = (lx, ly) => localToIsland(hutB.obj, lx, ly);
   await placeProp('log_pile', ...H(-3.4, 0.4), hutYaw + 1.57, null);
   await placeProp('lantern_post', ...H(1.9, -2.4), hutYaw, null, 0.4);
@@ -996,6 +1090,18 @@ renderer.setAnimationLoop(() => {
 });
 
 spawnPeople().then(() => {
+  if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
+  const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
+  if (view) {                                              // test views: low angle at a building
+    const st = SITES.find(x => x.name === view) || SITES[0];
+    const [cx, cy] = siteToIsland(st, 0, 0);
+    controls.target.set(cx, st.level + 1.5, -cy);
+    const a = st.yaw + 2.3;                                  // from the front, a bit to the side
+    camera.position.set(cx + Math.sin(a) * 24, st.level + 7, -cy + Math.cos(a) * 24);
+    controls.update();
+    player.x += 1000;                                        // keep the player out of the shot
+    return;
+  }
   if (/[?&]demo/.test(location.search)) {                // test hook: walk a little way on load
     const from = [player.x, player.y];
     const toSea = /demo=sea/.test(location.search), inside = /demo=inside/.test(location.search);
@@ -1008,4 +1114,55 @@ spawnPeople().then(() => {
     console.log('DEMO inside', inside ? JSON.stringify(islandToLocal(tavernB.obj, player.x, player.y).map(v => +v.toFixed(2))) : '-', 'path', player.path ? player.path.length : -1, 'walked', Math.hypot(player.x - from[0], player.y - from[1]).toFixed(2), 'm', 'at', player.x.toFixed(1), player.y.toFixed(1), 'ground', heightAt(player.x, player.y).h.toFixed(2), 'target', player.target ? 'kept' : 'cleared');
   }
 });
+// ---------------------------------------------------------------- ground report (test mode ?demo=ground)
+// For every placed thing: how far its lowest point sits above (+, floating) or
+// below (-, sunk) the real terrain. Buildings also report their pad: how far the
+// ground at each corner is from the floor.
+function terrainY(x, y) {
+  down.set(tmpV.set(x, 300, -y), DOWN);
+  const hit = down.intersectObject(terrainMesh, false)[0];
+  return hit ? hit.point.y : null;
+}
+function groundReport() {
+  const rows = [];
+  const placed = [];
+  scene.traverse(o => { if (o.userData.placed) placed.push(o); });
+  for (const o of placed) {
+    o.updateMatrixWorld(true);
+    let gap = Infinity, worst = -Infinity;
+    const box = new THREE.Box3().setFromObject(o);
+    const pts = [];
+    o.traverse(m => {
+      if (!m.isMesh || !m.visible || m.material.visible === false) return;
+      const pos = m.geometry.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i += 3) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        if (v.y < box.min.y + 0.12) pts.push(v.clone());
+      }
+    });
+    for (const v of pts) {
+      const g = terrainY(v.x, -v.z);
+      if (g == null) continue;
+      gap = Math.min(gap, v.y - g);          // the lowest point's distance to the ground under it
+      worst = Math.max(worst, v.y - g);      // the most floating of its bottom points
+    }
+    rows.push({ name: o.userData.placed, contact: +gap.toFixed(2), worstBottom: +worst.toFixed(2) });
+  }
+  let trees = 0, floatTrees = 0, maxTree = 0;
+  scene.traverse(o => {
+    if (!o.isInstancedMesh) return;
+    const m = new THREE.Matrix4(), p = new THREE.Vector3();
+    for (let i = 0; i < o.count; i += 7) {
+      o.getMatrixAt(i, m); p.setFromMatrixPosition(m);
+      const g = terrainY(p.x, -p.z);
+      if (g == null) continue;
+      trees++; const d = p.y - g;
+      if (d > 0.02) floatTrees++;
+      maxTree = Math.max(maxTree, d);
+    }
+  });
+  rows.push({ name: `instanced sample (${trees})`, floating: floatTrees, maxFloat: +maxTree.toFixed(2) });
+  return rows;
+}
+
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };

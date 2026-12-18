@@ -60,6 +60,15 @@ Four moods, defined once in `MOODS` (`tools/lowpoly.py`) and mirrored in `site/m
 - Renders: Cycles, AgX Base Contrast, depth of field on (f-stop about 0.25 at diorama distance) for the miniature look.
 - In the game: gradient sky texture, warm directional sun with soft shadows, hemisphere light in the sky colours, fog in the horizon colour, sea tinted toward turquoise. A light button cycles the moods (URL `#golden`, `#day`, `#dusk`, `#night`).
 
+## Standing on the ground
+
+Nothing floats, and nothing is buried unless the real thing would be.
+
+- **Buildings on a slope are built like real ones:** the site is levelled first. A flat pad sits at the average ground height under the building (cut into the uphill side, filled on the downhill side), with a flat yard of packed earth around it, and the earth is graded back to the natural slope over about 6 m. The building stands on a stone footing set into the pad, with a step at the door.
+- **Every footing is real geometry:** the tavern has a dressed stone plinth, the hut a ring of rubble stones under its wattle walls. Footings reach 0.3 to 0.7 m into the ground.
+- **Props, trees and rocks** sit on the lowest ground under their footprint, using the height of the terrain triangles you actually see, not a smoothed formula.
+- **Check with numbers:** `?demo=ground` in the game logs how far every placed object's lowest point is from the ground (`GROUND ...`), and samples the trees and rocks. `?demo=view-tavern` and `?demo=view-hut` show a low-angle view.
+
 ## Scale and budgets
 
 1 unit = 1 metre. Z up in Blender (Y up after export). People face -Y in Blender.

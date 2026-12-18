@@ -1064,6 +1064,12 @@ def hut(name="hut", loc=(0, 0, 0), seed=0, rot_z=0.0):
     p = Prop("shell", seed)
     r = p.rng
     p.box((W - 0.1, D - 0.1, 0.06), (0, 0, z0 - 0.03), col="earth", jitter=0.06)       # packed earth floor
+    for (axis, fixed, a0, a1, ops) in walls_def:  # rubble footing under the walls, set into the ground
+        n = int((a1 - a0) / 0.55) + 1
+        for k in range(n):
+            u = a0 - 0.1 + (a1 - a0 + 0.2) * (k + 0.5) / n
+            _wbox(p, axis, fixed, u, 0, -0.14, (a1 - a0 + 0.2) / n + 0.05, 0.3, 0.42,
+                  col=r.choice(("stone", "stone", "stone_dark")), bevel=0.03, jitter=0.08, wobble=0.02)
     p.box((1.6, 1.1, 0.03), (-0.6, 0.5, z0 + 0.01), col="straw", jitter=0.08)           # straw bed
     for (axis, fixed, a0, a1, ops) in walls_def:
         for a, b in _solid_spans(a0, a1, ops):

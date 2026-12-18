@@ -9,7 +9,8 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.
 - Web preview: `site/` (Three.js, vendored, no build step). `site/main.js` builds the 3D island from `site/island_layout.json` (the layout script writes it). Netlify publishes `site/`.
 - Game assets: `python3 scenes/export_game_assets.py` exports villagers and writes every model in `assets/` into `site/assets/` as glTF JSON (the artifact preview can't serve .glb). Run it after changing any model.
-- Walking: tap to walk with A* pathfinding over a 1 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach, `?demo=inside` walks into the tavern; all log `DEMO ...` to the console.
+- Walking: tap to walk with A* pathfinding over a 1 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach, `?demo=inside` walks into the tavern; all log `DEMO ...` to the console. `?demo=ground` logs a ground-contact report, `?demo=view-tavern` / `?demo=view-hut` show low-angle views.
+- Ground: building sites are levelled pads (cut and fill, `makeSite`, `padAt`); everything else stands on the real terrain triangles (`groundAt`, `groundUnder`). See STYLE.md, Standing on the ground.
 - Buildings: `tavern()` and `hut()` in `tools/lowpoly.py` are an empty with `shell` and `roof`; the empty's custom properties (walls, footprint, door) reach the game as glTF extras. The game turns walls into obstacles, adds an invisible floor to walk on, and hides the roof while you're inside (`placeBuilding` in `site/main.js`).
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 

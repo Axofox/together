@@ -115,3 +115,22 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut
 4. [ ] More art: house levels 2 to 5, clothes, interior kit, more trees to chop (pines vs leafy)
+
+## Ideas from Tina (not started, 2026-12-18)
+Homes
+- [ ] Upgrade houses (hut -> cottage -> house); roofs start as hay/thatch and upgrade to other materials (shingle, tile, slate)
+- [ ] Building a hut is real work: the player hammers away and sees it go up in stages (frame, walls, roof), no balloon growing
+- [ ] A name sign above each hut with the owner's name, customizable
+Work and businesses
+- [ ] Players can open a farm, a brewery, a garden or a shop
+- [ ] A quarry (break stone, stone for upgrades)
+- [ ] Marketplace: order from friends, buy goods for farms and houses, and clothing to change your look
+Nature
+- [ ] If trees get scarce, seeds appear around the island; pick them up and plant trees to bring nature back
+- [ ] Weather: rain, snow, wind
+Look and feel
+- [ ] Build everything the way it is built in real life: no parts overlapping or floating, joints that make sense; improve the Blender skills and options for that
+- [ ] Textures: a bit of dirt and material variation so it feels more real, still storybook
+- [ ] Better benches (they look odd now)
+- [ ] Better avatars
+- [ ] More lanterns around the island

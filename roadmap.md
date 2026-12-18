@@ -82,6 +82,12 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Walk on the bridge deck and the fishing platform
 - [x] Villagers push apart instead of overlapping
 
+## Friends and flowers
+- [x] Arrow keys like Second Life: forward, back, turn; camera locks behind you, lower over-the-shoulder view
+- [x] No more walking through streams or over the bridge railings (water checked along its whole length)
+- [x] Pick flowers, carry a bouquet, tap a friend to give it (or wave hello)
+- [ ] Help a friend build, decorate your hut, friendship meter, village goal (ideas in rules.md)
+
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut

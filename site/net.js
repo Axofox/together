@@ -8,7 +8,7 @@ import { createClient } from './vendor/supabase.js';
 
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
-export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000 };
+export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9 };
 
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem('together.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },

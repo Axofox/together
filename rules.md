@@ -99,3 +99,17 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 3. What happens when someone owns a workplace: can they hire friends?
 4. How do drinks work: just fun emotes, or small effects (wobbly walk, happiness)?
 5. Is there a long-term end, or does the island simply keep growing?
+
+## Friends and flowers (Decided)
+- Pick flowers in the meadows (tap them). A bouquet holds up to 9. Flowers grow back after 5 minutes.
+- Tap a friend to give them your bouquet. They get a message and hold the flowers. With empty hands you wave hello.
+- Flowers are just for fun: no coins, no database, sent to friends as live actions.
+
+## Controls (Decided)
+- Tap to walk, or keyboard like Second Life: up and down walk forward and back, left and right turn, the camera locks behind you.
+
+## Ideas for later (Proposal)
+- Help a friend build: bring wood to their hut site so it finishes faster.
+- Decorate your hut: buy furniture with coins and place it inside.
+- A friendship meter: gifts, drinks together and building together raise it.
+- A village goal everyone works toward (a well, then a mill, then the castle), stage by stage from the storehouse.

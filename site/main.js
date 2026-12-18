@@ -545,6 +545,8 @@ function buildRocks() {
   });
 }
 
+const flowerMeshes = [];
+const FLOWER_COLS = ['pink', 'yellow', 'white'];
 function buildFlowers() {
   const items = [];
   for (const [mx, my, r, rot] of L.meadows) {
@@ -558,8 +560,11 @@ function buildFlowers() {
     paint(at(box(0.06, 0.4, 0.06), 0, 0.2, 0), C.grass),
     paint(at(new THREE.IcosahedronGeometry(0.16, 0), 0, 0.45, 0), col, 0.05),
   ]);
-  [C.flower_pink, C.flower_yellow, C.flower_white].forEach((col, k) =>
-    instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1], foot: 0 })));
+  [C.flower_pink, C.flower_yellow, C.flower_white].forEach((col, k) => {
+    const m = instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1], foot: 0 }));
+    m.userData.flower = k;
+    flowerMeshes.push(m);
+  });
 }
 
 // ---------------------------------------------------------------- special spots
@@ -752,6 +757,19 @@ const platforms = (L.spots || []).filter(sp => sp.kind === 'fishing spot').map(s
   const a = sp.rot * Math.PI / 180;
   return { x: sp.x + Math.cos(a) * 1.5, y: sp.y + Math.sin(a) * 1.5 };
 });
+const decks = (L.spots || []).filter(sp => sp.kind === 'bridge' || sp.kind === 'fishing spot');
+function deckUV(sp, x, y) {
+  const a = sp.rot * Math.PI / 180;
+  return [(x - sp.x) * Math.cos(a) + (y - sp.y) * Math.sin(a), -(x - sp.x) * Math.sin(a) + (y - sp.y) * Math.cos(a)];
+}
+function onDeck(x, y) {          // standing on the bridge planks or the fishing platform
+  return decks.some(sp => { const [u, v] = deckUV(sp, x, y);
+    return sp.kind === 'bridge' ? Math.abs(u) < 5.4 && Math.abs(v) < 1.35 : u > -1.1 && u < 4.3 && Math.abs(v) < 1.4; });
+}
+function segDist(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+}
 function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
   if (h.h < 0.55) return true;                                  // sea
@@ -762,10 +780,15 @@ function blocked(x, y, fromH, fx = x, fy = y) {
       if (dNew < rr2 && dNew <= (fx - ox) ** 2 + (fy - oy) ** 2) return true;  // stepping out is always allowed
     }
   }
-  if (!bridges.some(b => Math.hypot(x - b.x, y - b.y) < 5.5) && !platforms.some(q => Math.hypot(x - q.x, y - q.y) < 2.4)) {   // streams: only on a bridge or the platform
-    for (const st of L.streams) for (let i = 0; i < st.length; i += 1) {
-      const [sx, sy] = st[i];
-      if (Math.abs(x - sx) < 2.2 && Math.abs(y - sy) < 2.2 && Math.hypot(x - sx, y - sy) < 2.0) return true;
+  for (const sp of bridges) {                                    // railings: no climbing over the sides
+    const [u, v] = deckUV(sp, x, y);
+    if (Math.abs(u) < 5.4 && Math.abs(v) >= 1.35 && Math.abs(v) < 2.0) return true;
+  }
+  if (!onDeck(x, y)) {                                           // streams: the whole water, not just its points
+    for (const st of L.streams) for (let i = 1; i < st.length; i++) {
+      const [ax, ay] = st[i - 1], [bx, by] = st[i];
+      if (x < Math.min(ax, bx) - 2.5 || x > Math.max(ax, bx) + 2.5 || y < Math.min(ay, by) - 2.5 || y > Math.max(ay, by) + 2.5) continue;
+      if (segDist(x, y, ax, ay, bx, by) < 2.0) return true;
     }
   }
   return false;
@@ -938,10 +961,12 @@ class Walker {
         const a = base + off, nx = this.x + Math.cos(a) * step, ny = this.y + Math.sin(a) * step;
         if (!blocked(nx, ny, h0, this.x, this.y)) {
           this.x = nx; this.y = ny; moving = true;
-          const want = Math.atan2(Math.cos(a), -Math.sin(a));       // yaw so the villager faces where it walks
-          let dYaw = want - this.yaw;
-          dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
-          this.yaw += dYaw * Math.min(1, dt * 10);
+          if (!steer?.[2]) {                                      // keys turn you themselves
+            const want = Math.atan2(Math.cos(a), -Math.sin(a));       // yaw so the villager faces where it walks
+            let dYaw = want - this.yaw;
+            dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+            this.yaw += dYaw * Math.min(1, dt * 10);
+          }
           break;
         }
       }
@@ -1180,7 +1205,7 @@ function refreshHud() {
   const me = WORLD.me;
   if (!me) return;
   $('coins').textContent = `${me.coins} coins`;
-  $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : 'hands free';
+  $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
   $('wood').textContent = `storehouse ${WORLD.village.wood} wood`;
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
@@ -1285,6 +1310,9 @@ function showHelp() {
     `Tap the storehouse to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
     `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared storehouse. Pick a flat spot away from roads, streams and other buildings.`,
+    'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
+    `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
+    'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Tap your name at the top to change your name or villager.',
     WORLD.online ? 'Everyone on this link shares the same island.' : 'Solo mode right now: on the live site, friends share the island with you.',
@@ -1415,9 +1443,26 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
 
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
-  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj].filter(Boolean), true);
+  const people = [...peers.values()].filter(Boolean);
+  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj].filter(Boolean), true);
   const h = hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
+  if (flowerMeshes.includes(h.object)) {
+    const sl = h.object.userData.slots[h.instanceId];
+    if (!sl || sl.hidden) return false;
+    if (WORLD.me.carrying) { toast('Your hands are full of wood.'); return true; }
+    if (bouquet >= 9) { toast('Your bouquet is full. Give it to someone!'); return true; }
+    const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
+    task = { kind: 'pick', mesh: h.object.userData.flower, i: h.instanceId, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
+    player.walkTo(...task.at);
+    return true;
+  }
+  const friend = people.find(w => { let o = h.object; while (o) { if (o === w.obj) return true; o = o.parent; } return false; });
+  if (friend) {
+    task = { kind: bouquet ? 'give' : 'greet', to: friend, at: [friend.x, friend.y], near: 1.8, look: [friend.x, friend.y] };
+    player.walkTo(friend.x, friend.y);
+    return true;
+  }
   if (treeMeshes.includes(h.object)) {
     const sl = h.object.userData.slots[h.instanceId];
     if (!sl || sl.hidden) return false;
@@ -1436,8 +1481,52 @@ function onTapThing(ray, groundHit) {
   return true;
 }
 
+// ---------------------------------------------------------------- flowers: pick a bouquet, give it to a friend
+let bouquet = 0;
+const picked = [];                         // regrow after a while
+function pickFlower(k, i, mine) {
+  const m = flowerMeshes[k], sl = m?.userData.slots[i];
+  if (!sl || sl.hidden) return false;
+  sl.hidden = true; settle(m, x => x === sl);
+  picked.push({ k, i, at: performance.now() + RULES.flowerRegrowMs });
+  return true;
+}
+function regrowFlowers() {
+  while (picked.length && picked[0].at < performance.now()) {
+    const { k, i } = picked.shift(), m = flowerMeshes[k], sl = m.userData.slots[i];
+    sl.hidden = false; settle(m, x => x === sl);
+  }
+}
+const BOUQUET = mergeGeometries([0, 1, 2].map(k => paint(at(new THREE.IcosahedronGeometry(0.11, 0), (k - 1) * 0.09, 0.08 + (k % 2) * 0.05, 0), [C.flower_pink, C.flower_yellow, C.flower_white][k], 0.05)));
+function setBouquet(w, n) {
+  w.flowers = n;
+  if (n && !w.bq) { w.bq = new THREE.Mesh(BOUQUET, MAT); const hand = w.parts.arm_R || w.obj; hand.add(w.bq); w.bq.position.set(0, -0.55, 0.18); }
+  if (w.bq) w.bq.visible = n > 0;
+  if (w === player) { bouquet = n; refreshHud(); }
+}
 async function doTask(tk) {
   if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
+  if (tk.kind === 'pick') {
+    act(player, 'bow', 0.9, () => {
+      if (!pickFlower(tk.mesh, tk.i)) return toast('Someone picked it first.');
+      WORLD.sendAct('pick', { k: tk.mesh, i: tk.i });
+      setBouquet(player, bouquet + 1);
+      toast(bouquet === 1 ? 'A flower! Pick more, then tap a friend to give them your bouquet.' : `${bouquet} flowers in your bouquet.`);
+    });
+    return;
+  }
+  if (tk.kind === 'give' || tk.kind === 'greet') {
+    const w = tk.to;
+    player.yaw = Math.atan2(w.x - player.x, -(w.y - player.y));
+    if (tk.kind === 'greet') { act(player, 'wave', EMOTE_TIME.wave || 1.6); WORLD.sendAct('wave'); return; }
+    const n = bouquet;
+    act(player, 'bow', 1.0);
+    WORLD.sendAct('give', { to: w.netId ?? w.id, n });
+    setBouquet(player, 0);
+    say(player, n > 1 ? `For you, ${w.name || 'friend'}! 💐` : `For you! 🌸`);
+    toast(`You gave ${w.name || 'your friend'} ${n} flower${n > 1 ? 's' : ''}.`);
+    return;
+  }
   if (tk.kind === 'chop') {
     WORLD.sendAct('chop');
     act(player, 'chop', 2.4, async () => {
@@ -1567,7 +1656,7 @@ async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
   const w = new Walker(await loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`), p.x ?? 0, p.y ?? 0, 3.4);
-  w.remote = true; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
+  w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
   peers.set(p.id, w);
@@ -1597,6 +1686,16 @@ function hookNetwork() {
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
     if (p.act === 'say' && p.text) say(w, String(p.text).slice(0, 60));
+    if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
+    if (p.act === 'give') {
+      act(w, 'bow', 1.0); setBouquet(w, 0);
+      if (p.to === WORLD.id) {
+        setBouquet(player, Math.min(9, bouquet + (p.n || 1)));
+        say(w, 'For you! 💐');
+        toast(`${w.name || 'A friend'} gave you ${p.n > 1 ? p.n + ' flowers' : 'a flower'}! 💐`);
+        act(player, 'cheer', 1.2);
+      }
+    }
   });
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
@@ -1641,7 +1740,7 @@ function playTick(dt) {
     const tk = task; task = null;
     if (d < tk.near + 1.5) doTask(tk); else toast('Couldn\'t get there. Try another spot.');
   }
-  if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); }
+  if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
     const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying };
@@ -1719,12 +1818,14 @@ function followCamera(dt) {
   const step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 9));
   controls.target.add(step);
   camera.position.add(step);                     // keep the same angle and distance: no jumps, no drift
-  if (player.move > 0.5 && performance.now() - lastTouch > 1800) {   // swing round behind while walking
+  const driving = performance.now() - keyDriving < 400;
+  if ((player.move > 0.5 || driving) && performance.now() - lastTouch > (driving ? 0 : 1800)) {   // swing round behind while walking
     const off = new THREE.Vector3().subVectors(camera.position, controls.target);
     const sph = new THREE.Spherical().setFromVector3(off);
     const behind = player.yaw + Math.PI;
     let dA = Math.atan2(Math.sin(behind - sph.theta), Math.cos(behind - sph.theta));
-    sph.theta += dA * (1 - Math.exp(-dt * 0.9));
+    sph.theta += dA * (1 - Math.exp(-dt * (driving ? 5 : 0.9)));     // keys: locked behind, like Second Life
+    if (driving) sph.phi += (1.05 - sph.phi) * (1 - Math.exp(-dt * 2));  // a lower, over-the-shoulder view
     camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
   }
 }
@@ -1801,17 +1902,21 @@ addEventListener('keydown', e => {
   if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-function keySteer() {
-  if (!keys.size) return null;
-  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+// Second Life style: up/down walk forward and back, left/right turn, the camera stays behind you
+let keyDriving = 0;
+window.__me = () => player && [+player.x.toFixed(1), +player.y.toFixed(1), +player.yaw.toFixed(2)];
+function keySteer(dt = 1 / 60) {
+  if (!keys.size || !player) return null;
+  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 0.6 : 0);
   const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   if (!f && !r) return null;
-  const fwd = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const v = fwd.multiplyScalar(f).add(right.multiplyScalar(r));
+  keyDriving = performance.now();
+  player.yaw -= r * 2.4 * dt;
   player.target = null;
   player.path = [];
-  return [v.x, -v.z];
+  task = null;
+  if (!f) return null;
+  return [Math.sin(player.yaw) * f, -Math.cos(player.yaw) * f, true];
 }
 
 addEventListener('resize', () => {
@@ -1835,7 +1940,7 @@ function tick(dt) {
   playTick(dt);
   if (player) {
     last.copy(player.obj.position);
-    player.update(dt, keySteer());
+    player.update(dt, keySteer(dt));
     followCamera(dt);
     for (const w of walkers) {
       if (!w.npc) continue;
@@ -1871,6 +1976,23 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=flowers/.test(location.search)) {              // test: pick three flowers, then try to walk into a stream
+    for (let n = 0; n < 3; n++) {
+      let best = null, bd = 1e9;
+      flowerMeshes.forEach((m, k) => m.userData.slots.forEach((sl, i) => { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && d < bd) { bd = d; best = { k, i, sl }; } }));
+      const sl = best.sl, d = bd || 1;
+      task = { kind: 'pick', mesh: best.k, i: best.i, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
+      player.walkTo(...task.at);
+      for (let t = 0; t < 30 && (task || player.acting); t++) await run(0.5);
+      await run(1);
+    }
+    const st = L.streams[0], [sx, sy] = st[Math.floor(st.length / 2)];
+    player.x = sx + 6; player.y = sy; player.yS = null; player.target = [sx - 6, sy]; player.path = [];
+    let wet = 0;
+    for (let i = 0; i < 90; i++) { await run(1 / 30); if (L.streams.some(q => q.some((p, j) => j && segDist(player.x, player.y, ...q[j - 1], ...p) < 1.5)) && !onDeck(player.x, player.y)) wet++; }
+    console.log('FLOWERS bouquet ' + bouquet + ' hud "' + $('carry').textContent + '" steps in water ' + wet);
+    return;
+  }
   if (/demo=closeup/.test(location.search)) {              // test: feet and shadow, close and low, on a slope
     player.walkTo(player.x - 30, player.y + 14);
     await run(5);

@@ -5,6 +5,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Roadmap: `roadmap.md` (what's done, what's waiting on Tina, what's next; tick items as they land)
 - Rules: `rules.md` (Decided vs Proposal, keep that marking)
 - Style lock: `style/STYLE.md` (read before making any asset)
+- Art quality and workflow (current approach): `style/QUALITY.md` (the fixed quality bar) and `style/WORKFLOW.md` (kit parts in clay first, Tina's OK between steps). Next task: the kit test (step 1 of WORKFLOW.md).
 - Props to build: `props.md` (tick items when the GLB exists)
 - Blender toolkit: `tools/lowpoly.py` (`pip install --break-system-packages bpy`, runs headless)
 - Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.

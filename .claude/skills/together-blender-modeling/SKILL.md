@@ -79,3 +79,6 @@ Checks before calling a model done:
 - `python3 scenes/build_check.py`: must say TOTAL floating parts: 0 (every part touches the ground or another part).
 - `python3 scenes/eave_check.py` for buildings: look at every corner; nothing through the roof.
 - Look at a close render from a low angle, not just the overview.
+
+## Current approach (read first)
+Follow style/WORKFLOW.md and style/QUALITY.md: kit parts as sculpted custom meshes in grey clay first, Tina's OK between steps, compare with the references, never lower the bar.

@@ -111,6 +111,12 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [ ] Next UX ideas: labels on tappable things, sound
 - [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)
 
+## Art direction: sculpted storybook kit (current focus)
+- [ ] Kit test in grey clay: 3 beams, 3 stones, 3 shingles, a recessed window, a board door, a curved roof section (style/WORKFLOW.md step 1)
+- [ ] Tina approves the parts
+- [ ] Rebuild the tavern from the kit, then the hut, workshop and storehouse
+- [ ] Painted textures with a bit of dirt
+
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 2. [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut

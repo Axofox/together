@@ -1240,9 +1240,9 @@ def gable_ends(p, W, D, z_eave, rise, th, prof_fn, col="cottage_wall"):
     half = D / 2
     for x in (-W / 2, W / 2):
         pts = [(-half, 0)]
-        for i in range(11):
-            y = -half + D * i / 10
-            pts.append((y, prof_fn(x, y) - z_eave - 0.32))
+        for i in range(31):                       # dense, so straight pieces between points stay under a curved roof
+            y = -half + D * i / 30
+            pts.append((y, max(0.0, prof_fn(x, y) - z_eave - 0.42)))
         pts.append((half, 0))
         p.extrude(pts, th, loc=(x, 0, z_eave), rot=(0, 0, 90), col=col, jitter=0.03)
 

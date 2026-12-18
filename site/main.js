@@ -3,7 +3,7 @@
 // Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, RULES } from './net.js';
 
@@ -480,46 +480,135 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
   scene.add(m);
 }
 
+// the river: faceted turquoise water, deep in the middle and light at the edges, with crystal facets
+const WATER_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.9 });
+const WATER_EDGE = new THREE.Color('#8fe6d6'), WATER_DEEP = new THREE.Color('#38a9b2');
+function river(pts0, width, lift) {
+  const pts = [pts0[0]];
+  for (let i = 1; i < pts0.length; i++) {
+    const [x0, y0] = pts0[i - 1], [x1, y1] = pts0[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.4));
+    for (let k = 1; k <= n; k++) pts.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+  }
+  const S = 4, rows = [];                                 // 4 strips across, so the water breaks into facets
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py] = pts[Math.max(0, i - 1)], [qx, qy] = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = qx - px, dy = qy - py; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+    const [x, y] = pts[i], hw = width / 2 * (1 + 0.1 * Math.sin(i * 0.8 + x));
+    const row = [];
+    for (let j = 0; j <= S; j++) {
+      const t = j / S - 0.5, edge = j === 0 || j === S;
+      const sx = x - dy * hw * 2 * t + (edge ? 0 : rr(-0.25, 0.25)), sy = y + dx * hw * 2 * t + (edge ? 0 : rr(-0.25, 0.25));
+      row.push([sx, Math.max(groundAt(sx, sy), 0.25) + lift + (edge ? 0 : rr(-0.05, 0.05)), -sy, Math.abs(t) * 2]);
+    }
+    rows.push(row);
+  }
+  const pos = [], col = [], tmp = new THREE.Color();
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < S; j++) {
+    const a = rows[i][j], b = rows[i][j + 1], c = rows[i + 1][j], d = rows[i + 1][j + 1];
+    for (const tri of [[a, c, b], [b, c, d]]) {
+      const e = (tri[0][3] + tri[1][3] + tri[2][3]) / 3;    // 0 in the middle, 1 at the banks
+      tmp.copy(WATER_DEEP).lerp(WATER_EDGE, Math.min(1, e * 1.1)).multiplyScalar(1 + rr(-0.09, 0.09));
+      for (const v of tri) { pos.push(v[0], v[1], v[2]); col.push(tmp.r, tmp.g, tmp.b); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, WATER_MAT);
+  m.receiveShadow = true;
+  m.renderOrder = 1;
+  scene.add(m);
+}
+// round stones resting in the water, and lily pads in the calm bits
+function buildRiverBits() {
+  const stones = [], pads = [];
+  for (const st of L.streams) for (let i = 1; i < st.length; i++) {
+    const [x0, y0] = st[i - 1], [x1, y1] = st[i], len = Math.hypot(x1 - x0, y1 - y0);
+    for (let d = rr(1, 5); d < len; d += rr(5, 10)) {
+      const t = d / len, nx = -(y1 - y0) / len, ny = (x1 - x0) / len, off = rr(-1.2, 1.2);
+      const x = x0 + (x1 - x0) * t + nx * off, y = y0 + (y1 - y0) * t + ny * off;
+      if ((L.spots || []).filter(sp => sp.kind === 'bridge' || sp.kind === 'fishing spot').some(sp => { const [u, v] = deckUV(sp, x, y); return Math.abs(u) < 7 && Math.abs(v) < 4; })) continue;   // keep the bridge clear
+      if (rand() < 0.55) stones.push([x, y]); else if (Math.abs(off) > 0.6) pads.push([x, y]);
+    }
+  }
+  const stoneG = paint(lumpy(new THREE.IcosahedronGeometry(1, 1), 0.08).scale(1, 0.62, 0.9), new THREE.Color('#8f9190'), 0.06, new THREE.Color('#b4b5b0'), 0.5);
+  instance(stoneG, stones, ([x, y]) => { const s = rr(0.3, 0.6); return { x, y, scale: [s * rr(1, 1.3), s, s], rotY: rr(0, 6.28), shade: rr(0.9, 1.08), foot: 0.2 }; });
+  const padG = mergeGeometries([
+    paint(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 9, 1, false, 0.4, Math.PI * 2 - 0.5), new THREE.Color('#6fa53f'), 0.06),
+    paint(at(new THREE.IcosahedronGeometry(0.1, 0), 0.1, 0.07, 0.05), new THREE.Color('#f0a7c3'), 0.05)]);
+  instance(padG, pads, ([x, y]) => ({ x, y, z: Math.max(groundAt(x, y), 0.25) + 0.13, scale: [rr(0.7, 1.2), 1, rr(0.7, 1.2)], rotY: rr(0, 6.28), shade: 1, foot: 0 }));
+}
+
 // ---------------------------------------------------------------- props (instanced)
 // Trees are tall next to people and houses (about 8 to 12 m): slim trunks,
 // stacked cones for conifers, faceted teardrop crowns for leafy trees.
-// storybook trees: bending trunks, cloud crowns of soft puffs with sunlit tops, drooping pine tiers
+// storybook trees (style from the tree reference, every shape our own): forked trunks, lumpy clump
+// crowns with sunlit tops, white birches, narrow cypresses, firs of many thin star-shaped tiers
 const lighten = (c, k) => c.clone().lerp(new THREE.Color('#fff6dc'), k);
-function bentTrunk(h, r0, r1, bend) {
-  const parts = [];
-  let x = 0, y = 0, z = 0;
-  for (let i = 0; i < 3; i++) {
-    const t = i / 3, seg = h / 3, lean = bend * (i - 0.5);
-    const g = new THREE.CylinderGeometry(r1 + (r0 - r1) * (1 - (i + 1) / 3), r1 + (r0 - r1) * (1 - t), seg * 1.08, 6);
-    parts.push(paint(at(g, x + Math.sin(lean) * seg / 2, y + seg / 2, z, 0, 0, -lean), C.trunk, 0.06));
-    x += Math.sin(lean) * seg; y += seg * Math.cos(lean);
-  }
-  return { parts, top: [x, y] };
+const TREE_COL = { oak: new THREE.Color('#7fae4a'), round: new THREE.Color('#94b955'), birch: new THREE.Color('#a9c464'),
+  cypress: new THREE.Color('#5f8a45'), fir: new THREE.Color('#5d9a3e'), trunk: new THREE.Color('#9a6b4c'), birchBark: new THREE.Color('#ece6da') };
+function lumpy(g, amt) {                      // nudge shared corners so a clump looks hand-made, without cracks
+  g = mergeVertices(g);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + rr(-amt, amt)); p.setXYZ(i, v.x, v.y, v.z); }
+  return g;
 }
-function pineGeom() {
-  const { parts, top } = bentTrunk(3.0, 0.28, 0.16, 0.08);
-  let y = 1.8;
-  for (let i = 0; i < 4; i++) {
-    const k = 1 - i * 0.19, r = 1.95 * k, h = 3.2 * k;
-    const prof = [[0.001, h], [r * 0.3, h * 0.62], [r * 0.72, h * 0.22], [r, 0.02], [r * 0.82, -0.12], [0.001, -0.05]].map(([u, v]) => new THREE.Vector2(u, v));
-    const g = new THREE.LatheGeometry(prof, 8);
-    const pos = g.attributes.position;
-    for (let j = 0; j < pos.count; j++) { const t = Math.max(0, pos.getY(j) / h); pos.setX(j, pos.getX(j) + (top[0] + i * 0.05) + t * t * 0.18 * (i + 1)); }   // the tip leans a little
-    const col = i === 0 ? C.pine_dark : C.pine;
-    parts.push(paint(at(g, 0, y, 0, 0, rr(0, 1), 0), col, 0.06, lighten(col, 0.1), 0.6));
-    y += h * 0.56;
-  }
+function limb(x0, y0, z0, x1, y1, z1, r0, r1, col) {   // a tapered branch from one point to another
+  const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), len = a.distanceTo(b);
+  const g = new THREE.CylinderGeometry(r1, r0, len, 6);
+  g.translate(0, len / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+  g.translate(x0, y0, z0);
+  return paint(g, col, 0.05);
+}
+function clump(x, y, z, rad, col, sy = 0.9, amt = 0.09) {
+  const g = lumpy(new THREE.IcosahedronGeometry(rad, 1), amt);
+  g.scale(1, sy, 1);
+  return paint(at(g, x, y, z, rr(0, 1), rr(0, 1), 0), col, 0.05, lighten(col, 0.25), 0.4);
+}
+function oakGeom(col) {                        // forked trunk into three or four clumps
+  const T = TREE_COL.trunk, parts = [limb(0, 0, 0, 0.15, 3.2, 0, 0.34, 0.22, T)];
+  const tips = [[-1.6, 5.0, 0.4], [1.5, 5.2, -0.3], [0.2, 5.6, 1.3], [0.3, 5.4, -1.4]];
+  for (const [x, y, z] of tips) parts.push(limb(0.15, 3.0, 0, x * 0.8, y - 0.6, z * 0.8, 0.16, 0.08, T));
+  for (const [x, y, z] of tips) parts.push(clump(x, y + 0.6, z, rr(1.35, 1.7), col));
+  parts.push(clump(0.1, 6.6, 0, 1.9, col));
   return mergeGeometries(parts);
 }
-function roundTreeGeom(col, blossom = false) {
-  const { parts, top } = bentTrunk(4.0, 0.3, 0.16, rr(0.1, 0.22));
-  parts.push(paint(at(new THREE.BoxGeometry(0.11, 1.3, 0.11), 0.4, 2.7, 0, 0, 0, -0.7), C.trunk));
-  const tip = lighten(col, blossom ? 0.35 : 0.3);
-  const puffs = [[0, 6.3, 0, 1.75], [1.3, 5.4, 0.5, 1.25], [-1.25, 5.5, -0.3, 1.3], [0.3, 5.2, -1.2, 1.15], [-0.4, 5.1, 1.2, 1.1], [0.5, 7.2, 0.2, 1.05]];
-  for (const [px, py, pz, pr] of puffs) {
-    const g = new THREE.IcosahedronGeometry(pr * rr(0.92, 1.08), 1);
-    g.scale(1, 0.86, 1);
-    parts.push(paint(at(g, top[0] + px, py, pz, rr(0, 1), rr(0, 1), 0), col, 0.06, tip, 0.45));
+function roundGeom(col) {                      // one big lumpy crown on a short bent trunk
+  const T = TREE_COL.trunk, parts = [limb(0, 0, 0, 0.3, 2.8, 0, 0.3, 0.2, T), limb(0.25, 2.2, 0, -0.9, 3.6, 0.3, 0.12, 0.07, T), limb(0.3, 2.6, 0, 1.2, 3.8, -0.4, 0.12, 0.07, T)];
+  parts.push(clump(0.2, 5.2, 0, 2.6, col, 0.82, 0.12));
+  parts.push(clump(-1.3, 4.4, 0.6, 1.4, col));
+  return mergeGeometries(parts);
+}
+function birchGeom(col) {                      // white trunk with dark marks, tall oval clumps
+  const B = TREE_COL.birchBark, D = new THREE.Color('#3b3634'), parts = [limb(0, 0, 0, 0.1, 5.2, 0, 0.2, 0.12, B)];
+  for (let i = 0; i < 7; i++) parts.push(paint(at(box(0.05, 0.07, 0.12 + rr(0, 0.08)), 0.17 - i * 0.004, 0.7 + i * 0.62, rr(-0.06, 0.06), 0, rr(0, 6), 0), D, 0.02));
+  parts.push(limb(0.05, 3.4, 0, -0.8, 4.6, 0.2, 0.08, 0.05, B), limb(0.08, 3.8, 0, 0.9, 4.9, -0.2, 0.08, 0.05, B));
+  for (const [x, y, z, rad] of [[0.1, 7.2, 0, 1.25], [-0.9, 5.8, 0.3, 1.0], [0.95, 6.0, -0.2, 1.05], [0.1, 5.6, 0.9, 0.95]]) parts.push(clump(x, y, z, rad, col, 1.55));
+  return mergeGeometries(parts);
+}
+function cypressGeom(col) {                    // tall and narrow, a soft flame shape
+  const T = TREE_COL.trunk, parts = [limb(0, 0, 0, 0, 1.4, 0, 0.22, 0.16, T)];
+  const prof = [[0.001, 1.0], [0.95, 1.5], [1.15, 3.2], [1.0, 5.4], [0.6, 7.4], [0.001, 8.8]].map(([u, v]) => new THREE.Vector2(u, v));
+  parts.push(paint(lumpy(new THREE.LatheGeometry(prof, 8), 0.05), col, 0.05, lighten(col, 0.2), 0.45));
+  return mergeGeometries(parts);
+}
+function pineGeom() {                          // fir: many thin tiers with star points that droop a little
+  const col = TREE_COL.fir, parts = [limb(0, 0, 0, 0, 2.2, 0, 0.24, 0.16, TREE_COL.trunk)];
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), rad = 2.3 * (1 - t * 0.85), y = 1.4 + t * 7.0;
+    const g = mergeVertices(new THREE.ConeGeometry(rad, 0.9, 10, 1));
+    const p = g.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      if (p.getY(j) > 0) continue;                                         // rim: alternate long points and short dips
+      const ang = Math.atan2(p.getZ(j), p.getX(j)), k = Math.round(ang / (Math.PI * 2 / 10));
+      const f = (k % 2 === 0) ? 1 : 0.72;
+      p.setX(j, p.getX(j) * f); p.setZ(j, p.getZ(j) * f); p.setY(j, p.getY(j) - (f === 1 ? 0.12 : 0));
+    }
+    parts.push(paint(at(g, 0, y, 0, 0, i * 0.37, 0), i < 2 ? col.clone().multiplyScalar(0.88) : col, 0.05, lighten(col, 0.18), 0.5));
   }
   return mergeGeometries(parts);
 }
@@ -571,8 +660,10 @@ function buildTrees() {
     return { x, y, scale: [s, s * rr(0.95, 1.2), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
   };
   treeMeshes.push(instance(pineGeom(), pines, place));
-  const kinds = [C.leaf_sage, C.leaf, C.leaf_gold, BLOSSOM], pick = (i) => (i % 11 === 5 ? 3 : i % 3);   // now and then a blossom tree
-  kinds.forEach((col, k) => treeMeshes.push(instance(roundTreeGeom(col, k === 3), rounds.filter((_, i) => pick(i) === k), place)));
+  const kinds = [() => oakGeom(TREE_COL.oak), () => roundGeom(TREE_COL.round), () => birchGeom(TREE_COL.birch),
+    () => cypressGeom(TREE_COL.cypress), () => oakGeom(C.leaf_gold), () => roundGeom(BLOSSOM)];
+  const pick = (i) => (i % 13 === 6 ? 5 : i % 9 === 4 ? 4 : [0, 1, 0, 2, 1, 3][i % 6]);   // mostly oaks and round trees, a few birches, cypresses, gold and blossom
+  kinds.forEach((make, k) => treeMeshes.push(instance(make(), rounds.filter((_, i) => pick(i) === k), place)));
   for (const mesh of treeMeshes) mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
 }
 
@@ -746,10 +837,11 @@ const SQUARE = { site: null };
 const bounds = buildTerrain();
 const sea = buildSea(bounds);
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
-for (const s of L.streams) ribbon(s, 3.4, C.water, 0.09, 0.02);
+for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
 L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i])           // keep each tree's id (its place in the layout)
   .filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
+buildRiverBits();
 buildRocks();
 buildFlowers();
 buildSpots();
@@ -2603,6 +2695,21 @@ spawnPeople().then(async () => {
     for (const rd of L.roads) for (const e of [rd.pts[0], rd.pts[rd.pts.length - 1]]) if (!best || groundAt(...e) < groundAt(...best)) best = e;
     const [ex, ey] = best, y = groundAt(ex, ey);
     camMode = 'free'; controls.target.set(ex, y, -ey); camera.position.set(ex + 6, y + 14, -ey + 6); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=river/.test(location.search)) {                // test: a stretch of river
+    const st = L.streams[0], [x, y] = st[Math.floor(st.length * 0.6)], h = groundAt(x, y);
+    camMode = 'free'; controls.target.set(x, h, -y); camera.position.set(x + 10, h + 9, -y + 10); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=trees/.test(location.search)) {                // test: close look at a pine and a round tree
+    const all = treeMeshes.flatMap(m => m.userData.slots.filter(sl => !sl.hidden));
+    const lone = (sl) => all.every(o => o === sl || Math.hypot(o.x - sl.x, o.y - sl.y) > 9);
+    const pine = treeMeshes[0].userData.slots.find(sl => !sl.hidden && lone(sl)) || treeMeshes[0].userData.slots[0];
+    const y = groundAt(pine.x, pine.y);
+    camMode = 'free'; controls.target.set(pine.x, y + 4.5, -pine.y); camera.position.set(pine.x + 8, y + 3, -pine.y + 8); controls.update();
     window.__shot1 = true;
     return;
   }

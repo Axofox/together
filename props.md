@@ -23,9 +23,9 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 ## 2. Gathering (P1)
 
 - [ ] Woodcutting spot: tree with "chop" marker
-- [ ] Log pile, [ ] plank stack
+- [x] Log pile (`assets/props/log_pile.glb`), [ ] plank stack
 - [ ] Quarry spot: rock face with "break" marker
-- [ ] Stone block pile
+- [x] Stone block pile (`assets/props/stone_pile.glb`)
 - [ ] Tools held in hand: axe, pickaxe, hammer, bucket, fishing rod, broom, basket
 - [ ] Shared storehouse (where everyone delivers materials)
 
@@ -41,8 +41,10 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 ## 4. Tavern (P1)
 
 - [ ] Tavern exterior (timber house, hanging sign)
-- [ ] Interior kit: bar counter, stools, table, bench, barrels on rack, hearth with fire, mugs, plates, candles
-- [ ] Notice board (loans and jobs)
+- [x] Bar counter with tap barrel and mugs (`assets/props/bar_counter.glb`)
+- [x] Table with two benches, mugs, candle, bread (`assets/props/tavern_table.glb`)
+- [ ] Interior kit: stools, barrels on rack, hearth with fire, mugs, plates, candles
+- [x] Notice board (loans and jobs) (`assets/props/notice_board.glb`)
 - [ ] Drinks: ale mug, wine cup, cider jug
 
 ## 5. Workplaces (P1 one, P2 the rest)

@@ -498,3 +498,153 @@ def export_glb(path, objects=None):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
                               export_apply=True, export_yup=True)
     return path
+
+
+# ---------------------------------------------------------------------------
+# Props batch 1 (gathering + tavern). Built like the real thing, simplified.
+# ---------------------------------------------------------------------------
+def _log(p, length, r, loc, rot_z, col="trunk", cap="plank"):
+    """One lying log along its local x, with lighter cut ends."""
+    r_ = p.rng
+    p.cyl(r, length, loc, rot=(0, 90, rot_z), col=col, segments=7, wobble=r * 0.04, jitter=0.06)
+    a = math.radians(rot_z)
+    for s in (-1, 1):
+        off = (length / 2 + 0.005) * s
+        p.cyl(r * 0.86, 0.02, (loc[0] + math.cos(a) * off, loc[1] + math.sin(a) * off, loc[2]),
+              rot=(0, 90, rot_z), col=cap, segments=7, jitter=0.03)
+    return r_
+
+
+def log_pile(loc=(0, 0, 0), seed=0, rows=3):
+    """Stacked firewood logs (gathering drop-off). Pyramid stack held by two stakes."""
+    p = Prop("log_pile", seed)
+    r = p.rng
+    lr, length = 0.16, 1.6
+    for row in range(rows):
+        n = rows + 1 - row
+        for i in range(n):
+            x = (i - (n - 1) / 2) * lr * 2.05
+            _log(p, length * r.uniform(0.9, 1.05), lr * r.uniform(0.9, 1.08),
+                 (r.uniform(-0.06, 0.06), x, lr + row * lr * 1.75), r.uniform(-4, 4))
+    w = (rows + 1) * lr * 2.05 / 2 + 0.06
+    for y in (-w, w):
+        p.box((0.07, 0.07, rows * lr * 1.9 + 0.15), (0, y, (rows * lr * 1.9 + 0.15) / 2 - 0.05),
+              rot=(r.uniform(-4, 4), 0, 0), col="wood_dark")
+    return p.build(loc)
+
+
+def stone_pile(loc=(0, 0, 0), seed=0):
+    """Cut stone blocks from the quarry, stacked on a pallet, a few loose."""
+    p = Prop("stone_pile", seed)
+    r = p.rng
+    for x in (-0.45, 0, 0.45):  # pallet runners and boards
+        p.box((0.08, 1.3, 0.1), (x, 0, 0.05), col="wood_dark")
+    for y in range(-3, 4):
+        p.box((1.2, 0.16, 0.04), (0, y * 0.19, 0.12), col="plank", jitter=0.07)
+    z = 0.14
+    for layer, n in enumerate((3, 2)):
+        for i in range(n):
+            for j in range(2):
+                bx, by, bz = 0.34, 0.5, 0.26
+                p.box((bx, by, bz), ((i - (n - 1) / 2) * 0.37 + r.uniform(-.02, .02), (j - 0.5) * 0.53, z + bz / 2),
+                      rot=(0, 0, r.uniform(-4, 4)), col=r.choice(("stone", "stone", "rock")), bevel=0.02, jitter=0.06)
+        z += 0.27
+    for a, bh in ((r.uniform(2.1, 2.6), 0.24), (r.uniform(3.6, 4.1), 0.2)):  # two loose blocks, apart
+        p.box((0.32, 0.46, bh), (math.cos(a) * 0.98, math.sin(a) * 0.98, bh / 2), rot=(0, 0, r.uniform(0, 90)),
+              col="stone", bevel=0.02)
+    p.box((0.05, 0.05, 0.7), (0.72, 0.0, 0.32), rot=(0, -28, 0), col="wood")      # mallet leaning on the pallet
+    p.box((0.18, 0.11, 0.11), (0.57, 0.0, 0.63), rot=(0, -28, 0), col="iron")
+    return p.build(loc)
+
+
+def notice_board(loc=(0, 0, 0), seed=0, notes=7):
+    """Tavern notice board for jobs and loans: two posts, plank board, little roof, pinned notes."""
+    p = Prop("notice_board", seed)
+    r = p.rng
+    for x in (-0.75, 0.75):
+        p.box((0.12, 0.12, 2.2), (x, 0, 1.1), col="wood_dark", bevel=0.01)
+    for k in range(5):  # board planks
+        p.box((1.5, 0.06, 0.21), (0, 0.02, 0.95 + k * 0.215), col="plank", jitter=0.08)
+    p.box((1.62, 0.08, 0.06), (0, 0, 0.83), col="wood_dark")
+    p.box((1.62, 0.08, 0.06), (0, 0, 2.03), col="wood_dark")
+    for s in (-1, 1):  # little gable roof
+        p.box((1.9, 0.45, 0.05), (0, s * 0.17, 2.24), rot=(s * 32, 0, 0), col="roof_red", jitter=0.06)
+    cells = [(cx_, cz_) for cx_ in (-0.5, -0.17, 0.17, 0.5) for cz_ in (1.15, 1.6)]
+    r.shuffle(cells)
+    for k, (gx, gz) in enumerate(cells[:notes]):
+        w, h = r.uniform(0.2, 0.27), r.uniform(0.24, 0.33)
+        x, z = gx + r.uniform(-0.03, 0.03), gz + r.uniform(-0.04, 0.04)
+        y = -0.03 - k * 0.004
+        p.box((w, 0.01, h), (x, y, z), rot=(0, r.uniform(-7, 7), 0),
+              col=r.choice(("cream", "cream", "plaster", "straw")), jitter=0.02)
+        p.box((0.035, 0.015, 0.035), (x, y - 0.012, z + h / 2 - 0.05), col="cloth_red", jitter=0)
+    return p.build(loc)
+
+
+def mug(p, loc, rot_z=0, col="wood"):
+    x, y, z = loc
+    p.cyl(0.06, 0.13, (x, y, z + 0.065), col=col, segments=7, jitter=0.04)
+    p.cyl(0.05, 0.01, (x, y, z + 0.13), col="cream", segments=7, jitter=0)  # foam
+    a = math.radians(rot_z)
+    p.box((0.025, 0.03, 0.09), (x + math.cos(a) * 0.07, y + math.sin(a) * 0.07, z + 0.065), rot=(0, 0, rot_z), col=col)
+    p.cyl(0.063, 0.015, (x, y, z + 0.03), col="iron", segments=7, jitter=0)
+
+
+def bar_counter(loc=(0, 0, 0), seed=0, length=3.0):
+    """Tavern bar: plank front, thick top, foot rail, a tap barrel and some mugs."""
+    p = Prop("bar_counter", seed)
+    r = p.rng
+    h, d = 1.05, 0.6
+    n = int(length / 0.2)
+    for i in range(n):  # vertical front boards
+        p.box((0.19, 0.05, h - 0.1), (-length / 2 + 0.1 + i * 0.2, -d / 2, (h - 0.1) / 2), col="plank", jitter=0.08)
+    p.box((length, d - 0.05, h - 0.1), (0, 0.02, (h - 0.1) / 2), col="wood_dark", jitter=0.03)  # body
+    p.box((length + 0.14, d + 0.12, 0.08), (0, 0, h - 0.04), col="wood", bevel=0.015)        # top
+    for x in (-length / 2, 0, length / 2):
+        p.box((0.1, 0.1, h - 0.1), (x, -d / 2 - 0.02, (h - 0.1) / 2), col="wood_dark")       # posts
+    p.cyl(0.025, length, (0, -d / 2 - 0.18, 0.22), rot=(0, 90, 0), col="iron", segments=6)    # foot rail
+    for x in (-length / 2 + 0.2, length / 2 - 0.2):
+        p.box((0.04, 0.2, 0.04), (x, -d / 2 - 0.09, 0.22), col="iron")
+    # tap barrel lying on top at one end
+    bx = length / 2 - 0.45
+    p.cyl(0.26, 0.55, (bx, 0.05, h + 0.3), rot=(90, 0, 0), col="wood", segments=8)
+    for yy in (-0.18, 0.18):
+        p.cyl(0.27, 0.04, (bx, 0.05 + yy, h + 0.3), rot=(90, 0, 0), col="iron", segments=8)
+    for yy in (-0.15, 0.25):  # cradle blocks
+        p.box((0.5, 0.08, 0.1), (bx, 0.05 + yy, h + 0.05), col="wood_dark")
+    p.box((0.18, 0.06, 0.06), (bx - 0.18, -0.25, h + 0.33), col="wood_dark")
+    p.box((0.04, 0.04, 0.12), (bx - 0.25, -0.27, h + 0.23), col="iron")
+    for k in range(4):
+        mug(p, (-length / 2 + 0.35 + k * r.uniform(0.32, 0.5), r.uniform(-0.12, 0.08), h), r.uniform(0, 360))
+    p.box((0.3, 0.2, 0.02), (-0.2, 0.1, h + 0.01), rot=(0, 0, r.uniform(-10, 10)), col="cream")  # cloth
+    return p.build(loc)
+
+
+def tavern_table(loc=(0, 0, 0), seed=0):
+    """Trestle table with two benches, mugs and a candle."""
+    p = Prop("tavern_table", seed)
+    r = p.rng
+    L_, W_, H_ = 2.0, 0.8, 0.78
+    for k in range(4):  # top boards
+        p.box((L_, W_ / 4 - 0.01, 0.06), (0, -W_ / 2 + W_ / 8 + k * W_ / 4, H_ - 0.03), col="plank", jitter=0.07)
+    for x in (-L_ / 2 + 0.25, L_ / 2 - 0.25):  # trestle legs (X shape)
+        for s in (-1, 1):
+            p.box((0.07, 0.07, 0.86), (x, 0, H_ / 2 - 0.03), rot=(s * 22, 0, 0), col="wood_dark")
+        p.box((0.08, W_ - 0.1, 0.07), (x, 0, H_ - 0.1), col="wood_dark")
+    p.box((L_ - 0.4, 0.06, 0.06), (0, 0, 0.3), col="wood_dark")  # stretcher
+    for s in (-1, 1):  # benches
+        y = s * (W_ / 2 + 0.32)
+        p.box((L_ - 0.1, 0.3, 0.06), (0, y, 0.45), col="wood", jitter=0.06)
+        for x in (-L_ / 2 + 0.25, L_ / 2 - 0.25):
+            p.box((0.06, 0.26, 0.42), (x, y, 0.21), col="wood_dark")
+    for _ in range(3):
+        mug(p, (r.uniform(-0.8, 0.8), r.uniform(-0.25, 0.25), H_), r.uniform(0, 360))
+    cx_ = r.uniform(-0.2, 0.2)
+    p.cyl(0.07, 0.03, (cx_, 0, H_ + 0.015), col="iron", segments=6)  # candle
+    p.cyl(0.03, 0.14, (cx_, 0, H_ + 0.1), col="cream", segments=6)
+    p.cone(0.02, 0.05, (cx_, 0, H_ + 0.2), col="mustard", segments=5, jitter=0)
+    bxy = r.uniform(0.3, 0.6), r.uniform(-0.15, 0.15)
+    p.box((0.32, 0.22, 0.03), (bxy[0], bxy[1], H_ + 0.015), col="wood",
+          rot=(0, 0, r.uniform(-15, 15)))  # bread board
+    p.blob(0.1, (bxy[0], bxy[1], H_ + 0.08), col="hair_blond", scale=(1.5, 0.9, 0.7), subdiv=1, wobble=0.05)
+    return p.build(loc)

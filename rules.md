@@ -1,0 +1,70 @@
+# Together: game rules (draft v1, 2026-12-18)
+
+A cosy medieval life sim for 1 to 10 friends in the browser. No big agenda: you work, earn, dress up, hang out, and build a shared island together.
+
+Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or drop.
+
+## The world
+
+- **Decided:** Everyone lives on **one shared island**.
+- **Decided:** Medieval era.
+- **Decided:** Players can **build**, and can **go inside** the buildings they built.
+- **Proposal:** Only some buildings get interiors at first: your home, the tavern, and one workplace per job. The rest stay outside-only until later.
+
+## The loop
+
+Build → work → earn → spend → hang out → build more.
+
+## Jobs
+
+- **Decided:** There are **plenty** of jobs.
+- **Decided:** The player **sets how long** they work. Longer shifts pay more.
+- **Decided:** Jobs differ in pay, so there are **poor and rich** players.
+- **Decided:** Which jobs you can take depends on **how far you upgraded your own house**.
+- **Proposal:** A job is a timer at a workplace. You walk there, pick a shift length, your character plays the job animation (or you log off), and you get paid at the end.
+- **Proposal:** Pay is coins per hour of shift. Shift lengths: 15 min, 1 h, 4 h, 8 h.
+
+**Proposal: job ladder by house level**
+
+| House level | Example jobs |
+|---|---|
+| 1 Hut | woodcutter, stone breaker, berry picker, farmhand, water carrier, pig herder, sweeper |
+| 2 Cottage | fisher, miller's helper, baker's helper, tavern server, stable hand, rope maker |
+| 3 Timber house | carpenter, mason, blacksmith, weaver, brewer, cook, guard |
+| 4 Stone house | tailor, jeweller, scribe, merchant, master builder, tavern keeper |
+| 5 Manor | banker, mayor, castle steward, guild master |
+
+## Gathering and building
+
+- **Decided:** Players can **cut trees and break rocks** to get materials for building.
+- **Decided:** Resources work so that **a missing player doesn't block anything**. It just takes longer.
+- **Proposal:** All gathered materials go into a **shared pool** that anyone can deliver to and build from. No role is required for progress.
+- **Proposal:** Trees and rocks grow back over time. Players can plant trees.
+- **Proposal:** Gathering is the free alternative to buying materials. Earn coins at a job, or collect wood and stone yourself.
+
+## The castle (shared goal)
+
+- **Decided:** The group builds **a castle (or something like it) together**.
+- **Proposal:** The castle grows in stages instead of being one finish line, for example wall, gate, tower, great hall, keep. Each finished stage unlocks something for everyone, like new jobs, a market day or a festival.
+- **Proposal:** The game shows who delivered what, as a friendly thank-you board rather than a ranking.
+
+## Money
+
+- **Decided:** Coins pay for **clothes, accessories, house stuff and building**.
+- **Decided:** Players can **give and lend** money to each other.
+- **Decided:** There's a **bar (tavern)** where you spend money on drinks.
+- **Proposal:** Loans are written on a public notice board in the tavern: who owes whom and how much. The game doesn't force repayment. Friends sort it out.
+- **Proposal:** If a player owns or works at the tavern, part of the drink money goes to them.
+
+## Houses
+
+- **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
+- **Proposal:** 5 house levels: Hut, Cottage, Timber house, Stone house, Manor. Each upgrade costs coins plus materials.
+
+## Open questions
+
+1. Can a poor player catch up quickly enough, so being poor stays fun?
+2. Do day/night, weather and seasons come over from Island District?
+3. What happens when someone owns a workplace: can they hire friends?
+4. How do drinks work: just fun emotes, or small effects (wobbly walk, happiness)?
+5. Is there a long-term end, or does the island simply keep growing?

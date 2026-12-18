@@ -1267,9 +1267,9 @@ def workshop(name="workshop", loc=(0, 0, 0), seed=0, rot_z=0.0):
         stone_base(p, axis, fixed, a0 - 0.15, a1 + 0.15, th, height=0.5, gaps=gaps)
     arch_window(p, "y", -W / 2, 0.9, z0 + 0.85, w=0.7, h=0.95, th=th)
     for x in (-W / 2, -W / 6, W / 6, W / 2):                             # crooked posts along the open front
-        p.box((0.3, 0.3, H + 0.1), (x * 0.98, -D / 2 + 0.05, z0 + H / 2), rot=(r.uniform(-3, 3), r.uniform(-3, 3), r.uniform(-4, 4)),
+        p.box((0.3, 0.3, H - 0.25), (x * 0.98, -D / 2 + 0.25, z0 + (H - 0.25) / 2), rot=(r.uniform(-2, 2), r.uniform(-2, 2), r.uniform(-4, 4)),   # tops stay under the curved eave
               col="trunk", bevel=0.06, wobble=0.03)
-    p.box((W + 0.3, 0.3, 0.28), (0, -D / 2 + 0.05, z0 + H - 0.05), rot=(0, r.uniform(-1.5, 1.5), 0), col="wood_dark", bevel=0.06, wobble=0.02)
+    p.box((W - 0.1, 0.28, 0.26), (0, -D / 2 + 0.25, z0 + H - 0.42), rot=(0, r.uniform(-1.0, 1.0), 0), col="wood_dark", bevel=0.06, wobble=0.02)
     for x in (-W / 2, W / 2):
         p.box((0.28, 0.28, H + 0.05), (x, D / 2, z0 + H / 2), rot=(r.uniform(-2, 2), r.uniform(-2, 2), 0), col="trunk", bevel=0.05, wobble=0.02)
     # inside: workbench, anvil on a stump, forge, barrel, tools on the back wall
@@ -1291,11 +1291,12 @@ def workshop(name="workshop", loc=(0, 0, 0), seed=0, rot_z=0.0):
         else:
             p.box((0.26, 0.08, 0.12), (x + 0.08, D / 2 - th / 2 - 0.08, z0 + 2.05), col="iron", bevel=0.03)
     # hanging sign on the front beam: a board with an anvil shape
-    p.box((0.06, 0.06, 0.4), (-W / 6 - 0.35, -D / 2 - 0.25, z0 + H - 0.3), col="iron")
-    p.box((0.06, 0.06, 0.4), (-W / 6 + 0.35, -D / 2 - 0.25, z0 + H - 0.3), col="iron")
-    p.box((1.0, 0.08, 0.6), (-W / 6, -D / 2 - 0.25, z0 + H - 0.75), rot=(0, r.uniform(-4, 4), 0), col="plank", bevel=0.05, wobble=0.02)
-    p.box((0.5, 0.1, 0.14), (-W / 6, -D / 2 - 0.3, z0 + H - 0.7), col="iron", bevel=0.03)
-    p.box((0.2, 0.1, 0.16), (-W / 6, -D / 2 - 0.3, z0 + H - 0.85), col="iron", bevel=0.03)
+    sy, sz = -D / 2 + 0.25, z0 + H - 0.55                                   # hangs from the beam, below the eave
+    p.box((0.05, 0.05, 0.3), (-W / 6 - 0.35, sy - 0.05, sz - 0.15), col="iron")
+    p.box((0.05, 0.05, 0.3), (-W / 6 + 0.35, sy - 0.05, sz - 0.15), col="iron")
+    p.box((1.0, 0.08, 0.55), (-W / 6, sy - 0.05, sz - 0.55), rot=(0, r.uniform(-4, 4), 0), col="plank", bevel=0.05, wobble=0.02)
+    p.box((0.5, 0.1, 0.14), (-W / 6, sy - 0.1, sz - 0.5), col="iron", bevel=0.03)
+    p.box((0.2, 0.1, 0.16), (-W / 6, sy - 0.1, sz - 0.65), col="iron", bevel=0.03)
     sh = p.build(parent=root, pivot=(0, 0, 0))
     q = Prop("roof", seed + 1)
     rise = 2.5

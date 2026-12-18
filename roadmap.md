@@ -91,6 +91,11 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 ## First steps and friends
 - [x] First-steps checklist with a gold marker, edge arrow and Show me
 - [x] Friends list (who, how far, Go to), edge arrows for friends out of view, Invite a friend
+- [x] Fix: friends who were already on the island were never shown (and friends standing still stayed invisible)
+- [x] Fix: building walls didn't block (their data was read from the wrong node)
+- [x] Places with waystones: walk or teleport; the hidden cave unlocks when found
+- [x] Fishing on the platform: cast, bite, catch animation
+- [x] Live chimney smoke: light, translucent, drifting
 - [ ] Next UX ideas: labels on tappable things, sound, chat log
 
 ## Next

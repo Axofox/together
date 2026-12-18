@@ -1329,13 +1329,14 @@ def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
     arch_window(q, "x", dy - 1.0, dx, zr - 0.05, w=0.7, h=0.95, th=0.2)
     for s_ in (-1, 1):
         q.box((2.0, 0.12, 1.25), (dx, dy - 0.25 + s_ * 0.45, zr + 1.05), rot=(s_ * 40, 0, 0), col="terracotta", bevel=0.03)
-    chimney(q, W / 2 - 1.3, 1.4, z0 + H + 0.4, 3.6, seed_lean=1)
+    smoke_at = chimney(q, W / 2 - 1.3, 1.4, z0 + H + 0.4, 3.6, seed_lean=1, smoke=False)   # the game adds live smoke
     rf = q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
     for o in (sh, rf):
         wonk(o, lean=(0.12, 0.05), twist=1.5, height=7.0)
     root["walls"] = _json.dumps(_walls_data(walls_def))
     root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
     root["door"] = _json.dumps([door["c"], -D / 2])
+    root["smoke"] = _json.dumps([round(v, 3) for v in smoke_at])
     return root
 
 
@@ -1371,7 +1372,7 @@ def hut(name="hut", loc=(0, 0, 0), seed=0, rot_z=0.0):
     prof = swoop_roof(q, W, D, z0 + H, rise, over=0.65, col="thatch", row=0.55, thick=0.36, sag=0.25, kick=0.45,
                       segs=(1, 1), bevel=0.16, curve=2.0, flare=0.5)
     gable_ends(q, W, D, z0 + H, rise, th, prof, col="daub")
-    chimney(q, -W / 2 + 0.9, 0.9, z0 + H + 0.2, 2.4, seed_lean=-1)
+    smoke_at = chimney(q, -W / 2 + 0.9, 0.9, z0 + H + 0.2, 2.4, seed_lean=-1, smoke=False)   # the game adds live smoke
     rf = q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
     lean = (r.uniform(-0.12, 0.12), r.uniform(0.04, 0.1))
     for o in (sh, rf):
@@ -1379,4 +1380,5 @@ def hut(name="hut", loc=(0, 0, 0), seed=0, rot_z=0.0):
     root["walls"] = _json.dumps(_walls_data(walls_def))
     root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
     root["door"] = _json.dumps([door["c"], -D / 2])
+    root["smoke"] = _json.dumps([round(v, 3) for v in smoke_at])
     return root

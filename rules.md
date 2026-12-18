@@ -117,3 +117,11 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 ## First steps and friends (Decided)
 - New players get a 5-step checklist: chop, deliver, drink, pick a flower, give it to a friend (or wave). A gold marker and an edge arrow point to the next step; "Show me" walks you there. Hide shrinks it. Done once per browser.
 - Tap the "on the island" pill to see who is here and how far; "Go to" walks you to them. Friends you can't see get an arrow at the screen edge (tap it to walk there). "Invite a friend" shares the link.
+
+## Places, fishing, smoke (Decided)
+- Places (top bar, or tap a glowing waystone): Tavern, Storehouse, Bridge, Fishing spot, Lookout rock. Walk there or teleport. The hidden cave only appears once you've found it.
+- Fishing: tap the fishing platform. You cast, wait for a bite, and reel in a perch, trout, carp, pike, a rare golden fish, or an old boot. Your count and biggest fish are kept in your browser. Friends see your rod and your catch.
+- Chimneys smoke with soft, light puffs that drift with the wind.
+
+## Proposal
+- Sell fish at the tavern for a coin or two, or cook them at the hearth.

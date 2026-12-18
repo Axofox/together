@@ -589,6 +589,7 @@ function deck(g, w, d, x, y) {
   g.updateMatrixWorld(true);
   spotDecks.push(m);
 }
+const fishingSpots = [], fishingGroups = [];
 function buildSpots() {
   for (const sp of L.spots || []) {
     if (sp.kind === 'bridge') {
@@ -607,6 +608,8 @@ function buildSpots() {
       deck(g, 10.4, 3.0, 0, 0.08);
     }
     if (sp.kind === 'fishing spot') {
+      const a0 = sp.rot * Math.PI / 180;
+      fishingSpots.push({ sp, a: a0, stand: [sp.x + Math.cos(a0) * 3.2, sp.y + Math.sin(a0) * 3.2], bob: [sp.x + Math.cos(a0) * 6.6, sp.y + Math.sin(a0) * 6.6] });
       const g = group(sp.x, sp.y, sp.rot, 0.15);
       const parts = [];
       for (let i = 0; i < 6; i++) parts.push(paint(at(box(0.82, 0.14, 3), -0.6 + i * 0.85, 0.35, 0), C.plank, 0.08));
@@ -615,6 +618,9 @@ function buildSpots() {
       parts.push(paint(at(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 7), 1.4, 0.65, -0.8), C.iron)); // bucket
       parts.push(paint(at(box(0.05, 0.05, 3.2), 2.6, 1.3, 0.6, 0, 0.5, 0.55), C.wood_dark)); // fishing rod
       addMesh(g, mergeGeometries(parts));
+      g.userData.what = 'fishing';
+      g.userData.spot = fishingSpots[fishingSpots.length - 1].stand;
+      fishingGroups.push(g);
       deck(g, 5.1, 3.0, 1.52, 0.42);
     }
     if (sp.kind === 'cave') {
@@ -1067,6 +1073,38 @@ class Walker {
 // gaps left out), footprint and door, all in the building's own metres
 // (Blender x, y). These helpers turn building-local points into island points.
 const buildings = [];
+// chimney smoke: soft, light puffs that rise, drift with the wind, grow and fade
+const smokers = [];
+const PUFF = new THREE.IcosahedronGeometry(0.42, 1);
+function smokeUpdate(dt) {
+  const wind = new THREE.Vector3(0.35, 0, -0.12), tmp = new THREE.Vector3();
+  for (const s of smokers) {
+    if ((s.t -= dt) <= 0) {
+      s.t = 0.55 + Math.random() * 0.35;
+      let p = s.puffs.find(q => !q.m.visible);
+      if (!p && s.puffs.length < 10) {
+        const m = new THREE.Mesh(PUFF, new THREE.MeshStandardMaterial({ color: '#f4f0f4', transparent: true, opacity: 0, depthWrite: false, flatShading: true, roughness: 1 }));
+        m.renderOrder = 2; scene.add(m); p = { m }; s.puffs.push(p);
+      }
+      if (p) {
+        s.obj.updateMatrixWorld(); tmp.copy(s.at).applyMatrix4(s.obj.matrixWorld);
+        Object.assign(p, { age: 0, life: 4.5 + Math.random() * 1.5, spin: (Math.random() - 0.5) * 0.8, seed: Math.random() * 6 });
+        p.m.position.copy(tmp); p.m.visible = true; p.m.scale.setScalar(0.35);
+      }
+    }
+    for (const p of s.puffs) if (p.m.visible) {
+      p.age += dt;
+      const k = p.age / p.life;
+      if (k >= 1) { p.m.visible = false; continue; }
+      p.m.position.y += dt * (0.75 - k * 0.3);
+      p.m.position.addScaledVector(wind, dt * k * 1.4);
+      p.m.position.x += Math.sin(p.age * 1.7 + p.seed) * dt * 0.15;
+      p.m.rotation.y += p.spin * dt; p.m.rotation.x += p.spin * dt * 0.5;
+      p.m.scale.setScalar(0.35 + k * 1.5);
+      p.m.material.opacity = Math.min(1, p.age * 2.5) * (1 - k) * 0.38;     // light, see-through smoke
+    }
+  }
+}
 const floors = [...spotDecks];     // invisible floor planes: you walk on them, taps hit them
 const campLights = [];
 function localToIsland(obj, lx, ly) {
@@ -1084,7 +1122,8 @@ const faceToward = (dx, dy) => Math.atan2(dx, -dy);
 async function placeBuilding(st) {
   const asset = st.name, x = st.x, y = st.y, yaw = st.yaw;
   const o = await loadGLB(`./assets/buildings/${asset}.json`);
-  const data = o.userData || {};
+  let data = {};                                               // the building's data sits on the model's root node, inside the scene group
+  o.traverse(n => { if (n.userData && n.userData.walls) data = n.userData; });
   const walls = JSON.parse(data.walls || '[]'), fp = JSON.parse(data.footprint || '[-2,-2,2,2]');
   o.rotation.y = yaw;
   o.userData.placed = asset;
@@ -1103,6 +1142,7 @@ async function placeBuilding(st) {
   o.add(floor);
   floors.push(floor);
   const b = { obj: o, fp, roof: o.getObjectByName('roof'), floorY: o.position.y + 0.06 };
+  if (data.smoke) { const [sx, sy, sz] = JSON.parse(data.smoke); smokers.push({ obj: o, at: new THREE.Vector3(sx, sz + 0.15, -sy), t: Math.random(), puffs: [] }); }
   buildings.push(b);
   addGlowLights(o);
   return b;
@@ -1445,7 +1485,7 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj].filter(Boolean), true);
+  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones].filter(Boolean), true);
   const h = hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
@@ -1507,6 +1547,8 @@ function setBouquet(w, n) {
 }
 async function doTask(tk) {
   if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
+  if (tk.kind === 'waystone') return openPlaces();
+  if (tk.kind === 'fishing') return startFishing(fishingSpots[0]);
   if (tk.kind === 'pick') {
     act(player, 'bow', 0.9, () => {
       if (!pickFlower(tk.mesh, tk.i)) return toast('Someone picked it first.');
@@ -1673,7 +1715,10 @@ function removePeer(id) {
   if (w) { scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);
 }
+let heartT = 0, trackT = 0, placeT = 0;
 function hookNetwork() {
+  // friends who were here before you: presence told us before we were listening, so add them now
+  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
@@ -1692,6 +1737,9 @@ function hookNetwork() {
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
     if (p.act === 'say' && p.text) say(w, String(p.text).slice(0, 60));
+    if (p.act === 'fish') setRod(w, true);
+    if (p.act === 'stopfish') setRod(w, false);
+    if (p.act === 'catch') { setRod(w, false); act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
     if (p.act === 'give') {
       act(w, 'bow', 1.0); setBouquet(w, 0);
@@ -1868,8 +1916,194 @@ function pointersUpdate(dt) {
   for (const el of edgeEls.values()) if (!el.dataset.seen) el.hidden = true;
 }
 
+// ---------------------------------------------------------------- places: waystones you can walk or teleport to
+const waystones = [], PLACES = [];
+const STONE = mergeGeometries([
+  paint(at(new THREE.CylinderGeometry(0.32, 0.42, 1.3, 6), 0, 0.65, 0), C.rock, 0.06),
+  paint(at(new THREE.CylinderGeometry(0.5, 0.55, 0.2, 6), 0, 0.1, 0), C.rock_dark, 0.04)]);
+const GEM = new THREE.MeshBasicMaterial({ color: '#a8e6ff' });
+function freeSpot(x, y) {                       // nearest spot you can stand on
+  for (let rad = 0; rad < 10; rad += 0.75) for (let k = 0; k < 12; k++) {
+    const a = k / 12 * Math.PI * 2, px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+    if (!blocked(px, py, heightAt(px, py).h)) return [px, py];
+    if (!rad) break;
+  }
+  return [x, y];
+}
+function addPlace(name, x, y, opts = {}) {
+  const [px, py] = freeSpot(x, y);
+  const place = { name, x: px, y: py, hidden: !!opts.hidden };
+  PLACES.push(place);
+  if (opts.stone === false) return;
+  const [sx, sy] = freeSpot(px + 1.2, py + 1.2);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(STONE, MAT));
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), GEM); gem.position.y = 1.55; gem.name = 'gem'; g.add(gem);
+  g.position.set(sx, groundAt(sx, sy) - 0.05, -sy);
+  g.traverse(o => { o.castShadow = true; });
+  g.userData.what = 'waystone'; g.userData.spot = [px, py];
+  g.visible = !place.hidden;
+  place.stone = g;
+  scene.add(g); waystones.push(g);
+}
+function buildPlaces() {
+  const T = tavernB.obj;
+  addPlace('Tavern', ...localToIsland(T, -1.2, -7));
+  if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
+  for (const b of bridges) addPlace('Bridge', ...freeSpot(b.x + Math.cos(b.rot * Math.PI / 180) * 7.5, b.y + Math.sin(b.rot * Math.PI / 180) * 7.5));
+  for (const f of fishingSpots) addPlace('Fishing spot', f.sp.x - Math.cos(f.a) * 2.5, f.sp.y - Math.sin(f.a) * 2.5);
+  for (const sp of L.spots || []) {
+    if (sp.kind === 'lookout rock') addPlace('Lookout rock', sp.x + 6, sp.y);
+    if (sp.kind === 'cave') addPlace('Hidden cave', sp.x + 4, sp.y, { hidden: !localStorage.getItem('together.cave') });
+  }
+}
+function discoverPlaces() {                     // the hidden cave shows up in Places once you've found it
+  for (const pl of PLACES) if (pl.hidden && Math.hypot(pl.x - player.x, pl.y - player.y) < 9) {
+    pl.hidden = false; if (pl.stone) pl.stone.visible = true;
+    try { localStorage.setItem('together.cave', '1'); } catch { /* fine */ }
+    toast(`You found the ${pl.name.toLowerCase()}! It's in Places now.`);
+    act(player, 'cheer', 1.2);
+  }
+}
+function closePlaces() { $('placeSheet').hidden = true; $('placesBtn').setAttribute('aria-expanded', 'false'); }
+function openPlaces() {
+  closeSheet();
+  const list = $('placeList');
+  list.replaceChildren(...PLACES.map(pl => {
+    const li = document.createElement('li');
+    if (pl.hidden) { li.append('??? (explore to find it)'); return li; }
+    li.append(`${pl.name} · ${Math.round(Math.hypot(pl.x - player.x, pl.y - player.y))} m`);
+    const two = document.createElement('span'); two.className = 'two';
+    const walk = document.createElement('button'); walk.textContent = 'Walk';
+    walk.addEventListener('click', () => { closePlaces(); goTo(pl.x, pl.y); });
+    const tp = document.createElement('button'); tp.textContent = 'Teleport';
+    tp.addEventListener('click', () => { closePlaces(); teleport(pl.x, pl.y, pl.name); });
+    two.append(walk, tp); li.append(two);
+    return li;
+  }));
+  $('placeSheet').hidden = false;
+  $('placesBtn').setAttribute('aria-expanded', 'true');
+}
+$('placesBtn').addEventListener('click', () => ($('placeSheet').hidden ? openPlaces() : closePlaces()));
+function teleport(x, y, name) {
+  stopFishing();
+  const fade = $('fade');
+  fade.style.opacity = 1;
+  setTimeout(() => {
+    task = null; player.target = null; player.path = [];
+    player.x = x; player.y = y; player.yS = null; player.place();
+    playerView();
+    WORLD.sendPos({ x: +x.toFixed(2), y: +y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying });
+    fade.style.opacity = 0;
+    act(player, 'cheer', 1.0);
+    toast(`Welcome to the ${name.toLowerCase()}.`);
+  }, 320);
+}
+
+// ---------------------------------------------------------------- fishing: cast, wait for a bite, reel in a fish
+const FISH = [
+  { name: 'perch', col: '#9aa64a', min: 14, max: 30, w: 30 },
+  { name: 'trout', col: '#c9a27a', min: 22, max: 45, w: 28 },
+  { name: 'carp', col: '#c98a3a', min: 30, max: 70, w: 20 },
+  { name: 'pike', col: '#6f8a52', min: 45, max: 95, w: 12 },
+  { name: 'old boot', col: '#5a4636', min: 0, max: 0, w: 7 },
+  { name: 'golden fish', col: '#f2c14e', min: 10, max: 18, w: 3 },
+];
+function fishGeom(col) {
+  return mergeGeometries([
+    paint(at(new THREE.IcosahedronGeometry(0.16, 0).scale(1, 0.8, 2.1), 0, 0, 0), col, 0.06),
+    paint(at(new THREE.ConeGeometry(0.13, 0.22, 4).rotateX(-Math.PI / 2), 0, 0, -0.38), col, 0.06)]);
+}
+const ROD = mergeGeometries([paint(at(new THREE.CylinderGeometry(0.025, 0.04, 2.4, 5), 0, 1.0, 0), C.wood_dark, 0.04)]);
+let fishing = null;
+const fishLog = (() => { try { return JSON.parse(localStorage.getItem('together.fish')) || { n: 0, best: null }; } catch { return { n: 0, best: null }; } })();
+function setRod(w, on) {
+  if (on && !w.rod) { w.rod = new THREE.Mesh(ROD, MAT); (w.parts.arm_R || w.obj).add(w.rod); w.rod.position.set(0, -0.5, 0.1); w.rod.rotation.x = 1.75; }
+  if (w.rod) w.rod.visible = on;
+}
+function startFishing(f) {
+  if (!f) return;
+  if (WORLD.me.carrying) return toast('Put the wood in the storehouse first, then come fishing.');
+  stopFishing();
+  player.yaw = Math.atan2(Math.cos(f.a), -Math.sin(f.a));
+  setRod(player, true);
+  const bob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: '#e0503c', roughness: 0.6 }));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#eee8dd' }));
+  scene.add(bob, line);
+  const wy = groundAt(...f.bob) + 0.12;
+  fishing = { f, bob, line, t: 0, cast: 0.7, bite: 4 + Math.random() * 6, wy, from: player.obj.position.clone(), x: player.x, y: player.y };
+  WORLD.sendAct('fish');
+  toast('Fishing… wait for a bite.');
+}
+function stopFishing(keepRod = false) {
+  if (!fishing) return;
+  scene.remove(fishing.bob, fishing.line);
+  if (fishing.fish) scene.remove(fishing.fish);
+  fishing = null;
+  if (!keepRod) setRod(player, false);
+}
+function fishingUpdate(dt) {
+  if (!fishing) return;
+  const F = fishing;
+  if (Math.hypot(player.x - F.x, player.y - F.y) > 0.6) { stopFishing(); WORLD.sendAct('stopfish'); return; }   // walked away
+  F.t += dt;
+  const arm = player.parts.arm_R;
+  const tip = new THREE.Vector3(0, 2.2, 0); player.rod.localToWorld(tip.set(0, 2.2, 0));
+  const water = new THREE.Vector3(F.f.bob[0], F.wy, -F.f.bob[1]);
+  if (F.t < F.cast) {                                       // the cast: the float flies out in an arc
+    const k = F.t / F.cast;
+    if (arm) arm.rotation.x = -2.6 + k * 1.6;
+    F.bob.position.lerpVectors(tip, water, k); F.bob.position.y += Math.sin(k * Math.PI) * 1.5;
+  } else if (!F.caught) {
+    if (arm) arm.rotation.x = -1.0;
+    const biting = F.t > F.bite;
+    F.bob.position.copy(water);
+    F.bob.position.y += biting ? -0.12 + Math.sin(F.t * 22) * 0.06 : Math.sin(F.t * 2.4) * 0.025;
+    if (biting && !F.told) { F.told = true; say(player, 'A bite!'); }
+    if (F.t > F.bite + 0.9) {                               // reel it in
+      let r = Math.random() * FISH.reduce((a, b) => a + b.w, 0), kind = FISH[0];
+      for (const fk of FISH) { if ((r -= fk.w) < 0) { kind = fk; break; } }
+      const size = kind.max ? Math.round(kind.min + Math.random() * (kind.max - kind.min)) : 0;
+      F.caught = { kind, size, t: 0 };
+      F.fish = new THREE.Mesh(kind.name === 'old boot' ? new THREE.BoxGeometry(0.22, 0.3, 0.42) : fishGeom(kind.col), kind.name === 'old boot' ? new THREE.MeshStandardMaterial({ color: kind.col }) : MAT);
+      F.fish.scale.setScalar(kind.max ? 0.7 + size / 80 : 1);
+      scene.add(F.fish);
+    }
+  } else {                                                  // the catch jumps out of the water into your hands
+    const C2 = F.caught; C2.t += dt;
+    const k = Math.min(1, C2.t / 0.8);
+    if (arm) arm.rotation.x = -1.0 - k * 1.4;
+    const hand = headOf(player).add(new THREE.Vector3(0, 0.6, 0));
+    F.fish.position.lerpVectors(water, hand, k); F.fish.position.y += Math.sin(k * Math.PI) * 1.6;
+    F.fish.rotation.set(Math.sin(C2.t * 18) * 0.6, C2.t * 3, Math.PI / 2 * k);
+    F.bob.position.copy(F.fish.position);
+    if (C2.t > 2.2) {
+      const { kind, size } = C2;
+      stopFishing();
+      act(player, 'cheer', 1.2);
+      const what = kind.max ? `a ${size} cm ${kind.name}` : 'an old boot';
+      say(player, kind.max ? `${size} cm ${kind.name}!` : 'An old boot…');
+      WORLD.sendAct('catch', { text: kind.max ? `${size} cm ${kind.name}!` : 'An old boot…' });
+      if (kind.max) {
+        fishLog.n++;
+        const best = !fishLog.best || size > fishLog.best.size;
+        if (best) fishLog.best = { size, name: kind.name };
+        try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
+        toast(`You caught ${what}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} Fish caught: ${fishLog.n}. Tap the platform to fish again.`);
+      } else toast('Just an old boot. Tap the platform to try again.');
+      return;
+    }
+  }
+  const pts = F.line.geometry.attributes.position;
+  pts.setXYZ(0, tip.x, tip.y, tip.z); pts.setXYZ(1, F.bob.position.x, F.bob.position.y, F.bob.position.z); pts.needsUpdate = true;
+  F.line.geometry.computeBoundingSphere();
+}
+
 function playTick(dt) {
   pointersUpdate(dt);
+  smokeUpdate(dt);
+  fishingUpdate(dt);
+  if ((placeT += dt) > 1) { placeT = 0; discoverPlaces(); for (const g of waystones) { const gm = g.getObjectByName('gem'); if (gm) gm.rotation.y += 0.5; } }
   separate();
   for (const w of peers.values()) if (w) w.update(dt);
   for (let i = falling.length - 1; i >= 0; i--) {     // trees toppling (or growing back)
@@ -1896,7 +2130,9 @@ function playTick(dt) {
     sendT = 0;
     const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying };
     const k = JSON.stringify(msg);
-    if (k !== lastSent) { lastSent = k; WORLD.sendPos(msg); }
+    heartT += 0.15; trackT += 0.15;
+    if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
+    if (trackT > 15) { trackT = 0; WORLD.retrack(msg.x, msg.y); }
   }
   if ((saveT += dt) > 5) { saveT = 0; WORLD.savePos(player.x, player.y); }
 }
@@ -1929,6 +2165,7 @@ async function spawnPeople() {
   $('meName').textContent = me.name;
   setCarrying(player, me.carrying === 'wood');
   hookNetwork();
+  buildPlaces();
   refreshHud();
   playerView();
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
@@ -2127,6 +2364,32 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=smoke/.test(location.search)) {
+    console.log('SMOKE ' + smokers.length + ' ' + JSON.stringify(buildings.map(b => Object.keys(b.obj.userData))));
+    const T = tavernB.obj, c = new THREE.Vector3(3.75, 8, -1.4).applyMatrix4(T.matrixWorld);
+    camMode = 'free'; controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(9, 3, 9)); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=fish/.test(location.search)) {                 // test: teleport to the fishing spot, walk onto the platform, fish
+    const pl = PLACES.find(q => q.name === 'Fishing spot');
+    teleport(pl.x, pl.y, pl.name); await new Promise(r => setTimeout(r, 500));
+    task = { kind: 'fishing', at: fishingSpots[0].stand, near: 1.6 }; player.walkTo(...task.at);
+    for (let t = 0; t < 40 && !fishing; t++) await run(0.5);
+    await run(fishing ? fishing.bite - fishing.t + 0.4 : 0);
+    const f = fishingSpots[0], mid = [(player.x + f.bob[0]) / 2, (player.y + f.bob[1]) / 2];
+    camMode = 'free';
+    const a = f.a + 1.4;
+    controls.target.set(mid[0], groundAt(...mid) + 1, -mid[1]);
+    camera.position.set(mid[0] + Math.cos(a) * 7, groundAt(...mid) + 4, -(mid[1] + Math.sin(a) * 7));
+    controls.update();
+    console.log('FISH places ' + PLACES.map(q => q.name + (q.hidden ? '(hidden)' : '')).join(', ') + ' | fishing ' + !!fishing + ' bite ' + !!fishing?.told + ' smokers ' + smokers.length);
+    window.__shot1 = true;
+    await new Promise(r => setTimeout(r, 4000));
+    await run(3);
+    console.log('FISH caught: ' + JSON.stringify(fishLog));
+    return;
+  }
   if (/demo=flowers/.test(location.search)) {              // test: pick three flowers, then try to walk into a stream
     for (let n = 0; n < 3; n++) {
       let best = null, bd = 1e9;

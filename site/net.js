@@ -98,6 +98,7 @@ class OnlineWorld extends Emitter {
     await this.channel?.track({ name: this.me.name, look: this.me.look, x: this.me.x, y: this.me.y });
     return this.me;
   }
+  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, ...p } });
   }
@@ -162,6 +163,7 @@ class OfflineWorld extends Emitter {
     return this.me;
   }
   sendPos() {}
+  retrack() {}
   sendAct() {}
   savePos(x, y) { if (this.me) { this.me.x = x; this.me.y = y; this.persist(); } }
   async chop(tree) {

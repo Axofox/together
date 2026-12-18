@@ -37,7 +37,10 @@
   .friends li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e3d5bb; list-style: none; }
   .friends ul { margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
   .friends button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #e2b23c; color: #2e2a28; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+  .friends li .two { display: flex; gap: 6px; }
+  .friends li .two button:last-child { background: #e9dcc4; }
   .friends .share { width: 100%; background: #e9dcc4; }
+  @media (max-width: 520px) { #mood { display: none; } #seed { display: none; } }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
   .zoom .btn { width: 46px; height: 46px; font-size: 24px; font-weight: 700; }
@@ -88,6 +91,7 @@
   <button class="pill mebtn" id="meBtn" aria-label="Change your name and villager" title="Change your name and villager"><span id="meName">Together</span><small id="seed"></small></button>
   <button class="btn" id="reset" aria-label="Back to my villager" title="Back to my villager">⟲</button>
   <button class="btn wide" id="island" aria-label="See the whole island" title="See the whole island">Island</button>
+  <button class="btn wide" id="placesBtn" aria-controls="placeSheet" aria-expanded="false">Places</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
 <div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
@@ -125,6 +129,11 @@
   <ul id="friendList"></ul>
   <button class="share" id="shareBtn">Invite a friend</button>
 </div>
+<div class="sheet friends" id="placeSheet" hidden style="top: calc(60px + env(safe-area-inset-top)); bottom: auto">
+  <b style="font:600 15px system-ui, sans-serif">Places</b>
+  <ul id="placeList"></ul>
+</div>
+<div id="fade" style="position:fixed;inset:0;background:#f6efe2;opacity:0;pointer-events:none;transition:opacity .28s"></div>
 <div id="edges"></div>
 <button class="actbtn" id="actBtn" aria-expanded="false" aria-controls="actSheet">Actions</button>
 <div class="sheet" id="actSheet" hidden>

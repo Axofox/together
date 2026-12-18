@@ -1,9 +1,9 @@
-# Together: style lock (v1, 2026-12-18)
+# Together: style lock (v2, 2026-12-18: light and surface rework)
 
 This is the locked look. Every asset follows it. Change it only on purpose, and then update this file and the skills.
 
-References: `style/references/world-diorama.png` (world, nature) and `style/references/characters-blocky.png` (people).
-Proof renders: `renders/style_test.png`, `renders/characters_test.png`.
+References: `style/references/world-diorama.png` (world, nature), `style/references/characters-blocky.png` (people), and for light and surface `light-dusk-island.jpg`, `light-soft-lake.jpg`, `light-night-glow.jpg`.
+Proof renders: `renders/look_golden.png`, `renders/look_night.png` (v2 light), `renders/characters_test.png`.
 
 ## Originality (Decided)
 
@@ -13,7 +13,7 @@ Proof renders: `renders/style_test.png`, `renders/characters_test.png`.
 
 ## In one line
 
-Faceted low poly world plus chunky blocky people, flat matte colours, soft warm studio light, cosy and slightly toy-like.
+Faceted low poly world plus chunky blocky people, matte hand-painted colours, golden-hour light with soft sky-tinted shadows and a miniature depth of field. Cosy and slightly toy-like.
 
 ## Shapes
 
@@ -28,22 +28,37 @@ Faceted low poly world plus chunky blocky people, flat matte colours, soft warm 
 | People | Boxes only. Head is about a third of body height. Mitten hands, stubby legs, square nose, rectangle eyes, thick brows, chunky beards. |
 | Never | Smooth shading, subdivision surfaces, round smooth spheres, realistic proportions, thin fiddly details smaller than about 3 cm. |
 
-## Colour and "texturing"
+## Colour and texture
 
 - No image textures and no UVs. Colour is painted per face into the vertex colour attribute `Col`.
-- One shared material for everything (`TogetherFlat`): vertex colour into a matte Principled BSDF, roughness 0.85, low specular.
-- Every face gets a small random brightness jitter (3 to 6 percent). That is what makes it look hand-made, like the references.
+- Every face gets a small random brightness jitter (3 to 6 percent).
 - Upward faces can take a second colour (grass on rock, snow, moss).
+- Props get a darker band at the bottom (about 20 percent over the lowest 0.6 m), baked into the vertex colours: they sit on the ground instead of floating. Ground tiles and character parts skip it.
 - Only use palette colours from `tools/lowpoly.py` (`PALETTE`). Muted and warm. No pure white, no pure black, no neon.
 - Details are geometry, not paint: a plank is a box, a belt is a box, a window frame is four boxes.
+- **Surface (the hand-made feel)** comes from the shared material `TogetherFlat`, on top of the vertex colour:
+  - soft paint unevenness: large-scale noise, plus or minus 10 percent
+  - lighter worn edges (pointiness) and darker creases (ambient occlusion)
+  - a faint bump, so flat faces catch light like plaster or painted wood
+  - matte: roughness 0.82, low specular
+- **Glow:** parts that give light (lantern glass, windows, flames) use `glow=True`. They get the second material `TogetherGlow`, glow brighter as the light gets darker, and at dusk and night a warm point light sits inside each one.
+- The game mirrors the surface with a noise term in the shader (`site/main.js`, `addSurfaceNoise`). Exports carry only the vertex colours.
 
 ## Light
 
-- Warm key sun from upper left front (50 degrees down), soft shadows (about 8 degree sun angle).
-- Cool, weak fill from the opposite side (25 percent of the key).
-- Low ambient (world strength 0.55) so facets stay readable.
-- Backdrop for renders: `backdrop` (#7a7378). Tone mapping AgX, Medium High Contrast.
-- In the game (Three.js): `DirectionalLight` warm #fff0dc, `HemisphereLight` sky #cfdcff / ground #5b8540 at low intensity, soft shadows on, `MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 })`.
+Four moods, defined once in `MOODS` (`tools/lowpoly.py`) and mirrored in `site/main.js`. **Golden is the default look.**
+
+| Mood | Sky (horizon, middle, top) | Sun | Feel |
+|---|---|---|---|
+| Golden | peach #f6cfae, mauve #d2b8d0, blue #8ea7cc | warm #ffb066, low (20 degrees), from behind | long soft shadows toward the camera, lavender shade |
+| Day | pale #e4e9ec to blue #8fb0d4 | #fff0dc, 48 degrees | clear and readable |
+| Dusk | coral #f2ab8c to indigo #5b6a9e | orange #ff9a62, 8 degrees | sunset, lights start to glow |
+| Night | violet #7c5aa8 to navy #262463 | cool moon #b3b0ff, weak | purple night, warm pools of lamplight |
+
+- The sky is a soft vertical gradient behind everything. The same gradient lights the scene, so shadows pick up its colour.
+- A weak fill from the opposite side tints the shadows lavender.
+- Renders: Cycles, AgX Base Contrast, depth of field on (f-stop about 0.25 at diorama distance) for the miniature look.
+- In the game: gradient sky texture, warm directional sun with soft shadows, hemisphere light in the sky colours, fog in the horizon colour, sea tinted toward turquoise. A light button cycles the moods (URL `#golden`, `#day`, `#dusk`, `#night`).
 
 ## Scale and budgets
 

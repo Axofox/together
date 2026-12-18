@@ -51,6 +51,7 @@ PALETTE = {
     "straw": "#d8bd6a", "plaster": "#e8dcc2", "roof_red": "#a0503c",
     "roof_slate": "#5d6470", "metal": "#8d9196", "iron": "#55595e",
     "gold": "#e2b23c", "cloth_awning": "#c45a4a",
+    "flame": "#ffb347", "window_glow": "#ffc46b",
     # scene
     "backdrop": "#7a7378",
 }
@@ -80,8 +81,39 @@ def _link(obj, parent=None):
     return obj
 
 
+def _node(nt, kind, **props):
+    n = nt.nodes.new(kind)
+    for k, v in props.items():
+        setattr(n, k, v)
+    return n
+
+
+def _map(nt, src, a, b, lo, hi):
+    """Map Range float node: src in [a, b] -> [lo, hi], clamped."""
+    m = _node(nt, "ShaderNodeMapRange", clamp=True)
+    nt.links.new(src, m.inputs["Value"])
+    m.inputs["From Min"].default_value, m.inputs["From Max"].default_value = a, b
+    m.inputs["To Min"].default_value, m.inputs["To Max"].default_value = lo, hi
+    return m.outputs["Result"]
+
+
+def _mul(nt, col_socket, fac_socket):
+    """Colour x greyscale factor."""
+    m = _node(nt, "ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    m.inputs["Factor"].default_value = 1.0
+    rgba = [i for i in m.inputs if i.type == "RGBA"]
+    nt.links.new(col_socket, rgba[0])
+    nt.links.new(fac_socket, rgba[1])
+    return [o for o in m.outputs if o.type == "RGBA"][0]
+
+
 def flat_material():
-    """The one shared material: vertex colour 'Col' -> matte Principled BSDF."""
+    """The one shared material. Colour comes from the vertex colour 'Col'; the
+    shader adds the hand-made surface on top (renders only, see STYLE.md):
+      - soft paint unevenness (large noise, +-8 %)
+      - lighter worn edges (pointiness) and darker creases (ambient occlusion)
+      - a faint bump so flat faces catch light like painted plaster or wood
+    No image textures, no UVs."""
     m = bpy.data.materials.get("TogetherFlat")
     if m:
         return m
@@ -89,14 +121,50 @@ def flat_material():
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
-    attr = nt.nodes.new("ShaderNodeVertexColor")
-    attr.layer_name = "Col"
-    nt.links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.85
+    col = _node(nt, "ShaderNodeVertexColor", layer_name="Col").outputs["Color"]
+    tc = _node(nt, "ShaderNodeTexCoord")
+    blot = _node(nt, "ShaderNodeTexNoise")
+    blot.inputs["Scale"].default_value = 3.5
+    blot.inputs["Detail"].default_value = 2.0
+    nt.links.new(tc.outputs["Object"], blot.inputs["Vector"])
+    col = _mul(nt, col, _map(nt, blot.outputs["Fac"], 0.3, 0.7, 0.89, 1.1))
+    geo = _node(nt, "ShaderNodeNewGeometry")
+    col = _mul(nt, col, _map(nt, geo.outputs["Pointiness"], 0.47, 0.56, 0.9, 1.12))
+    ao = _node(nt, "ShaderNodeAmbientOcclusion", samples=8)
+    ao.inputs["Distance"].default_value = 0.35
+    col = _mul(nt, col, _map(nt, ao.outputs["AO"], 0.0, 1.0, 0.72, 1.0))
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    grain = _node(nt, "ShaderNodeTexNoise")
+    grain.inputs["Scale"].default_value = 38.0
+    grain.inputs["Detail"].default_value = 3.0
+    nt.links.new(tc.outputs["Object"], grain.inputs["Vector"])
+    bump = _node(nt, "ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.2
+    bump.inputs["Distance"].default_value = 0.02
+    nt.links.new(grain.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    bsdf.inputs["Roughness"].default_value = 0.82
     for name in ("Specular IOR Level", "Specular"):
         if name in bsdf.inputs:
-            bsdf.inputs[name].default_value = 0.2
+            bsdf.inputs[name].default_value = 0.25
             break
+    return m
+
+
+def glow_material():
+    """Second slot: parts that give light (windows, lanterns, candle flames, embers).
+    Same vertex colour, glowing. In the game this is an emissive material."""
+    m = bpy.data.materials.get("TogetherGlow")
+    if m:
+        return m
+    m = bpy.data.materials.new("TogetherGlow")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    col = _node(nt, "ShaderNodeVertexColor", layer_name="Col").outputs["Color"]
+    nt.links.new(col, bsdf.inputs["Base Color"])
+    nt.links.new(col, bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 6.0
     return m
 
 
@@ -123,7 +191,7 @@ class Prop:
         self.bm = bmesh.new()
 
     # -- internals ---------------------------------------------------------
-    def _finish(self, bm, col, jitter, top, top_min, wobble):
+    def _finish(self, bm, col, jitter, top, top_min, wobble, glow=False):
         if wobble:
             for v in bm.verts:
                 v.co += Vector((self.rng.uniform(-wobble, wobble) for _ in range(3)))
@@ -136,6 +204,7 @@ class Prop:
             rgba = (c[0] * k, c[1] * k, c[2] * k, 1.0)
             for loop in f.loops:
                 loop[lay] = rgba
+            f.material_index = 1 if glow else 0
         me = bpy.data.meshes.new("_part")
         bm.to_mesh(me)
         bm.free()
@@ -156,8 +225,9 @@ class Prop:
 
     # -- primitives ----------------------------------------------------------
     def box(self, size, loc=(0, 0, 0), rot=(0, 0, 0), col="wood", bevel=0.0,
-            taper=1.0, jitter=0.04, top=None, top_min=0.7, wobble=0.0):
-        """Box centred on loc. taper < 1 shrinks the top face (trunks, roofs, legs)."""
+            taper=1.0, jitter=0.04, top=None, top_min=0.7, wobble=0.0, glow=False):
+        """Box centred on loc. taper < 1 shrinks the top face (trunks, roofs, legs).
+        glow=True makes it a light source (window, lantern glass, flame)."""
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1.0)
         for v in bm.verts:
@@ -165,23 +235,23 @@ class Prop:
             v.co = Vector((v.co.x * size[0] * f, v.co.y * size[1] * f, v.co.z * size[2]))
         self._bevel(bm, bevel)
         self._xform(bm, loc, rot)
-        return self._finish(bm, col, jitter, top, top_min, wobble)
+        return self._finish(bm, col, jitter, top, top_min, wobble, glow)
 
     def cyl(self, r, depth, loc=(0, 0, 0), rot=(0, 0, 0), col="wood", r2=None,
-            segments=7, bevel=0.0, jitter=0.04, top=None, top_min=0.7, wobble=0.0):
+            segments=7, bevel=0.0, jitter=0.04, top=None, top_min=0.7, wobble=0.0, glow=False):
         """Low-segment cylinder (5 to 8 sides). r2=0 makes a cone."""
         bm = bmesh.new()
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments,
                               radius1=r, radius2=r if r2 is None else r2, depth=depth)
         self._bevel(bm, bevel)
         self._xform(bm, loc, rot)
-        return self._finish(bm, col, jitter, top, top_min, wobble)
+        return self._finish(bm, col, jitter, top, top_min, wobble, glow)
 
     def cone(self, r, depth, loc=(0, 0, 0), rot=(0, 0, 0), col="pine", segments=7, **kw):
         return self.cyl(r, depth, loc, rot, col, r2=0.0, segments=segments, **kw)
 
     def blob(self, r, loc=(0, 0, 0), col="leaf", scale=(1, 1, 1), subdiv=1,
-             wobble=0.12, rot=(0, 0, 0), jitter=0.05, top=None, top_min=0.7, flat_bottom=False):
+             wobble=0.12, rot=(0, 0, 0), jitter=0.05, top=None, top_min=0.7, flat_bottom=False, glow=False):
         """Faceted ball (icosphere, subdiv 1 or 2) for canopies, bushes, boulders."""
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=r)
@@ -191,13 +261,16 @@ class Prop:
             if flat_bottom and v.co.z < -0.35 * r * scale[2]:
                 v.co.z = -0.35 * r * scale[2]
         self._xform(bm, loc, rot)
-        return self._finish(bm, col, jitter, top, top_min, 0.0)
+        return self._finish(bm, col, jitter, top, top_min, 0.0, glow)
 
     # -- output ----------------------------------------------------------------
-    def build(self, loc=(0, 0, 0), pivot=None, parent=None, rot_z=0.0):
+    def build(self, loc=(0, 0, 0), pivot=None, parent=None, rot_z=0.0, ground_shade=0.22):
         """Make the object. pivot: world point that becomes the origin (joints).
-        Default origin is the bottom centre, so props sit on the ground at loc."""
+        Default origin is the bottom centre, so props sit on the ground at loc.
+        ground_shade darkens the bottom 0.6 m a little (contact shadow baked into
+        the vertex colours, so the game gets it too). Ignored for jointed parts."""
         bm = self.bm
+        shade = ground_shade if pivot is None else 0.0
         if pivot is None:
             zs = [v.co.z for v in bm.verts]
             xs = [v.co.x for v in bm.verts]
@@ -208,12 +281,23 @@ class Prop:
             pivot = Vector(pivot)
             offset = pivot + Vector(loc)
         bmesh.ops.translate(bm, vec=-pivot, verts=bm.verts)
+        if shade > 0:
+            lay = bm.loops.layers.float_color.get("Col")
+            for f in bm.faces:
+                if f.material_index == 1:
+                    continue
+                for loop in f.loops:
+                    k = 1.0 - shade * max(0.0, 1.0 - loop.vert.co.z / 0.6)
+                    c = loop[lay]
+                    loop[lay] = (c[0] * k, c[1] * k, c[2] * k, 1.0)
         me = bpy.data.meshes.new(self.name)
         bm.to_mesh(me)
         bm.free()
         for p in me.polygons:
             p.use_smooth = False
         me.materials.append(flat_material())
+        if any(p.material_index == 1 for p in me.polygons):
+            me.materials.append(glow_material())
         obj = bpy.data.objects.new(self.name, me)
         obj.location = offset
         obj.rotation_euler.z = math.radians(rot_z)
@@ -233,7 +317,7 @@ def ground_tile(loc=(0, 0, 0), w=4.0, d=4.0, h=0.8, grass="grass", sides="moss",
     Use sides='earth' for a cut-dirt look (paths, fields, cross sections)."""
     p = Prop("ground_tile", seed)
     p.box((w, d, h), (0, 0, h / 2), col=sides, top=grass, top_min=0.9, jitter=0.025)
-    return p.build(loc)
+    return p.build(loc, ground_shade=0.0)
 
 
 def pine(loc=(0, 0, 0), height=2.4, tiers=3, seed=0, col="pine", rot_z=None):
@@ -425,34 +509,120 @@ def person(name="villager", loc=(0, 0, 0), rot_z=0.0, seed=0, **look):
 # ---------------------------------------------------------------------------
 # Lighting, camera, render, export
 # ---------------------------------------------------------------------------
-def studio(bg="backdrop", key_energy=4.0, warm=True, shadow_softness=8.0):
-    """Soft studio light matching the references: warm key from upper left front,
-    cool sky fill, flat backdrop colour. Same values are mirrored in the game
-    (see style/STYLE.md, Lighting)."""
+# Light moods. sky = (horizon, middle, top) of the gradient sky. ambient = how
+# much the sky lights the scene. key = the sun (or moon): colour, energy,
+# elevation and direction in degrees. fill = soft bounce from the other side.
+MOODS = {
+    "day":    dict(sky=("#e4e9ec", "#bfd0e2", "#8fb0d4"), ambient=0.6, exposure=0.1, glow=1.5,
+                   key=("#fff0dc", 4.2, 48, -35), fill=("#cfdcff", 0.9)),
+    "golden": dict(sky=("#f6cfae", "#d2b8d0", "#8ea7cc"), ambient=0.42, exposure=0.45, glow=3.0,
+                   key=("#ffb066", 6.0, 20, 150), fill=("#8f92f0", 1.4)),
+    "dusk":   dict(sky=("#f2ab8c", "#a993c4", "#5b6a9e"), ambient=0.5, exposure=0.5, glow=7.0,
+                   key=("#ff9a62", 3.2, 8, -60), fill=("#8c86d6", 1.1)),
+    "night":  dict(sky=("#7c5aa8", "#4a3d8c", "#262463"), ambient=0.5, exposure=0.8, glow=14.0,
+                   key=("#b3b0ff", 0.8, 45, 30), fill=("#7a4fb8", 0.5)),
+}
+
+
+def studio(mood="golden", **_old):
+    """Set the world and lights for a mood (day, golden, dusk, night).
+    Golden is the default look of Together: warm low sun, long soft shadows,
+    peach-to-lavender gradient sky, and shadows tinted by the sky.
+    The game mirrors these values (style/STYLE.md, Lighting)."""
+    M = MOODS[mood]
     sc = bpy.context.scene
+    sc["together_mood"] = mood
     world = bpy.data.worlds.new("World")
     world.use_nodes = True
-    bgn = world.node_tree.nodes["Background"]
-    bgn.inputs["Color"].default_value = color(bg)
-    bgn.inputs["Strength"].default_value = 0.55  # low ambient = readable facets
+    nt = world.node_tree
+    out = nt.nodes["World Output"]
+    for n in list(nt.nodes):
+        if n != out:
+            nt.nodes.remove(n)
+    tc = _node(nt, "ShaderNodeTexCoord")
+    sep = _node(nt, "ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+    ramp = _node(nt, "ShaderNodeValToRGB")
+    nt.links.new(_map(nt, sep.outputs["Z"], -0.05, 0.75, 0.0, 1.0), ramp.inputs["Fac"])
+    els = ramp.color_ramp.elements
+    els[0].position, els[0].color = 0.0, color(M["sky"][0])
+    els[1].position, els[1].color = 1.0, color(M["sky"][2])
+    mid = els.new(0.38)
+    mid.color = color(M["sky"][1])
+    ramp.color_ramp.interpolation = "EASE"
+    # what the camera sees: a soft vertical gradient across the picture, like the
+    # references, whatever way the camera points
+    sep2 = _node(nt, "ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Window"], sep2.inputs[0])
+    ramp2 = _node(nt, "ShaderNodeValToRGB")
+    nt.links.new(_map(nt, sep2.outputs["Y"], 0.0, 1.0, 0.0, 1.0), ramp2.inputs["Fac"])
+    e2 = ramp2.color_ramp.elements
+    e2[0].position, e2[0].color = 0.0, color(M["sky"][0])
+    e2[1].position, e2[1].color = 1.0, color(M["sky"][2])
+    m2 = e2.new(0.45)
+    m2.color = color(M["sky"][1])
+    ramp2.color_ramp.interpolation = "EASE"
+    seen = _node(nt, "ShaderNodeBackground")
+    nt.links.new(ramp2.outputs["Color"], seen.inputs["Color"])
+    seen.inputs["Strength"].default_value = 1.0
+    lit = _node(nt, "ShaderNodeBackground")        # what lights the scene
+    nt.links.new(ramp.outputs["Color"], lit.inputs["Color"])
+    lit.inputs["Strength"].default_value = M["ambient"]
+    lp_ = _node(nt, "ShaderNodeLightPath")
+    mix = _node(nt, "ShaderNodeMixShader")
+    nt.links.new(lp_.outputs["Is Camera Ray"], mix.inputs["Fac"])
+    nt.links.new(lit.outputs[0], mix.inputs[1])
+    nt.links.new(seen.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
     sc.world = world
 
-    def sun(name, rot, energy, col, angle):
+    def sun(name, col, energy, elev, azim, angle):
         d = bpy.data.lights.new(name, "SUN")
         d.energy = energy
         d.color = color(col)[:3]
         d.angle = math.radians(angle)
         o = bpy.data.objects.new(name, d)
-        o.rotation_euler = [math.radians(a) for a in rot]
+        o.rotation_euler = (math.radians(90 - elev), 0, math.radians(azim))
         return _link(o)
 
-    sun("key", (50, 0, -35), key_energy, "#fff0dc" if warm else "#ffffff", shadow_softness)
-    sun("fill", (65, 0, 145), key_energy * 0.25, "#cfdcff", 30)
+    kc, ke, kel, kaz = M["key"]
+    sun("key", kc, ke, kel, kaz, 7)
+    fc, fe = M["fill"]
+    sun("fill", fc, fe, 35, kaz + 170, 35)
+    sc.view_settings.exposure = M["exposure"]
+    g = glow_material().node_tree.nodes.get("Principled BSDF")
+    g.inputs["Emission Strength"].default_value = M["glow"]
+    glow_lights(M["glow"] / 14.0)
     return sc
 
 
-def iso_camera(target=(0, 0, 0.5), dist=9.0, elev=32.0, azim=-40.0, lens=50.0, ortho=None):
-    """3/4 diorama view. ortho=size switches to orthographic (matches a game camera)."""
+def glow_lights(scale=1.0):
+    """Put a warm point light inside every glowing part (lantern glass, windows,
+    flames) so it lights its surroundings: warm pools of light at night.
+    Called by studio(); scale follows the mood (0 by day, 1 at night)."""
+    if scale < 0.15:
+        return
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH" or len(obj.data.materials) < 2 or obj.data.materials[1].name != "TogetherGlow":
+            continue
+        faces = [f for f in obj.data.polygons if f.material_index == 1]
+        if not faces:
+            continue
+        area = sum(f.area for f in faces)
+        c = sum((f.center for f in faces), Vector()) / len(faces)
+        d = bpy.data.lights.new(obj.name + "_glow", "POINT")
+        d.color = color("window_glow")[:3]
+        d.energy = max(4.0, min(120.0, area * 500.0)) * scale
+        d.shadow_soft_size = 0.08
+        lo = bpy.data.objects.new(obj.name + "_glow", d)
+        lo.location = obj.matrix_world @ c
+        _link(lo)
+
+
+def iso_camera(target=(0, 0, 0.5), dist=9.0, elev=32.0, azim=-40.0, lens=50.0, ortho=None, dof=2.0):
+    """3/4 diorama view. dof = f-stop for the miniature depth of field (lower =
+    blurrier foreground and background, None = everything sharp).
+    ortho=size switches to orthographic (matches a game camera)."""
     t = Vector(target)
     e, a = math.radians(elev), math.radians(azim)
     pos = t + Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))) * dist
@@ -461,6 +631,11 @@ def iso_camera(target=(0, 0, 0.5), dist=9.0, elev=32.0, azim=-40.0, lens=50.0, o
     if ortho:
         cam.type = "ORTHO"
         cam.ortho_scale = ortho
+    if dof and not ortho:
+        cam.dof.use_dof = True
+        cam.dof.focus_distance = dist
+        cam.dof.aperture_fstop = dof
+        cam.dof.aperture_blades = 6
     o = _link(bpy.data.objects.new("cam", cam))
     o.location = pos
     o.rotation_euler = (t - pos).to_track_quat("-Z", "Y").to_euler()
@@ -474,12 +649,13 @@ def render(path, res=(900, 900), samples=48):
     sc.cycles.device = "CPU"
     sc.cycles.samples = samples
     sc.cycles.use_denoising = True
+    sc.cycles.max_bounces = 6
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.resolution_percentage = 100
     sc.render.film_transparent = False
     try:
         sc.view_settings.view_transform = "AgX"
-        sc.view_settings.look = "AgX - Medium High Contrast"
+        sc.view_settings.look = "AgX - Base Contrast"
     except TypeError:
         pass
     sc.render.filepath = path
@@ -495,8 +671,30 @@ def export_glb(path, objects=None):
         o.select_set(True)
         for c in o.children_recursive:
             c.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
-                              export_apply=True, export_yup=True)
+    # The render material's texture nodes hide the vertex colour from the exporter,
+    # so swap in the plain game material just for the export.
+    game = bpy.data.materials.get("TogetherFlatGame")
+    if not game:
+        game = bpy.data.materials.new("TogetherFlatGame")
+        game.use_nodes = True
+        nt = game.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        nt.links.new(_node(nt, "ShaderNodeVertexColor", layer_name="Col").outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.85
+    swapped = []
+    for o in bpy.context.selected_objects:
+        if o.type == "MESH":
+            for i, m in enumerate(o.data.materials):
+                if m and m.name == "TogetherFlat":
+                    o.data.materials[i] = game
+                    swapped.append((o, i, m))
+    opts = dict(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True)
+    try:  # exactly one colour set (COLOR_0) per mesh
+        bpy.ops.export_scene.gltf(**opts, export_vertex_color="MATERIAL", export_all_vertex_colors=False)
+    except TypeError:
+        bpy.ops.export_scene.gltf(**opts)
+    for o, i, m in swapped:
+        o.data.materials[i] = m
     return path
 
 
@@ -642,9 +840,29 @@ def tavern_table(loc=(0, 0, 0), seed=0):
     cx_ = r.uniform(-0.2, 0.2)
     p.cyl(0.07, 0.03, (cx_, 0, H_ + 0.015), col="iron", segments=6)  # candle
     p.cyl(0.03, 0.14, (cx_, 0, H_ + 0.1), col="cream", segments=6)
-    p.cone(0.02, 0.05, (cx_, 0, H_ + 0.2), col="mustard", segments=5, jitter=0)
+    p.cone(0.025, 0.07, (cx_, 0, H_ + 0.21), col="flame", segments=5, jitter=0, glow=True)
     bxy = r.uniform(0.3, 0.6), r.uniform(-0.15, 0.15)
     p.box((0.32, 0.22, 0.03), (bxy[0], bxy[1], H_ + 0.015), col="wood",
           rot=(0, 0, r.uniform(-15, 15)))  # bread board
     p.blob(0.1, (bxy[0], bxy[1], H_ + 0.08), col="hair_blond", scale=(1.5, 0.9, 0.7), subdiv=1, wobble=0.05)
     return p.build(loc)
+
+
+def lantern_post(loc=(0, 0, 0), seed=0, h=2.3):
+    """Wooden post with a bracket and a hanging lantern that glows at night."""
+    p = Prop("lantern_post", seed)
+    r = p.rng
+    p.box((0.14, 0.14, h), (0, 0, h / 2), col="wood_dark", bevel=0.012, wobble=0.004)
+    p.box((0.3, 0.3, 0.12), (0, 0, 0.06), col="stone", bevel=0.02)          # stone foot
+    p.box((0.62, 0.07, 0.08), (0.28, 0, h - 0.12), col="wood_dark")         # arm
+    p.box((0.05, 0.05, 0.32), (0.18, 0, h - 0.3), rot=(0, -40, 0), col="wood_dark")  # brace
+    lx, lz = 0.52, h - 0.46
+    p.box((0.015, 0.015, 0.14), (lx, 0, h - 0.23), col="iron", jitter=0)  # hook
+    p.box((0.2, 0.2, 0.04), (lx, 0, lz + 0.15), col="iron")                # lantern top
+    p.cone(0.15, 0.1, (lx, 0, lz + 0.21), col="iron", segments=4, rot=(0, 0, 45))
+    p.box((0.2, 0.2, 0.04), (lx, 0, lz - 0.15), col="iron")                # lantern base
+    p.box((0.15, 0.15, 0.26), (lx, 0, lz), col="window_glow", glow=True, jitter=0.02)  # glass
+    for dx in (-0.09, 0.09):
+        for dy in (-0.09, 0.09):
+            p.box((0.025, 0.025, 0.3), (lx + dx, dy, lz), col="iron", jitter=0)
+    return p.build(loc, rot_z=r.uniform(-20, 20))

@@ -89,7 +89,8 @@ Each level: exterior plus a one-room interior from the shared kit.
 
 ## 9. Village decoration (P3)
 
-- [ ] Fences, gates, signposts, lanterns on posts, banners, benches
+- [x] Lantern on a post, glowing at night (`assets/props/lantern_post.glb`)
+- [ ] Fences, gates, signposts, banners, benches
 - [ ] Hay bales, carts, wheelbarrow, sacks, firewood stack
 - [ ] Festival stuff: bunting, bonfire, maypole
 

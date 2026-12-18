@@ -71,6 +71,34 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0 });
 const MAT2 = MAT.clone();
 MAT2.side = THREE.DoubleSide;
+// Hand-made surface: soft paint unevenness from world-space value noise (+-10 %).
+// Mirrors the Blender material (style/STYLE.md, Colour and texture).
+function addSurfaceNoise(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 wpn = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wpn = instanceMatrix * wpn;
+        #endif
+        vWPos = (modelMatrix * wpn).xyz;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos;
+        float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float vn(vec3 x) {
+          vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float nz = vn(vWPos * 0.35) * 0.55 + vn(vWPos * 1.7) * 0.3 + vn(vWPos * 6.0) * 0.15;
+        diffuseColor.rgb *= 0.9 + 0.2 * nz;`);
+  };
+}
+addSurfaceNoise(MAT);
+addSurfaceNoise(MAT2);
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -82,7 +110,23 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = C.sky.clone();
+// Light moods, same values as tools/lowpoly.py MOODS. sky = horizon, middle, top.
+const MOODS = {
+  golden: { sky: ['#f6cfae', '#d2b8d0', '#8ea7cc'], key: ['#ffb066', 3.4, 20, 150], fill: ['#8f92f0', 0.7], amb: 0.95, exp: 1.3 },
+  day:    { sky: ['#e4e9ec', '#bfd0e2', '#8fb0d4'], key: ['#fff0dc', 2.9, 48, -35], fill: ['#cfdcff', 0.5], amb: 0.95, exp: 1.0 },
+  dusk:   { sky: ['#f2ab8c', '#a993c4', '#5b6a9e'], key: ['#ff9a62', 2.4, 8, -60], fill: ['#8c86d6', 0.7], amb: 0.8, exp: 1.15 },
+  night:  { sky: ['#7c5aa8', '#4a3d8c', '#262463'], key: ['#b3b0ff', 0.9, 45, 30], fill: ['#7a4fb8', 0.35], amb: 0.65, exp: 1.25 },
+};
+function skyTexture([h, m, t]) {
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 256, 0, 0);
+  gr.addColorStop(0, h); gr.addColorStop(0.45, m); gr.addColorStop(1, t);
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 scene.fog = new THREE.Fog(C.sky, 520, 1300);
 
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
@@ -94,16 +138,41 @@ controls.maxPolarAngle = 1.38;
 controls.screenSpacePanning = false;
 
 const sun = new THREE.DirectionalLight('#fff0dc', 2.8);
-sun.position.set(-180, 260, 140);
 sun.castShadow = true;
 sun.shadow.mapSize.set(innerWidth > 900 ? 4096 : 2048, innerWidth > 900 ? 4096 : 2048);
-Object.assign(sun.shadow.camera, { left: -230, right: 230, top: 200, bottom: -200, near: 50, far: 700 });
+Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 20, far: 1100 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.6;
-scene.add(sun, new THREE.HemisphereLight('#cfdcff', '#5b8540', 0.75));
+const hemi = new THREE.HemisphereLight('#cfdcff', '#5b8540', 0.75);
 const fill = new THREE.DirectionalLight('#cfdcff', 0.5);
-fill.position.set(200, 120, -150);
-scene.add(fill);
+scene.add(sun, sun.target, hemi, fill, fill.target);
+
+// Blender sun (elevation, azimuth) -> Three.js direction (x east, y up, z = -north)
+function sunDir(elev, azim, d = 420) {
+  const e = elev * Math.PI / 180, a = azim * Math.PI / 180;
+  return new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d);
+}
+let moodName = 'golden';
+function setMood(name) {
+  const M = MOODS[name];
+  moodName = name;
+  if (scene.background && scene.background.isTexture) scene.background.dispose();
+  scene.background = skyTexture(M.sky);
+  scene.fog.color.set(M.sky[0]);
+  sun.color.set(M.key[0]);
+  sun.intensity = M.key[1];
+  sun.position.copy(sunDir(Math.max(M.key[2], 14), M.key[3]));  // keep game shadows from getting endless
+  fill.color.set(M.fill[0]);
+  fill.intensity = M.fill[1];
+  fill.position.copy(sunDir(35, M.key[3] + 170));
+  hemi.color.set(M.sky[1]);
+  hemi.groundColor.set(name === 'night' ? '#2c3a2a' : '#5b6a3e');
+  hemi.intensity = M.amb;
+  renderer.toneMappingExposure = M.exp;
+  if (sea) sea.material.color.copy(C.sea).lerp(new THREE.Color(name === 'night' ? M.sky[2] : '#6fb4c6'), 0.45);
+  const btn = document.getElementById('mood');
+  if (btn) btn.textContent = { golden: 'Golden', day: 'Day', dusk: 'Dusk', night: 'Night' }[name];
+}
 
 const L = await (await fetch('./island_layout.json')).json();
 seed = (L.seed * 9301 + 49297) % 233280 || 1;
@@ -215,7 +284,7 @@ function buildSea(bounds) {
   for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.08) * Math.cos(p.getZ(i) * 0.07) * 0.12);
   g.computeVertexNormals();
   const sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color: C.sea, flatShading: true, roughness: 0.45, metalness: 0, transparent: true, opacity: 0.82,
+    color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
   }));
   sea.receiveShadow = true;
   scene.add(sea);
@@ -410,6 +479,12 @@ buildRocks();
 buildFlowers();
 buildSpots();
 document.getElementById('loading').remove();
+const ORDER = ['golden', 'day', 'dusk', 'night'];
+const fromHash = location.hash.slice(1);
+setMood(MOODS[fromHash] ? fromHash : 'golden');
+document.getElementById('mood').addEventListener('click', () => {
+  setMood(ORDER[(ORDER.indexOf(moodName) + 1) % ORDER.length]);
+});
 
 // ---------------------------------------------------------------- view
 const HOME = { pos: new THREE.Vector3(-150, 175, 235), target: new THREE.Vector3(10, 4, -5) };

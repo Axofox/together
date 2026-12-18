@@ -2200,21 +2200,36 @@ function pointersUpdate(dt) {
 }
 
 // ---------------------------------------------------------------- the square: a well in the middle, benches to sit and chat
-function bigTreeGeom() {                      // the village tree: thick trunk, roots, wide branches, a huge lumpy crown
-  const T = TREE_COL.trunk, col = new THREE.Color('#86b24c'), parts = [limb(0, -0.3, 0, 0.3, 6.2, 0.1, 1.25, 0.75, T)];
-  for (let k = 0; k < 6; k++) {                                            // roots spreading over the ground
-    const a = k / 6 * Math.PI * 2 + 0.3, r = rr(2.2, 3.0);
-    parts.push(limb(Math.cos(a) * 0.6, 0.6, Math.sin(a) * 0.6, Math.cos(a) * r, -0.15, Math.sin(a) * r, 0.42, 0.12, T));
+function bigTreeGeom() {                      // an ancient village tree: squat gnarled trunk, buttress roots, huge sideways limbs, a wide crown
+  const T = new THREE.Color('#7d5a43'), TD = new THREE.Color('#5e4332'), MOSS = new THREE.Color('#7f9a4a');
+  const col = new THREE.Color('#7ea446'), parts = [];
+  for (let k = 0; k < 5; k++) {                                            // the trunk: several twisted strands grown together
+    const a = k / 5 * Math.PI * 2, r = 0.9;
+    parts.push(limb(Math.cos(a) * r, -0.4, Math.sin(a) * r, Math.cos(a + 1.1) * 0.7, 6.8, Math.sin(a + 1.1) * 0.7, 1.35, 0.85, k % 2 ? T : TD));
+  }
+  for (let k = 0; k < 7; k++) {                                            // burls on the bark
+    const a = rr(0, 6.28), y = rr(1.2, 5.5);
+    parts.push(paint(at(lumpy(new THREE.IcosahedronGeometry(rr(0.45, 0.75), 0), 0.12), Math.cos(a) * 1.75, y, Math.sin(a) * 1.75), TD, 0.06));
+  }
+  parts.push(paint(at(new THREE.CylinderGeometry(0.75, 0.9, 1.7, 7).scale(1, 1, 0.35), 0, 0.85, 1.95), new THREE.Color('#2a1e17'), 0.02));   // the hollow at the foot
+  for (let k = 0; k < 9; k++) {                                            // thick buttress roots
+    const a = k / 9 * Math.PI * 2 + 0.2, r = rr(3.6, 4.8);
+    parts.push(limb(Math.cos(a) * 1.3, 1.2, Math.sin(a) * 1.3, Math.cos(a) * r, -0.25, Math.sin(a) * r, 0.75, 0.15, k % 2 ? T : TD));
   }
   const tips = [];
-  for (let k = 0; k < 6; k++) {                                            // branches
-    const a = k / 6 * Math.PI * 2 + 0.6, r = rr(4.2, 5.4), y = rr(9.5, 11.5);
-    tips.push([Math.cos(a) * r, y, Math.sin(a) * r]);
-    parts.push(limb(0.3, 5.4, 0.1, Math.cos(a) * r * 0.8, y - 1.2, Math.sin(a) * r * 0.8, 0.5, 0.18, T));
+  for (let k = 0; k < 6; k++) {                                            // huge limbs: out sideways first, then up
+    const a = k / 6 * Math.PI * 2 + 0.5, y0 = rr(5.2, 6.6), r1 = rr(5.5, 7.0), r2 = rr(9.0, 11.0);
+    const mid = [Math.cos(a) * r1, y0 + rr(0.6, 1.6), Math.sin(a) * r1];
+    const end = [Math.cos(a + 0.15) * r2, y0 + rr(3.8, 5.2), Math.sin(a + 0.15) * r2];
+    parts.push(limb(Math.cos(a) * 0.6, y0, Math.sin(a) * 0.6, ...mid, 0.85, 0.5, T));
+    parts.push(limb(...mid, ...end, 0.5, 0.22, T));
+    parts.push(paint(at(box(1.8, 0.12, 0.7), mid[0] * 0.55, y0 + 0.85, mid[2] * 0.55, 0, -a, 0.1), MOSS, 0.08));   // moss on the limb
+    tips.push(end, [Math.cos(a - 0.35) * r1 * 1.05, mid[1] + 2.2, Math.sin(a - 0.35) * r1 * 1.05]);
+    if (k === 2) parts.push(limb(...mid, mid[0] * 1.35, mid[1] + 3.4, mid[2] * 1.35 + 1, 0.16, 0.05, new THREE.Color('#9a8a78')));   // an old dead branch
   }
-  for (const [x, y, z] of tips) parts.push(clump(x, y + 0.8, z, rr(3.0, 3.6), col, 0.85, 0.1));
-  parts.push(clump(0.3, 14.0, 0, 4.4, col, 0.8, 0.1), clump(-2.2, 12.6, 2.0, 3.3, col), clump(2.4, 12.8, -1.8, 3.4, col));
-  return { geom: mergeGeometries(parts), tips };
+  for (const [x, y, z] of tips) parts.push(clump(x, y + 1.0, z, rr(3.2, 4.2), col, 0.72, 0.12));   // a wide crown, broader than tall
+  for (const [x, z] of [[0, 0], [3.5, 2.5], [-3.5, -2.0], [2.0, -4.0], [-2.5, 3.8]]) parts.push(clump(x, 14.0, z, rr(4.0, 4.8), col, 0.7, 0.12));
+  return { geom: mergeGeometries(parts), tips: tips.filter((_, i) => i % 2 === 0) };
 }
 function buildSquare(st) {
   if (!st) return;
@@ -2226,10 +2241,10 @@ function buildSquare(st) {
   const P = [];
   for (let k = 0; k < 8; k++) {                                            // a round bench around the trunk
     const a = k / 8 * Math.PI * 2;
-    P.push(paint(at(box(1.55, 0.1, 0.55), Math.cos(a) * 2.35, 0.5, Math.sin(a) * 2.35, 0, -a + Math.PI / 2, 0), C.plank, 0.06));
-    P.push(paint(at(box(0.12, 0.48, 0.12), Math.cos(a) * 2.6, 0.24, Math.sin(a) * 2.6), C.wood_dark, 0.04));
+    P.push(paint(at(box(1.6, 0.1, 0.55), Math.cos(a) * 5.4, 0.5, Math.sin(a) * 5.4, 0, -a + Math.PI / 2, 0), C.plank, 0.06));
+    P.push(paint(at(box(0.12, 0.48, 0.12), Math.cos(a) * 5.6, 0.24, Math.sin(a) * 5.6), C.wood_dark, 0.04));
   }
-  for (const [lx, ly, rot] of [[-6.5, 5.5, 0.7], [6.5, 5.5, -0.7], [-6.5, -5.5, -0.7], [6.5, -5.5, 0.7]]) {   // benches further out
+  for (const [lx, ly, rot] of [[-8.5, 7.0, 0.7], [8.5, 7.0, -0.7], [-8.5, -7.0, -0.7], [8.5, -7.0, 0.7]]) {   // benches further out
     const b = [paint(at(box(1.9, 0.1, 0.5), 0, 0.48, 0), C.plank, 0.06), paint(at(box(0.12, 0.45, 0.45), -0.75, 0.22, 0), C.wood_dark), paint(at(box(0.12, 0.45, 0.45), 0.75, 0.22, 0), C.wood_dark)];
     P.push(at(mergeGeometries(b), lx, 0, -ly, 0, rot, 0));
   }
@@ -2239,7 +2254,7 @@ function buildSquare(st) {
   const glow = new THREE.MeshBasicMaterial({ color: '#ffd27a' });          // lanterns hanging from the branches
   tips.forEach(([x, y, z], i) => {
     if (i % 2) return;
-    const hx = x * 0.62, hz = z * 0.62, hy = y - 2.6;
+    const hx = x * 0.62, hz = z * 0.62, hy = y - 3.2;
     const rope = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.4, 0.03), MAT); rope.position.set(hx, hy + 0.9, hz); g.add(rope);
     const lamp = new THREE.Mesh(paint(at(box(0.32, 0.4, 0.32), 0, 0, 0), C.iron, 0.04), MAT); lamp.position.set(hx, hy, hz); g.add(lamp);
     const light = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.22), glow); light.position.set(hx, hy, hz); light.scale.set(1.02, 1, 1.02); g.add(light);
@@ -2248,8 +2263,8 @@ function buildSquare(st) {
   g.rotation.y = st.yaw;
   scene.add(g);
   const [wx, wy] = siteToIsland(st, 0, 0);
-  addObstacle(wx, wy, 1.6, 'prop');                                        // the trunk (the round bench sits around it)
-  for (const [lx, ly] of [[-6.5, 5.5], [6.5, 5.5], [-6.5, -5.5], [6.5, -5.5]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
+  addObstacle(wx, wy, 3.4, 'prop');                                        // the trunk and roots (the round bench sits around them)
+  for (const [lx, ly] of [[-8.5, 7.0], [8.5, 7.0], [-8.5, -7.0], [8.5, -7.0]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
 }
 
 // ---------------------------------------------------------------- the district: a named street with building plots
@@ -2917,6 +2932,12 @@ spawnPeople().then(async () => {
     const d1 = camera.position.distanceTo(controls.target).toFixed(1);
     openBag();
     console.log('BAG rows ' + $('bagList').children.length + ' watching ' + (watching?.name) + ' far zoom ' + d1 + ' eye on me ' + !!player.eye);
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=bigtree/.test(location.search)) {              // test: the village tree from the ground
+    const st = SQUARE.site, [x, y] = siteToIsland(st, 0, -15), h = st.level;
+    camMode = 'free'; controls.target.set(st.x, h + 6, -st.y); camera.position.set(x, h + 3, -y); controls.update();
     window.__shot1 = true;
     return;
   }

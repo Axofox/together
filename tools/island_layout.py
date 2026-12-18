@@ -510,5 +510,8 @@ if __name__ == "__main__":
     os.makedirs("renders", exist_ok=True)
     with open("layout/island_layout.json", "w") as f:
         json.dump(L, f, indent=1)
+    os.makedirs("site", exist_ok=True)
+    with open("site/island_layout.json", "w") as f:  # the web preview reads this copy
+        json.dump(L, f, separators=(",", ":"))
     draw(L, "renders/island_layout.png")
     print("trees", len(L["trees"]), "rocks", len(L["rocks"]), "clumps", len(L["clumps"]))

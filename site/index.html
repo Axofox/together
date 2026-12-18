@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Together: island preview</title>
+<meta name="theme-color" content="#2e2a28">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9bfd3; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { display: block; touch-action: none; }
+  .hud { position: fixed; left: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: center; pointer-events: none; }
+  .pill { background: rgba(46, 42, 40, .82); color: #f6efe2; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+  .pill small { font-weight: 500; opacity: .75; margin-left: 6px; }
+  .btn { pointer-events: auto; border: 0; background: rgba(46, 42, 40, .82); color: #f6efe2; border-radius: 999px; width: 40px; height: 40px; font-size: 18px; cursor: pointer; }
+  .btn:focus-visible { outline: 3px solid #e2b23c; outline-offset: 2px; }
+  .hint { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .7); color: #f6efe2; border-radius: 999px; padding: 6px 14px; font-size: 13px; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #2e2a28; font-weight: 600; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="loading">Growing the island…</div>
+<div class="hud">
+  <div class="pill">Together<small id="seed"></small></div>
+  <button class="btn" id="reset" aria-label="Reset view" title="Reset view">⟲</button>
+</div>
+<div class="hint" id="hint">Drag to turn · pinch or scroll to zoom · two fingers to move</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

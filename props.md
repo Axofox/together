@@ -8,8 +8,8 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 ## 1. World and nature (P1)
 
 - [x] Ground tile (diorama slab)
-- [ ] Island shape: grass top, cliff edge, sandy beach strip
-- [ ] Water plane (faceted, two blues) and shoreline foam strip
+- [x] Island shape: faceted terrain, beach, sea (in the web preview, `site/main.js`)
+- [x] Water plane (faceted, see-through over the shallows), [ ] shoreline foam strip
 - [x] Pine (3 sizes), [x] round tree (2 colours), [ ] autumn and winter tree variants
 - [ ] Tree stump (after chopping), [ ] sapling (after planting)
 - [x] Rock (3 sizes), [x] cliff, [ ] broken rock rubble (after breaking)

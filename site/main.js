@@ -1,0 +1,441 @@
+// Together: 3D island preview, built in the browser from island_layout.json.
+// Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
+// Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const PAL = {
+  sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
+  meadow: '#86a851', pine: '#3f7a3c', pine_dark: '#2f5f33', leaf: '#a3bb3a', leaf_olive: '#6e8f3a',
+  trunk: '#6a4a33', rock: '#aeadab', rock_dark: '#82817f', moss: '#4f7a36',
+  hill1: '#7d8a52', hill2: '#9a9378', hill3: '#a9a59a', hill4: '#c9c6bd',
+  path: '#c9ad7c', water: '#8fb2d6', plank: '#b88a5a', wood_dark: '#6e4a30', iron: '#55595e',
+  cave: '#1e1b1a', flower_pink: '#e39ab8', flower_yellow: '#e8c94a', flower_white: '#efe8da', sky: '#a9bfd3',
+};
+const C = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, new THREE.Color(v)]));
+
+// ---------------------------------------------------------------- helpers
+let seed = 1;
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const rr = (a, b) => a + (b - a) * rand();
+
+function insidePoly(x, y, poly) {
+  let res = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi) res = !res;
+  }
+  return res;
+}
+function edgeDist(x, y, poly) {
+  let best = 1e9;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[j], [bx, by] = poly[i];
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy + 1e-9)));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+  }
+  return best;
+}
+function mountainH(m, x, y) {
+  const c = Math.cos(m.rot * Math.PI / 180), s = Math.sin(m.rot * Math.PI / 180);
+  const dx = x - m.x, dy = y - m.y;
+  const u = (dx * c + dy * s) / m.rx, v = (-dx * s + dy * c) / m.ry;
+  const r2 = u * u + v * v;
+  const base = Math.max(0, 1 - r2);
+  if (!base) return 0;
+  const rough = 1 + 0.18 * Math.sin(x * 0.21 + y * 0.17) * Math.sin(y * 0.26 - x * 0.07) + 0.08 * Math.sin(x * 0.6 + y * 0.5);
+  return m.height * base ** 1.1 * rough * (0.75 + 0.25 * Math.min(1, base * 3));
+}
+
+// Give every triangle of a non-indexed geometry one colour with a little jitter.
+function paint(geom, color, jitter = 0.05, topColor = null, topMin = 0.75) {
+  const g = geom.index ? geom.toNonIndexed() : geom;
+  g.computeVertexNormals();
+  const n = g.attributes.normal, cols = new Float32Array(g.attributes.position.count * 3);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < cols.length / 9; i++) {
+    const ny = (n.getY(i * 3) + n.getY(i * 3 + 1) + n.getY(i * 3 + 2)) / 3;
+    tmp.copy(topColor && ny > topMin ? topColor : color).multiplyScalar(1 + rr(-jitter, jitter));
+    for (let k = 0; k < 3; k++) cols.set([tmp.r, tmp.g, tmp.b], i * 9 + k * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return g;
+}
+const at = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
+  g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); g.translate(x, y, z); return g;
+};
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0 });
+const MAT2 = MAT.clone();
+MAT2.side = THREE.DoubleSide;
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = C.sky.clone();
+scene.fog = new THREE.Fog(C.sky, 520, 1300);
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 15;
+controls.maxDistance = 820;
+controls.maxPolarAngle = 1.38;
+controls.screenSpacePanning = false;
+
+const sun = new THREE.DirectionalLight('#fff0dc', 2.8);
+sun.position.set(-180, 260, 140);
+sun.castShadow = true;
+sun.shadow.mapSize.set(innerWidth > 900 ? 4096 : 2048, innerWidth > 900 ? 4096 : 2048);
+Object.assign(sun.shadow.camera, { left: -230, right: 230, top: 200, bottom: -200, near: 50, far: 700 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.6;
+scene.add(sun, new THREE.HemisphereLight('#cfdcff', '#5b8540', 0.75));
+const fill = new THREE.DirectionalLight('#cfdcff', 0.5);
+fill.position.set(200, 120, -150);
+scene.add(fill);
+
+const L = await (await fetch('./island_layout.json')).json();
+seed = (L.seed * 9301 + 49297) % 233280 || 1;
+document.getElementById('seed').textContent = `island preview · seed ${L.seed}`;
+
+// ---------------------------------------------------------------- height
+const coast = L.coast;
+const BEACH = L.config.beach;
+const nseed = L.seed * 1.7;
+const noise = (x, y) => 0.5 * Math.sin(x * 0.047 + nseed) * Math.sin(y * 0.053 - nseed)
+  + 0.3 * Math.sin(x * 0.11 + y * 0.09 + nseed * 2) + 0.2 * Math.sin(x * 0.23 - y * 0.19);
+
+function landHeight(x, y) {
+  const ins = insidePoly(x, y, coast);
+  const d = edgeDist(x, y, coast);
+  const sd = ins ? d : -d;
+  let h;
+  if (sd >= 0) h = 1.0 + 1.6 * Math.min(sd / 45, 1) ** 0.8 + noise(x, y) * 0.9 * Math.min(1, sd / 12);
+  else h = Math.max(-3, 1.0 + sd * 0.1);
+  for (const [ix, iy, r] of L.islets) {
+    const di = Math.hypot(x - ix, y - iy);
+    h = Math.max(h, Math.min(2.2, 1.0 + (r - di) * 0.25));
+  }
+  let mh = 0;
+  for (const m of L.mountains) mh = Math.max(mh, mountainH(m, x, y));
+  return { h: h + mh, sd, mh };
+}
+// cache by grid point (terrain vertices are reused by neighbouring triangles)
+const hcache = new Map();
+const heightAt = (x, y) => {
+  const k = `${x.toFixed(2)},${y.toFixed(2)}`;
+  let v = hcache.get(k);
+  if (!v) { v = landHeight(x, y); hcache.set(k, v); }
+  return v;
+};
+
+// ---------------------------------------------------------------- terrain
+function inMeadow(x, y) {
+  return L.meadows.some(([mx, my, r, rot]) => {
+    const a = -rot * Math.PI / 180, dx = x - mx, dy = y - my;
+    const u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
+    return (u / r) ** 2 + (v / (r * 0.65)) ** 2 < 1;
+  });
+}
+function buildTerrain() {
+  const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15));
+  const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15));
+  const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
+  const step = 3.6;
+  const nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step);
+  // jittered grid points, fixed per seed
+  const P = [];
+  for (let j = 0; j <= ny; j++) {
+    const row = [];
+    for (let i = 0; i <= nx; i++) {
+      const edge = i === 0 || j === 0 || i === nx || j === ny;
+      const x = x0 + i * step + (edge ? 0 : rr(-0.32, 0.32) * step);
+      const y = y0 + j * step + (edge ? 0 : rr(-0.32, 0.32) * step);
+      row.push([x, y, heightAt(x, y)]);
+    }
+    P.push(row);
+  }
+  const pos = [], col = [];
+  const tmp = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const tri = (p, q, r) => {
+    if (p[2].h < -0.6 && q[2].h < -0.6 && r[2].h < -0.6) return;
+    a.set(p[0], p[2].h, -p[1]); b.set(q[0], q[2].h, -q[1]); c.set(r[0], r[2].h, -r[1]);
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
+    if (n.y < 0) { const t = b.clone(); b.copy(c); c.copy(t); n.negate(); }
+    const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
+    const h = (p[2].h + q[2].h + r[2].h) / 3, sd = (p[2].sd + q[2].sd + r[2].sd) / 3;
+    const mh = (p[2].mh + q[2].mh + r[2].mh) / 3;
+    let k;
+    if (h < 0.35) k = C.sand_wet;
+    else if (sd < 0.8 && mh < 1 && h < 1.45) k = C.sand;
+    else if (mh > 1.2) {
+      const m = L.mountains.reduce((best, mm) => (mountainH(mm, cx, cy) > mountainH(best, cx, cy) ? mm : best));
+      const f = mh / m.height;
+      k = n.y < 0.62 ? C.rock_dark : n.y < 0.78 ? C.rock : f > 0.82 ? C.hill4 : f > 0.6 ? C.hill3 : f > 0.38 ? C.hill2 : f > 0.15 ? C.moss : C.grass;
+    } else if (inMeadow(cx, cy)) k = C.meadow;
+    else k = noise(cx * 0.6, cy * 0.6) > 0.35 ? C.grass_light : C.grass;
+    tmp.copy(k).multiplyScalar(1 + rr(-0.035, 0.035));
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    for (let i = 0; i < 3; i++) col.push(tmp.r, tmp.g, tmp.b);
+  };
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const p00 = P[j][i], p10 = P[j][i + 1], p01 = P[j + 1][i], p11 = P[j + 1][i + 1];
+      if ((i + j) % 2) { tri(p00, p10, p11); tri(p00, p11, p01); }
+      else { tri(p00, p10, p01); tri(p10, p11, p01); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, MAT);
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  scene.add(mesh);
+  return { x0, x1, y0, y1 };
+}
+
+function buildSea(bounds) {
+  const w = (bounds.x1 - bounds.x0) + 1400, d = (bounds.y1 - bounds.y0) + 1400;
+  const g = new THREE.PlaneGeometry(w, d, 90, 90).toNonIndexed();
+  g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.08) * Math.cos(p.getZ(i) * 0.07) * 0.12);
+  g.computeVertexNormals();
+  const sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    color: C.sea, flatShading: true, roughness: 0.45, metalness: 0, transparent: true, opacity: 0.82,
+  }));
+  sea.receiveShadow = true;
+  scene.add(sea);
+  return sea;
+}
+
+// ---------------------------------------------------------------- ribbons (roads, streams)
+function ribbon(pts, width, color, lift, jitter = 0.04) {
+  const pos = [], col = [];
+  const tmp = new THREE.Color();
+  const side = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py] = pts[Math.max(0, i - 1)], [qx, qy] = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = qx - px, dy = qy - py;
+    const n = Math.hypot(dx, dy) || 1;
+    dx /= n; dy /= n;
+    const [x, y] = pts[i];
+    const l = [x - dy * width / 2, y + dx * width / 2], r = [x + dy * width / 2, y - dx * width / 2];
+    side.push([l, r].map(([sx, sy]) => [sx, Math.max(heightAt(sx, sy).h, 0.25) + lift, -sy]));
+  }
+  for (let i = 0; i < side.length - 1; i++) {
+    const [a, b] = side[i], [c, d] = side[i + 1];
+    for (const t of [[a, c, b], [b, c, d]]) {
+      tmp.copy(color).multiplyScalar(1 + rr(-jitter, jitter));
+      for (const v of t) { pos.push(...v); col.push(tmp.r, tmp.g, tmp.b); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, MAT2);
+  m.receiveShadow = true;
+  scene.add(m);
+}
+
+// ---------------------------------------------------------------- props (instanced)
+function pineGeom() {
+  const parts = [paint(at(new THREE.CylinderGeometry(0.16, 0.22, 2.2, 5), 0, 1.1, 0), C.trunk)];
+  let y = 1.5;
+  for (let i = 0; i < 3; i++) {
+    const k = 1 - i * 0.24;
+    const h = 2.6 * k;
+    parts.push(paint(at(new THREE.ConeGeometry(1.75 * k, h, 7, 1), 0, y + h / 2, 0, rr(-0.06, 0.06), rr(0, 1), rr(-0.06, 0.06)),
+      i === 0 ? C.pine_dark : C.pine, 0.07));
+    y += h * 0.6;
+  }
+  return mergeGeometries(parts);
+}
+function roundTreeGeom(col) {
+  const parts = [paint(at(new THREE.CylinderGeometry(0.14, 0.24, 2.6, 5), 0, 1.3, 0), C.trunk)];
+  parts.push(paint(at(new THREE.IcosahedronGeometry(1.7, 0), 0, 3.4, 0, rr(0, 1), rr(0, 1), 0), col, 0.07));
+  parts.push(paint(at(new THREE.IcosahedronGeometry(1.2, 0), 0.9, 2.9, 0.4, rr(0, 1), 0, rr(0, 1)), col, 0.07));
+  return mergeGeometries(parts);
+}
+function rockGeom() {
+  const g = new THREE.IcosahedronGeometry(1, 0).toNonIndexed();
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.3) p.setY(i, -0.3);
+  return paint(g, C.rock, 0.07, C.moss, 0.85);
+}
+
+function instance(geom, items, place) {
+  const mesh = new THREE.InstancedMesh(geom, MAT, items.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const tint = new THREE.Color();
+  items.forEach((it, i) => {
+    const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1 } = place(it);
+    p.set(x, z ?? heightAt(x, y).h - 0.15, -y);
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+    s.set(...scale);
+    mesh.setMatrixAt(i, m.compose(p, q, s));
+    mesh.setColorAt(i, tint.setScalar(shade));
+  });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+function buildTrees() {
+  const pines = L.trees.filter(t => t[2] === 'pine');
+  const rounds = L.trees.filter(t => t[2] !== 'pine');
+  const place = ([x, y]) => {
+    const s = rr(0.8, 1.35);
+    return { x, y, scale: [s, s * rr(0.9, 1.15), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1) };
+  };
+  instance(pineGeom(), pines, place);
+  instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3), place);
+  instance(roundTreeGeom(C.leaf_olive), rounds.filter((_, i) => !(i % 3)), place);
+}
+
+function buildRocks() {
+  instance(rockGeom(), L.rocks.filter(r => r[2] < 3), ([x, y, sz]) => {
+    const s = 0.6 + sz;
+    return { x, y, scale: [s * rr(1, 1.4), s * rr(0.6, 0.9), s], rotY: rr(0, 6.28), shade: rr(0.9, 1.08) };
+  });
+}
+
+function buildFlowers() {
+  const items = [];
+  for (const [mx, my, r, rot] of L.meadows) {
+    for (let i = 0; i < r * 9; i++) {
+      const a = rr(0, 6.28), d = r * Math.sqrt(rand()) * 0.95;
+      const u = Math.cos(a) * d, v = Math.sin(a) * d * 0.65, t = -rot * Math.PI / 180;
+      items.push([mx + u * Math.cos(t) + v * Math.sin(t), my - u * Math.sin(t) + v * Math.cos(t)]);
+    }
+  }
+  const head = (col) => mergeGeometries([
+    paint(at(box(0.06, 0.4, 0.06), 0, 0.2, 0), C.grass),
+    paint(at(new THREE.IcosahedronGeometry(0.16, 0), 0, 0.45, 0), col, 0.05),
+  ]);
+  [C.flower_pink, C.flower_yellow, C.flower_white].forEach((col, k) =>
+    instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1] })));
+}
+
+// ---------------------------------------------------------------- special spots
+function group(x, y, rotDeg, zOff = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, heightAt(x, y).h + zOff, -y);
+  g.rotation.y = rotDeg * Math.PI / 180;
+  scene.add(g);
+  return g;
+}
+function addMesh(g, geom) {
+  const m = new THREE.Mesh(geom, MAT);
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  return m;
+}
+function buildSpots() {
+  for (const sp of L.spots || []) {
+    if (sp.kind === 'bridge') {
+      const a = sp.rot * Math.PI / 180;
+      const hs = [-5, 5].map(t => heightAt(sp.x + Math.cos(a) * t, sp.y + Math.sin(a) * t).h);
+      const g = group(sp.x, sp.y, sp.rot);
+      g.position.y = Math.max(...hs) + 0.35;
+      const parts = [];
+      for (let i = -5; i <= 5; i++) parts.push(paint(at(box(0.85, 0.16, 3.2), i * 0.95, 0, 0, 0, 0, Math.sin(i * 1.7) * 0.03), C.plank, 0.08));
+      for (const z of [-1.55, 1.55]) {
+        parts.push(paint(at(box(10.6, 0.14, 0.14), 0, 0.95, z), C.wood_dark));
+        for (const x of [-5, -1.7, 1.7, 5]) parts.push(paint(at(box(0.18, 1.1, 0.18), x, 0.45, z), C.wood_dark));
+      }
+      for (const x of [-4.2, 4.2]) parts.push(paint(at(box(0.5, 3, 3.4), x, -1.5, 0), C.wood_dark));
+      addMesh(g, mergeGeometries(parts));
+    }
+    if (sp.kind === 'fishing spot') {
+      const g = group(sp.x, sp.y, sp.rot, 0.15);
+      const parts = [];
+      for (let i = 0; i < 6; i++) parts.push(paint(at(box(0.82, 0.14, 3), -0.6 + i * 0.85, 0.35, 0), C.plank, 0.08));
+      for (const [x, z] of [[3.6, -1.3], [3.6, 1.3], [0, -1.3], [0, 1.3]]) parts.push(paint(at(box(0.2, 1.6, 0.2), x, -0.3, z), C.wood_dark));
+      parts.push(paint(at(box(0.5, 0.45, 0.5), 0.6, 0.65, 0.6), C.wood_dark));            // stool
+      parts.push(paint(at(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 7), 1.4, 0.65, -0.8), C.iron)); // bucket
+      parts.push(paint(at(box(0.05, 0.05, 3.2), 2.6, 1.3, 0.6, 0, 0.5, 0.55), C.wood_dark)); // fishing rod
+      addMesh(g, mergeGeometries(parts));
+    }
+    if (sp.kind === 'cave') {
+      const g = group(sp.x, sp.y, sp.rot, -0.6);
+      const parts = [paint(at(box(1.2, 3.6, 4.2), 0.2, 1.6, 0), C.cave, 0.02)];
+      for (let i = 0; i < 7; i++) {
+        const t = -1.3 + i * (2.6 / 6);
+        const r = rr(1.2, 1.9);
+        parts.push(paint(at(new THREE.IcosahedronGeometry(r, 0), rr(0.4, 1.2), 1.7 + Math.cos(t) * 2.6, Math.sin(t) * 2.9, rr(0, 3), rr(0, 3), 0),
+          C.rock_dark, 0.08, C.moss, 0.8));
+      }
+      addMesh(g, mergeGeometries(parts));
+    }
+    if (sp.kind === 'lookout rock') {
+      const g = group(sp.x, sp.y, sp.rot, -0.5);
+      const parts = [];
+      let y = 0, w = 7;
+      for (let i = 0; i < 4; i++) {
+        const h = rr(1.6, 2.4);
+        parts.push(paint(at(box(w, h, w * rr(0.7, 0.95)), rr(-0.4, 0.4), y + h / 2, rr(-0.4, 0.4), rr(-0.05, 0.05), rr(-0.3, 0.3), rr(-0.05, 0.05)),
+          C.rock, 0.07, C.grass, 0.85));
+        y += h * 0.92;
+        w *= 0.78;
+      }
+      for (let i = 0; i < 5; i++) parts.push(paint(at(box(1.4, 0.35, 1.2), -2.6 + i * 0.5, 0.2 + i * 0.75, 3.2 - i * 0.45), C.rock_dark)); // worn steps
+      addMesh(g, mergeGeometries(parts));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- build
+const bounds = buildTerrain();
+const sea = buildSea(bounds);
+for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.28);
+for (const s of L.streams) ribbon(s, 3.4, C.water, 0.32, 0.02);
+buildTrees();
+buildRocks();
+buildFlowers();
+buildSpots();
+document.getElementById('loading').remove();
+
+// ---------------------------------------------------------------- view
+const HOME = { pos: new THREE.Vector3(-150, 175, 235), target: new THREE.Vector3(10, 4, -5) };
+function resetView() {
+  // narrow screens: back the camera off so the whole island fits the width
+  const k = Math.max(1, 1.35 / (innerWidth / innerHeight));
+  camera.position.copy(HOME.pos).sub(HOME.target).multiplyScalar(Math.min(k, 2.3)).add(HOME.target);
+  controls.target.copy(HOME.target);
+  controls.update();
+}
+resetView();
+document.getElementById('reset').addEventListener('click', resetView);
+const hint = document.getElementById('hint');
+renderer.domElement.addEventListener('pointerdown', () => { hint.style.opacity = 0; }, { once: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  sea.position.y = Math.sin(t * 0.6) * 0.06;
+  controls.update();
+  renderer.render(scene, camera);
+});
+window.__together = { scene, camera, controls, renderer, resetView };

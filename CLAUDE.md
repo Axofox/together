@@ -7,6 +7,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Props to build: `props.md` (tick items when the GLB exists)
 - Blender toolkit: `tools/lowpoly.py` (`pip install --break-system-packages bpy`, runs headless)
 - Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.
+- Web preview: `site/` (Three.js, vendored, no build step). `site/main.js` builds the 3D island from `site/island_layout.json` (the layout script writes it). Netlify publishes `site/`.
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:

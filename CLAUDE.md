@@ -8,6 +8,8 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Blender toolkit: `tools/lowpoly.py` (`pip install --break-system-packages bpy`, runs headless)
 - Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.
 - Web preview: `site/` (Three.js, vendored, no build step). `site/main.js` builds the 3D island from `site/island_layout.json` (the layout script writes it). Netlify publishes `site/`.
+- Game assets: `python3 scenes/export_game_assets.py` exports villagers and writes every model in `assets/` into `site/assets/` as glTF JSON (the artifact preview can't serve .glb). Run it after changing any model.
+- Walking: tap to walk with A* pathfinding over a 1.5 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach; both log `DEMO ...` to the console.
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 
 Working rules:

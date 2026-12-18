@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Together: island preview</title>
-<meta name="claude:search" content="A rotatable 3D preview of a low poly island for a cosy medieval life sim. Drag to orbit, pinch to zoom over faceted hills, a craggy mountain, tree clumps, roads, streams, a bridge, beach and sea. Switch the light between golden hour, day, dusk and night. Looks like a toy diorama world.">
+<meta name="claude:search" content="A 3D low poly island for a cosy medieval life sim where you tap the ground to walk a blocky villager, who finds a way around trees and streams. A small tavern camp with lanterns and wandering villagers, faceted hills, a craggy mountain, roads, beach and sea. Switch the light between golden hour, day, dusk and night. Looks like a toy diorama world.">
 <meta name="theme-color" content="#2e2a28">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #a9bfd3; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -16,6 +16,7 @@
   .btn.wide { width: auto; padding: 0 14px; font-size: 14px; font-weight: 600; }
   .btn:focus-visible { outline: 3px solid #e2b23c; outline-offset: 2px; }
   .hint { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .7); color: #f6efe2; border-radius: 999px; padding: 6px 14px; font-size: 13px; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
+  @media (max-width: 480px) { .pill small { display: none; } .hud { gap: 6px; left: 8px; } .btn.wide { padding: 0 11px; } }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #2e2a28; font-weight: 600; }
 </style>
 <script type="importmap">
@@ -29,10 +30,11 @@
 <div id="loading">Growing the island…</div>
 <div class="hud">
   <div class="pill">Together<small id="seed"></small></div>
-  <button class="btn" id="reset" aria-label="Reset view" title="Reset view">⟲</button>
+  <button class="btn" id="reset" aria-label="Back to my villager" title="Back to my villager">⟲</button>
+  <button class="btn wide" id="island" aria-label="See the whole island" title="See the whole island">Island</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
-<div class="hint" id="hint">Drag to turn · pinch or scroll to zoom · two fingers to move</div>
+<div class="hint" id="hint">Tap the ground to walk · drag to turn · pinch to zoom</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

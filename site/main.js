@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const PAL = {
   sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
@@ -152,7 +153,9 @@ function sunDir(elev, azim, d = 420) {
   const e = elev * Math.PI / 180, a = azim * Math.PI / 180;
   return new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d);
 }
+const sunOffset = new THREE.Vector3(0, 300, 0);
 let moodName = 'golden';
+const moodHooks = [];
 function setMood(name) {
   const M = MOODS[name];
   moodName = name;
@@ -161,7 +164,8 @@ function setMood(name) {
   scene.fog.color.set(M.sky[0]);
   sun.color.set(M.key[0]);
   sun.intensity = M.key[1];
-  sun.position.copy(sunDir(Math.max(M.key[2], 14), M.key[3]));  // keep game shadows from getting endless
+  sunOffset.copy(sunDir(Math.max(M.key[2], 14), M.key[3]));  // keep game shadows from getting endless
+  sun.position.copy(sunOffset);
   fill.color.set(M.fill[0]);
   fill.intensity = M.fill[1];
   fill.position.copy(sunDir(35, M.key[3] + 170));
@@ -169,6 +173,7 @@ function setMood(name) {
   hemi.groundColor.set(name === 'night' ? '#2c3a2a' : '#5b6a3e');
   hemi.intensity = M.amb;
   renderer.toneMappingExposure = M.exp;
+  for (const f of moodHooks) f(name);
   if (sea) sea.material.color.copy(C.sea).lerp(new THREE.Color(name === 'night' ? M.sky[2] : '#6fb4c6'), 0.45);
   const btn = document.getElementById('mood');
   if (btn) btn.textContent = { golden: 'Golden', day: 'Day', dusk: 'Dusk', night: 'Night' }[name];
@@ -217,6 +222,7 @@ function inMeadow(x, y) {
     return (u / r) ** 2 + (v / (r * 0.65)) ** 2 < 1;
   });
 }
+let terrainMesh = null;
 function buildTerrain() {
   const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15));
   const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15));
@@ -273,6 +279,7 @@ function buildTerrain() {
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   scene.add(mesh);
+  terrainMesh = mesh;
   return { x0, x1, y0, y1 };
 }
 
@@ -469,11 +476,36 @@ function buildSpots() {
   }
 }
 
+// ---------------------------------------------------------------- camp spot
+// A flat, open spot next to the first road, where players start and the tavern camp stands.
+function findCamp() {
+  const road = L.roads[0]?.pts ?? [[0, 0]];
+  const [rx, ry] = road[Math.floor(road.length * 0.45)];
+  let best = null;
+  for (let ring = 0; ring < 12 && !best; ring++) {
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, d = 15 + ring * 4;
+      const x = rx + Math.cos(a) * d, y = ry + Math.sin(a) * d;
+      const h = heightAt(x, y);
+      if (h.sd < 15 || h.mh > 0.5) continue;
+      const slope = Math.abs(heightAt(x + 6, y).h - heightAt(x - 6, y).h) + Math.abs(heightAt(x, y + 6).h - heightAt(x, y - 6).h);
+      if (slope > 1.2) continue;
+      if (L.streams.some(st => st.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 14))) continue;
+      if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 13))) continue;
+      best = { x, y, road: [rx, ry] };
+      break;
+    }
+  }
+  return best ?? { x: rx, y: ry - 10, road: [rx, ry] };
+}
+
 // ---------------------------------------------------------------- build
 const bounds = buildTerrain();
 const sea = buildSea(bounds);
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.28);
 for (const s of L.streams) ribbon(s, 3.4, C.water, 0.32, 0.02);
+const CAMP = findCamp();
+L.trees = L.trees.filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 12);  // a clearing for the camp
 buildTrees();
 buildRocks();
 buildFlowers();
@@ -486,19 +518,349 @@ document.getElementById('mood').addEventListener('click', () => {
   setMood(ORDER[(ORDER.indexOf(moodName) + 1) % ORDER.length]);
 });
 
-// ---------------------------------------------------------------- view
+
+// ---------------------------------------------------------------- game assets
+const loader = new GLTFLoader();
+const GLOW = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6,
+  emissive: new THREE.Color('#ffc46b'), emissiveIntensity: 0.6 });
+const glb = {};
+async function loadGLB(path) {
+  if (!glb[path]) {
+    glb[path] = loader.loadAsync(path).then(g => {
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        o.material = /Glow/.test(o.material.name) ? GLOW : MAT;
+        o.castShadow = o.receiveShadow = true;
+      });
+      return g.scene;
+    });
+  }
+  return (await glb[path]).clone(true);
+}
+
+// ground height under a point, from the real terrain triangles (falls back to the formula)
+const down = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), tmpV = new THREE.Vector3();
+function groundY(x, y) {
+  down.set(tmpV.set(x, 200, -y), DOWN);
+  const hit = terrainMesh ? down.intersectObject(terrainMesh, false)[0] : null;
+  return hit ? hit.point.y : heightAt(x, y).h;
+}
+
+// ---------------------------------------------------------------- obstacles
+// Circles that block walking (layout coords). Kept in an 8 m grid for speed.
+const CELL = 8, grid = new Map();
+const key = (cx, cy) => cx + ',' + cy;
+function addObstacle(x, y, r) {
+  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  if (!grid.has(key(cx, cy))) grid.set(key(cx, cy), []);
+  grid.get(key(cx, cy)).push([x, y, r]);
+}
+L.trees.forEach(([x, y]) => addObstacle(x, y, 0.8));
+L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
+for (const sp of L.spots || []) {
+  if (sp.kind === 'lookout rock') addObstacle(sp.x, sp.y, 4.2);
+  if (sp.kind === 'cave') addObstacle(sp.x, sp.y, 2.5);
+}
+const bridges = (L.spots || []).filter(sp => sp.kind === 'bridge');
+function blocked(x, y, fromH, fx = x, fy = y) {
+  const h = heightAt(x, y);
+  if (h.h < 0.55) return true;                                  // sea
+  if (h.h - fromH > 0.9) return true;                           // too steep
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (const [ox, oy, r] of grid.get(key(Math.floor(x / CELL) + i, Math.floor(y / CELL) + j)) || []) {
+      const dNew = (x - ox) ** 2 + (y - oy) ** 2, rr2 = (r + 0.35) ** 2;
+      if (dNew < rr2 && dNew <= (fx - ox) ** 2 + (fy - oy) ** 2) return true;  // stepping out is always allowed
+    }
+  }
+  if (!bridges.some(b => Math.hypot(x - b.x, y - b.y) < 5.5)) {   // streams: only cross on a bridge
+    for (const st of L.streams) for (let i = 0; i < st.length; i += 1) {
+      const [sx, sy] = st[i];
+      if (Math.abs(x - sx) < 2.2 && Math.abs(y - sy) < 2.2 && Math.hypot(x - sx, y - sy) < 2.0) return true;
+    }
+  }
+  return false;
+}
+
+
+// ---------------------------------------------------------------- pathfinding
+// Walkable grid (1.5 m squares) over the island, A* search, then string-pulling
+// so paths are straight where they can be. Built once after the camp is placed.
+const NAV = { size: 1.5 };
+function buildNav() {
+  const xs = L.coast.map(p => p[0]), ys = L.coast.map(p => p[1]);
+  const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4;
+  const w = Math.ceil((Math.max(...xs) + 4 - x0) / NAV.size), h = Math.ceil((Math.max(...ys) + 4 - y0) / NAV.size);
+  const walk = new Uint8Array(w * h), height = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = x0 + (i + 0.5) * NAV.size, y = y0 + (j + 0.5) * NAV.size;
+    const hh = heightAt(x, y).h;
+    height[j * w + i] = hh;
+    walk[j * w + i] = blocked(x, y, hh) ? 0 : 1;
+  }
+  Object.assign(NAV, { x0, y0, w, h, walk, height });
+}
+const cellOf = (x, y) => [Math.floor((x - NAV.x0) / NAV.size), Math.floor((y - NAV.y0) / NAV.size)];
+const centerOf = (i, j) => [NAV.x0 + (i + 0.5) * NAV.size, NAV.y0 + (j + 0.5) * NAV.size];
+const okCell = (i, j) => i >= 0 && j >= 0 && i < NAV.w && j < NAV.h && NAV.walk[j * NAV.w + i] === 1;
+
+function nearestOk(i, j, maxR = 12) {
+  if (okCell(i, j)) return [i, j];
+  for (let rad = 1; rad <= maxR; rad++) {
+    let best = null, bd = 1e9;
+    for (let dj = -rad; dj <= rad; dj++) for (let di = -rad; di <= rad; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== rad || !okCell(i + di, j + dj)) continue;
+      const d = di * di + dj * dj;
+      if (d < bd) { bd = d; best = [i + di, j + dj]; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+function lineOk(a, b) {           // can you walk straight from cell a to cell b?
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2);
+  let ph = NAV.height[a[1] * NAV.w + a[0]];
+  for (let k = 1; k <= n; k++) {
+    const i = Math.round(a[0] + (b[0] - a[0]) * k / n), j = Math.round(a[1] + (b[1] - a[1]) * k / n);
+    if (!okCell(i, j)) return false;
+    const hh = NAV.height[j * NAV.w + i];
+    if (Math.abs(hh - ph) > 0.9) return false;
+    ph = hh;
+  }
+  return true;
+}
+function findPath(fx, fy, tx, ty) {
+  const s = nearestOk(...cellOf(fx, fy), 3);
+  let t = nearestOk(...cellOf(tx, ty));
+  if (!t) {                        // tapped the sea or a cliff: walk back along the line to the nearest reachable spot
+    const n = Math.ceil(Math.hypot(tx - fx, ty - fy) / NAV.size);
+    for (let k = 1; k <= n && !t; k++) {
+      t = nearestOk(...cellOf(tx + (fx - tx) * k / n, ty + (fy - ty) * k / n), 2);
+    }
+  }
+  if (!s || !t) return null;
+  const W = NAV.w, idx = (i, j) => j * W + i, start = idx(...s), goal = idx(...t);
+  const g = new Float32Array(NAV.w * NAV.h).fill(Infinity), came = new Int32Array(NAV.w * NAV.h).fill(-1);
+  const heap = [];                 // binary heap of [f, node]
+  const push = (f, n) => { heap.push([f, n]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+  const hEst = (n) => Math.hypot(n % W - t[0], Math.floor(n / W) - t[1]);
+  g[start] = 0; push(hEst(start), start);
+  let seen = 0;
+  while (heap.length && seen++ < 120000) {
+    const [, n] = pop();
+    if (n === goal) break;
+    const i = n % W, j = Math.floor(n / W);
+    for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      const ni = i + di, nj = j + dj;
+      if (!okCell(ni, nj)) continue;
+      if (di && dj && (!okCell(i + di, j) || !okCell(i, j + dj))) continue;   // no corner cutting
+      const m = idx(ni, nj);
+      if (Math.abs(NAV.height[m] - NAV.height[n]) > 0.9) continue;            // too steep
+      const ng = g[n] + (di && dj ? 1.414 : 1);
+      if (ng < g[m]) { g[m] = ng; came[m] = n; push(ng + hEst(m), m); }
+    }
+  }
+  if (came[goal] === -1 && goal !== start) return null;
+  const cells = [];
+  for (let n = goal; n !== -1; n = came[n]) { cells.push([n % W, Math.floor(n / W)]); if (n === start) break; }
+  cells.reverse();
+  const out = [];                  // string pulling: keep only the corners you need
+  let a = cells[0];
+  for (let k = 1; k < cells.length; k++) {
+    if (!lineOk(a, cells[k])) { a = cells[k - 1]; out.push(centerOf(...a)); }
+  }
+  out.push(goal === idx(...cellOf(tx, ty)) ? [tx, ty] : centerOf(...t));
+  return out;
+}
+
+// ---------------------------------------------------------------- walkers
+const walkers = [];
+class Walker {
+  constructor(obj, x, y, speed = 3.2) {
+    Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, idleT: 0 });
+    this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
+    this.baseY = Object.fromEntries(Object.entries(this.parts).map(([n, o]) => [n, o ? o.position.y : 0]));
+    scene.add(obj);
+    walkers.push(this);
+    this.place();
+  }
+  place() { this.obj.position.set(this.x, groundY(this.x, this.y), -this.y); this.obj.rotation.y = this.yaw; }
+  walkTo(x, y, usePath = true) {
+    const path = usePath && NAV.walk ? findPath(this.x, this.y, x, y) : null;
+    this.path = path && path.length ? path : [[x, y]];
+    this.target = this.path.shift();
+    return !!path;
+  }
+  update(dt, steer = null) {
+    let dx = 0, dy = 0;
+    if (steer) { [dx, dy] = steer; }
+    else if (this.target) {
+      dx = this.target[0] - this.x; dy = this.target[1] - this.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.35) { this.target = this.path?.length ? this.path.shift() : null; dx = dy = 0; }
+    }
+    const len = Math.hypot(dx, dy);
+    let moving = false;
+    if (len > 0.001) {
+      const step = Math.min(this.speed * dt, steer ? Infinity : len);
+      const h0 = heightAt(this.x, this.y).h;
+      const base = Math.atan2(dy, dx);
+      for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {   // slide around obstacles
+        const a = base + off, nx = this.x + Math.cos(a) * step, ny = this.y + Math.sin(a) * step;
+        if (!blocked(nx, ny, h0, this.x, this.y)) {
+          this.x = nx; this.y = ny; moving = true;
+          const want = Math.atan2(Math.cos(a), -Math.sin(a));       // yaw so the villager faces where it walks
+          let dYaw = want - this.yaw;
+          dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw));
+          this.yaw += dYaw * Math.min(1, dt * 10);
+          break;
+        }
+      }
+      if (!moving) { this.target = null; this.path = []; }        // stuck: give up quietly
+    }
+    this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
+    this.phase += dt * (moving ? this.speed * 3.1 : 1.6);
+    this.animate(dt);
+    this.place();
+  }
+  animate() {
+    const P = this.parts, m = this.move, s = Math.sin(this.phase);
+    if (P.leg_L) P.leg_L.rotation.x = s * 0.7 * m;
+    if (P.leg_R) P.leg_R.rotation.x = -s * 0.7 * m;
+    if (P.arm_L) P.arm_L.rotation.x = -s * 0.6 * m + (1 - m) * Math.sin(this.phase * 0.7) * 0.04;
+    if (P.arm_R) P.arm_R.rotation.x = s * 0.6 * m - (1 - m) * Math.sin(this.phase * 0.7) * 0.04;
+    const bob = Math.abs(Math.cos(this.phase)) * 0.06 * m + (1 - m) * Math.sin(this.phase) * 0.008;
+    for (const n of ['body', 'head', 'arm_L', 'arm_R']) if (P[n]) P[n].position.y = this.baseY[n] + bob;
+    if (P.head) P.head.rotation.z = Math.sin(this.phase * 0.5) * 0.04 * (1 - m);
+  }
+}
+
+// ---------------------------------------------------------------- camp
+const CAMP_LAYOUT = [  // [asset, dx, dy, turn in degrees]
+  ['props/bar_counter', 0, 5, 0], ['props/tavern_table', 4.5, 0.5, 80], ['props/tavern_table', -4, 0, 95],
+  ['props/notice_board', -5.5, 5.5, 20], ['props/lantern_post', 2.8, 3.2, 0], ['props/lantern_post', -2.6, -3.5, 180],
+  ['props/log_pile', 7.5, 6.5, 30], ['props/stone_pile', -8, -4, -15],
+];
+const campLights = [];
+async function buildCamp() {
+  // face the camp toward the road
+  const turn = Math.atan2(CAMP.road[1] - CAMP.y, CAMP.road[0] - CAMP.x) - Math.PI / 2;
+  const c = Math.cos(turn), s = Math.sin(turn);
+  for (const [asset, dx, dy, rot] of CAMP_LAYOUT) {
+    const o = await loadGLB(`./assets/${asset}.json`);
+    const x = CAMP.x + dx * c - dy * s, y = CAMP.y + dx * s + dy * c;
+    o.position.set(x, groundY(x, y) - 0.05, -y);
+    o.rotation.y = turn + rot * Math.PI / 180;
+    scene.add(o);
+    const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3());
+    addObstacle(x, y, Math.max(0.5, Math.min(2.2, Math.max(size.x, size.z) * 0.45)));
+    o.traverse(m => {
+      if (m.isMesh && m.material === GLOW) {
+        const p = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+        const light = new THREE.PointLight('#ffb35c', 0, 14, 1.6);
+        light.position.copy(p);
+        scene.add(light);
+        campLights.push(light);
+      }
+    });
+  }
+  const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
+  const apply = (name) => {
+    const [li, gi] = glowFor[name];
+    campLights.forEach(l => { l.intensity = li; });
+    GLOW.emissiveIntensity = gi;
+  };
+  moodHooks.push(apply);
+  apply(moodName);
+}
+
+// ---------------------------------------------------------------- player, villagers, camera
+let player = null;
+const followOffset = new THREE.Vector3();
+async function spawnPeople() {
+  await buildCamp();
+  buildNav();
+  // start on clear ground between the camp and the road
+  let sx = CAMP.x, sy = CAMP.y;
+  for (const f of [0.55, 0.65, 0.45, 0.75, 0.35]) {
+    const x = CAMP.x + (CAMP.road[0] - CAMP.x) * f, y = CAMP.y + (CAMP.road[1] - CAMP.y) * f;
+    if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
+  }
+  player = new Walker(await loadGLB('./assets/characters/villager_1.json'), sx, sy, 3.4);
+  for (const [n, dx, dy] of [[2, 3, 1.5], [3, -2.5, 2.5]]) {
+    const v = new Walker(await loadGLB(`./assets/characters/villager_${n}.json`), CAMP.x + dx, CAMP.y + dy, 1.4);
+    v.home = [CAMP.x, CAMP.y];
+    v.npc = true;
+  }
+  playerView();
+}
+
+function playerView() {
+  if (!player) return;
+  const t = player.obj.position;
+  const dir = new THREE.Vector3().subVectors(HOME.pos, HOME.target).normalize();
+  controls.target.set(t.x, t.y + 1.0, t.z);
+  camera.position.copy(controls.target).addScaledVector(dir, innerWidth < innerHeight ? 30 : 22);
+  controls.update();
+}
+
 const HOME = { pos: new THREE.Vector3(-150, 175, 235), target: new THREE.Vector3(10, 4, -5) };
-function resetView() {
-  // narrow screens: back the camera off so the whole island fits the width
+function islandView() {
   const k = Math.max(1, 1.35 / (innerWidth / innerHeight));
   camera.position.copy(HOME.pos).sub(HOME.target).multiplyScalar(Math.min(k, 2.3)).add(HOME.target);
   controls.target.copy(HOME.target);
   controls.update();
 }
-resetView();
-document.getElementById('reset').addEventListener('click', resetView);
+const resetView = playerView;
+controls.minDistance = 6;
+islandView();
+document.getElementById('reset').addEventListener('click', playerView);
+document.getElementById('island').addEventListener('click', islandView);
+
+// tap the ground to walk (a tap is a short press that barely moves; drags still turn the camera)
 const hint = document.getElementById('hint');
-renderer.domElement.addEventListener('pointerdown', () => { hint.style.opacity = 0; }, { once: true });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let press = null, touches = 0;
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#fff4dc', transparent: true, opacity: 0, depthWrite: false }));
+scene.add(marker);
+renderer.domElement.addEventListener('pointerdown', e => {
+  touches++;
+  press = touches === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+});
+addEventListener('pointerup', e => {
+  touches = Math.max(0, touches - 1);
+  if (!press || !player) return;
+  const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = performance.now() - press.t < 400;
+  press = null;
+  if (moved > 8 || !quick) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(terrainMesh, false)[0];
+  if (!hit) return;
+  player.walkTo(hit.point.x, -hit.point.z);
+  marker.position.copy(hit.point).add(new THREE.Vector3(0, 0.08, 0));
+  marker.material.opacity = 0.9;
+  hint.style.opacity = 0;
+});
+addEventListener('pointercancel', () => { touches = Math.max(0, touches - 1); press = null; });
+
+// keyboard on desktop: WASD or arrows, relative to the camera
+const keys = new Set();
+addEventListener('keydown', e => { if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); } });
+addEventListener('keyup', e => keys.delete(e.code));
+function keySteer() {
+  if (!keys.size) return null;
+  const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+  if (!f && !r) return null;
+  const fwd = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const v = fwd.multiplyScalar(f).add(right.multiplyScalar(r));
+  player.target = null;
+  player.path = [];
+  return [v.x, -v.z];
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -506,11 +868,56 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
+const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
+const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  const t = clock.getElapsedTime();
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   sea.position.y = Math.sin(t * 0.6) * 0.06;
+  if (player) {
+    last.copy(player.obj.position);
+    player.update(dt, keySteer());
+    // camera follows the player: move target and camera by the same step
+    const d = new THREE.Vector3().subVectors(player.obj.position, last);
+    const near = controls.target.distanceTo(player.obj.position) < 40;
+    if (near) { controls.target.add(d); camera.position.add(d); }
+    for (const w of walkers) {
+      if (!w.npc) continue;
+      if (!w.target && (w.idleT -= dt) < 0) {           // villagers potter about the camp
+        const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 7;
+        w.walkTo(w.home[0] + Math.cos(a) * r, w.home[1] + Math.sin(a) * r, false);
+        w.idleT = 2 + Math.random() * 5;
+      }
+      w.update(dt);
+    }
+  }
+  // shadows: a tight, sharp shadow box around what you look at when close, the whole island when far
+  const dist = camera.position.distanceTo(controls.target);
+  const half = dist < 140 ? Math.max(30, dist * 1.4) : 260;
+  const focus = dist < 140 ? controls.target : new THREE.Vector3();
+  const sc = sun.shadow.camera;
+  if (sc.right !== half) {
+    Object.assign(sc, { left: -half, right: half, top: half, bottom: -half });
+    sc.updateProjectionMatrix();
+  }
+  sun.target.position.copy(focus);
+  sun.position.copy(focus).add(sunOffset);
+  if (DEMO && player) document.getElementById('seed').textContent = `test · x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} · moving ${player.move.toFixed(2)}`;
+  marker.material.opacity *= 0.985;
   controls.update();
   renderer.render(scene, camera);
 });
-window.__together = { scene, camera, controls, renderer, resetView };
+
+spawnPeople().then(() => {
+  if (/[?&]demo/.test(location.search)) {                // test hook: walk a little way on load
+    const from = [player.x, player.y];
+    const toSea = /demo=sea/.test(location.search);
+    player.walkTo(toSea ? player.x - 400 : player.x + 14, toSea ? player.y : player.y - 6);
+    const before = player.obj.position.clone();
+    for (let i = 0; i < (toSea ? 3600 : 240); i++) player.update(1 / 60);   // walking, run instantly
+    const d = player.obj.position.clone().sub(before);
+    controls.target.add(d); camera.position.add(d);
+    console.log('DEMO path', player.path ? player.path.length : -1, 'walked', Math.hypot(player.x - from[0], player.y - from[1]).toFixed(2), 'm', 'at', player.x.toFixed(1), player.y.toFixed(1), 'ground', heightAt(player.x, player.y).h.toFixed(2), 'target', player.target ? 'kept' : 'cleared');
+  }
+});
+window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };

@@ -177,8 +177,8 @@ const sun = new THREE.DirectionalLight('#fff0dc', 2.8);
 sun.castShadow = true;
 sun.shadow.mapSize.set(innerWidth > 900 ? 4096 : 2048, innerWidth > 900 ? 4096 : 2048);
 Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 20, far: 1100 });
-sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.6;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.05;   // small, so shadows start right at the feet (no floating look)
 const hemi = new THREE.HemisphereLight('#cfdcff', '#5b8540', 0.75);
 const fill = new THREE.DirectionalLight('#cfdcff', 0.5);
 scene.add(sun, sun.target, hemi, fill, fill.target);
@@ -576,6 +576,14 @@ function addMesh(g, geom) {
   g.add(m);
   return m;
 }
+const spotDecks = [];            // invisible floors you can stand on (bridge, fishing platform)
+function deck(g, w, d, x, y) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false }));
+  m.position.set(x, y, 0);
+  g.add(m);
+  g.updateMatrixWorld(true);
+  spotDecks.push(m);
+}
 function buildSpots() {
   for (const sp of L.spots || []) {
     if (sp.kind === 'bridge') {
@@ -591,6 +599,7 @@ function buildSpots() {
       }
       for (const x of [-4.2, 4.2]) parts.push(paint(at(box(0.5, 3, 3.4), x, -1.5, 0), C.wood_dark));
       addMesh(g, mergeGeometries(parts));
+      deck(g, 10.4, 3.0, 0, 0.08);
     }
     if (sp.kind === 'fishing spot') {
       const g = group(sp.x, sp.y, sp.rot, 0.15);
@@ -601,6 +610,7 @@ function buildSpots() {
       parts.push(paint(at(new THREE.CylinderGeometry(0.28, 0.22, 0.45, 7), 1.4, 0.65, -0.8), C.iron)); // bucket
       parts.push(paint(at(box(0.05, 0.05, 3.2), 2.6, 1.3, 0.6, 0, 0.5, 0.55), C.wood_dark)); // fishing rod
       addMesh(g, mergeGeometries(parts));
+      deck(g, 5.1, 3.0, 1.52, 0.42);
     }
     if (sp.kind === 'cave') {
       const g = group(sp.x, sp.y, sp.rot, -0.6);
@@ -738,6 +748,10 @@ for (const sp of L.spots || []) {
   if (sp.kind === 'cave') addObstacle(sp.x, sp.y, 2.5);
 }
 const bridges = (L.spots || []).filter(sp => sp.kind === 'bridge');
+const platforms = (L.spots || []).filter(sp => sp.kind === 'fishing spot').map(sp => {
+  const a = sp.rot * Math.PI / 180;
+  return { x: sp.x + Math.cos(a) * 1.5, y: sp.y + Math.sin(a) * 1.5 };
+});
 function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
   if (h.h < 0.55) return true;                                  // sea
@@ -748,7 +762,7 @@ function blocked(x, y, fromH, fx = x, fy = y) {
       if (dNew < rr2 && dNew <= (fx - ox) ** 2 + (fy - oy) ** 2) return true;  // stepping out is always allowed
     }
   }
-  if (!bridges.some(b => Math.hypot(x - b.x, y - b.y) < 5.5)) {   // streams: only cross on a bridge
+  if (!bridges.some(b => Math.hypot(x - b.x, y - b.y) < 5.5) && !platforms.some(q => Math.hypot(x - q.x, y - q.y) < 2.4)) {   // streams: only on a bridge or the platform
     for (const st of L.streams) for (let i = 0; i < st.length; i += 1) {
       const [sx, sy] = st[i];
       if (Math.abs(x - sx) < 2.2 && Math.abs(y - sy) < 2.2 && Math.hypot(x - sx, y - sy) < 2.0) return true;
@@ -851,16 +865,32 @@ function findPath(fx, fy, tx, ty) {
 
 // ---------------------------------------------------------------- walkers
 const walkers = [];
+const BLOB_GEO = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
+const BLOB_MAT = new THREE.MeshBasicMaterial({ color: '#1e1b1a', transparent: true, opacity: 0.28, depthWrite: false,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 class Walker {
   constructor(obj, x, y, speed = 3.2) {
-    Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, idleT: 0 });
+    Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, idleT: 0, lean: 0 });
     this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
     this.baseY = Object.fromEntries(Object.entries(this.parts).map(([n, o]) => [n, o ? o.position.y : 0]));
     scene.add(obj);
     walkers.push(this);
     this.place();
   }
-  place() { this.obj.position.set(this.x, groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0), -this.y); this.obj.rotation.y = this.yaw; }
+  place() {
+    const want = groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0);
+    // feet follow the ground; a step up onto a floor or deck is smoothed instead of popping
+    this.yS = this.yS == null || Math.abs(want - this.yS) > 1.5 ? want : this.yS + (want - this.yS) * (want > this.yS ? 0.35 : 0.5);
+    this.obj.position.set(this.x, this.yS, -this.y);
+    this.obj.rotation.y = this.yaw;
+    if (!this.blob) {                            // soft contact shadow, so feet always sit on the ground
+      this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
+      this.blob.renderOrder = 1;
+      scene.add(this.blob);
+    }
+    this.blob.position.set(this.x, groundY(this.x, this.y) + 0.04, -this.y);
+    this.blob.visible = this.obj.parent === scene;
+  }
   stopActing() {
     const P = this.parts;
     this.acting = null; this.drop = 0; this.bounce = 0;
@@ -896,9 +926,14 @@ class Walker {
     const len = Math.hypot(dx, dy);
     let moving = false;
     if (len > 0.001) {
-      const step = Math.min(this.speed * dt, steer ? Infinity : len);
-      const h0 = heightAt(this.x, this.y).h;
       const base = Math.atan2(dy, dx);
+      // the hills: slower uphill, a little faster downhill
+      const g0 = groundAt(this.x, this.y), g1 = groundAt(this.x + Math.cos(base) * 0.7, this.y + Math.sin(base) * 0.7);
+      const grade = (g1 - g0) / 0.7;
+      this.lean += (THREE.MathUtils.clamp(grade * 0.4, -0.14, 0.22) - this.lean) * Math.min(1, dt * 6);
+      const hill = THREE.MathUtils.clamp(1 - grade * 0.9, 0.55, 1.18);
+      const step = Math.min(this.speed * hill * dt, steer ? Infinity : len);
+      const h0 = heightAt(this.x, this.y).h;
       for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {   // slide around obstacles
         const a = base + off, nx = this.x + Math.cos(a) * step, ny = this.y + Math.sin(a) * step;
         if (!blocked(nx, ny, h0, this.x, this.y)) {
@@ -938,6 +973,7 @@ class Walker {
   animate(dt = 0) {
     this.animateBase();
     const P = this.parts;
+    if (!this.acting && P.body) P.body.rotation.x = this.lean * this.move;   // lean into the slope
     if (this.carrying && P.arm_R) P.arm_R.rotation.x = -2.5;          // steadying the log on the shoulder
     const a = this.acting;
     if (a) {
@@ -1006,7 +1042,7 @@ class Walker {
 // gaps left out), footprint and door, all in the building's own metres
 // (Blender x, y). These helpers turn building-local points into island points.
 const buildings = [];
-const floors = [];                 // invisible floor planes: you walk on them, taps hit them
+const floors = [...spotDecks];     // invisible floor planes: you walk on them, taps hit them
 const campLights = [];
 function localToIsland(obj, lx, ly) {
   obj.updateMatrixWorld(true);
@@ -1539,7 +1575,7 @@ async function addPeer(p) {
 }
 function removePeer(id) {
   const w = peers.get(id);
-  if (w) { scene.remove(w.obj); walkers.splice(walkers.indexOf(w), 1); }
+  if (w) { scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);
 }
 function hookNetwork() {
@@ -1570,7 +1606,21 @@ function hookNetwork() {
 }
 
 let sendT = 0, saveT = 0, regrowT = 0, lastSent = '';
+function separate() {                // villagers gently push apart instead of walking through each other
+  const ws = walkers.filter(w => w.obj.parent === scene);
+  for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
+    const a = ws[i], b = ws[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 0.7 || d < 1e-4) continue;
+    const push = (0.7 - d) / 2, ux = dx / d, uy = dy / d;
+    for (const [w, sgn] of [[a, -1], [b, 1]]) {
+      if (w.remote || w.stay) continue;
+      const nx = w.x + ux * push * sgn, ny = w.y + uy * push * sgn;
+      if (!blocked(nx, ny, heightAt(w.x, w.y).h, w.x, w.y)) { w.x = nx; w.y = ny; }
+    }
+  }
+}
 function playTick(dt) {
+  separate();
   for (const w of peers.values()) if (w) w.update(dt);
   for (let i = falling.length - 1; i >= 0; i--) {     // trees toppling (or growing back)
     const f = falling[i];
@@ -1818,9 +1868,48 @@ function tick(dt) {
   seeThroughUpdate();
 }
 
-spawnPeople().then(() => {
+spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=closeup/.test(location.search)) {              // test: feet and shadow, close and low, on a slope
+    player.walkTo(player.x - 30, player.y + 14);
+    await run(5);
+    camMode = 'free';
+    const h = headOf(player), back = player.yaw + Math.PI + 0.9;
+    controls.target.set(h.x, h.y - 0.6, h.z);
+    camera.position.set(h.x + Math.sin(back) * 4.5, h.y + 0.6, h.z + Math.cos(back) * 4.5);
+    controls.update();
+    return;
+  }
+  if (/demo=bridge/.test(location.search)) {               // test: walk across the bridge and onto the fishing platform
+    const b = bridges[0], a = b.rot * Math.PI / 180, out = [];
+    const ends = [-9, 9].map(t => [b.x + Math.cos(a) * t, b.y + Math.sin(a) * t]);
+    player.x = ends[0][0]; player.y = ends[0][1]; player.yS = null; player.place();
+    player.walkTo(...ends[1]);
+    for (let i = 0; i < 24; i++) {
+      await run(0.25);
+      out.push([+(player.obj.position.y - (terrainY(player.x, player.y) ?? 0)).toFixed(2), +Math.hypot(player.x - b.x, player.y - b.y).toFixed(1)]);
+    }
+    const crossed = Math.hypot(player.x - ends[1][0], player.y - ends[1][1]) < 1.5;
+    camMode = 'free';
+    const h = headOf(player);
+    controls.target.set(b.x, h.y - 1, -b.y);
+    camera.position.set(b.x + 9, h.y + 5, -b.y + 9);
+    controls.update();
+    console.log('BRIDGE crossed ' + crossed + ' heightAboveTerrain/distFromCentre ' + JSON.stringify(out));
+    return;
+  }
+  if (/demo=feet/.test(location.search)) {                // test: how far are the feet from the ground while walking?
+    const rows = [];
+    player.walkTo(player.x - 60, player.y + 25);
+    for (let i = 0; i < 40; i++) {
+      await run(0.5);
+      const g = terrainY(player.x, player.y), f = player.obj.position.y;
+      rows.push([+player.x.toFixed(1), +player.y.toFixed(1), +(f - g).toFixed(2), +groundAt(player.x, player.y).toFixed(2), +g.toFixed(2)]);
+    }
+    console.log('FEET ' + JSON.stringify(rows));
+    return;
+  }
   if (/demo=forest/.test(location.search)) {              // test: stand in a dense clump of tall trees
     let best = null;
     for (const [, t] of treeById) {

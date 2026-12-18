@@ -41,9 +41,9 @@ def glb_to_gltf_json(src, dst):
 
 
 # buildings (root empty carries walls, footprint and door as glTF extras) and the hearth
-for name, fn in (("tavern", lp.tavern), ("hut", lp.hut)):
+for name, fn in (("tavern", lp.tavern), ("hut", lp.hut), ("workshop", lp.workshop)):
     lp.reset()
-    root = fn(name, (0, 0, 0), seed=3 if name == "tavern" else 4)
+    root = fn(name, (0, 0, 0), seed={"tavern": 3, "hut": 4, "workshop": 6}[name])
     lp.export_glb(os.path.join(ROOT, "assets", "buildings", f"{name}.glb"), [root])
 lp.reset()
 lp.export_glb(os.path.join(ROOT, "assets", "props", "hearth.glb"), [lp.hearth((0, 0, 0), seed=1)])

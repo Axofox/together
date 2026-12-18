@@ -1247,6 +1247,73 @@ def gable_ends(p, W, D, z_eave, rise, th, prof_fn, col="cottage_wall"):
         p.extrude(pts, th, loc=(x, 0, z_eave), rot=(0, 0, 90), col=col, jitter=0.03)
 
 
+def workshop(name="workshop", loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """Village workshop, 5.6 x 4.2 m, storybook style like the tavern: an open-fronted
+    smithy with cream daub walls on a rough stone base, crooked timber posts, a swooping
+    terracotta roof with a leaning forge chimney, a tool wall, workbench, anvil and a
+    hanging sign. The open side (local -Y) faces the square."""
+    W, D, H, z0, th = 5.6, 4.2, 2.4, 0.04, 0.3
+    root = empty(name, loc)
+    root.rotation_euler.z = math.radians(rot_z)
+    win = dict(c=0.0, w=0.8, b=0.9, t=1.85, kind="window")
+    walls_def = [("x", D / 2, -W / 2, W / 2, []),
+                 ("y", -W / 2, -D / 2 + 1.1, D / 2, []), ("y", W / 2, -D / 2 + 1.1, D / 2, [])]
+    p = Prop("shell", seed)
+    r = p.rng
+    for i in range(7):                                                   # plank floor, a little uneven
+        p.box((W / 7 - 0.03, D - 0.1, 0.08), (-W / 2 + (i + 0.5) * W / 7, 0, z0 - 0.02), col=r.choice(("plank", "wood")), jitter=0.04, bevel=0.02)
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        gaps = plaster_wall(p, axis, fixed, a0, a1, z0, H, th, [], patches=2)
+        stone_base(p, axis, fixed, a0 - 0.15, a1 + 0.15, th, height=0.5, gaps=gaps)
+    arch_window(p, "y", -W / 2, 0.9, z0 + 0.85, w=0.7, h=0.95, th=th)
+    for x in (-W / 2, -W / 6, W / 6, W / 2):                             # crooked posts along the open front
+        p.box((0.3, 0.3, H + 0.1), (x * 0.98, -D / 2 + 0.05, z0 + H / 2), rot=(r.uniform(-3, 3), r.uniform(-3, 3), r.uniform(-4, 4)),
+              col="trunk", bevel=0.06, wobble=0.03)
+    p.box((W + 0.3, 0.3, 0.28), (0, -D / 2 + 0.05, z0 + H - 0.05), rot=(0, r.uniform(-1.5, 1.5), 0), col="wood_dark", bevel=0.06, wobble=0.02)
+    for x in (-W / 2, W / 2):
+        p.box((0.28, 0.28, H + 0.05), (x, D / 2, z0 + H / 2), rot=(r.uniform(-2, 2), r.uniform(-2, 2), 0), col="trunk", bevel=0.05, wobble=0.02)
+    # inside: workbench, anvil on a stump, forge, barrel, tools on the back wall
+    p.box((2.2, 0.75, 0.12), (-1.2, D / 2 - 0.75, z0 + 0.92), col="wood_dark", bevel=0.04, wobble=0.02)
+    for dx in (-1.0, 1.0):
+        for dy in (-0.3, 0.3):
+            p.box((0.12, 0.12, 0.9), (-1.2 + dx, D / 2 - 0.75 + dy, z0 + 0.45), col="wood_dark", bevel=0.03)
+    p.cyl(0.32, 0.5, (1.0, -0.2, z0 + 0.25), col="trunk", segments=8)
+    p.box((0.75, 0.3, 0.22), (1.0, -0.2, z0 + 0.62), col="iron", bevel=0.05)
+    p.box((0.3, 0.18, 0.14), (1.47, -0.2, z0 + 0.66), col="iron", bevel=0.04)
+    p.box((1.1, 0.9, 0.8), (W / 2 - 0.95, D / 2 - 0.7, z0 + 0.4), col="stone_dark", bevel=0.08, jitter=0.05)        # forge
+    p.box((0.7, 0.5, 0.1), (W / 2 - 0.95, D / 2 - 0.75, z0 + 0.82), col="ember", glow=True)
+    p.cyl(0.32, 0.75, (-W / 2 + 0.55, -0.6, z0 + 0.38), col="wood", segments=9)                                     # barrel
+    for i in range(4):
+        x = -2.0 + i * 0.5
+        p.box((0.06, 0.06, 0.75), (x, D / 2 - th / 2 - 0.06, z0 + 1.75), rot=(0, r.uniform(-8, 8), 0), col="trunk", bevel=0.02)
+        if i % 2:
+            p.box((0.12, 0.08, 0.26), (x, D / 2 - th / 2 - 0.08, z0 + 2.08), col="iron", bevel=0.03)
+        else:
+            p.box((0.26, 0.08, 0.12), (x + 0.08, D / 2 - th / 2 - 0.08, z0 + 2.05), col="iron", bevel=0.03)
+    # hanging sign on the front beam: a board with an anvil shape
+    p.box((0.06, 0.06, 0.4), (-W / 6 - 0.35, -D / 2 - 0.25, z0 + H - 0.3), col="iron")
+    p.box((0.06, 0.06, 0.4), (-W / 6 + 0.35, -D / 2 - 0.25, z0 + H - 0.3), col="iron")
+    p.box((1.0, 0.08, 0.6), (-W / 6, -D / 2 - 0.25, z0 + H - 0.75), rot=(0, r.uniform(-4, 4), 0), col="plank", bevel=0.05, wobble=0.02)
+    p.box((0.5, 0.1, 0.14), (-W / 6, -D / 2 - 0.3, z0 + H - 0.7), col="iron", bevel=0.03)
+    p.box((0.2, 0.1, 0.16), (-W / 6, -D / 2 - 0.3, z0 + H - 0.85), col="iron", bevel=0.03)
+    sh = p.build(parent=root, pivot=(0, 0, 0))
+    q = Prop("roof", seed + 1)
+    rise = 2.5
+    prof = swoop_roof(q, W, D, z0 + H, rise, over=0.7, col="terracotta", row=0.5, thick=0.18, sag=0.3, kick=0.6,
+                      segs=(6, 8), curve=2.2, flare=0.55)
+    gable_ends(q, W, D, z0 + H, rise, th, prof, col="cottage_wall")
+    smoke_at = chimney(q, W / 2 - 0.95, D / 2 - 0.6, z0 + H + 0.3, 3.0, seed_lean=1, smoke=False)
+    rf = q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
+    lean = (r.uniform(-0.1, 0.1), r.uniform(0.03, 0.08))
+    for o in (sh, rf):
+        wonk(o, lean=lean, twist=r.uniform(-3, 3), height=5.0)
+    root["walls"] = _json.dumps(_walls_data(walls_def))
+    root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
+    root["door"] = _json.dumps([0.0, -D / 2])
+    root["smoke"] = _json.dumps([round(v, 3) for v in smoke_at])
+    return root
+
+
 def chimney(p, x, y, z_base, height, seed_lean=1, smoke=True):
     """Stone chimney that leans a little more the higher it goes, with a cap and
     faceted smoke puffs drifting off."""

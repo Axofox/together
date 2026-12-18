@@ -439,7 +439,9 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
     const n = Math.hypot(dx, dy) || 1;
     dx /= n; dy /= n;
     const [x, y] = pts[i];
-    const l = [x - dy * width / 2, y + dx * width / 2], r = [x + dy * width / 2, y - dx * width / 2];
+    const end = Math.min(i, pts.length - 1 - i);                       // edges wander a little, like a trodden path
+    const hw = width / 2 * (1 + 0.12 * Math.sin(i * 0.55 + width) + 0.06 * Math.sin(i * 1.7)) * (end < 2 ? 0.92 : 1);
+    const l = [x - dy * hw, y + dx * hw], r = [x + dy * hw, y - dx * hw];
     side.push([l, r].map(([sx, sy]) => [sx, Math.max(groundAt(sx, sy), 0.25) + lift, -sy]));
   }
   for (let i = 0; i < side.length - 1; i++) {
@@ -447,6 +449,26 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
     for (const t of [[a, c, b], [b, c, d]]) {
       tmp.copy(color).multiplyScalar(1 + rr(-jitter, jitter));
       for (const v of t) { pos.push(...v); col.push(tmp.r, tmp.g, tmp.b); }
+    }
+  }
+  // rounded ends: a soft half-circle instead of a straight cut
+  for (const [k, back] of [[0, 1], [side.length - 1, -1]]) {
+    if (pts.length < 2) break;
+    const [cx, cy] = pts[k], [nx, ny] = pts[k + back];
+    const [L0, R0] = side[k], ring = [];
+    const lx = L0[0], ly = -L0[2], rx = R0[0], ry = -R0[2];
+    const mx = (lx + rx) / 2, my = (ly + ry) / 2, hwE = Math.hypot(lx - rx, ly - ry) / 2;
+    const ang = Math.atan2(cy - ny, cx - nx), a0 = Math.atan2(ly - my, lx - mx);
+    const turn = Math.cos(a0 - Math.PI / 2 - ang) > Math.cos(a0 + Math.PI / 2 - ang) ? 1 : -1;   // bulge outward, away from the path
+    for (let j = 0; j <= 6; j++) {                       // from one edge round the end to the other, joining exactly
+      const a = a0 - turn * Math.PI * j / 6, rad = hwE * (j === 0 || j === 6 ? 1 : 0.94 + 0.06 * Math.sin(j * 2.1 + cx));
+      const sx = mx + Math.cos(a) * rad, sy = my + Math.sin(a) * rad;
+      ring.push(j === 0 ? L0 : j === 6 ? R0 : [sx, Math.max(groundAt(sx, sy), 0.25) + lift, -sy]);
+    }
+    const c3 = [cx, Math.max(groundAt(cx, cy), 0.25) + lift, -cy];
+    for (let j = 0; j < 6; j++) {
+      tmp.copy(color).multiplyScalar(1 + rr(-jitter, jitter));
+      for (const v of [c3, ring[j], ring[j + 1]]) { pos.push(...v); col.push(tmp.r, tmp.g, tmp.b); }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -461,31 +483,47 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
 // ---------------------------------------------------------------- props (instanced)
 // Trees are tall next to people and houses (about 8 to 12 m): slim trunks,
 // stacked cones for conifers, faceted teardrop crowns for leafy trees.
+// storybook trees: bending trunks, cloud crowns of soft puffs with sunlit tops, drooping pine tiers
+const lighten = (c, k) => c.clone().lerp(new THREE.Color('#fff6dc'), k);
+function bentTrunk(h, r0, r1, bend) {
+  const parts = [];
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < 3; i++) {
+    const t = i / 3, seg = h / 3, lean = bend * (i - 0.5);
+    const g = new THREE.CylinderGeometry(r1 + (r0 - r1) * (1 - (i + 1) / 3), r1 + (r0 - r1) * (1 - t), seg * 1.08, 6);
+    parts.push(paint(at(g, x + Math.sin(lean) * seg / 2, y + seg / 2, z, 0, 0, -lean), C.trunk, 0.06));
+    x += Math.sin(lean) * seg; y += seg * Math.cos(lean);
+  }
+  return { parts, top: [x, y] };
+}
 function pineGeom() {
-  const parts = [paint(at(new THREE.CylinderGeometry(0.16, 0.26, 2.8, 6), 0, 1.4, 0), C.trunk)];
-  let y = 1.9;
+  const { parts, top } = bentTrunk(3.0, 0.28, 0.16, 0.08);
+  let y = 1.8;
   for (let i = 0; i < 4; i++) {
-    const k = 1 - i * 0.2;
-    const h = 3.3 * k;
-    parts.push(paint(at(new THREE.ConeGeometry(1.75 * k, h, 7, 1), 0, y + h / 2, 0, rr(-0.05, 0.05), rr(0, 1), rr(-0.05, 0.05)),
-      i === 0 ? C.pine_dark : C.pine, 0.07));
-    y += h * 0.58;
+    const k = 1 - i * 0.19, r = 1.95 * k, h = 3.2 * k;
+    const prof = [[0.001, h], [r * 0.3, h * 0.62], [r * 0.72, h * 0.22], [r, 0.02], [r * 0.82, -0.12], [0.001, -0.05]].map(([u, v]) => new THREE.Vector2(u, v));
+    const g = new THREE.LatheGeometry(prof, 8);
+    const pos = g.attributes.position;
+    for (let j = 0; j < pos.count; j++) { const t = Math.max(0, pos.getY(j) / h); pos.setX(j, pos.getX(j) + (top[0] + i * 0.05) + t * t * 0.18 * (i + 1)); }   // the tip leans a little
+    const col = i === 0 ? C.pine_dark : C.pine;
+    parts.push(paint(at(g, 0, y, 0, 0, rr(0, 1), 0), col, 0.06, lighten(col, 0.1), 0.6));
+    y += h * 0.56;
   }
   return mergeGeometries(parts);
 }
-function roundTreeGeom(col) {
-  const parts = [paint(at(new THREE.CylinderGeometry(0.15, 0.26, 3.6, 6), 0, 1.8, 0), C.trunk)];
-  parts.push(paint(at(new THREE.BoxGeometry(0.1, 1.2, 0.1), 0.35, 2.6, 0, 0, 0, -0.6), C.trunk));
-  const crown = new THREE.IcosahedronGeometry(1.75, 1);
-  crown.scale(1, 1.75, 1);
-  parts.push(paint(at(crown, 0, 6.2, 0, 0, rr(0, 1), 0), col, 0.07));
-  if (rand() < 0.5) {
-    const small = new THREE.IcosahedronGeometry(1.0, 1);
-    small.scale(1, 1.5, 1);
-    parts.push(paint(at(small, 1.35, 4.9, 0.3, 0, rr(0, 1), 0), col, 0.07));
+function roundTreeGeom(col, blossom = false) {
+  const { parts, top } = bentTrunk(4.0, 0.3, 0.16, rr(0.1, 0.22));
+  parts.push(paint(at(new THREE.BoxGeometry(0.11, 1.3, 0.11), 0.4, 2.7, 0, 0, 0, -0.7), C.trunk));
+  const tip = lighten(col, blossom ? 0.35 : 0.3);
+  const puffs = [[0, 6.3, 0, 1.75], [1.3, 5.4, 0.5, 1.25], [-1.25, 5.5, -0.3, 1.3], [0.3, 5.2, -1.2, 1.15], [-0.4, 5.1, 1.2, 1.1], [0.5, 7.2, 0.2, 1.05]];
+  for (const [px, py, pz, pr] of puffs) {
+    const g = new THREE.IcosahedronGeometry(pr * rr(0.92, 1.08), 1);
+    g.scale(1, 0.86, 1);
+    parts.push(paint(at(g, top[0] + px, py, pz, rr(0, 1), rr(0, 1), 0), col, 0.06, tip, 0.45));
   }
   return mergeGeometries(parts);
 }
+const BLOSSOM = new THREE.Color('#e7a9c2');
 function rockGeom() {
   const g = new THREE.IcosahedronGeometry(1, 0).toNonIndexed();
   const p = g.attributes.position;
@@ -533,9 +571,8 @@ function buildTrees() {
     return { x, y, scale: [s, s * rr(0.95, 1.2), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
   };
   treeMeshes.push(instance(pineGeom(), pines, place));
-  treeMeshes.push(instance(roundTreeGeom(C.leaf_sage), rounds.filter((_, i) => i % 3 === 0), place));
-  treeMeshes.push(instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3 === 1), place));
-  treeMeshes.push(instance(roundTreeGeom(C.leaf_gold), rounds.filter((_, i) => i % 3 === 2), place));
+  const kinds = [C.leaf_sage, C.leaf, C.leaf_gold, BLOSSOM], pick = (i) => (i % 11 === 5 ? 3 : i % 3);   // now and then a blossom tree
+  kinds.forEach((col, k) => treeMeshes.push(instance(roundTreeGeom(col, k === 3), rounds.filter((_, i) => pick(i) === k), place)));
   for (const mesh of treeMeshes) mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
 }
 
@@ -1229,7 +1266,7 @@ async function buildCamp() {
   storeObj = await placeProp('storehouse', sSite.x, sSite.y, sSite.yaw, null, null, sSite.level);
   storeObj.userData.spot = siteToIsland(sSite, -1.0, -2.9);
   storeObj.userData.what = 'storehouse';
-  buildWorkshop(SITES.find(st => st.name === 'workshop'));
+  await buildWorkshop(SITES.find(st => st.name === 'workshop'));
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
   for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
@@ -2011,41 +2048,12 @@ let workshopObj = null;
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
 function axeGeom() { return mergeGeometries([paint(at(box(0.06, 0.75, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.05, 0.16, 0.24), 0, 0.3, 0.1), C.iron, 0.05)]); }
 function hammerGeom() { return mergeGeometries([paint(at(box(0.06, 0.6, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.12, 0.12, 0.3), 0, 0.28, 0), C.iron, 0.05)]); }
-function buildWorkshop(st) {
+async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.py workshop()), open side faces the square
   if (!st) return;
-  const g = new THREE.Group();
-  const P = [];
-  P.push(paint(at(box(5.4, 0.16, 3.8), 0, 0.08, 0), C.plank, 0.08));                            // floor
-  for (const [x, z, h] of [[-2.5, 1.7, 2.9], [2.5, 1.7, 2.9], [-2.5, -1.7, 2.3], [2.5, -1.7, 2.3]])
-    P.push(paint(at(box(0.2, h, 0.2), x, h / 2, z, 0, 0, (x > 0 ? -1 : 1) * 0.03), C.wood_dark, 0.05));
-  for (let i = 0; i < 7; i++) P.push(paint(at(box(0.8, 0.12, 4.5), -2.7 + i * 0.9, 2.66, 0, -0.16, 0, Math.sin(i * 2.1) * 0.02), i % 2 ? TERRA : TERRA_D, 0.06));   // roof
-  for (let i = 0; i < 6; i++) P.push(paint(at(box(0.84, 2.1, 0.1), -2.1 + i * 0.84, 1.15, -1.78, 0, 0, Math.sin(i * 1.3) * 0.02), C.plank, 0.1));             // back wall
-  P.push(paint(at(box(2.4, 0.12, 0.8), -1.1, 0.95, -1.15), C.wood_dark, 0.06));                // workbench
-  for (const [x, z] of [[-2.2, -1.45], [0, -1.45], [-2.2, -0.85], [0, -0.85]]) P.push(paint(at(box(0.1, 0.9, 0.1), x, 0.45, z), C.wood_dark));
-  P.push(paint(at(box(0.5, 0.45, 0.4), 1.6, 0.38, -0.2), C.rock_dark, 0.04));                  // anvil on a stump
-  P.push(paint(at(box(0.8, 0.22, 0.3), 1.6, 0.72, -0.2), C.iron, 0.04));
-  P.push(paint(at(box(0.3, 0.12, 0.25), 2.08, 0.78, -0.2), C.iron, 0.04));
-  P.push(paint(at(box(1.4, 0.7, 0.08), 0, 2.2, 1.95), C.plank, 0.06));                          // sign over the front
-  for (let i = 0; i < 3; i++) {                                                                   // tools on the back wall
-    P.push(at(axeGeom(), 0.6 + i * 0.45, 1.5, -1.66, 0, 0, 0.15));
-    P.push(at(hammerGeom(), -2.0 + i * 0.5, 1.55, -1.66, 0, 0, -0.12));
-  }
-  P.push(at(hammerGeom(), -0.4, 1.05, -1.0, Math.PI / 2, 0, 0.6));                              // a hammer on the bench
-  P.push(paint(at(box(0.12, 0.5, 0.12), 0.05, 2.2, 1.99), C.iron, 0.04), paint(at(box(0.45, 0.14, 0.14), 0.05, 2.38, 1.99), C.iron, 0.04));   // hammer mark on the sign
-  const m = new THREE.Mesh(mergeGeometries(P), SEE);
-  m.castShadow = m.receiveShadow = true;
-  g.add(m);
-  g.position.set(st.x, st.level, -st.y);
-  g.rotation.y = st.yaw;                      // open side (local -Y) faces the square
-  scene.add(g);
-  g.userData.what = 'workshop';
-  g.userData.spot = siteToIsland(st, 0, -3.0);
-  workshopObj = g;
-  g.updateMatrixWorld(true);
-  for (const [lx, lz, r] of [[-2.5, 1.7, 0.3], [2.5, 1.7, 0.3], [-2.5, -1.7, 0.3], [2.5, -1.7, 0.3], [-1.1, -1.15, 0.6], [0, -1.15, 0.6], [1.6, -0.2, 0.5], [-2.1, -1.8, 0.4], [-1.0, -1.8, 0.4], [0.1, -1.8, 0.4], [1.2, -1.8, 0.4], [2.3, -1.8, 0.4]]) {
-    const v = new THREE.Vector3(lx, 0, lz).applyMatrix4(g.matrixWorld);
-    addObstacle(v.x, -v.z, r, 'prop');
-  }
+  const wb = await placeBuilding(st);
+  workshopObj = wb.obj;
+  workshopObj.userData.what = 'workshop';
+  workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
 function closeShop() { $('shopSheet').hidden = true; }
 function openShop() {
@@ -2587,6 +2595,14 @@ spawnPeople().then(async () => {
     camMode = 'free';
     const c = workshopObj.position;
     controls.target.set(c.x, c.y + 1.2, c.z); camera.position.copy(c).add(new THREE.Vector3(...[Math.sin(workshopObj.rotation.y) * 9, 4.5, Math.cos(workshopObj.rotation.y) * 9])); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=pathend/.test(location.search)) {              // test: where a road stops
+    let best = null;                                       // the road end lowest on the island (not up a mountain)
+    for (const rd of L.roads) for (const e of [rd.pts[0], rd.pts[rd.pts.length - 1]]) if (!best || groundAt(...e) < groundAt(...best)) best = e;
+    const [ex, ey] = best, y = groundAt(ex, ey);
+    camMode = 'free'; controls.target.set(ex, y, -ey); camera.position.set(ex + 6, y + 14, -ey + 6); controls.update();
     window.__shot1 = true;
     return;
   }

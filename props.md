@@ -101,3 +101,5 @@ Each level: exterior plus a one-room interior from the shared kit.
 - [ ] Chimney smoke, hearth fire
 - [ ] Coin pop when paid
 - [ ] Hearts or music notes in the tavern
+
+- [x] Workshop (storybook smithy, `workshop()` in tools/lowpoly.py)

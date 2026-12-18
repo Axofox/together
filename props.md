@@ -14,7 +14,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 - [ ] Tree stump (after chopping), [ ] sapling (after planting)
 - [x] Rock (3 sizes), [x] cliff, [ ] broken rock rubble (after breaking)
 - [x] Bush, [ ] flowers (3 colours), [ ] tall grass tufts, [x] mushrooms
-- [ ] Dirt path tile, [ ] stone path tile
+- [ ] Player-placed roads: dirt path, gravel, cobblestone (pieces that join smoothly at curves and crossings), bridge over streams
 - [ ] Small waterfall and stream
 
 ## 2. Gathering (P1)

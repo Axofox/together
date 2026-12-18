@@ -105,3 +105,9 @@ Checks before calling a model done:
 - `python3 scenes/build_check.py`: must say TOTAL floating parts: 0 (every part touches the ground or another part).
 - `python3 scenes/eave_check.py` for buildings: look at every corner; nothing through the roof.
 - Look at a close render from a low angle, not just the overview.
+
+## Storybook v4 direction (Decided with Tina, 2026-12-18)
+- Crooked: gently crooked all over, but neat and even, crooked on purpose. Tiles in tidy rows that follow one big roof curve, not random chunks.
+- Textures: hand-painted look with a bit of dirt: soft painted gradients (darker low, lighter high, warm light, cool shadow), visible wood grain and stone shapes, plus grime, moss and worn edges.
+- Details on houses: window boxes with flowers, shutters and round windows, ivy and moss on walls and roofs, weathervanes, signs, crooked chimneys.
+- References: Tina is sending pictures (style only, never copied).

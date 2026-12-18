@@ -1948,7 +1948,11 @@ function hookNetwork() {
     if (p.look && w.look && p.look !== w.look) { w.look = p.look; loadGLB(`./assets/characters/villager_${p.look}.json`).then(o => w.swapModel(o)); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
   });
-  WORLD.on('leave', removePeer);
+  WORLD.on('leave', (id) => {
+    if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
+    for (const [to, m] of watchers) if (m.delete(id)) { const t = to === WORLD.id ? player : peers.get(to); if (t) eyeTag(t, m.size); }
+    removePeer(id);
+  });
   WORLD.on('act', (p) => {
     const w = peers.get(p.id);
     if (!w) return;
@@ -1958,6 +1962,8 @@ function hookNetwork() {
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
     if (p.act === 'say' && p.text) { say(w, String(p.text).slice(0, 60)); chatLine(w.name || 'friend', String(p.text).slice(0, 60)); }
+    if (p.act === 'watch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', true);
+    if (p.act === 'unwatch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', false);
     if (p.act === 'fish') setRod(w, true);
     if (p.act === 'stopfish') setRod(w, false);
     if (p.act === 'catch') { setRod(w, false); act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
@@ -2096,7 +2102,12 @@ function openFriends() {
     li.append(`${w.name || 'friend'} · ${Math.round(d)} m`);
     b.textContent = 'Go to';
     b.addEventListener('click', () => { closeFriends(); goTo(w.x, w.y); });
-    li.append(b);
+    const look = document.createElement('button'); look.textContent = 'Look';
+    look.addEventListener('click', () => { closeFriends(); startWatching(w); });
+    const tp = document.createElement('button'); tp.textContent = 'Teleport';
+    tp.addEventListener('click', () => { closeFriends(); teleport(...freeSpot(w.x + 1.5, w.y), w.name || 'your friend'); });
+    const two = document.createElement('span'); two.className = 'two'; two.append(b, look, tp);
+    li.append(two);
     return li;
   }) : [Object.assign(document.createElement('li'), { textContent: WORLD.online ? 'Only you right now.' : 'Solo mode: friends meet on the live site.' })]));
   $('friendSheet').hidden = false;
@@ -2104,6 +2115,47 @@ function openFriends() {
 }
 $('online').addEventListener('click', () => ($('friendSheet').hidden ? openFriends() : closeFriends()));
 $('shareBtn').addEventListener('click', invite);
+// watching: the camera follows a friend; they (and everyone) see an eye over their head
+const watchers = new Map();                // watched id -> Map(watcher id -> name)
+function startWatching(w) {
+  stopWatching();
+  watching = w;
+  camMode = 'follow';
+  const t = headOf(w), off = new THREE.Vector3().subVectors(camera.position, controls.target);
+  controls.target.copy(t); camera.position.copy(t).add(off); controls.update();
+  WORLD.sendAct('watch', { to: w.netId });
+  $('watchBar').textContent = `👀 Watching ${w.name || 'a friend'} · tap to come back`;
+  $('watchBar').hidden = false;
+}
+function stopWatching() {
+  if (!watching) return;
+  WORLD.sendAct('unwatch', { to: watching.netId });
+  watching = null;
+  $('watchBar').hidden = true;
+}
+$('watchBar').addEventListener('click', playerView);
+function eyeTag(w, n, names) {             // 👀 over a head; n watchers
+  if (w.eye) { w.obj.remove(w.eye); w.eye = null; }
+  if (!n) return;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(46,42,40,.85)'; g.beginPath(); g.roundRect(8, 8, 240, 80, 40); g.fill();
+  g.font = '600 48px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f6efe2';
+  g.fillText(n > 1 ? `👀 ${n}` : '👀', 128, 50);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  w.eye = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+  w.eye.scale.set(0.09, 0.034, 1); w.eye.position.set(0, 3.15, 0); w.eye.renderOrder = 5;   // same size on screen, near or far
+  w.obj.add(w.eye);
+}
+function setWatched(toId, fromId, fromName, on) {
+  if (!watchers.has(toId)) watchers.set(toId, new Map());
+  const m = watchers.get(toId);
+  if (on) m.set(fromId, fromName); else m.delete(fromId);
+  const target = toId === WORLD.id ? player : peers.get(toId);
+  if (target) eyeTag(target, m.size);
+  if (toId === WORLD.id && on) toast(`👀 ${fromName} is watching you`);
+}
+
 // arrows at the screen edge for friends (and the next step) you can't see
 const edgeEls = new Map();
 function edgeArrow(key, pos3, label, goal, onTap) {
@@ -2239,6 +2291,29 @@ async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.p
   workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
 function closeShop() { $('shopSheet').hidden = true; }
+// your bag: what you carry and what you've collected
+function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
+function openBag() {
+  closeSheet(); closePlaces(); closeShop();
+  const me = WORLD.me, rows = [];
+  const row = (text, btn, fn) => { const li = document.createElement('li'); li.append(text); if (btn) { const b = document.createElement('button'); b.textContent = btn; b.addEventListener('click', fn); li.append(b); } rows.push(li); };
+  const tools = (me.tools || []).map(t => RULES.tools[t]?.name).filter(Boolean);
+  row(`🪓 Tools: ${tools.length ? tools.join(', ') : 'none yet (the workshop sells them)'}`);
+  row(`🪵 ${me.carrying === 'wood' ? 'A log of wood (take it to the storehouse)' : 'No wood'}`);
+  row(`💐 ${bouquet ? `${bouquet} flower${bouquet > 1 ? 's' : ''} (tap a friend to give them)` : 'No flowers'}`);
+  const fish = fishLog.bag || [];
+  if (!fish.length) row('🐟 No fish yet (try the fishing platform)');
+  fish.forEach((f, i) => row(`🐟 ${f.size} cm ${f.name}`, 'Let go', () => {
+    fishLog.bag.splice(i, 1);
+    try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
+    toast(`Splash! The ${f.name} swims away.`); openBag();
+  }));
+  if (fishLog.n) row(`⭐ ${fishLog.n} fish caught${fishLog.best ? `, biggest a ${fishLog.best.size} cm ${fishLog.best.name}` : ''}`);
+  $('bagList').replaceChildren(...rows);
+  $('bagSheet').hidden = false; $('bagBtn').setAttribute('aria-expanded', 'true');
+}
+$('bagBtn').addEventListener('click', () => ($('bagSheet').hidden ? openBag() : closeBag()));
+$('bagClose').addEventListener('click', closeBag);
 function openShop() {
   closeSheet(); closePlaces();
   $('shopTitle').textContent = 'Workshop';
@@ -2479,6 +2554,7 @@ function fishingUpdate(dt) {
       WORLD.sendAct('catch', { text: kind.max ? `${size} cm ${kind.name}!` : 'An old boot…' });
       if (kind.max) {
         fishLog.n++;
+        fishLog.bag = [...(fishLog.bag || []), { name: kind.name, size }].slice(-12);   // kept in your bag (the 12 latest)
         const best = !fishLog.best || size > fishLog.best.size;
         if (best) fishLog.best = { size, name: kind.name };
         try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
@@ -2573,6 +2649,7 @@ const FOLLOW = { dist: () => (innerWidth < innerHeight ? 14 : 11), elev: 0.6 }; 
 function headOf(p) { return new THREE.Vector3(p.obj.position.x, p.obj.position.y + 1.1, p.obj.position.z); }
 function playerView() {
   if (!player) return;
+  stopWatching();
   camMode = 'follow';
   controls.enablePan = false;
   controls.minDistance = 4;
@@ -2593,17 +2670,20 @@ function zoomBy(f) {
 }
 controls.addEventListener('start', () => { lastTouch = performance.now(); });
 controls.addEventListener('end', () => { lastTouch = performance.now(); });
+let watching = null;                       // a friend you're looking at (camera follows them)
+const focus = () => (watching && [...peers.values()].includes(watching) ? watching : player);
 function followCamera(dt) {
   if (camMode !== 'follow' || !player) return;
-  const want = headOf(player);
+  const F = focus();
+  const want = headOf(F);
   const step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 9));
   controls.target.add(step);
   camera.position.add(step);                     // keep the same angle and distance: no jumps, no drift
   const driving = performance.now() - keyDriving < 400;
-  if ((player.move > 0.5 || driving) && performance.now() - lastTouch > (driving ? 0 : 1800)) {   // swing round behind while walking
+  if ((F.move > 0.5 || driving) && performance.now() - lastTouch > (driving ? 0 : 1800)) {   // swing round behind while walking
     const off = new THREE.Vector3().subVectors(camera.position, controls.target);
     const sph = new THREE.Spherical().setFromVector3(off);
-    const behind = player.yaw + Math.PI;
+    const behind = F.yaw + Math.PI;
     let dA = Math.atan2(Math.sin(behind - sph.theta), Math.cos(behind - sph.theta));
     sph.theta += dA * (1 - Math.exp(-dt * (driving ? 5 : 0.9)));     // keys: locked behind, like Second Life
     if (driving) sph.phi += (1.05 - sph.phi) * (1 - Math.exp(-dt * 2));  // a lower, over-the-shoulder view
@@ -2612,7 +2692,7 @@ function followCamera(dt) {
 }
 function seeThroughUpdate() {
   if (camMode !== 'follow' || !player) { SEE_U.uRadius.value = 0; SEE_U.uNear.value = 0; return; }
-  const head = headOf(player);
+  const head = headOf(focus());
   const v = head.clone().project(camera), size = renderer.getDrawingBufferSize(new THREE.Vector2());
   SEE_U.uPlayer.value.set((v.x + 1) / 2 * size.x, (v.y + 1) / 2 * size.y);
   SEE_U.uDepth.value = -head.clone().applyMatrix4(camera.matrixWorldInverse).z;
@@ -2638,6 +2718,16 @@ islandView();
 document.getElementById('zoomIn').addEventListener('click', () => zoomBy(0.75));
 document.getElementById('zoomOut').addEventListener('click', () => zoomBy(1.33));
 document.getElementById('reset').addEventListener('click', playerView);
+// quick zoom: near, mid, far (one tap each)
+const ZOOMS = [['Near', 6], ['Mid', null], ['Far', 30]];
+let zoomI = 1;
+$('zoomPick').addEventListener('click', () => {
+  zoomI = (zoomI + 1) % ZOOMS.length;
+  const [name, d] = ZOOMS[zoomI], dist = d ?? FOLLOW.dist();
+  const off = new THREE.Vector3().subVectors(camera.position, controls.target).setLength(dist);
+  camera.position.copy(controls.target).add(off); controls.update();
+  $('zoomPick').textContent = name; $('zoomPick').setAttribute('aria-label', 'Zoom: ' + name.toLowerCase());
+});
 document.getElementById('island').addEventListener('click', islandView);
 
 // tap the ground to walk (a tap is a short press that barely moves; drags still turn the camera)
@@ -2788,6 +2878,20 @@ spawnPeople().then(async () => {
     for (const rd of L.roads) for (const e of [rd.pts[0], rd.pts[rd.pts.length - 1]]) if (!best || groundAt(...e) < groundAt(...best)) best = e;
     const [ex, ey] = best, y = groundAt(ex, ey);
     camMode = 'free'; controls.target.set(ex, y, -ey); camera.position.set(ex + 6, y + 14, -ey + 6); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=bag/.test(location.search)) {                  // test: bag, quick zoom, watching a friend
+    fishLog.bag = [{ name: 'trout', size: 34 }, { name: 'pike', size: 71 }]; fishLog.n = 2; fishLog.best = { name: 'pike', size: 71 };
+    setBouquet(player, 3); WORLD.me.tools = ['axe']; refreshHud();
+    await friendsTest(); await run(2);
+    const f = [...peers.values()].find(Boolean);
+    startWatching(f); await run(1);
+    setWatched(WORLD.id, 'x', 'Martin', true);
+    $('zoomPick').click(); $('zoomPick').click();
+    const d1 = camera.position.distanceTo(controls.target).toFixed(1);
+    openBag();
+    console.log('BAG rows ' + $('bagList').children.length + ' watching ' + (watching?.name) + ' far zoom ' + d1 + ' eye on me ' + !!player.eye);
     window.__shot1 = true;
     return;
   }

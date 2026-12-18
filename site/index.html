@@ -37,6 +37,7 @@
   .friends li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e3d5bb; list-style: none; }
   .friends ul { margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
   .friends button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #e2b23c; color: #2e2a28; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+  .friends li { flex-wrap: wrap; }
   .friends li .two { display: flex; gap: 6px; }
   .friends li .two button:last-child { background: #e9dcc4; }
   .friends .share { width: 100%; background: #e9dcc4; }
@@ -48,6 +49,7 @@
   .chat.open { background: rgba(46, 42, 40, .85); max-height: 40vh; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  body:has(#steps:not([hidden]):not(.mini)) #bagBtn { display: none; }
   .zoom .btn { width: 46px; height: 46px; font-size: 24px; font-weight: 700; }
   .big { position: fixed; right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; background: #e2b23c; color: #2e2a28; font: 700 16px system-ui, sans-serif; padding: 0 20px; height: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
   .buildbar { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .92); color: #f6efe2; border-radius: 18px; padding: 10px 12px; display: grid; gap: 8px; width: min(94vw, 420px); }
@@ -102,7 +104,7 @@
 <div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
 <div class="chat" id="chat" hidden aria-live="polite" aria-label="Chat, tap to write"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="zoom"><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
+<div class="zoom"><button class="btn" id="zoomPick" aria-label="Zoom: normal" title="Quick zoom: near, normal, far" style="font-size:12px">Mid</button><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
 <button class="big" id="buildBtn" aria-label="Build a hut">Build a hut</button>
 <div class="buildbar" id="buildbar" hidden>
   <p>Hut: 30 coins + 10 wood from the storehouse. <span id="buildWhy"></span></p>
@@ -146,6 +148,13 @@
 </div>
 <div id="fade" style="position:fixed;inset:0;background:#f6efe2;opacity:0;pointer-events:none;transition:opacity .28s"></div>
 <div id="edges"></div>
+<button class="actbtn" id="bagBtn" aria-controls="bagSheet" aria-expanded="false" style="left: 112px">🎒 Bag</button>
+<div class="sheet friends" id="bagSheet" hidden>
+  <b style="font:600 15px system-ui, sans-serif">Your bag</b>
+  <ul id="bagList"></ul>
+  <button class="share" id="bagClose">Close</button>
+</div>
+<button id="watchBar" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:calc(150px + env(safe-area-inset-top));border:0;border-radius:999px;padding:8px 14px;background:#2e2a28e0;color:#f6efe2;font:600 13px system-ui,sans-serif;cursor:pointer"></button>
 <button class="actbtn" id="actBtn" aria-expanded="false" aria-controls="actSheet">Actions</button>
 <div class="sheet" id="actSheet" hidden>
   <div class="grid" id="emotes">

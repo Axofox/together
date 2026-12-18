@@ -147,3 +147,9 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 
 ## Proposal
 - More streets (districts) as the island fills up, each with its own name sign; a beach district later.
+
+## Bag, zoom, watching (Decided)
+- 🎒 Bag: your tools, wood, flowers, and the fish you caught (the 12 latest are kept; "Let go" frees one). Kept in your browser.
+- Quick zoom button (above +): Near, Mid, Far. ⟲ always brings the camera back to you.
+- Friends list: Go to (walk), Look (the camera follows them), Teleport (appear next to them).
+- Watching is not secret: the friend gets a message "👀 Tina is watching you", and everyone sees 👀 over their head (with a number when several watch).

@@ -139,3 +139,11 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 ## Village square (Decided)
 - The tavern, storehouse, workshop and a hut stand around one levelled square with a well and benches: the place to meet, shop and chat. "Village square" is in Places.
 - The layout lives in `planSites` (`LAYOUT`, square-local metres) so buildings can be moved around later.
+
+## Willow Lane, the housing district (Decided)
+- New flat land off the coast nearest the village (no trees), joined to the island by a lane.
+- Huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the district; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
+- "Willow Lane (building plots)" is in Places.
+
+## Proposal
+- More streets (districts) as the island fills up, each with its own name sign; a beach district later.

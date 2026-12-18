@@ -226,16 +226,27 @@ const nseed = L.seed * 1.7;
 const noise = (x, y) => 0.5 * Math.sin(x * 0.047 + nseed) * Math.sin(y * 0.053 - nseed)
   + 0.3 * Math.sin(x * 0.11 + y * 0.09 + nseed * 2) + 0.2 * Math.sin(x * 0.23 - y * 0.19);
 
+let DISTRICT = null;                      // extra flat land off the coast for the housing district (set once the village is placed)
+const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function districtUV(x, y) { const D = DISTRICT, dx = x - D.x, dy = y - D.y; return [dx * D.ux + dy * D.uy, -dx * D.uy + dy * D.ux]; }
+function districtXY(u, v) { const D = DISTRICT; return [D.x + u * D.ux - v * D.uy, D.y + u * D.uy + v * D.ux]; }
 function landHeight(x, y) {
   const ins = insidePoly(x, y, coast);
   const d = edgeDist(x, y, coast);
-  const sd = ins ? d : -d;
+  let sd = ins ? d : -d;
   let h;
   if (sd >= 0) h = 1.0 + 1.6 * Math.min(sd / 45, 1) ** 0.8 + noise(x, y) * 0.9 * Math.min(1, sd / 12);
   else h = Math.max(-3, 1.0 + sd * 0.1);
   for (const [ix, iy, r] of L.islets) {
     const di = Math.hypot(x - ix, y - iy);
     h = Math.max(h, Math.min(2.2, 1.0 + (r - di) * 0.25));
+  }
+  if (DISTRICT) {                           // a gentle flat plateau with sandy edges, joined to the island
+    const [u, v] = districtUV(x, y), e = Math.hypot(u / DISTRICT.a, v / DISTRICT.b);
+    if (e < 1.3) {
+      const hd = 0.5 + 1.75 * smooth01((1.3 - e) / 0.5) + noise(x, y) * 0.12 * smooth01((1 - e) / 0.3);
+      if (hd > h) { h = hd; sd = Math.max(sd, (1.02 - e) * 22); }
+    }
   }
   let mh = 0;
   for (const m of L.mountains) mh = Math.max(mh, mountainH(m, x, y));
@@ -346,8 +357,9 @@ function buildTerrain() {
     tris3.length = 0;
     tgrid.clear();
   }
-  const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15));
-  const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15));
+  const dx = DISTRICT ? [DISTRICT.x - 55, DISTRICT.x + 55] : [], dy = DISTRICT ? [DISTRICT.y - 55, DISTRICT.y + 55] : [];
+  const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15), dx);
+  const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15), dy);
   const x0 = Math.min(...xs) - 12, x1 = Math.max(...xs) + 12, y0 = Math.min(...ys) - 12, y1 = Math.max(...ys) + 12;
   const step = 3.6;
   const nx = Math.ceil((x1 - x0) / step), ny = Math.ceil((y1 - y0) / step);
@@ -807,6 +819,20 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
 const CAMP = findCamp();
+DISTRICT = (() => {                       // off the coast nearest the village, pointing out to sea
+  let best = coast[0], bd = 1e9;
+  for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
+  const cx = coast.reduce((a, p) => a + p[0], 0) / coast.length, cy = coast.reduce((a, p) => a + p[1], 0) / coast.length;
+  let ux = best[0] - cx, uy = best[1] - cy; const n = Math.hypot(ux, uy); ux /= n; uy /= n;
+  return { x: best[0] + ux * 26, y: best[1] + uy * 26, ux, uy, a: 30, b: 38 };
+})();
+hcache.clear();                           // heights near the coast changed
+const STREET = 'Willow Lane';
+const PLOTS = [];                         // marked spots where friends build their huts, along the street
+for (const v of [-21, -7, 7, 21]) for (const u of [-8.5, 8.5]) {
+  const [x, y] = districtXY(u, v), [sx, sy] = districtXY(0, v);
+  PLOTS.push({ n: PLOTS.length + 1, x, y, yaw: Math.atan2(sx - x, -(sy - y)) });   // the door faces the street
+}
 const SQUARE = { site: null };
 (function planSites() {
   const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
@@ -951,7 +977,7 @@ function blocked(x, y, fromH, fx = x, fy = y) {
 // so paths are straight where they can be. Built once after the camp is placed.
 const NAV = { size: 1.0 };
 function buildNav() {
-  const xs = L.coast.map(p => p[0]), ys = L.coast.map(p => p[1]);
+  const xs = L.coast.map(p => p[0]).concat(DISTRICT ? [DISTRICT.x - 45, DISTRICT.x + 45] : []), ys = L.coast.map(p => p[1]).concat(DISTRICT ? [DISTRICT.y - 45, DISTRICT.y + 45] : []);
   const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4;
   const w = Math.ceil((Math.max(...xs) + 4 - x0) / NAV.size), h = Math.ceil((Math.max(...ys) + 4 - y0) / NAV.size);
   const walk = new Uint8Array(w * h), height = new Float32Array(w * h);
@@ -1359,6 +1385,7 @@ async function buildCamp() {
   storeObj.userData.spot = siteToIsland(sSite, -1.0, -2.9);
   storeObj.userData.what = 'storehouse';
   await buildWorkshop(SITES.find(st => st.name === 'workshop'));
+  buildDistrict();
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
   for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
@@ -1809,15 +1836,26 @@ async function startPlacing() {
   const g = await loadGLB('./assets/buildings/hut.json');
   g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
   scene.add(g);
-  placing = { ghost: g, yaw: player.yaw };
-  const ahead = [player.x + Math.sin(player.yaw) * 9, player.y - Math.cos(player.yaw) * 9];
-  movePlacement(...ahead);
+  const near = freePlotNear(player.x, player.y);
+  if (!near) { scene.remove(g); return toast('All plots are taken for now.'); }
+  if (Math.hypot(near.x - player.x, near.y - player.y) > 45) { scene.remove(g); return toast(`Huts go on the plots in ${STREET}. Go there from Places, then tap Build.`); }
+  placing = { ghost: g, yaw: near.yaw };
+  movePlacement(near.x, near.y);
   $('buildbar').hidden = false;
   $('buildBtn').hidden = true;
-  toast('Tap the ground where the hut should go.', 2500);
+  $('turnBtn').hidden = true;
+  toast('Tap a free plot to pick it.', 2500);
+}
+function plotTaken(p) { return SITES.some(st => st.id && Math.hypot(st.x - p.x, st.y - p.y) < 3); }
+function freePlotNear(x, y) {
+  let best = null, bd = 1e9;
+  for (const p of PLOTS) if (!plotTaken(p)) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
+  return best;
 }
 function movePlacement(x, y) {
   if (!placing) return;
+  const p = freePlotNear(x, y);                  // huts snap onto the nearest free plot, facing the street
+  if (p) { x = p.x; y = p.y; placing.yaw = p.yaw; placing.plot = p.n; }
   Object.assign(placing, { x, y });
   placing.why = siteProblem(x, y, placing.yaw);
   const g = placing.ghost;
@@ -1831,6 +1869,7 @@ function stopPlacing() {
   if (!placing) return;
   scene.remove(placing.ghost);
   placing = null;
+  $('turnBtn').hidden = false;
   $('buildbar').hidden = true;
   $('buildBtn').hidden = false;
 }
@@ -1842,6 +1881,7 @@ async function confirmPlacing() {
     const b = await WORLD.build('hut', x, y, yaw);
     stopPlacing();
     await constructHut(b);
+    refreshPlots();
     WORLD.sendAct('cheer');
     toast('Building your hut. It takes about 20 seconds.');
     refreshHud();
@@ -1934,7 +1974,7 @@ function hookNetwork() {
   });
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
-  WORLD.on('building', (b) => constructHut(b));
+  WORLD.on('building', (b) => constructHut(b).then(refreshPlots));
   WORLD.on('unbuilt', (id) => removeHut(id));
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
@@ -2135,6 +2175,57 @@ function buildSquare(st) {
   for (const [lx, ly] of [[-4.2, 3.6], [4.2, 3.6], [-4.2, -3.6], [4.2, -3.6]]) addObstacle(...siteToIsland(st, lx, ly), 0.7, 'prop');
 }
 
+// ---------------------------------------------------------------- the district: a named street with building plots
+function textBoard(text, w, h) {               // a painted wooden board with words on it
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * h / w);
+  const g = c.getContext('2d');
+  g.fillStyle = '#b88a5a'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = 'rgba(80,50,30,.25)'; for (let i = 1; i < 4; i++) g.fillRect(0, c.height * i / 4, c.width, 3);
+  g.fillStyle = '#3b2a1e'; g.font = `600 ${Math.round(c.height * 0.48)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, c.width / 2, c.height / 2 + 4);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), [MAT, MAT, MAT, MAT, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 })]);
+}
+const plotMarks = new Map();
+function signpost(x, y, yaw, text, w, h, postH) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(paint(at(box(0.14, postH, 0.14), 0, postH / 2, 0), C.wood_dark, 0.05), MAT));
+  const b = textBoard(text, w, h); b.position.set(0, postH - h / 2 - 0.05, 0.1); g.add(b);
+  g.position.set(x, groundAt(x, y), -y); g.rotation.y = yaw;
+  g.traverse(o => { o.castShadow = true; });
+  scene.add(g);
+  return g;
+}
+function buildDistrict() {
+  const pts = []; for (let v = -29; v <= 29; v += 2) pts.push(districtXY(0, v));
+  ribbon(pts, 3.4, C.path, 0.07);                                              // the street
+  const link = []; for (let u = -44; u <= 0; u += 2) link.push(districtXY(u, 0));
+  ribbon(link, 3.0, C.path, 0.07);                                             // and the lane to the island
+  const [sx, sy] = districtXY(-3, -2.6);
+  const toward = districtXY(-10, -2.6);
+  signpost(sx, sy, Math.atan2(toward[0] - sx, -(toward[1] - sy)), STREET, 2.0, 0.5, 2.3);   // faces people arriving from the island
+  for (const p of PLOTS) {
+    const g = new THREE.Group(), P = [], fp = [HUT_FP[0] - 0.8, HUT_FP[1] - 0.8, HUT_FP[2] + 0.8, HUT_FP[3] + 0.8];
+    const corners = [[fp[0], fp[1]], [fp[2], fp[1]], [fp[2], fp[3]], [fp[0], fp[3]]];
+    for (const [lx, ly] of corners) P.push(paint(at(box(0.12, 0.75, 0.12), lx, 0.37, -ly, 0, 0, rr(-0.06, 0.06)), C.wood_dark, 0.05));
+    for (let k = 0; k < 4; k++) {
+      const [ax, ay] = corners[k], [bx, by] = corners[(k + 1) % 4];
+      if (k === 0) continue;                                                   // the street side stays open
+      const len = Math.hypot(bx - ax, by - ay);
+      P.push(paint(at(box(len, 0.03, 0.03), (ax + bx) / 2, 0.5, -(ay + by) / 2, 0, -Math.atan2(by - ay, bx - ax), 0), new THREE.Color('#d8c49a'), 0.03));
+    }
+    g.add(new THREE.Mesh(mergeGeometries(P), MAT));
+    const sign = textBoard(`Plot ${p.n}`, 0.8, 0.32); sign.position.set(fp[0] + 0.4, 0.95, -fp[1] + 0.05); g.add(sign);
+    const post = new THREE.Mesh(paint(at(box(0.08, 1.1, 0.08), fp[0] + 0.4, 0.55, -fp[1]), C.wood_dark, 0.05), MAT); g.add(post);
+    g.position.set(p.x, groundAt(p.x, p.y), -p.y); g.rotation.y = p.yaw;
+    g.traverse(o => { o.castShadow = true; });
+    scene.add(g);
+    plotMarks.set(p.n, g);
+  }
+  refreshPlots();
+}
+function refreshPlots() { for (const p of PLOTS) { const g = plotMarks.get(p.n); if (g) g.visible = !plotTaken(p); } }
+
 // ---------------------------------------------------------------- workshop: an open shed where you buy tools
 let workshopObj = null;
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
@@ -2205,6 +2296,7 @@ function removeHut(id) {
   removeObstacles(o => o[3] === 'wall:' + id);
   const si = SITES.findIndex(st => st.id === id); if (si >= 0) SITES.splice(si, 1);
   buildNav();
+  refreshPlots();
 }
 function holdTool(w, kind, secs) {            // show the tool in your hand for a while
   if (!w.held) { w.held = {}; }
@@ -2248,6 +2340,7 @@ function buildPlaces() {
   const T = tavernB.obj;
   addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -5));
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
+  addPlace(STREET + ' (building plots)', ...districtXY(-4, 0));
   if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
   if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
   for (const b of bridges) addPlace('Bridge', ...freeSpot(b.x + Math.cos(b.rot * Math.PI / 180) * 7.5, b.y + Math.sin(b.rot * Math.PI / 180) * 7.5));
@@ -2698,6 +2791,14 @@ spawnPeople().then(async () => {
     window.__shot1 = true;
     return;
   }
+  if (/demo=district/.test(location.search)) {             // test: the new district from above
+    const [x, y] = districtXY(-6, 0), h = groundAt(x, y);
+    const [cx, cy] = districtXY(-38, 26);
+    camMode = 'free'; controls.target.set(x, h, -y); camera.position.set(cx, h + 30, -cy); controls.update();
+    console.log('DISTRICT plots ' + PLOTS.length + ' free ' + PLOTS.filter(p => !plotTaken(p)).length + ' ground ' + h.toFixed(2));
+    window.__shot1 = true;
+    return;
+  }
   if (/demo=river/.test(location.search)) {                // test: a stretch of river
     const st = L.streams[0], [x, y] = st[Math.floor(st.length * 0.6)], h = groundAt(x, y);
     camMode = 'free'; controls.target.set(x, h, -y); camera.position.set(x + 10, h + 9, -y + 10); controls.update();
@@ -2925,10 +3026,11 @@ async function playTest() {
     const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
     if (!siteProblem(x, y, 0.3)) spot = [x, y];
   }
+  { const [dx, dy] = districtXY(-3, -14); player.x = dx; player.y = dy; player.yS = null; player.place(); }   // huts go on the plots
   await startPlacing();
   movePlacement(...spot);
   await confirmPlacing();
-  say(`building at ${spot.map(v => v.toFixed(0))}, constructing ${constructing.length}`);
+  { const h = SITES[SITES.length - 1], pl = PLOTS.reduce((a, p) => Math.hypot(p.x - h.x, p.y - h.y) < Math.hypot(a.x - h.x, a.y - h.y) ? p : a); say(`built on plot ${pl.n} (${Math.hypot(pl.x - h.x, pl.y - h.y).toFixed(2)} m off), constructing ${constructing.length}`); }
   await run(22);
   say(`after 22 s, constructing ${constructing.length}, huts ${SITES.filter(s => s.id).length}`);
   const st = SITES[SITES.length - 1], [cx, cy] = siteToIsland(st, 0, 0);

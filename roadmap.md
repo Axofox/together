@@ -104,6 +104,7 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Storybook pass 1: workshop rebuilt in the tavern's style, dreamy trees (bent trunks, cloud crowns, blossom trees, drooping pines), soft path ends
 - [x] Fixes: pine tiers were inside out; gable walls poked through curved roofs
 - [x] New trees (oak, round, birch, cypress, fir, blossom) and a faceted turquoise river with sandy banks, stones and lily pads
+- [x] Willow Lane: extended land with 8 building plots, street and name sign; huts only on plots
 - [ ] Storybook pass 2: beach area with beach buildings, fixed building plots, more hidden places to discover
 - [ ] Next UX ideas: labels on tappable things, sound
 - [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)

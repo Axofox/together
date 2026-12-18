@@ -53,6 +53,9 @@ PALETTE = {
     "gold": "#e2b23c", "cloth_awning": "#c45a4a",
     "flame": "#ffb347", "window_glow": "#ffc46b", "ember": "#ff7a2e",
     "wattle": "#9c7a52", "daub": "#e9d3b0", "thatch": "#c9a558", "stone_dark": "#8f877a",
+    "roof_board": "#d77a3e", "roof_board_dark": "#b9612f", "timber": "#7c5032", "log_end": "#dcb47c",
+    "ivy": "#4c7a34", "ivy_light": "#6c9c44", "flower_red": "#d65a4f", "shutter": "#5f7f8f",
+    "flower_pink": "#e39ab8", "flower_yellow": "#e8c94a", "flower_white": "#efe8da",
     "cottage_wall": "#efdcbc", "terracotta": "#c46a4a", "terracotta_dark": "#a9553b", "smoke": "#e9e2ea",
     "leaf_sage": "#8fae6f", "leaf_gold": "#c2b25a", "door_wood": "#8a5536",
     # scene
@@ -1379,7 +1382,7 @@ def _walls_data(walls_def):
     return walls
 
 
-def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
+def tavern_v3(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
     """The tavern, 9 x 7 m inside: a crooked cottage-style inn. Thick cream plaster
     on a rough stone base, timber corner posts, arched glowing windows, a stone-
     arched door with the door swung open, a lantern and a hanging sign, a swooping
@@ -1428,6 +1431,157 @@ def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
     rf = q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
     for o in (sh, rf):
         wonk(o, lean=(0.12, 0.05), twist=1.5, height=7.0)
+    root["walls"] = _json.dumps(_walls_data(walls_def))
+    root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
+    root["door"] = _json.dumps([door["c"], -D / 2])
+    root["smoke"] = _json.dumps([round(v, 3) for v in smoke_at])
+    return root
+
+
+def quoins(p, x, y, z0, z1, sx, sy, seed_k=0):
+    """Stone blocks stacked up a building corner, long and short in turn (sx, sy: which
+    way the two walls run from the corner, +1 or -1)."""
+    r = p.rng
+    z, k = z0, seed_k
+    while z < z1 - 0.15:
+        h = r.uniform(0.28, 0.36)
+        long_x = k % 2 == 0
+        lx, ly = (0.75, 0.42) if long_x else (0.42, 0.75)
+        p.box((lx, 0.14, h - 0.03), (x + sx * lx / 2, y - sy * 0.04, z + h / 2), rot=(0, 0, r.uniform(-1.5, 1.5)),
+              col=r.choice(("stone", "stone", "stone_dark")), bevel=0.04, jitter=0.05)
+        p.box((0.14, ly, h - 0.03), (x - sx * 0.04, y + sy * ly / 2, z + h / 2), rot=(0, 0, r.uniform(-1.5, 1.5)),
+              col=r.choice(("stone", "stone", "stone_dark")), bevel=0.04, jitter=0.05)
+        z += h
+        k += 1
+
+
+def shutters_and_box(p, axis, fixed, u, z0, w, h, out=-1, flowers=True):
+    """A pair of open shutters beside a window and a flower box under it. out: which side
+    the wall's outside is on (-1 or +1, along the wall's normal)."""
+    r = p.rng
+    for s in (-1, 1):
+        _wbox(p, axis, fixed, u + s * (w / 2 + 0.3), out * 0.24, z0 + h / 2, 0.42, 0.05, h * 0.95, col="shutter", bevel=0.02, jitter=0.05)
+        for zz in (z0 + h * 0.25, z0 + h * 0.75):
+            _wbox(p, axis, fixed, u + s * (w / 2 + 0.3), out * 0.27, zz, 0.36, 0.03, 0.05, col="timber", jitter=0)
+    if flowers:
+        _wbox(p, axis, fixed, u, out * 0.36, z0 - 0.18, w + 0.2, 0.3, 0.24, col="timber", bevel=0.03)
+        for i in range(int((w + 0.1) / 0.16)):
+            c = r.choice(("flower_red", "flower_pink", "flower_yellow", "flower_white"))
+            uu = u - w / 2 + 0.08 + i * 0.16
+            pos = _wpos(axis, fixed, uu, z0 - 0.02 + r.uniform(0, 0.08), out * 0.36)
+            p.blob(r.uniform(0.07, 0.1), pos, col=c, subdiv=0, wobble=0.02)
+            p.blob(0.09, _wpos(axis, fixed, uu + 0.05, z0 - 0.07, out * 0.36 + r.uniform(-0.05, 0.05)), col="ivy_light", subdiv=0, wobble=0.02)
+
+
+def ivy(p, x, y, z0, z1, nx, ny, spread=0.9):
+    """Ivy climbing a wall from the ground: clumps of leaves thinning out as it climbs."""
+    r = p.rng
+    z = z0
+    while z < z1:
+        n = max(1, int(4 * (1 - (z - z0) / (z1 - z0)) + 1))
+        for _ in range(n):
+            ox = r.uniform(-spread, spread) * (1 - (z - z0) / (z1 - z0) * 0.6)
+            p.blob(r.uniform(0.17, 0.27), (x + ox * abs(ny) + nx * 0.24, y + ox * abs(nx) + ny * 0.24, z + r.uniform(0, 0.2)),
+                   col=r.choice(("ivy", "ivy", "ivy_light")), subdiv=0, wobble=0.05, scale=(1, 1, 0.8))
+        z += 0.28
+
+
+def round_window(p, axis, fixed, u, z, r_=0.38, th=0.3):
+    """Round window with a cross: a timber ring and a glowing pane."""
+    rot = (90, 0, 0) if axis == "x" else (90, 0, 90)
+    p.cyl(r_ + 0.1, th + 0.08, _wpos(axis, fixed, u, z), rot=rot, col="timber", segments=10)
+    p.cyl(r_, th + 0.12, _wpos(axis, fixed, u, z), rot=rot, col="window_glow", segments=10, glow=True, jitter=0.02)
+    _wbox(p, axis, fixed, u, 0, z, r_ * 2, th + 0.16, 0.06, col="timber", jitter=0)
+    _wbox(p, axis, fixed, u, 0, z, 0.06, th + 0.16, r_ * 2, col="timber", jitter=0)
+
+
+def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """The tavern, storybook v4 (style from Tina's v4 references, design our own): a stone-
+    cornered ground floor of cream plaster with shuttered windows and flower boxes, a half-
+    timbered upper floor that juts out over the street, a chunky board roof in rhythmic rows
+    with crossed log ends at the gables, a round gable window, a stone chimney, ivy on one
+    corner, a weathervane, a hanging sign and a lantern. Footprint, door and walls as before
+    (9 x 7 m), so the game places it the same way."""
+    W, D, H, z0, th = 9.0, 7.0, 3.0, 0.06, 0.36
+    J, H2 = 0.4, 2.5                          # upper floor juts out 0.4 m front and back, 2.5 m tall
+    root = empty(name, loc)
+    root.rotation_euler.z = math.radians(rot_z)
+    door = dict(c=-1.4, w=1.7, b=0.0, t=2.5, kind="door")
+    walls_def = [("x", -D / 2, -W / 2, W / 2, [door]), ("x", D / 2, -W / 2, W / 2, []),
+                 ("y", -W / 2, -D / 2, D / 2, []), ("y", W / 2, -D / 2, D / 2, [])]
+    p = Prop("shell", seed)
+    r = p.rng
+    for i in range(int(W / 0.34)):           # plank floor
+        p.box((0.33, D, 0.06), (-W / 2 + 0.17 + i * 0.34, 0, z0 - 0.03), col="plank", jitter=0.08)
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        gaps = plaster_wall(p, axis, fixed, a0, a1, z0, H, th, [o for o in ops if o["kind"] == "door"], patches=1)
+        stone_base(p, axis, fixed, a0 - 0.2, a1 + 0.2, th, height=0.5, gaps=gaps)
+    for (x, y, sx, sy) in ((-W / 2, -D / 2, 1, 1), (W / 2, -D / 2, -1, 1), (-W / 2, D / 2, 1, -1), (W / 2, D / 2, -1, -1)):
+        quoins(p, x + (-0.1 if sx > 0 else 0.1), y + (-0.1 if sy > 0 else 0.1), z0 + 0.5, z0 + H, sx, sy, seed_k=int(x + y))
+    arch_door(p, "x", -D / 2, door["c"], z0, door["w"], door["t"], th)
+    wins = (("x", -D / 2, 2.2, -1), ("x", D / 2, -2.4, 1), ("x", D / 2, 1.8, 1), ("y", -W / 2, 0.2, -1), ("y", W / 2, -1.9, 1))
+    for (axis, fixed, u, out) in wins:
+        arch_window(p, axis, fixed, u, z0 + 1.0, w=1.0, h=1.35, th=th)
+        shutters_and_box(p, axis, fixed, u, z0 + 1.0, 1.0, 1.35, out=out, flowers=(axis == "x"))
+    p.box((0.5, 0.7, 0.2), (door["c"], -D / 2 - 0.5, -0.04), col="stone", bevel=0.04)          # door step
+    for i, (dx, dy) in enumerate(((0.1, -1.25), (-0.25, -1.85), (0.2, -2.45))):                 # stepping stones
+        p.cyl(r.uniform(0.28, 0.36), 0.1, (door["c"] + dx, -D / 2 + dy, -0.02), col="stone", segments=7, jitter=0.05)
+    wall_lantern(p, door["c"] + 1.35, -D / 2 - th / 2, z0 + 2.0, 0, -1)
+    p.box((0.1, 1.3, 0.12), (-3.6, -D / 2 - 0.5, 2.75), col="iron", jitter=0)                  # sign bracket, set into the wall
+    for dy in (-0.28, 0.24):
+        p.box((0.03, 0.03, 0.22), (-3.6, -D / 2 - 0.75 + dy, 2.6), col="iron", jitter=0)
+    p.box((0.08, 0.72, 0.56), (-3.6, -D / 2 - 0.75, 2.25), col="plank", bevel=0.03, jitter=0.06)
+    p.cyl(0.13, 0.24, (-3.6, -D / 2 - 0.8, 2.22), rot=(0, 90, 0), col="mustard", segments=7)
+    ivy(p, W / 2 + 0.05, -D / 2 + 0.9, z0, z0 + H + 0.3, 1, 0, spread=1.0)                     # ivy round the front right corner
+    ivy(p, W / 2 - 0.8, -D / 2 - 0.05, z0, z0 + H + 0.3, 0, -1, spread=0.8)
+    for i in range(5):                                                                            # firewood by the side wall
+        for j in range(3 - i // 2):
+            p.cyl(0.13, 1.1, (-W / 2 - 0.35 - i % 2 * 0.0, -1.2 + j * 0.28 + (i % 2) * 0.14, 0.13 + i * 0.22), rot=(90, 0, 0), col="trunk", segments=7)
+            p.cyl(0.11, 1.12, (-W / 2 - 0.35, -1.2 + j * 0.28 + (i % 2) * 0.14, 0.13 + i * 0.22), rot=(90, 0, 0), col="log_end", segments=7)
+    sh = p.build(parent=root, pivot=(0, 0, 0))
+
+    # upper floor (hides with the roof when you walk in): joists, a jutting half-timbered storey
+    q = Prop("roof", seed + 1)
+    zu = z0 + H
+    for y_side in (-1, 1):
+        for i in range(int(W / 0.6) + 1):    # joist ends showing under the jetty
+            q.box((0.2, J + 0.3, 0.22), (-W / 2 + 0.15 + i * (W - 0.3) / int(W / 0.6), y_side * (D / 2 + J / 2 - 0.05), zu + 0.05), col="timber", bevel=0.03)
+        q.box((W + 0.3, 0.3, 0.3), (0, y_side * (D / 2 + J - 0.05), zu + 0.3), col="timber", bevel=0.04)   # sill beam
+    for x_side in (-1, 1):
+        q.box((0.3, D + 2 * J, 0.3), (x_side * (W / 2 - 0.05), 0, zu + 0.3), col="timber", bevel=0.04)
+    Du = D + 2 * J
+    up_ops = [dict(c=c, w=0.8, b=0.7, t=1.75, kind="window") for c in (-2.6, 0.3, 2.9)]
+    timber_wall(q, "x", -Du / 2, -W / 2, W / 2, zu + 0.45, H2, openings=up_ops, plaster="cottage_wall", beam="timber")
+    timber_wall(q, "x", Du / 2, -W / 2, W / 2, zu + 0.45, H2, openings=up_ops[:2], plaster="cottage_wall", beam="timber")
+    timber_wall(q, "y", -W / 2, -Du / 2, Du / 2, zu + 0.45, H2, openings=[], plaster="cottage_wall", beam="timber")
+    timber_wall(q, "y", W / 2, -Du / 2, Du / 2, zu + 0.45, H2, openings=[], plaster="cottage_wall", beam="timber")
+    for c in (-2.6, 0.3, 2.9):
+        shutters_and_box(q, "x", -Du / 2, c, zu + 0.45 + 0.7, 0.8, 1.05, out=-1, flowers=(c != 0.3))
+    ze = zu + 0.45 + H2                      # eaves
+    rise = 3.4
+    prof = swoop_roof(q, W, Du, ze, rise, over=0.7, col="roof_board", row=0.3, thick=0.13, sag=0.18, kick=0.35,
+                      segs=(7, 10), curve=1.7, flare=0.4, bevel=0.03)      # long thin boards in tight rows
+    gable_ends(q, W, Du, ze, rise, 0.26, prof, col="cottage_wall")
+    for x_side in (-1, 1):                   # half-timbering in the gables, a round window, crossed log ends at the peak
+        xg = x_side * W / 2
+        q.box((0.24, 0.2, rise - 0.6), (xg + x_side * 0.03, 0, ze + (rise - 0.6) / 2), col="timber", bevel=0.02)
+        for s_ in (-1, 1):
+            q.box((0.2, 0.2, 2.2), (xg + x_side * 0.03, s_ * 1.15, ze + 0.85), rot=(s_ * 52, 0, 0), col="timber", bevel=0.02)
+        round_window(q, "y", xg, 0.0 if False else 1.25, ze + 1.2, r_=0.32, th=0.26)
+        cx_, cz_, L_, th_ = xg + x_side * 0.62, ze + rise + 0.15, 2.0, math.radians(38)
+        for s_ in (-1, 1):                   # two logs crossing at the ridge, their ends sticking up past it
+            q.box((0.3, 0.3, L_), (cx_, 0, cz_), rot=(s_ * 38, 0, 0), col="timber", bevel=0.05)
+            ey, ez = -s_ * math.sin(th_) * L_ / 2, math.cos(th_) * L_ / 2
+            q.cyl(0.12, 0.04, (cx_, ey * 1.01, cz_ + ez * 1.01), rot=(s_ * 38, 0, 0), col="log_end", segments=8)
+    smoke_at = chimney(q, W / 2 - 1.6, 1.3, ze + 0.6, 3.2, seed_lean=1, smoke=False)
+    q.box((0.06, 0.06, 1.1), (-1.5, 0, ze + rise + 0.55), col="iron", jitter=0)               # weathervane: pole, arrow, rooster
+    q.box((0.9, 0.04, 0.06), (-1.5, 0, ze + rise + 0.9), col="iron", jitter=0)
+    q.cone(0.1, 0.18, (-1.05, 0, ze + rise + 0.9), rot=(0, 90, 0), col="iron", segments=4)
+    q.box((0.34, 0.05, 0.26), (-1.5, 0, ze + rise + 1.2), col="iron", jitter=0)
+    q.box((0.12, 0.05, 0.18), (-1.38, 0, ze + rise + 1.38), col="iron", jitter=0)
+    rf = q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
+    for o in (sh, rf):
+        wonk(o, lean=(0.06, 0.03), twist=1.0, height=9.0)
     root["walls"] = _json.dumps(_walls_data(walls_def))
     root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
     root["door"] = _json.dumps([door["c"], -D / 2])

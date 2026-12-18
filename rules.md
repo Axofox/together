@@ -9,7 +9,11 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 - **Decided:** Everyone lives on **one shared island**.
 - **Decided:** Medieval era.
 - **Decided:** The island is **big**, a real world to explore, not a small diorama tile. The test render was only a style sample.
-- **Proposal:** Room for 10 homes with yards, the tavern and village square, workplaces, a forest, a quarry, farmland, a beach and the castle hill, with walking distances short enough to feel cosy.
+- **Working size (Claude's pick, change any time):** about **320 x 240 m** of land, plus a beach ring and sea around it.
+  - Walking speed about 3 m/s: home to tavern 20 to 40 s, one end of the island to the other about 2 min.
+  - Zones: village core with tavern square (about 80 x 80 m) in the middle, 10 home plots (about 15 x 15 m each, room to upgrade up to a manor) around it, castle hill at one end, quarry on the hill's flank, forest on the other end, farmland and pastures between, fishing pier on the beach.
+  - Building snaps to a 1 m grid.
+  - The whole island stays visible as one place (no loading screens). The game streams detail by distance.
 - **Decided:** Players can **build**, and can **go inside** the buildings they built.
 - **Proposal:** Only some buildings get interiors at first: your home, the tavern, and one workplace per job. The rest stay outside-only until later.
 

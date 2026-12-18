@@ -2,6 +2,7 @@
 
 Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: work, earn, dress up, hang out at the tavern, build a castle together.
 
+- Roadmap: `roadmap.md` (what's done, what's waiting on Tina, what's next; tick items as they land)
 - Rules: `rules.md` (Decided vs Proposal, keep that marking)
 - Style lock: `style/STYLE.md` (read before making any asset)
 - Props to build: `props.md` (tick items when the GLB exists)

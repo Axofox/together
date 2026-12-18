@@ -106,6 +106,7 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] New trees (oak, round, birch, cypress, fir, blossom) and a faceted turquoise river with sandy banks, stones and lily pads
 - [x] Willow Lane: extended land with 8 building plots, street and name sign; huts only on plots
 - [x] Bag (inventory), quick zoom Near/Mid/Far, Look at and teleport to friends, 👀 shows who is being watched
+- [x] Camera: low default view, views (Behind, Shoulder, Front, Eyes), look at anything (hold or Alt+click), Esc back
 - [ ] Storybook pass 2: beach area with beach buildings, fixed building plots, more hidden places to discover
 - [ ] Next UX ideas: labels on tappable things, sound
 - [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)

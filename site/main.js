@@ -2691,6 +2691,7 @@ function headOf(p) { return new THREE.Vector3(p.obj.position.x, p.obj.position.y
 function playerView() {
   if (!player) return;
   stopWatching();
+  leaveEyes(); lookAt = null; $('lookBar').hidden = true;
   camMode = 'follow';
   controls.enablePan = false;
   controls.minDistance = 4;
@@ -2704,6 +2705,8 @@ function playerView() {
   controls.update();
 }
 function zoomBy(f) {
+  if (f < 1 && camMode === 'follow' && camera.position.distanceTo(controls.target) * f < 3.2) return enterEyes();   // all the way in: through your eyes
+  if (f > 1 && camMode === 'eyes') return playerView();
   const off = new THREE.Vector3().subVectors(camera.position, controls.target);
   const len = THREE.MathUtils.clamp(off.length() * f, controls.minDistance, controls.maxDistance);
   camera.position.copy(controls.target).addScaledVector(off.normalize(), len);
@@ -2713,8 +2716,68 @@ controls.addEventListener('start', () => { lastTouch = performance.now(); });
 controls.addEventListener('end', () => { lastTouch = performance.now(); });
 let watching = null;                       // a friend you're looking at (camera follows them)
 const focus = () => (watching && [...peers.values()].includes(watching) ? watching : player);
+// ---- Second Life style extras: look at anything, preset views, first person
+let lookAt = null;                          // { obj } or { point }: the camera centres on it and follows it
+let eyes = null;                            // first person: { pitch }
+function lookTarget() {
+  if (lookAt?.walker) return headOf(lookAt.walker);
+  if (lookAt?.obj) return lookAt.obj.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, lookAt.lift || 0, 0));
+  return lookAt?.point?.clone();
+}
+function startLookAt(hitObj, point) {
+  leaveEyes();
+  let w = null; for (const v of [...peers.values(), player]) { let o = hitObj; while (o) { if (v && o === v.obj) w = v; o = o.parent; } }
+  lookAt = w ? { walker: w } : { point: point.clone() };
+  camMode = 'look';
+  controls.minDistance = 1.5; controls.maxDistance = 60; controls.maxPolarAngle = 1.5;
+  const t = lookTarget(), off = new THREE.Vector3().subVectors(camera.position, controls.target);
+  off.setLength(Math.min(off.length(), w ? 6 : 9));
+  controls.target.copy(t); camera.position.copy(t).add(off); controls.update();
+  $('lookBar').textContent = `🔍 Looking at ${w ? (w === player ? 'yourself' : w.name || 'a friend') : 'this spot'} · drag to circle · tap here to come back`;
+  $('lookBar').hidden = false;
+}
+function enterEyes() {
+  if (!player) return;
+  stopWatching(); lookAt = null; $('lookBar').hidden = true;
+  eyes = { pitch: -0.05 };
+  camMode = 'eyes';
+  controls.enabled = false;
+  player.obj.visible = false; if (player.blob) player.blob.visible = false;
+  $('lookBar').textContent = '👁 Through your eyes · drag to look · Esc or tap here to come back';
+  $('lookBar').hidden = false;
+}
+function leaveEyes() {
+  if (!eyes) return;
+  eyes = null; controls.enabled = true;
+  if (player) player.obj.visible = true;
+  $('lookBar').hidden = true;
+}
+function setView(kind) {                     // Behind, Shoulder, Front, Eyes
+  if (kind === 'eyes') return enterEyes();
+  playerView();
+  const t = headOf(player), y = player.yaw;
+  const [ang, dist, elev, side] = { behind: [y + Math.PI, FOLLOW.dist(), FOLLOW.elev, 0], shoulder: [y + Math.PI - 0.45, 4.2, 0.18, 0.7], front: [y, 5.5, 0.12, 0] }[kind];
+  const c = new THREE.Vector3(Math.cos(y), 0, Math.sin(y)).multiplyScalar(side);       // a little to the side, over the shoulder
+  controls.target.copy(t).add(c).add(new THREE.Vector3(0, kind === 'behind' ? LOOK_UP.y : 0.3, 0));
+  camera.position.set(controls.target.x + Math.sin(ang) * Math.cos(elev) * dist, controls.target.y + Math.sin(elev) * dist, controls.target.z + Math.cos(ang) * Math.cos(elev) * dist);
+  controls.update();
+  lastTouch = performance.now() + 4000;      // stay put for a moment instead of swinging behind
+}
 function followCamera(dt) {
-  if (camMode !== 'follow' || !player) return;
+  if (!player) return;
+  if (camMode === 'look' && lookAt) {        // keep the thing you look at in the middle, even when it moves
+    const want = lookTarget(), step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 8));
+    controls.target.add(step); camera.position.add(step);
+    return;
+  }
+  if (camMode === 'eyes' && eyes) {          // first person: from the head, looking where you face
+    const h = headOf(player).add(new THREE.Vector3(0, 0.45, 0));
+    camera.position.copy(h);
+    const dir = new THREE.Vector3(Math.sin(player.yaw) * Math.cos(eyes.pitch), Math.sin(eyes.pitch), Math.cos(player.yaw) * Math.cos(eyes.pitch));
+    camera.lookAt(h.clone().add(dir));
+    return;
+  }
+  if (camMode !== 'follow') return;
   const F = focus();
   const want = headOf(F).add(LOOK_UP);
   const step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 9));
@@ -2762,6 +2825,9 @@ document.getElementById('reset').addEventListener('click', playerView);
 // quick zoom: near, mid, far (one tap each)
 const ZOOMS = [['Near', 5], ['Mid', null], ['Far', 26]];
 let zoomI = 1;
+$('viewBtn').addEventListener('click', () => { $('viewSheet').hidden = !$('viewSheet').hidden; });
+for (const b of document.querySelectorAll('#viewSheet [data-view]')) b.addEventListener('click', () => { $('viewSheet').hidden = true; setView(b.dataset.view); });
+$('lookBar').addEventListener('click', playerView);
 $('zoomPick').addEventListener('click', () => {
   zoomI = (zoomI + 1) % ZOOMS.length;
   const [name, d] = ZOOMS[zoomI], dist = d ?? FOLLOW.dist();
@@ -2787,8 +2853,15 @@ renderer.domElement.addEventListener('pointerdown', e => {
 addEventListener('pointerup', e => {
   const wasDown = fingers.delete(e.pointerId);
   if (!press || !player || press.id !== e.pointerId || !wasDown || fingers.size) { if (!fingers.size) press = null; return; }
+  const press0 = press.t;
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = e.timeStamp - press.t < 1500;  // a still finger is a tap, even when the device is busy drawing
   press = null;
+  if (moved <= 8 && (e.altKey || e.timeStamp - press0 > 650)) {   // hold (or Alt+click): look at whatever is there
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects(scene.children, true).filter(h => h.object.visible && h.object.type !== 'Sprite' && h.object !== marker);
+    if (hits[0]) { startLookAt(hits[0].object, hits[0].point); return; }
+  }
   if (moved > 8 || !quick) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
@@ -2803,6 +2876,21 @@ addEventListener('pointerup', e => {
   hint.style.opacity = 0;
 });
 addEventListener('pointercancel', e => { fingers.delete(e.pointerId); press = null; });
+renderer.domElement.addEventListener('wheel', e => {          // like Second Life: scroll all the way in for first person
+  if (camMode === 'follow' && e.deltaY < 0 && camera.position.distanceTo(controls.target) <= controls.minDistance + 0.3) enterEyes();
+  else if (camMode === 'eyes' && e.deltaY > 0) playerView();
+}, { passive: true });
+window.__cam = { setView: (k) => setView(k), lookAtTavern: () => startLookAt(tavernB.obj, tavernB.obj.position.clone().add(new THREE.Vector3(0, 3, 0))) };
+let lastMove = null;
+addEventListener('pointermove', e => {
+  if (camMode !== 'eyes' || !eyes || !fingers.has(e.pointerId)) { lastMove = null; return; }
+  if (lastMove) {
+    player.yaw -= (e.clientX - lastMove[0]) * 0.006;
+    eyes.pitch = Math.max(-1.0, Math.min(0.9, eyes.pitch - (e.clientY - lastMove[1]) * 0.005));
+  }
+  lastMove = [e.clientX, e.clientY];
+});
+addEventListener('pointerup', () => { lastMove = null; });
 addEventListener('blur', () => { fingers.clear(); press = null; });
 document.addEventListener('visibilitychange', () => { fingers.clear(); press = null; });
 
@@ -2814,6 +2902,8 @@ const typing = (e) => {                    // typing a name or a message: the ke
 };
 addEventListener('keydown', e => {
   if (typing(e)) return;
+  if (e.code === 'Escape') { playerView(); return; }
+  if (e.code === 'KeyM') { eyes ? playerView() : enterEyes(); return; }
   if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));

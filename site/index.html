@@ -104,7 +104,7 @@
 <div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
 <div class="chat" id="chat" hidden aria-live="polite" aria-label="Chat, tap to write"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="zoom"><button class="btn" id="zoomPick" aria-label="Zoom: normal" title="Quick zoom: near, normal, far" style="font-size:12px">Mid</button><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
+<div class="zoom"><button class="btn" id="viewBtn" aria-controls="viewSheet" aria-label="Camera views" title="Camera views">🎥</button><button class="btn" id="zoomPick" aria-label="Zoom: normal" title="Quick zoom: near, normal, far" style="font-size:12px">Mid</button><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
 <button class="big" id="buildBtn" aria-label="Build a hut">Build a hut</button>
 <div class="buildbar" id="buildbar" hidden>
   <p>Hut: 30 coins + 10 wood from the storehouse. <span id="buildWhy"></span></p>
@@ -146,6 +146,11 @@
   <ul id="shopList"></ul>
   <button class="share" id="shopClose">Close</button>
 </div>
+<div class="sheet" id="viewSheet" hidden style="left:auto;right:64px;width:min(70vw,240px);bottom:calc(200px + env(safe-area-inset-bottom))">
+  <div class="grid" style="grid-template-columns:1fr 1fr"><button data-view="behind">Behind</button><button data-view="shoulder">Shoulder</button><button data-view="front">Front</button><button data-view="eyes">Eyes</button></div>
+  <p style="margin:0;font:12px/1.35 system-ui,sans-serif;color:#5a4a3a">Hold your finger on anything to look at it (Alt+click on a computer). Esc or ⟲ brings you back.</p>
+</div>
+<button id="lookBar" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:calc(190px + env(safe-area-inset-top));border:0;border-radius:999px;padding:8px 14px;background:#2e2a28e0;color:#f6efe2;font:600 13px system-ui,sans-serif;cursor:pointer;max-width:92vw"></button>
 <div id="fade" style="position:fixed;inset:0;background:#f6efe2;opacity:0;pointer-events:none;transition:opacity .28s"></div>
 <div id="edges"></div>
 <button class="actbtn" id="bagBtn" aria-controls="bagSheet" aria-expanded="false" style="left: 112px">🎒 Bag</button>

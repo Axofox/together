@@ -1492,7 +1492,14 @@ addEventListener('pointercancel', () => { touches = Math.max(0, touches - 1); pr
 
 // keyboard on desktop: WASD or arrows, relative to the camera
 const keys = new Set();
-addEventListener('keydown', e => { if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); } });
+const typing = (e) => {                    // typing a name or a message: the keys are letters, not walking
+  const el = e.target;
+  return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+};
+addEventListener('keydown', e => {
+  if (typing(e)) return;
+  if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); }
+});
 addEventListener('keyup', e => keys.delete(e.code));
 function keySteer() {
   if (!keys.size) return null;

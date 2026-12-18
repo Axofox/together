@@ -689,6 +689,9 @@ const CAMP = findCamp();
   const tSite = SITES[0], [hlx] = islandToSite(tSite, hx, hy), side = hlx > 0 ? -1 : 1;
   const [sx, sy] = siteToIsland(tSite, side * 9.8, 1.2);
   makeSite('storehouse', sx, sy, tSite.yaw, [-2.5, -1.5, 2.5, 1.5], 1.4, 0.0);
+  const [wx, wy] = siteToIsland(tSite, side * 10.5, -10.5);                       // the workshop, facing the tavern door
+  const [ddx, ddy] = siteToIsland(tSite, -1.4, -5);
+  makeSite('workshop', wx, wy, face(ddx - wx, ddy - wy), [-2.8, -2.0, 2.8, 2.0], 1.4, 0.0);
   for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
 const bounds = buildTerrain();
@@ -1134,7 +1137,7 @@ async function placeBuilding(st) {
     const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 0.4));
     for (let k = 0; k <= n; k++) {
       const [ix, iy] = localToIsland(o, x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n);
-      addObstacle(ix, iy, 0.22);
+      addObstacle(ix, iy, 0.22, st.id ? 'wall:' + st.id : 'wall');
     }
   }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(fp[2] - fp[0], fp[3] - fp[1]).rotateX(-Math.PI / 2),
@@ -1214,6 +1217,7 @@ async function buildCamp() {
   storeObj = await placeProp('storehouse', sSite.x, sSite.y, sSite.yaw, null, null, sSite.level);
   storeObj.userData.spot = siteToIsland(sSite, -1.0, -2.9);
   storeObj.userData.what = 'storehouse';
+  buildWorkshop(SITES.find(st => st.name === 'workshop'));
   for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
@@ -1245,7 +1249,7 @@ function toast(text, ms = 3200) {
 function refreshHud() {
   const me = WORLD.me;
   if (!me) return;
-  $('coins').textContent = `${me.coins} coins`;
+  $('coins').textContent = `${me.coins} coins${me.tools?.includes('axe') ? ' 🪓' : ''}${me.tools?.includes('hammer') ? ' 🔨' : ''}`;
   $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
   $('wood').textContent = `storehouse ${WORLD.village.wood} wood`;
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
@@ -1326,9 +1330,31 @@ function speak(text) {
   if (!text || !player) return;
   say(player, text);
   WORLD.sendAct('say', { text });
+  chatLine(player.name || WORLD.me?.name || 'You', text, true);
   closeSheet();
 }
-function closeSheet() { $('actSheet').hidden = true; $('actBtn').setAttribute('aria-expanded', 'false'); closeFriends(); }
+// chat: the last messages in a small box (not saved); tap it to write
+const chatLog = [];
+function chatLine(name, text, mine = false) {
+  chatLog.push({ name, text, mine, at: Date.now() });
+  if (chatLog.length > 40) chatLog.shift();
+  renderChat();
+}
+function renderChat() {
+  const box = $('chat'), open = box.classList.contains('open');
+  const now = Date.now(), lines = open ? chatLog.slice(-30) : chatLog.filter(l => now - l.at < 25000).slice(-4);
+  box.hidden = !lines.length && !open;
+  box.replaceChildren(...lines.map(l => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = l.name + ': '; d.append(b, l.text); if (l.mine) d.className = 'mine'; return d; }));
+  if (open) box.scrollTop = box.scrollHeight;
+}
+setInterval(renderChat, 5000);
+$('chat').addEventListener('click', () => {
+  const box = $('chat');
+  if (!box.classList.contains('open')) { box.classList.add('open'); renderChat(); }
+  $('actSheet').hidden = false; $('actBtn').setAttribute('aria-expanded', 'true');
+  $('sayIn').focus();
+});
+function closeSheet() { $('actSheet').hidden = true; $('actBtn').setAttribute('aria-expanded', 'false'); closeFriends(); $('chat').classList.remove('open'); renderChat(); }
 $('actBtn').addEventListener('click', () => {
   const open = $('actSheet').hidden;
   closeFriends();
@@ -1351,6 +1377,7 @@ function showHelp() {
     `Tap a tree to chop it. You carry the log until you deliver it. Trees regrow after ${R.regrowMs / 60000} minutes.`,
     `Tap the storehouse to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
+    `The workshop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared storehouse. Pick a flat spot away from roads, streams and other buildings.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
@@ -1486,7 +1513,7 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones].filter(Boolean), true);
+  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...buildings.filter(b => b.obj.userData.what === 'myhut').map(b => b.obj)].filter(Boolean), true);
   const h = hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
@@ -1518,6 +1545,7 @@ function onTapThing(ray, groundHit) {
   let o = h.object;
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
+  if (o.userData.what === 'myhut') { openHut(o.userData.hut); return true; }
   task = { kind: o.userData.what, at: o.userData.spot, near: 1.6 };
   player.walkTo(...task.at);
   return true;
@@ -1549,6 +1577,7 @@ function setBouquet(w, n) {
 async function doTask(tk) {
   if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
   if (tk.kind === 'waystone') return openPlaces();
+  if (tk.kind === 'workshop') return openShop();
   if (tk.kind === 'fishing') return startFishing(fishingSpots[0]);
   if (tk.kind === 'pick') {
     act(player, 'bow', 0.9, () => {
@@ -1574,8 +1603,10 @@ async function doTask(tk) {
     return;
   }
   if (tk.kind === 'chop') {
-    WORLD.sendAct('chop');
-    act(player, 'chop', 2.4, async () => {
+    const axe = WORLD.me.tools?.includes('axe'), secs = axe ? 1.2 : 2.4;
+    WORLD.sendAct('chop', { axe });
+    if (axe) holdTool(player, 'axe', secs);
+    act(player, 'chop', secs, async () => {
       const ok = await WORLD.chop(tk.tree);
       if (!ok) { toast('Someone was quicker, or this tree is still regrowing.'); return refreshHud(); }
       cutTree(tk.tree);
@@ -1631,6 +1662,7 @@ const GHOST_OK = new THREE.MeshBasicMaterial({ color: '#9fe07a', transparent: tr
 const GHOST_NO = new THREE.MeshBasicMaterial({ color: '#e0796a', transparent: true, opacity: 0.45, depthWrite: false });
 async function startPlacing() {
   if (placing || !player) return;
+  if (!WORLD.me.tools?.includes('hammer')) { toast(`You need a hammer to build. Buy one at the workshop (${RULES.tools.hammer.price} coins).`); return; }
   const g = await loadGLB('./assets/buildings/hut.json');
   g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
   scene.add(g);
@@ -1689,6 +1721,11 @@ async function constructHut(b) {
 async function raiseHut(st, b) {
   const bb = await placeBuilding(st);
   bb.obj.userData.what = null;
+  bb.id = st.id; bb.site = st;
+  if (b && (b.owner === WORLD.id || (!WORLD.online && b.owner == null))) {      // your own hut: tap it to manage
+    bb.obj.userData.what = 'myhut'; bb.obj.userData.hut = bb;
+    bb.obj.userData.spot = siteToIsland(st, 0.6, -3.2);
+  }
   const end = b?.doneAt ?? 0;
   if (end > Date.now()) {
     constructing.push({ obj: bb.obj, start: Date.now(), end });
@@ -1732,12 +1769,12 @@ function hookNetwork() {
   WORLD.on('act', (p) => {
     const w = peers.get(p.id);
     if (!w) return;
-    if (p.act === 'chop') act(w, 'chop', 2.4);
+    if (p.act === 'chop') { act(w, 'chop', p.axe ? 1.2 : 2.4); if (p.axe) holdTool(w, 'axe', 1.2); }
     if (p.act === 'drink') act(w, 'drink', 3.2);
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
-    if (p.act === 'say' && p.text) say(w, String(p.text).slice(0, 60));
+    if (p.act === 'say' && p.text) { say(w, String(p.text).slice(0, 60)); chatLine(w.name || 'friend', String(p.text).slice(0, 60)); }
     if (p.act === 'fish') setRod(w, true);
     if (p.act === 'stopfish') setRod(w, false);
     if (p.act === 'catch') { setRod(w, false); act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
@@ -1755,6 +1792,7 @@ function hookNetwork() {
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
   WORLD.on('building', (b) => constructHut(b));
+  WORLD.on('unbuilt', (id) => removeHut(id));
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
@@ -1819,19 +1857,28 @@ function stepGoal() {                       // where the current step happens: [
   const st = currentStep();
   if (!st || !player) return null;
   if (st.id === 'chop') {
-    if (WORLD.me.carrying) return storeObj ? [storeObj.position.x, -storeObj.position.z] : null;
+    if (WORLD.me.carrying) return storeObj ? [storeObj.position.x, -storeObj.position.z, 5.5] : null;
     let best = null, bd = 1e9;
-    for (const m of treeMeshes) for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y]; } }
-    return best;
+    for (const m of treeMeshes) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const top = m.geometry.boundingBox.max.y;
+      for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y, top * sl.scale[1] + 1.2]; } }
+    }
+    return best;                              // [x, y, height above the ground: just over the crown]
   }
-  if (st.id === 'deliver') return storeObj ? [storeObj.position.x, -storeObj.position.z] : null;
-  if (st.id === 'drink') { const v = barObj?.getWorldPosition(new THREE.Vector3()); return v ? [v.x, -v.z] : null; }
+  if (st.id === 'deliver') return storeObj ? [storeObj.position.x, -storeObj.position.z, 5.5] : null;
+  if (st.id === 'drink') {                  // outside: over the tavern door; inside: over the bar
+    const [lx, ly] = islandToLocal(tavernB.obj, player.x, player.y), fp = tavernB.fp;
+    const inside = lx > fp[0] && lx < fp[2] && ly > fp[1] && ly < fp[3];
+    if (!inside) { const [dx, dy] = localToIsland(tavernB.obj, -1.4, fp[1] - 0.6); return [dx, dy, 4.2]; }
+    const v = barObj?.getWorldPosition(new THREE.Vector3()); return v ? [v.x, -v.z, 2.4] : null;
+  }
   if (st.id === 'pick') {
     let best = null, bd = 1e9;
-    for (const m of flowerMeshes) for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y]; } }
+    for (const m of flowerMeshes) for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y, 1.6]; } }
     return best;
   }
-  if (st.id === 'friend') { const w = nearestFriend(); return w ? [w.x, w.y] : null; }
+  if (st.id === 'friend') { const w = nearestFriend(); return w ? [w.x, w.y, 3.0] : null; }
   return null;
 }
 let goalCache = null, goalT = 0;
@@ -1845,7 +1892,7 @@ $('stepsGo').addEventListener('click', () => {
   const st = currentStep();
   if (st?.id === 'friend' && !nearestFriend()) return invite();
   const g = stepGoal();
-  if (g) goTo(...g); else if (WORLD.me.carrying) toast('Take your wood to the storehouse first.');
+  if (g) goTo(g[0], g[1]); else if (WORLD.me.carrying) toast('Take your wood to the storehouse first.');
 });
 $('stepsHide').addEventListener('click', (e) => { e.stopPropagation(); $('steps').classList.add('mini'); });
 $('steps').addEventListener('click', () => { if ($('steps').classList.contains('mini')) $('steps').classList.remove('mini'); });
@@ -1910,11 +1957,119 @@ function pointersUpdate(dt) {
   goalMark.visible = !!g && !mini && camMode === 'follow';
   if (g && !mini) {
     const y = groundAt(g[0], g[1]);
-    goalMark.position.set(g[0], y + 3.2 + Math.sin(performance.now() / 300) * 0.25, -g[1]);
+    goalMark.position.set(g[0], y + (g[2] ?? 3.2) + Math.sin(performance.now() / 300) * 0.25, -g[1]);
     goalMark.rotation.y += dt * 1.5;
-    if (Math.hypot(g[0] - player.x, g[1] - player.y) > 4) edgeArrow('goal', goalMark.position, 'next step', true, () => goTo(...g));
+    if (Math.hypot(g[0] - player.x, g[1] - player.y) > 4) edgeArrow('goal', goalMark.position, 'next step', true, () => goTo(g[0], g[1]));
   }
   for (const el of edgeEls.values()) if (!el.dataset.seen) el.hidden = true;
+}
+
+// ---------------------------------------------------------------- workshop: an open shed where you buy tools
+let workshopObj = null;
+const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
+function axeGeom() { return mergeGeometries([paint(at(box(0.06, 0.75, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.05, 0.16, 0.24), 0, 0.3, 0.1), C.iron, 0.05)]); }
+function hammerGeom() { return mergeGeometries([paint(at(box(0.06, 0.6, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.12, 0.12, 0.3), 0, 0.28, 0), C.iron, 0.05)]); }
+function buildWorkshop(st) {
+  if (!st) return;
+  const g = new THREE.Group();
+  const P = [];
+  P.push(paint(at(box(5.4, 0.16, 3.8), 0, 0.08, 0), C.plank, 0.08));                            // floor
+  for (const [x, z, h] of [[-2.5, 1.7, 2.9], [2.5, 1.7, 2.9], [-2.5, -1.7, 2.3], [2.5, -1.7, 2.3]])
+    P.push(paint(at(box(0.2, h, 0.2), x, h / 2, z, 0, 0, (x > 0 ? -1 : 1) * 0.03), C.wood_dark, 0.05));
+  for (let i = 0; i < 7; i++) P.push(paint(at(box(0.8, 0.12, 4.5), -2.7 + i * 0.9, 2.66, 0, -0.16, 0, Math.sin(i * 2.1) * 0.02), i % 2 ? TERRA : TERRA_D, 0.06));   // roof
+  for (let i = 0; i < 6; i++) P.push(paint(at(box(0.84, 2.1, 0.1), -2.1 + i * 0.84, 1.15, -1.78, 0, 0, Math.sin(i * 1.3) * 0.02), C.plank, 0.1));             // back wall
+  P.push(paint(at(box(2.4, 0.12, 0.8), -1.1, 0.95, -1.15), C.wood_dark, 0.06));                // workbench
+  for (const [x, z] of [[-2.2, -1.45], [0, -1.45], [-2.2, -0.85], [0, -0.85]]) P.push(paint(at(box(0.1, 0.9, 0.1), x, 0.45, z), C.wood_dark));
+  P.push(paint(at(box(0.5, 0.45, 0.4), 1.6, 0.38, -0.2), C.rock_dark, 0.04));                  // anvil on a stump
+  P.push(paint(at(box(0.8, 0.22, 0.3), 1.6, 0.72, -0.2), C.iron, 0.04));
+  P.push(paint(at(box(0.3, 0.12, 0.25), 2.08, 0.78, -0.2), C.iron, 0.04));
+  P.push(paint(at(box(1.4, 0.7, 0.08), 0, 2.2, 1.95), C.plank, 0.06));                          // sign over the front
+  for (let i = 0; i < 3; i++) {                                                                   // tools on the back wall
+    P.push(at(axeGeom(), 0.6 + i * 0.45, 1.5, -1.66, 0, 0, 0.15));
+    P.push(at(hammerGeom(), -2.0 + i * 0.5, 1.55, -1.66, 0, 0, -0.12));
+  }
+  P.push(at(hammerGeom(), -0.4, 1.05, -1.0, Math.PI / 2, 0, 0.6));                              // a hammer on the bench
+  P.push(paint(at(box(0.12, 0.5, 0.12), 0.05, 2.2, 1.99), C.iron, 0.04), paint(at(box(0.45, 0.14, 0.14), 0.05, 2.38, 1.99), C.iron, 0.04));   // hammer mark on the sign
+  const m = new THREE.Mesh(mergeGeometries(P), SEE);
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  g.position.set(st.x, st.level, -st.y);
+  g.rotation.y = st.yaw + Math.PI;            // open side faces the tavern
+  scene.add(g);
+  g.userData.what = 'workshop';
+  g.userData.spot = siteToIsland(st, 0, 3.0);
+  workshopObj = g;
+  g.updateMatrixWorld(true);
+  for (const [lx, lz, r] of [[-2.5, 1.7, 0.3], [2.5, 1.7, 0.3], [-2.5, -1.7, 0.3], [2.5, -1.7, 0.3], [-1.1, -1.15, 0.6], [0, -1.15, 0.6], [1.6, -0.2, 0.5], [-2.1, -1.8, 0.4], [-1.0, -1.8, 0.4], [0.1, -1.8, 0.4], [1.2, -1.8, 0.4], [2.3, -1.8, 0.4]]) {
+    const v = new THREE.Vector3(lx, 0, lz).applyMatrix4(g.matrixWorld);
+    addObstacle(v.x, -v.z, r, 'prop');
+  }
+}
+function closeShop() { $('shopSheet').hidden = true; }
+function openShop() {
+  closeSheet(); closePlaces();
+  $('shopTitle').textContent = 'Workshop';
+  const list = $('shopList');
+  list.replaceChildren(...Object.entries(RULES.tools).map(([id, t]) => {
+    const li = document.createElement('li');
+    const owned = WORLD.me.tools?.includes(id);
+    li.append(`${t.name} · ${t.price} coins · ${t.what}`);
+    const b = document.createElement('button');
+    b.textContent = owned ? 'Yours' : 'Buy';
+    b.disabled = owned;
+    b.addEventListener('click', async () => {
+      const coins = await WORLD.buyTool(id);
+      if (coins == null) return toast(WORLD.me.coins < t.price ? `The ${t.name.toLowerCase()} costs ${t.price} coins. Chop and deliver wood to earn more.` : 'That didn\'t go through. Try again.');
+      act(player, 'cheer', 1.2);
+      WORLD.sendAct('say', { text: `Got a new ${t.name.toLowerCase()}!` });
+      say(player, `A new ${t.name.toLowerCase()}!`);
+      toast(`You bought the ${t.name.toLowerCase()}. ${t.what}.`);
+      refreshHud(); openShop();
+    });
+    li.append(b);
+    return li;
+  }));
+  $('shopSheet').hidden = false;
+}
+$('shopClose').addEventListener('click', closeShop);
+// your own hut: remove it (half the coins back)
+function openHut(bb) {
+  closeSheet(); closePlaces();
+  $('shopTitle').textContent = 'Your hut';
+  const li = document.createElement('li'), b = document.createElement('button');
+  li.append('Remove this hut? You get 15 coins back.');
+  b.textContent = 'Remove';
+  b.addEventListener('click', async () => {
+    if (b.textContent === 'Remove') { b.textContent = 'Yes, remove'; return; }
+    const coins = await WORLD.removeBuilding(bb.id);
+    closeShop();
+    if (coins == null) return toast('That didn\'t go through. Try again.');
+    removeHut(bb.id);
+    toast('Your hut is gone. +15 coins.');
+    refreshHud();
+  });
+  li.append(b);
+  $('shopList').replaceChildren(li);
+  $('shopSheet').hidden = false;
+}
+function removeHut(id) {
+  const i = buildings.findIndex(b => b.id === id);
+  if (i < 0) return;
+  const bb = buildings[i];
+  scene.remove(bb.obj);
+  buildings.splice(i, 1);
+  for (let k = smokers.length - 1; k >= 0; k--) if (smokers[k].obj === bb.obj) { smokers[k].puffs.forEach(p => scene.remove(p.m)); smokers.splice(k, 1); }
+  bb.obj.traverse(n => { const f = floors.indexOf(n); if (f >= 0) floors.splice(f, 1); });
+  removeObstacles(o => o[3] === 'wall:' + id);
+  const si = SITES.findIndex(st => st.id === id); if (si >= 0) SITES.splice(si, 1);
+  buildNav();
+}
+function holdTool(w, kind, secs) {            // show the tool in your hand for a while
+  if (!w.held) { w.held = {}; }
+  if (!w.held[kind]) { w.held[kind] = new THREE.Mesh(kind === 'axe' ? axeGeom() : hammerGeom(), MAT); (w.parts.arm_R || w.obj).add(w.held[kind]); w.held[kind].position.set(0, -0.6, 0.12); w.held[kind].rotation.x = 1.4; }
+  w.held[kind].visible = true;
+  clearTimeout(w.held[kind].timer);
+  w.held[kind].timer = setTimeout(() => { w.held[kind].visible = false; }, secs * 1000);
 }
 
 // ---------------------------------------------------------------- places: waystones you can walk or teleport to
@@ -1951,6 +2106,7 @@ function buildPlaces() {
   const T = tavernB.obj;
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
   if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
+  if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
   for (const b of bridges) addPlace('Bridge', ...freeSpot(b.x + Math.cos(b.rot * Math.PI / 180) * 7.5, b.y + Math.sin(b.rot * Math.PI / 180) * 7.5));
   for (const f of fishingSpots) addPlace('Fishing spot', f.sp.x - Math.cos(f.a) * 2.5, f.sp.y - Math.sin(f.a) * 2.5);
   for (const sp of L.spots || []) {
@@ -2368,6 +2524,29 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=marker/.test(location.search)) {               // test: the step marker over the nearest tree
+    goalT = 0; await run(0.2);
+    const g = goalCache, y = groundAt(g[0], g[1]);
+    camMode = 'free'; controls.target.set(g[0], y + 5, -g[1]);
+    camera.position.set(g[0] + 12, y + 7, -g[1] + 12); controls.update();
+    console.log('MARKER at height ' + g[2].toFixed(1)); window.__shot1 = true;
+    return;
+  }
+  if (/demo=shop/.test(location.search)) {                 // test: walk to the workshop, buy an axe and a hammer, chat
+    WORLD.me.coins = 40; refreshHud();
+    task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 }; player.walkTo(...task.at);
+    for (let t = 0; t < 40 && $('shopSheet').hidden; t++) await run(0.5);
+    const open = !$('shopSheet').hidden;
+    for (const b of [...$('shopList').querySelectorAll('button')]) { b.click(); await new Promise(r => setTimeout(r, 200)); }
+    await new Promise(r => setTimeout(r, 300));
+    console.log('SHOP open ' + open + ' coins ' + WORLD.me.coins + ' tools ' + JSON.stringify(WORLD.me.tools) + ' hud "' + $('coins').textContent + '"');
+    chatLine('Martin', 'Anyone at the tavern?'); speak('On my way!');
+    camMode = 'free';
+    const c = workshopObj.position;
+    controls.target.set(c.x, c.y + 1.2, c.z); camera.position.copy(c).add(new THREE.Vector3(...[Math.sin(workshopObj.rotation.y) * 9, 4.5, Math.cos(workshopObj.rotation.y) * 9])); controls.update();
+    window.__shot1 = true;
+    return;
+  }
   if (/demo=smoke/.test(location.search)) {
     console.log('SMOKE ' + smokers.length + ' ' + JSON.stringify(buildings.map(b => Object.keys(b.obj.userData))));
     const T = tavernB.obj, c = new THREE.Vector3(3.75, 8, -1.4).applyMatrix4(T.matrixWorld);
@@ -2572,7 +2751,7 @@ async function playTest() {
   player.walkTo(...task.at);
   await run(25);
   say('drink');
-  WORLD.village.wood = 12; WORLD.me.coins = 45;            // skip a few rounds of chopping for the build test
+  WORLD.village.wood = 12; WORLD.me.coins = 45; WORLD.me.tools = ['hammer'];            // skip a few rounds of chopping for the build test
   let spot = null;
   for (let r = 22; r < 70 && !spot; r += 4) for (let k = 0; k < 24 && !spot; k++) {
     const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
@@ -2588,6 +2767,11 @@ async function playTest() {
   controls.target.set(cx, st.level + 1.2, -cy);
   camera.position.set(cx + 14, st.level + 11, -cy + 16);
   controls.update();
+  await run(25);
+  const mine = buildings.find(b => b.obj.userData.what === 'myhut');
+  const before = buildings.length;
+  if (mine) { openHut(mine); const btn = $('shopList').querySelector('button'); btn.click(); btn.click(); await new Promise(r => setTimeout(r, 300)); }
+  say(`remove: mine ${!!mine}, buildings ${before} -> ${buildings.length}, coins ${WORLD.me.coins}`);
   console.log('PLAY ' + JSON.stringify(log));
 }
 async function friendsTest() {

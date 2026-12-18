@@ -96,7 +96,12 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Places with waystones: walk or teleport; the hidden cave unlocks when found
 - [x] Fishing on the platform: cast, bite, catch animation
 - [x] Live chimney smoke: light, translucent, drifting
-- [ ] Next UX ideas: labels on tappable things, sound, chat log
+- [x] Step marker floats above the tree crown (not inside it)
+- [x] Workshop with tools (axe, hammer), hammer needed to build
+- [x] Remove your own hut (15 coins back)
+- [x] Chat box with recent messages
+- [ ] Next UX ideas: labels on tappable things, sound
+- [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
 1. [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)

@@ -41,6 +41,10 @@
   .friends li .two button:last-child { background: #e9dcc4; }
   .friends .share { width: 100%; background: #e9dcc4; }
   @media (max-width: 520px) { #mood { display: none; } #seed { display: none; } }
+  .chat { position: fixed; left: 12px; top: calc(150px + env(safe-area-inset-top)); width: min(70vw, 300px); max-height: 30vh; overflow: auto; display: grid; gap: 3px; background: rgba(46, 42, 40, .55); color: #f6efe2; border-radius: 12px; padding: 7px 10px; font: 13px/1.3 system-ui, sans-serif; cursor: pointer; box-sizing: border-box; }
+  .chat b { color: #f2c14e; font-weight: 600; }
+  .chat .mine b { color: #bfe3a8; }
+  .chat.open { background: rgba(46, 42, 40, .85); max-height: 40vh; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
   .zoom .btn { width: 46px; height: 46px; font-size: 24px; font-weight: 700; }
@@ -95,6 +99,7 @@
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
 <div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
+<div class="chat" id="chat" hidden aria-live="polite" aria-label="Chat, tap to write"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="zoom"><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
 <button class="big" id="buildBtn" aria-label="Build a hut">Build a hut</button>
@@ -132,6 +137,11 @@
 <div class="sheet friends" id="placeSheet" hidden style="top: calc(60px + env(safe-area-inset-top)); bottom: auto">
   <b style="font:600 15px system-ui, sans-serif">Places</b>
   <ul id="placeList"></ul>
+</div>
+<div class="sheet friends" id="shopSheet" hidden>
+  <b id="shopTitle" style="font:600 15px system-ui, sans-serif">Workshop</b>
+  <ul id="shopList"></ul>
+  <button class="share" id="shopClose">Close</button>
 </div>
 <div id="fade" style="position:fixed;inset:0;background:#f6efe2;opacity:0;pointer-events:none;transition:opacity .28s"></div>
 <div id="edges"></div>

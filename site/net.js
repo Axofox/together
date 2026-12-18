@@ -8,7 +8,8 @@ import { createClient } from './vendor/supabase.js';
 
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
-export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9 };
+export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+  tools: { axe: { price: 8, name: 'Axe', what: 'Chop trees twice as fast' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a hut' } } };
 
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem('together.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -62,6 +63,8 @@ class OnlineWorld extends Emitter {
     const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: x, p_y: y });
     if (error) throw new Error(error.message);
     this.me = data[0];
+    const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
+    this.me.tools = t.data || [];
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => this.emit('peer', payload))
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
@@ -85,6 +88,9 @@ class OnlineWorld extends Emitter {
         if (this.buildings.some(b => b.id === r.id)) return;
         const b = { ...r, doneAt: Date.parse(r.done_at) };
         this.buildings.push(b); this.emit('building', b);
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
+        this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
       });
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
     await this.channel.track({ name: this.me.name, look: this.me.look, x, y });
@@ -113,6 +119,18 @@ class OnlineWorld extends Emitter {
     const { data, error } = await this.sb.rpc('deliver', { p_id: this.id, p_secret: this.secret });
     if (error || data == null) return null;
     this.me.coins = data; this.me.carrying = null;
+    return data;
+  }
+  async removeBuilding(bid) {
+    const { data, error } = await this.sb.rpc('remove_building', { p_id: this.id, p_secret: this.secret, p_building: bid });
+    if (error || data == null) return null;
+    this.me.coins = data; this.buildings = this.buildings.filter(b => b.id !== bid);
+    return data;
+  }
+  async buyTool(tool) {
+    const { data, error } = await this.sb.rpc('buy_tool', { p_id: this.id, p_secret: this.secret, p_tool: tool });
+    if (error || data == null) return null;
+    this.me.coins = data; this.me.tools = [...(this.me.tools || []), tool];
     return data;
   }
   async drink() {
@@ -150,7 +168,7 @@ class OfflineWorld extends Emitter {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null };
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, tools: old?.tools ?? [] };
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
     this.emit('count', 1);
@@ -178,6 +196,17 @@ class OfflineWorld extends Emitter {
     this.emit('village', this.village);
     return this.me.coins;
   }
+  async removeBuilding(bid) {
+    if (!this.buildings.some(b => b.id === bid)) return null;
+    this.buildings = this.buildings.filter(b => b.id !== bid); this.me.coins += 15; this.persist();
+    return this.me.coins;
+  }
+  async buyTool(tool) {
+    const t = RULES.tools[tool];
+    if (!t || this.me.coins < t.price || this.me.tools.includes(tool)) return null;
+    this.me.coins -= t.price; this.me.tools = [...this.me.tools, tool]; this.persist();
+    return this.me.coins;
+  }
   async drink() {
     if (this.me.coins < RULES.drink) return null;
     this.me.coins -= RULES.drink; this.persist();
@@ -187,7 +216,7 @@ class OfflineWorld extends Emitter {
     if (this.village.wood < RULES.hutWood) throw new Error(`The storehouse needs ${RULES.hutWood} wood`);
     if (this.me.coins < RULES.hutCoins) throw new Error(`You need ${RULES.hutCoins} coins`);
     this.me.coins -= RULES.hutCoins; this.village.wood -= RULES.hutWood;
-    const b = { id: rid(8), kind, x, y, yaw, doneAt: Date.now() + RULES.buildMs };
+    const b = { id: rid(8), owner: this.id, kind, x, y, yaw, doneAt: Date.now() + RULES.buildMs };
     this.buildings.push(b); this.persist();
     this.emit('village', this.village);
     return b;

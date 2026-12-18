@@ -125,3 +125,13 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 
 ## Proposal
 - Sell fish at the tavern for a coin or two, or cook them at the hearth.
+
+## Workshop, tools, your hut, chat (Decided)
+- The workshop (an open shed across from the storehouse) sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a hut). Bought once, kept forever (database: players.tools, function buy_tool).
+- Tap your own hut to remove it: you get 15 coins back (function remove_building). Friends see it disappear.
+- Chat: messages show in a small box for 25 s; tap the box to see the last 30 and write. Not saved.
+
+## Proposal
+- Districts: build huts along a named street with a street sign, so friends can find each other's homes.
+- More tools later: pickaxe (stones), saw (planks), fishing rod upgrade.
+- Accounts: see roadmap (Waiting on Tina).

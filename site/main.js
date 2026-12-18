@@ -134,7 +134,8 @@ addSurfaceNoise(SEE);
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const TOUCH = navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches;   // phones and iPads (iPad Safari says it's a Mac)
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.shadowMap.enabled = true;
@@ -175,7 +176,7 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };  
 
 const sun = new THREE.DirectionalLight('#fff0dc', 2.8);
 sun.castShadow = true;
-sun.shadow.mapSize.set(innerWidth > 900 ? 4096 : 2048, innerWidth > 900 ? 4096 : 2048);
+sun.shadow.mapSize.setScalar(innerWidth > 900 && !TOUCH ? 4096 : 2048);   // big tablets: still 2048, their GPUs run hot
 Object.assign(sun.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 20, far: 1100 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.05;   // small, so shadows start right at the feet (no floating look)
@@ -2250,19 +2251,20 @@ document.getElementById('island').addEventListener('click', islandView);
 // tap the ground to walk (a tap is a short press that barely moves; drags still turn the camera)
 const hint = document.getElementById('hint');
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-let press = null, touches = 0;
+let press = null;
+const fingers = new Set();          // pointers that are down right now (by id), so a lost event can't jam taps
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ color: '#fff4dc', transparent: true, opacity: 0, depthWrite: false }));
 scene.add(marker);
 renderer.domElement.addEventListener('pointerdown', e => {
-  touches++;
-  press = touches === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  if (e.isPrimary) fingers.clear();                // a fresh first finger: forget anything left over
+  fingers.add(e.pointerId);
+  press = fingers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
 });
 addEventListener('pointerup', e => {
-  if (e.target !== renderer.domElement && touches <= 1) { touches = Math.max(0, touches - 1); press = null; return; }
-  touches = Math.max(0, touches - 1);
-  if (!press || !player) return;
-  const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = performance.now() - press.t < 400;
+  const wasDown = fingers.delete(e.pointerId);
+  if (!press || !player || press.id !== e.pointerId || !wasDown || fingers.size) { if (!fingers.size) press = null; return; }
+  const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = e.timeStamp - press.t < 1500;  // a still finger is a tap, even when the device is busy drawing
   press = null;
   if (moved > 8 || !quick) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -2277,7 +2279,9 @@ addEventListener('pointerup', e => {
   marker.material.opacity = 0.9;
   hint.style.opacity = 0;
 });
-addEventListener('pointercancel', () => { touches = Math.max(0, touches - 1); press = null; });
+addEventListener('pointercancel', e => { fingers.delete(e.pointerId); press = null; });
+addEventListener('blur', () => { fingers.clear(); press = null; });
+document.addEventListener('visibilitychange', () => { fingers.clear(); press = null; });
 
 // keyboard on desktop: WASD or arrows, relative to the camera
 const keys = new Set();

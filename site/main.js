@@ -2685,7 +2685,8 @@ async function spawnPeople() {
 //         from behind while you walk and leave the screen alone
 // free:   the island overview, pan and zoom far out
 let camMode = 'free', lastTouch = -1e9;
-const FOLLOW = { dist: () => (innerWidth < innerHeight ? 14 : 11), elev: 0.6 };   // elev: radians above the horizon
+const LOOK_UP = new THREE.Vector3(0, 1.1, 0);   // aim a bit above the head: you sit lower in the frame, more island ahead
+const FOLLOW = { dist: () => (innerWidth < innerHeight ? 10.5 : 8.5), elev: 0.3 };   // low and close behind you, looking out at the island (elev: radians above the horizon)
 function headOf(p) { return new THREE.Vector3(p.obj.position.x, p.obj.position.y + 1.1, p.obj.position.z); }
 function playerView() {
   if (!player) return;
@@ -2695,8 +2696,8 @@ function playerView() {
   controls.minDistance = 4;
   controls.maxDistance = 45;
   controls.minPolarAngle = 0.3;
-  controls.maxPolarAngle = 1.3;
-  const t = headOf(player);
+  controls.maxPolarAngle = 1.42;
+  const t = headOf(player).add(LOOK_UP);
   const back = player.yaw + Math.PI, e = FOLLOW.elev, d = FOLLOW.dist();
   controls.target.copy(t);
   camera.position.set(t.x + Math.sin(back) * Math.cos(e) * d, t.y + Math.sin(e) * d, t.z + Math.cos(back) * Math.cos(e) * d);
@@ -2715,7 +2716,7 @@ const focus = () => (watching && [...peers.values()].includes(watching) ? watchi
 function followCamera(dt) {
   if (camMode !== 'follow' || !player) return;
   const F = focus();
-  const want = headOf(F);
+  const want = headOf(F).add(LOOK_UP);
   const step = new THREE.Vector3().subVectors(want, controls.target).multiplyScalar(1 - Math.exp(-dt * 9));
   controls.target.add(step);
   camera.position.add(step);                     // keep the same angle and distance: no jumps, no drift
@@ -2726,7 +2727,7 @@ function followCamera(dt) {
     const behind = F.yaw + Math.PI;
     let dA = Math.atan2(Math.sin(behind - sph.theta), Math.cos(behind - sph.theta));
     sph.theta += dA * (1 - Math.exp(-dt * (driving ? 5 : 0.9)));     // keys: locked behind, like Second Life
-    if (driving) sph.phi += (1.05 - sph.phi) * (1 - Math.exp(-dt * 2));  // a lower, over-the-shoulder view
+    if (driving) sph.phi += (Math.PI / 2 - FOLLOW.elev - sph.phi) * (1 - Math.exp(-dt * 2));  // keys: settle into the usual low view
     camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(sph));
   }
 }
@@ -2759,7 +2760,7 @@ document.getElementById('zoomIn').addEventListener('click', () => zoomBy(0.75));
 document.getElementById('zoomOut').addEventListener('click', () => zoomBy(1.33));
 document.getElementById('reset').addEventListener('click', playerView);
 // quick zoom: near, mid, far (one tap each)
-const ZOOMS = [['Near', 6], ['Mid', null], ['Far', 30]];
+const ZOOMS = [['Near', 5], ['Mid', null], ['Far', 26]];
 let zoomI = 1;
 $('zoomPick').addEventListener('click', () => {
   zoomI = (zoomI + 1) % ZOOMS.length;

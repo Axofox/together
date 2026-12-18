@@ -128,6 +128,7 @@ Work and businesses
 Nature
 - [ ] If trees get scarce, seeds appear around the island; pick them up and plant trees to bring nature back
 - [ ] Weather: rain, snow, wind
+- [ ] Seasons, and with each change of season a giant passes by: so big you only see its legs, the rest hidden in the clouds. Each step shakes the ground (camera shake, rumble), and it walks off into the sea
 Look and feel
 - [x] Build everything the way it is built in real life: no parts overlapping or floating, joints that make sense; improve the Blender skills and options for that
 - [x] Textures: a bit of dirt and material variation so it feels more real, still storybook

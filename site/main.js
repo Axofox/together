@@ -9,7 +9,7 @@ import { loadWorld, RULES } from './net.js';
 
 const PAL = {
   sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
-  meadow: '#86a851', pine: '#3f7a3c', pine_dark: '#2f5f33', leaf: '#a3bb3a', leaf_olive: '#6e8f3a',
+  meadow: '#86a851', pine: '#3f7a3c', pine_dark: '#2f5f33', leaf: '#a3bb3a', leaf_olive: '#6e8f3a', leaf_sage: '#8fae6f', leaf_gold: '#c2b25a',
   trunk: '#6a4a33', rock: '#aeadab', rock_dark: '#82817f', moss: '#4f7a36',
   hill1: '#7d8a52', hill2: '#9a9378', hill3: '#a9a59a', hill4: '#c9c6bd',
   path: '#c9ad7c', water: '#8fb2d6', plank: '#b88a5a', wood_dark: '#6e4a30', iron: '#55595e',
@@ -426,22 +426,31 @@ function ribbon(pts0, width, color, lift, jitter = 0.04) {
 }
 
 // ---------------------------------------------------------------- props (instanced)
+// Trees are tall next to people and houses (about 8 to 12 m): slim trunks,
+// stacked cones for conifers, faceted teardrop crowns for leafy trees.
 function pineGeom() {
-  const parts = [paint(at(new THREE.CylinderGeometry(0.16, 0.22, 2.2, 5), 0, 1.1, 0), C.trunk)];
-  let y = 1.5;
-  for (let i = 0; i < 3; i++) {
-    const k = 1 - i * 0.24;
-    const h = 2.6 * k;
-    parts.push(paint(at(new THREE.ConeGeometry(1.75 * k, h, 7, 1), 0, y + h / 2, 0, rr(-0.06, 0.06), rr(0, 1), rr(-0.06, 0.06)),
+  const parts = [paint(at(new THREE.CylinderGeometry(0.16, 0.26, 2.8, 6), 0, 1.4, 0), C.trunk)];
+  let y = 1.9;
+  for (let i = 0; i < 4; i++) {
+    const k = 1 - i * 0.2;
+    const h = 3.3 * k;
+    parts.push(paint(at(new THREE.ConeGeometry(1.75 * k, h, 7, 1), 0, y + h / 2, 0, rr(-0.05, 0.05), rr(0, 1), rr(-0.05, 0.05)),
       i === 0 ? C.pine_dark : C.pine, 0.07));
-    y += h * 0.6;
+    y += h * 0.58;
   }
   return mergeGeometries(parts);
 }
 function roundTreeGeom(col) {
-  const parts = [paint(at(new THREE.CylinderGeometry(0.14, 0.24, 2.6, 5), 0, 1.3, 0), C.trunk)];
-  parts.push(paint(at(new THREE.IcosahedronGeometry(1.7, 0), 0, 3.4, 0, rr(0, 1), rr(0, 1), 0), col, 0.07));
-  parts.push(paint(at(new THREE.IcosahedronGeometry(1.2, 0), 0.9, 2.9, 0.4, rr(0, 1), 0, rr(0, 1)), col, 0.07));
+  const parts = [paint(at(new THREE.CylinderGeometry(0.15, 0.26, 3.6, 6), 0, 1.8, 0), C.trunk)];
+  parts.push(paint(at(new THREE.BoxGeometry(0.1, 1.2, 0.1), 0.35, 2.6, 0, 0, 0, -0.6), C.trunk));
+  const crown = new THREE.IcosahedronGeometry(1.75, 1);
+  crown.scale(1, 1.75, 1);
+  parts.push(paint(at(crown, 0, 6.2, 0, 0, rr(0, 1), 0), col, 0.07));
+  if (rand() < 0.5) {
+    const small = new THREE.IcosahedronGeometry(1.0, 1);
+    small.scale(1, 1.5, 1);
+    parts.push(paint(at(small, 1.35, 4.9, 0.3, 0, rr(0, 1), 0), col, 0.07));
+  }
   return mergeGeometries(parts);
 }
 function rockGeom() {
@@ -487,12 +496,13 @@ function buildTrees() {
   const pines = L.trees.filter(t => t[2] === 'pine');
   const rounds = L.trees.filter(t => t[2] !== 'pine');
   const place = ([x, y]) => {
-    const s = rr(0.8, 1.35);
-    return { x, y, scale: [s, s * rr(0.9, 1.15), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
+    const s = rr(0.85, 1.25);
+    return { x, y, scale: [s, s * rr(0.95, 1.2), s], rotY: rr(0, 6.28), shade: rr(0.88, 1.1), foot: 0.2 };
   };
   treeMeshes.push(instance(pineGeom(), pines, place));
-  treeMeshes.push(instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3), place));
-  treeMeshes.push(instance(roundTreeGeom(C.leaf_olive), rounds.filter((_, i) => !(i % 3)), place));
+  treeMeshes.push(instance(roundTreeGeom(C.leaf_sage), rounds.filter((_, i) => i % 3 === 0), place));
+  treeMeshes.push(instance(roundTreeGeom(C.leaf), rounds.filter((_, i) => i % 3 === 1), place));
+  treeMeshes.push(instance(roundTreeGeom(C.leaf_gold), rounds.filter((_, i) => i % 3 === 2), place));
   for (const mesh of treeMeshes) mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
 }
 
@@ -1563,7 +1573,7 @@ spawnPeople().then(() => {
     const [cx, cy] = siteToIsland(st, 0, 0);
     controls.target.set(cx, st.level + 1.5, -cy);
     const a = st.yaw + 2.3;                                  // from the front, a bit to the side
-    camera.position.set(cx + Math.sin(a) * 24, st.level + 7, -cy + Math.cos(a) * 24);
+    camera.position.set(cx + Math.sin(a) * 19, st.level + 13, -cy + Math.cos(a) * 19);
     controls.update();
     player.x += 1000;                                        // keep the player out of the shot
     return;

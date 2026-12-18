@@ -12,6 +12,7 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 ### Style
 - [x] Style lock v1 (`style/STYLE.md`): faceted low poly world, blocky villagers, palette, budgets
 - [x] Look v2: four light moods (golden default, day, dusk, night), gradient sky, depth of field, hand-made surface shader, glowing lanterns and windows
+- [x] Style lock v3: whimsical crooked cottages (swooping roofs, arches, stone bases, leaning chimneys with smoke) and tall trees (8 to 12 m)
 - [x] "Standing on the ground" rule: levelled building sites, real footings, nothing floats
 - [x] Three skills: modeling, texturing, lighting (in `.claude/skills/` and saved to Tina's account)
 

@@ -27,7 +27,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 - [ ] Quarry spot: rock face with "break" marker
 - [x] Stone block pile (`assets/props/stone_pile.glb`)
 - [ ] Tools held in hand: axe, pickaxe, hammer, bucket, fishing rod, broom, basket
-- [ ] Shared storehouse (where everyone delivers materials)
+- [x] Shared storehouse: open shed, swooping plank roof, firewood inside (`assets/props/storehouse.glb`)
 
 ## 3. Characters (P1)
 
@@ -40,7 +40,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 
 ## 4. Tavern (P1)
 
-- [x] Tavern: half-timbered, 9 x 7 m, open door, lit windows, tiled roof, chimney, hanging sign; roof lifts off when you walk in (`assets/buildings/tavern.glb`)
+- [x] Tavern (cottage style v3): cream plaster on stone, arched windows, stone-arched door, dormer, swooping tile roof, leaning chimney with smoke, wall lantern, 9 x 7 m, open door, lit windows, tiled roof, chimney, hanging sign; roof lifts off when you walk in (`assets/buildings/tavern.glb`)
 - [x] Bar counter with tap barrel and mugs (`assets/props/bar_counter.glb`)
 - [x] Table with two benches, mugs, candle, bread (`assets/props/tavern_table.glb`)
 - [ ] Interior kit: stools, barrels on rack, hearth with fire, mugs, plates, candles
@@ -65,7 +65,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 
 Each level: exterior plus a one-room interior from the shared kit.
 
-- [x] Level 1 Hut: wattle-and-daub walls, thatched roof, open door, straw bed (`assets/buildings/hut.glb`), [ ] mud yard
+- [x] Level 1 Hut (cottage style v3): crooked daub walls on stone, thick swooping thatch, arched window and door, stubby chimney, straw bed (`assets/buildings/hut.glb`), [ ] mud yard
 - [ ] Level 2 Cottage: wooden walls, straw roof, small garden
 - [ ] Level 3 Timber house: half-timbered, tiled roof
 - [ ] Level 4 Stone house: stone walls, slate roof, chimney

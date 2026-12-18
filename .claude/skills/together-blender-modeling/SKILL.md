@@ -30,6 +30,14 @@ Builds assets for the Together game in the locked style: faceted low poly world,
 - Parts must not poke through each other in visible places, unless the overlap is the style (stacked boards, beard over chin).
 - Use a seed per asset so it rebuilds the same every time. Variants use different seeds.
 
+## Buildings (cottage style, v3)
+
+- Use the parts in `tools/lowpoly.py`: `plaster_wall`, `stone_base`, `arch_window`, `arch_door`, `swoop_roof`, `gable_ends`, `chimney`, `wall_lantern`, then `wonk()` on both the shell and the roof with the same values.
+- A building is an empty with `shell` and `roof` and the custom properties `walls`, `footprint`, `door` (see `tavern()` and `hut()`), so the game gets collisions, a floor and a lifting roof.
+- The roof dominates: steep (rise about 0.9 to 1.1 of half the depth), big overhang, chunky tiles 6 to 8 per row (thatch: 1 thick rounded bolster per row). Check from above that no gable or wall pokes through the tiles.
+- Windows go through the wall (visible inside and out); doors are real openings, and the wall data leaves them out.
+- Every building is an original design inspired by the references, never a copy of one.
+
 ## Characters
 
 - `lp.person(name, loc, rot_z, seed, **look)` builds an empty with `body`, `head`, `arm_L`, `arm_R`, `leg_L`, `leg_R`. Pivots sit at the hips, shoulders and neck, and the character faces -Y.

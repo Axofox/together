@@ -1,9 +1,9 @@
-# Together: style lock (v2, 2026-12-18: light and surface rework)
+# Together: style lock (v3, 2026-12-18: whimsical cottages, tall trees)
 
 This is the locked look. Every asset follows it. Change it only on purpose, and then update this file and the skills.
 
-References: `style/references/world-diorama.png` (world, nature), `style/references/characters-blocky.png` (people), and for light and surface `light-dusk-island.jpg`, `light-soft-lake.jpg`, `light-night-glow.jpg`.
-Proof renders: `renders/look_golden.png`, `renders/look_night.png` (v2 light), `renders/characters_test.png`.
+References: `style/references/world-diorama.png` (world, nature), `style/references/characters-blocky.png` (people), for light and surface `light-dusk-island.jpg`, `light-soft-lake.jpg`, `light-night-glow.jpg`, and for buildings `cottage-whimsy.png` (mood and building language only: every building is our own design).
+Proof renders: `renders/cottage_golden.png`, `renders/cottage_night.png` (v3 buildings and trees), `renders/look_golden.png`, `renders/look_night.png` (v2 light), `renders/characters_test.png`.
 
 ## Originality (Decided)
 
@@ -13,18 +13,19 @@ Proof renders: `renders/look_golden.png`, `renders/look_night.png` (v2 light), `
 
 ## In one line
 
-Faceted low poly world plus chunky blocky people, matte hand-painted colours, golden-hour light with soft sky-tinted shadows and a miniature depth of field. Cosy and slightly toy-like.
+Faceted low poly world with whimsical, slightly crooked cottages and tall trees, chunky blocky people, matte hand-painted colours, golden-hour light with soft sky-tinted shadows and a miniature depth of field. Cosy and slightly toy-like.
 
 ## Shapes
 
 | Thing | Rule |
 |---|---|
 | Nature (trees, bushes, rocks) | Faceted: icospheres (subdiv 1, max 2), 5 to 8 sided cones and cylinders. Slight random wobble so nothing is perfectly regular. |
-| Pines | Thin trunk, 2 to 4 stacked cones, each slightly twisted and tilted. |
-| Leafy trees | Thin trunk, 2 to 3 overlapping faceted balls. |
+| Pines | Tall (8 to 12 m): slim trunk, 4 stacked cones, each slightly twisted and tilted. |
+| Leafy trees | Tall (7 to 10 m): slim trunk, a faceted teardrop crown (icosphere stretched upward), sometimes a smaller second crown. Sage, green or gold. |
 | Rocks and cliffs | Chunky blocks or faceted lumps, slightly tilted, grass on every flat top. Cliffs are wide masses, not towers. |
 | Ground | Diorama slab: green top, darker green sides. Earth sides only where the ground is cut (paths, fields). |
-| Buildings and props | Boxes with a small chamfer (bevel 0.01 to 0.03, 1 segment). Built like the real thing, simplified: boards, beams, frames as separate boxes. |
+| Buildings | Whimsical cottage language: thick cream plaster walls on a rough stone base, chunky timber corner posts, arched glowing windows with wood frames, doors under a stone arch, a steep swooping roof of chunky crooked tiles (or thick thatch) with big overhangs, a sagging ridge that kicks up at the ends, dormers, a leaning stone chimney with faceted smoke, a lantern by the door. The whole building leans and twists a little (`wonk`). The roof dominates the house. |
+| Props | Boxes with a chamfer (bevel 0.02 to 0.05). Built like the real thing, simplified: boards, beams, frames as separate boxes. |
 | People | Boxes only. Head is about a third of body height. Mitten hands, stubby legs, square nose, rectangle eyes, thick brows, chunky beards. |
 | Never | Smooth shading, subdivision surfaces, round smooth spheres, realistic proportions, thin fiddly details smaller than about 3 cm. |
 

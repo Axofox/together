@@ -51,7 +51,8 @@ PALETTE = {
     "straw": "#d8bd6a", "plaster": "#e8dcc2", "roof_red": "#a0503c",
     "roof_slate": "#5d6470", "metal": "#8d9196", "iron": "#55595e",
     "gold": "#e2b23c", "cloth_awning": "#c45a4a",
-    "flame": "#ffb347", "window_glow": "#ffc46b",
+    "flame": "#ffb347", "window_glow": "#ffc46b", "ember": "#ff7a2e",
+    "wattle": "#9c7a52", "daub": "#c9b28a", "thatch": "#c9a558", "stone_dark": "#8f877a",
     # scene
     "backdrop": "#7a7378",
 }
@@ -262,6 +263,19 @@ class Prop:
                 v.co.z = -0.35 * r * scale[2]
         self._xform(bm, loc, rot)
         return self._finish(bm, col, jitter, top, top_min, 0.0, glow)
+
+    def extrude(self, pts_xz, depth, loc=(0, 0, 0), rot=(0, 0, 0), col="plaster", jitter=0.04, glow=False):
+        """Flat polygon drawn in the XZ plane (x across, z up), extruded along Y by depth.
+        Use for gable triangles and other non-box shapes."""
+        bm = bmesh.new()
+        vs = [bm.verts.new((x, -depth / 2, z)) for x, z in pts_xz]
+        f = bm.faces.new(vs)
+        ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+        moved = [e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, vec=(0, depth, 0), verts=moved)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        self._xform(bm, loc, rot)
+        return self._finish(bm, col, jitter, None, 0.7, 0.0, glow)
 
     # -- output ----------------------------------------------------------------
     def build(self, loc=(0, 0, 0), pivot=None, parent=None, rot_z=0.0, ground_shade=0.22):
@@ -688,7 +702,8 @@ def export_glb(path, objects=None):
                 if m and m.name == "TogetherFlat":
                     o.data.materials[i] = game
                     swapped.append((o, i, m))
-    opts = dict(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True)
+    opts = dict(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+                export_extras=True)
     try:  # exactly one colour set (COLOR_0) per mesh
         bpy.ops.export_scene.gltf(**opts, export_vertex_color="MATERIAL", export_all_vertex_colors=False)
     except TypeError:
@@ -866,3 +881,246 @@ def lantern_post(loc=(0, 0, 0), seed=0, h=2.3):
         for dy in (-0.09, 0.09):
             p.box((0.025, 0.025, 0.3), (lx + dx, dy, lz), col="iron", jitter=0)
     return p.build(loc, rot_z=r.uniform(-20, 20))
+
+
+# ---------------------------------------------------------------------------
+# Buildings. Each building is an empty with two parts: "shell" (floor, walls,
+# door, windows, everything you see from inside) and "roof" (roof, gables,
+# chimney top), so the game can hide the roof when you walk in.
+# The empty carries game data as custom properties (exported as glTF extras):
+#   walls: JSON list of solid wall segments [x1, y1, x2, y2] (door gaps left out)
+#   footprint: [x0, y0, x1, y1] inside area, door: [x, y]   (all local metres)
+# ---------------------------------------------------------------------------
+import json as _json  # noqa: E402
+
+
+def _wbox(p, axis, fixed, u, v, z, size_u, size_v, size_z, **kw):
+    """Box in wall coordinates: u along the wall, v across it, z up."""
+    if axis == "x":
+        p.box((size_u, size_v, size_z), (u, fixed + v, z), **kw)
+    else:
+        p.box((size_v, size_u, size_z), (fixed + v, u, z), **kw)
+
+
+def timber_wall(p, axis, fixed, a0, a1, z0, h, openings=(), outward=1, plaster="plaster", beam="wood_dark"):
+    """Half-timbered wall from a0 to a1 along axis, at fixed. openings: list of dicts
+    {c: centre along the wall, w: width, b: bottom (above z0), t: top, kind: door|window}.
+    Posts at both ends, at every opening edge and about every 1.8 m; plaster panels
+    between them; sill, mid rail and top plate; a brace at each end."""
+    r = p.rng
+    th = 0.24
+    edges = sorted({a0, a1, *[o["c"] - o["w"] / 2 for o in openings], *[o["c"] + o["w"] / 2 for o in openings]})
+    posts = set(edges)
+    for k in range(len(edges) - 1):  # extra posts on long blank stretches
+        e0, e1 = edges[k], edges[k + 1]
+        n = int((e1 - e0) / 1.8)
+        for i in range(1, n + 1):
+            if not any(abs(e0 + (e1 - e0) * i / (n + 1) - q) < 0.4 for q in posts):
+                posts.add(e0 + (e1 - e0) * i / (n + 1))
+    posts = sorted(posts)
+    for u in posts:
+        _wbox(p, axis, fixed, u, 0, z0 + h / 2, 0.2, th + 0.04, h, col=beam, bevel=0.01)
+    L_ = a1 - a0
+    _wbox(p, axis, fixed, (a0 + a1) / 2, 0, z0 + 0.08, L_ + 0.1, th + 0.06, 0.16, col=beam)        # sill
+    _wbox(p, axis, fixed, (a0 + a1) / 2, 0, z0 + h - 0.08, L_ + 0.25, th + 0.06, 0.16, col=beam)   # top plate
+    for i in range(len(posts) - 1):
+        u0, u1 = posts[i], posts[i + 1]
+        mid, wid = (u0 + u1) / 2, u1 - u0 - 0.2
+        if wid <= 0.02:
+            continue
+        op = next((o for o in openings if o["c"] - o["w"] / 2 - 0.01 <= mid <= o["c"] + o["w"] / 2 + 0.01), None)
+        spans = [(0.16, h - 0.16)]
+        if op:
+            spans = [(0.16, op["b"]), (op["t"], h - 0.16)] if op["b"] > 0.17 else [(op["t"], h - 0.16)]
+        for zb, zt in spans:
+            if zt - zb < 0.04:
+                continue
+            _wbox(p, axis, fixed, mid, 0, z0 + (zb + zt) / 2, wid + 0.02, th - 0.06, zt - zb,
+                  col=plaster, jitter=0.05)
+        if op:
+            _wbox(p, axis, fixed, mid, 0, z0 + op["t"] + 0.07, wid + 0.25, th + 0.05, 0.14, col=beam)   # lintel
+            if op["kind"] == "window":
+                _wbox(p, axis, fixed, mid, 0, z0 + op["b"] - 0.04, wid + 0.3, th + 0.16, 0.08, col=beam)  # sill
+                _wbox(p, axis, fixed, mid, 0, z0 + (op["b"] + op["t"]) / 2, wid, 0.04, op["t"] - op["b"],
+                      col="window_glow", glow=True, jitter=0.02)
+                for sgn in (-1, 1):  # window cross on both faces
+                    _wbox(p, axis, fixed, mid, sgn * 0.035, z0 + (op["b"] + op["t"]) / 2, 0.06, 0.04,
+                          op["t"] - op["b"], col=beam, jitter=0)
+                    _wbox(p, axis, fixed, mid, sgn * 0.035, z0 + (op["b"] + op["t"]) / 2, wid, 0.04, 0.06,
+                          col=beam, jitter=0)
+        elif wid > 0.9 and r.random() < 0.6:  # mid rail on plain panels, half-timber look
+            _wbox(p, axis, fixed, mid, 0, z0 + h * 0.48, wid, th + 0.02, 0.12, col=beam)
+    for end, sgn in ((a0, 1), (a1, -1)):  # corner braces
+        ang = 38 * sgn
+        if axis == "x":
+            p.box((0.12, th + 0.03, 1.35), (end + sgn * 0.55, fixed, z0 + 0.75), rot=(0, ang, 0), col=beam)
+        else:
+            p.box((th + 0.03, 0.12, 1.35), (fixed, end + sgn * 0.55, z0 + 0.75), rot=(-ang, 0, 0), col=beam)
+
+
+def _solid_spans(a0, a1, openings):
+    """Wall pieces you can't walk through: the wall minus its door openings."""
+    cuts = sorted((o["c"] - o["w"] / 2, o["c"] + o["w"] / 2) for o in openings if o["kind"] == "door")
+    out, cur = [], a0
+    for c0, c1 in cuts:
+        out.append((cur, c0))
+        cur = c1
+    out.append((cur, a1))
+    return [(x0, x1) for x0, x1 in out if x1 - x0 > 0.05]
+
+
+def tile_roof(p, W, D, z_eave, rise, over=0.45, col="roof_red", row=0.36):
+    """Gable roof along X: rows of overlapping boards on both slopes, plus a ridge cap."""
+    r = p.rng
+    half = D / 2 + over
+    ang = math.degrees(math.atan2(rise, D / 2))
+    slope = math.hypot(half, rise * half / (D / 2))
+    n = int(slope / row) + 1
+    for side in (-1, 1):
+        for k in range(n):
+            t = (k + 0.5) / n
+            y = side * half * (1 - t)
+            z = z_eave - rise * over / (D / 2) + (rise + rise * over / (D / 2)) * t
+            segs = r.choice((3, 4))
+            for sidx in range(segs):
+                seg_w = (W + 2 * over) / segs
+                x = -W / 2 - over + seg_w * (sidx + 0.5) + (r.uniform(-0.08, 0.08) if k % 2 else 0)
+                p.box((seg_w + 0.04, row * 1.35, 0.07), (x, y, z + 0.05),
+                      rot=(-side * ang + r.uniform(-1.5, 1.5), 0, r.uniform(-0.8, 0.8)), col=col, jitter=0.09)
+    p.box((W + 2 * over + 0.1, 0.34, 0.16), (0, 0, z_eave + rise + 0.07), col="wood_dark", bevel=0.02)
+
+
+def tavern(name="tavern", loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """Two-storey-looking timber tavern, 9 x 7 m inside, door at the front (-Y),
+    lit windows, a stone plinth, tiled gable roof, chimney and a hanging sign."""
+    W, D, H, z0 = 9.0, 7.0, 2.9, 0.06
+    root = empty(name, loc)
+    root.rotation_euler.z = math.radians(rot_z)
+    walls_def = [  # axis, fixed, a0, a1, openings
+        ("x", -D / 2, -W / 2, W / 2, [dict(c=-1.2, w=1.8, b=0.0, t=2.3, kind="door"),
+                                      dict(c=2.3, w=1.3, b=0.95, t=1.95, kind="window")]),
+        ("x", D / 2, -W / 2, W / 2, [dict(c=-2.4, w=1.3, b=0.95, t=1.95, kind="window"),
+                                     dict(c=1.6, w=1.3, b=0.95, t=1.95, kind="window")]),
+        ("y", -W / 2, -D / 2, D / 2, [dict(c=0.0, w=1.3, b=0.95, t=1.95, kind="window")]),
+        ("y", W / 2, -D / 2, D / 2, []),
+    ]
+    p = Prop("shell", seed)
+    r = p.rng
+    for i in range(int(W / 0.32)):  # plank floor
+        p.box((0.31, D, 0.06), (-W / 2 + 0.16 + i * 0.32, 0, z0 - 0.03), col="plank", jitter=0.08)
+    for (axis, fixed, a0, a1, ops) in walls_def:  # stone plinth under the walls, deep enough for slopes
+        for a, b in _solid_spans(a0 - 0.15, a1 + 0.15, ops):
+            _wbox(p, axis, fixed, (a + b) / 2, 0, -0.32, b - a, 0.42, 0.7, col="stone", bevel=0.02, jitter=0.07)
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        timber_wall(p, axis, fixed, a0, a1, z0 + 0.04, H, ops)
+    # door leaf, swung open inward
+    hx = -1.2 - 0.9
+    for k in range(5):
+        p.box((0.06, 0.34, 2.2), (hx + 0.1, -D / 2 + 0.2 + k * 0.33, z0 + 1.12), col="plank", jitter=0.08)
+    for zz in (0.5, 1.8):
+        p.box((0.08, 1.6, 0.1), (hx + 0.17, -D / 2 + 0.85, z0 + zz), col="wood_dark")
+    p.box((0.4, 0.5, 0.18), (-1.2, -D / 2 - 0.45, -0.05), col="stone", bevel=0.02)      # door step
+    # hanging sign
+    p.box((0.08, 0.9, 0.1), (-2.55, -D / 2 - 0.45, 2.55), col="wood_dark")
+    p.box((0.05, 0.62, 0.48), (-2.55, -D / 2 - 0.62, 2.12), col="plank", bevel=0.01, jitter=0.06)
+    p.cyl(0.11, 0.22, (-2.55, -D / 2 - 0.66, 2.1), rot=(0, 90, 0), col="mustard", segments=7)   # painted mug
+    p.box((0.04, 0.05, 0.1), (-2.55, -D / 2 - 0.66, 2.1 - 0.0), col="mustard")
+    p.build(parent=root, pivot=(0, 0, 0))
+    # roof part
+    q = Prop("roof", seed + 1)
+    rise = 2.5
+    q.extrude([(-D / 2 - 0.02, 0), (D / 2 + 0.02, 0), (0, rise)], 0.24, loc=(-W / 2, 0, z0 + H), rot=(0, 0, 90),
+              col="plaster")  # gable ends (triangle in the YZ plane)
+    q.extrude([(-D / 2 - 0.02, 0), (D / 2 + 0.02, 0), (0, rise)], 0.24, loc=(W / 2, 0, z0 + H), rot=(0, 0, 90),
+              col="plaster")
+    for x in (-W / 2 - 0.01, W / 2 + 0.01):  # gable timbers
+        q.box((0.22, 0.2, rise), (x, 0, z0 + H + rise / 2), col="wood_dark")
+        q.box((0.22, D * 0.8, 0.14), (x, 0, z0 + H + 0.6), col="wood_dark")
+    tile_roof(q, W, D, z0 + H, rise)
+    cx, cy = W / 2 - 1.0, 1.2  # chimney rising through the back slope
+    for k in range(9):
+        q.box((0.95, 0.95, 0.4), (cx + r.uniform(-.02, .02), cy, z0 + H + 0.2 + k * 0.38), col="stone", bevel=0.03,
+              jitter=0.08)
+    q.box((1.15, 1.15, 0.16), (cx, cy, z0 + H + 3.6), col="stone_dark", bevel=0.02)
+    q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
+    walls = []
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        for a, b in _solid_spans(a0, a1, ops):
+            walls.append([a, fixed, b, fixed] if axis == "x" else [fixed, a, fixed, b])
+    root["walls"] = _json.dumps(walls)
+    root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
+    root["door"] = _json.dumps([-1.2, -D / 2])
+    return root
+
+
+def hut(name="hut", loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """House level 1: small wattle-and-daub hut, 4.2 x 3.6 m, straw roof, open door."""
+    W, D, H, z0 = 4.2, 3.6, 2.0, 0.04
+    root = empty(name, loc)
+    root.rotation_euler.z = math.radians(rot_z)
+    door = dict(c=0.5, w=1.3, b=0.0, t=1.75, kind="door")
+    walls_def = [("x", -D / 2, -W / 2, W / 2, [door]), ("x", D / 2, -W / 2, W / 2, []),
+                 ("y", -W / 2, -D / 2, D / 2, []), ("y", W / 2, -D / 2, D / 2, [])]
+    p = Prop("shell", seed)
+    r = p.rng
+    p.box((W - 0.1, D - 0.1, 0.06), (0, 0, z0 - 0.03), col="earth", jitter=0.06)       # packed earth floor
+    p.box((1.6, 1.1, 0.03), (-0.6, 0.5, z0 + 0.01), col="straw", jitter=0.08)           # straw bed
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        for a, b in _solid_spans(a0, a1, ops):
+            # daub: one mud-plaster panel, with woven wattle showing in bands and bare patches
+            _wbox(p, axis, fixed, (a + b) / 2, 0, z0 + H / 2, b - a, 0.18, H, col="daub", jitter=0.06, wobble=0.012)
+            for zb in (0.35, 1.05, 1.7):
+                if r.random() < 0.75:
+                    u0 = a + r.uniform(0, 0.3) * (b - a)
+                    ln = (b - a) * r.uniform(0.35, 0.65)
+                    for sgn in (-1, 1):
+                        _wbox(p, axis, fixed, u0 + ln / 2, sgn * 0.1, z0 + zb + r.uniform(-.05, .05), ln, 0.04, 0.09,
+                              col="wattle", jitter=0.1)
+        if axis == "x" and ops:  # wattle above the door
+            for row in range(int((H - door["t"]) / 0.22) + 1):
+                _wbox(p, axis, fixed, door["c"], 0, z0 + door["t"] + 0.11 + row * 0.22, door["w"] + 0.1, 0.17, 0.2,
+                      col="daub", jitter=0.08)
+            _wbox(p, axis, fixed, door["c"], 0, z0 + door["t"] + 0.04, door["w"] + 0.3, 0.22, 0.12, col="trunk")
+    for x in (-W / 2, W / 2):
+        for y in (-D / 2, D / 2):
+            p.cyl(0.13, H + 0.1, (x, y, z0 + H / 2), col="trunk", segments=6, wobble=0.01)
+    for x in (door["c"] - door["w"] / 2 - 0.08, door["c"] + door["w"] / 2 + 0.08):
+        p.cyl(0.09, door["t"] + 0.1, (x, -D / 2, z0 + door["t"] / 2), col="trunk", segments=6)
+    p.build(parent=root, pivot=(0, 0, 0))
+    q = Prop("roof", seed + 1)
+    for k, (sx, sy, sz, tp, col) in enumerate([(W + 1.3, D + 1.3, 0.55, 0.82, "thatch"),
+                                               (W + 0.7, D + 0.7, 1.1, 0.5, "straw"),
+                                               (W * 0.4, D * 0.4, 0.5, 0.35, "thatch")]):
+        q.box((sx, sy, sz), (0, 0, z0 + H + [0.2, 0.9, 1.65][k]), col=col, taper=tp, jitter=0.1, wobble=0.04)
+    q.box((W * 0.5, 0.25, 0.18), (0, 0, z0 + H + 1.95), col="trunk")
+    q.build(parent=root, pivot=(0, 0, 0), ground_shade=0)
+    walls = []
+    for (axis, fixed, a0, a1, ops) in walls_def:
+        for a, b in _solid_spans(a0, a1, ops):
+            walls.append([a, fixed, b, fixed] if axis == "x" else [fixed, a, fixed, b])
+    root["walls"] = _json.dumps(walls)
+    root["footprint"] = _json.dumps([-W / 2, -D / 2, W / 2, D / 2])
+    root["door"] = _json.dumps([door["c"], -D / 2])
+    return root
+
+
+def hearth(loc=(0, 0, 0), seed=0, rot_z=0.0):
+    """Stone fireplace with a mantle, logs and a glowing fire. Backs onto +Y."""
+    p = Prop("hearth", seed)
+    r = p.rng
+    for x in (-0.75, 0.75):
+        p.box((0.4, 0.75, 1.3), (x, 0, 0.65), col="stone", bevel=0.03, jitter=0.08)
+    p.box((1.9, 0.8, 0.35), (0, 0, 1.45), col="stone", bevel=0.03, jitter=0.08)
+    p.box((2.1, 0.9, 0.1), (0, -0.05, 1.67), col="wood_dark", bevel=0.01)          # mantle
+    p.box((1.1, 0.3, 1.3), (0, 0.25, 0.65), col="stone_dark", jitter=0.06)          # back
+    p.box((1.2, 0.85, 0.1), (0, 0, 0.05), col="stone_dark")                         # hearth floor
+    for k in range(3):
+        p.cyl(0.07, 0.8, (r.uniform(-0.1, 0.1), -0.05 + k * 0.12, 0.17 + (k == 1) * 0.1),
+              rot=(0, 90, r.uniform(-20, 20)), col="trunk", segments=6)
+    p.box((0.7, 0.4, 0.05), (0, 0, 0.13), col="ember", glow=True, jitter=0.1)
+    for k in range(4):
+        p.cone(0.12 - k * 0.015, 0.4 + r.uniform(0, 0.15), (r.uniform(-0.22, 0.22), r.uniform(-0.08, 0.08), 0.42),
+               col="flame", segments=5, glow=True, jitter=0.05)
+    mug(p, (-0.6, -0.1, 1.72))
+    p.cyl(0.08, 0.25, (0.6, -0.1, 1.845), col="cream", segments=6)  # candle on the mantle
+    return p.build(loc, rot_z=rot_z)

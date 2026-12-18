@@ -40,6 +40,16 @@ def glb_to_gltf_json(src, dst):
         json.dump(gltf, f, separators=(",", ":"))
 
 
+# buildings (root empty carries walls, footprint and door as glTF extras) and the hearth
+for name, fn in (("tavern", lp.tavern), ("hut", lp.hut)):
+    lp.reset()
+    root = fn(name, (0, 0, 0), seed=3 if name == "tavern" else 4)
+    lp.export_glb(os.path.join(ROOT, "assets", "buildings", f"{name}.glb"), [root])
+lp.reset()
+lp.export_glb(os.path.join(ROOT, "assets", "props", "hearth.glb"), [lp.hearth((0, 0, 0), seed=1)])
+lp.reset()
+lp.export_glb(os.path.join(ROOT, "assets", "props", "barrel.glb"), [lp.barrel((0, 0, 0))])
+
 # write every model the game uses into the web folder as glTF JSON
 for old in glob.glob(os.path.join(ROOT, "site", "assets", "*", "*.glb")):
     os.remove(old)

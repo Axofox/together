@@ -484,14 +484,14 @@ function findCamp() {
   let best = null;
   for (let ring = 0; ring < 12 && !best; ring++) {
     for (let k = 0; k < 16; k++) {
-      const a = k / 16 * Math.PI * 2, d = 15 + ring * 4;
+      const a = k / 16 * Math.PI * 2, d = 18 + ring * 4;
       const x = rx + Math.cos(a) * d, y = ry + Math.sin(a) * d;
       const h = heightAt(x, y);
       if (h.sd < 15 || h.mh > 0.5) continue;
-      const slope = Math.abs(heightAt(x + 6, y).h - heightAt(x - 6, y).h) + Math.abs(heightAt(x, y + 6).h - heightAt(x, y - 6).h);
-      if (slope > 1.2) continue;
+      const slope = Math.abs(heightAt(x + 9, y).h - heightAt(x - 9, y).h) + Math.abs(heightAt(x, y + 9).h - heightAt(x, y - 9).h);
+      if (slope > 1.4) continue;
       if (L.streams.some(st => st.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < 14))) continue;
-      if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 13))) continue;
+      if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 16))) continue;
       best = { x, y, road: [rx, ry] };
       break;
     }
@@ -505,7 +505,7 @@ const sea = buildSea(bounds);
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.28);
 for (const s of L.streams) ribbon(s, 3.4, C.water, 0.32, 0.02);
 const CAMP = findCamp();
-L.trees = L.trees.filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 12);  // a clearing for the camp
+L.trees = L.trees.filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
 buildRocks();
 buildFlowers();
@@ -542,7 +542,7 @@ async function loadGLB(path) {
 const down = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), tmpV = new THREE.Vector3();
 function groundY(x, y) {
   down.set(tmpV.set(x, 200, -y), DOWN);
-  const hit = terrainMesh ? down.intersectObject(terrainMesh, false)[0] : null;
+  const hit = terrainMesh ? down.intersectObjects([terrainMesh, ...floors], false)[0] : null;
   return hit ? hit.point.y : heightAt(x, y).h;
 }
 
@@ -585,7 +585,7 @@ function blocked(x, y, fromH, fx = x, fy = y) {
 // ---------------------------------------------------------------- pathfinding
 // Walkable grid (1.5 m squares) over the island, A* search, then string-pulling
 // so paths are straight where they can be. Built once after the camp is placed.
-const NAV = { size: 1.5 };
+const NAV = { size: 1.0 };
 function buildNav() {
   const xs = L.coast.map(p => p[0]), ys = L.coast.map(p => p[1]);
   const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4;
@@ -735,35 +735,116 @@ class Walker {
   }
 }
 
-// ---------------------------------------------------------------- camp
-const CAMP_LAYOUT = [  // [asset, dx, dy, turn in degrees]
-  ['props/bar_counter', 0, 5, 0], ['props/tavern_table', 4.5, 0.5, 80], ['props/tavern_table', -4, 0, 95],
-  ['props/notice_board', -5.5, 5.5, 20], ['props/lantern_post', 2.8, 3.2, 0], ['props/lantern_post', -2.6, -3.5, 180],
-  ['props/log_pile', 7.5, 6.5, 30], ['props/stone_pile', -8, -4, -15],
-];
+// ---------------------------------------------------------------- village: tavern, hut, props
+// Buildings come with game data in their glTF extras: walls (solid segments, door
+// gaps left out), footprint and door, all in the building's own metres
+// (Blender x, y). These helpers turn building-local points into island points.
+const buildings = [];
+const floors = [];                 // invisible floor planes: you walk on them, taps hit them
 const campLights = [];
-async function buildCamp() {
-  // face the camp toward the road
-  const turn = Math.atan2(CAMP.road[1] - CAMP.y, CAMP.road[0] - CAMP.x) - Math.PI / 2;
-  const c = Math.cos(turn), s = Math.sin(turn);
-  for (const [asset, dx, dy, rot] of CAMP_LAYOUT) {
-    const o = await loadGLB(`./assets/${asset}.json`);
-    const x = CAMP.x + dx * c - dy * s, y = CAMP.y + dx * s + dy * c;
-    o.position.set(x, groundY(x, y) - 0.05, -y);
-    o.rotation.y = turn + rot * Math.PI / 180;
-    scene.add(o);
-    const box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3());
-    addObstacle(x, y, Math.max(0.5, Math.min(2.2, Math.max(size.x, size.z) * 0.45)));
-    o.traverse(m => {
-      if (m.isMesh && m.material === GLOW) {
-        const p = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-        const light = new THREE.PointLight('#ffb35c', 0, 14, 1.6);
-        light.position.copy(p);
-        scene.add(light);
-        campLights.push(light);
-      }
-    });
+function localToIsland(obj, lx, ly) {
+  obj.updateMatrixWorld(true);
+  const v = obj.localToWorld(new THREE.Vector3(lx, 0, -ly));
+  return [v.x, -v.z];
+}
+function islandToLocal(obj, x, y) {
+  const v = obj.worldToLocal(new THREE.Vector3(x, obj.position.y, -y));
+  return [v.x, -v.z];
+}
+// rotation so the building's door (its local -Y) faces a direction on the island
+const faceToward = (dx, dy) => Math.atan2(dx, -dy);
+
+async function placeBuilding(asset, x, y, yaw) {
+  const o = await loadGLB(`./assets/buildings/${asset}.json`);
+  const data = o.userData || {};
+  const walls = JSON.parse(data.walls || '[]'), fp = JSON.parse(data.footprint || '[-2,-2,2,2]');
+  o.rotation.y = yaw;
+  o.position.set(x, 0, -y);
+  // sit the floor above the ground at every corner, the stone plinth hides the gap
+  let top = -1e9;
+  for (const [lx, ly] of [[fp[0], fp[1]], [fp[2], fp[1]], [fp[0], fp[3]], [fp[2], fp[3]], [0, 0]]) {
+    const [ix, iy] = localToIsland(o, lx, ly);
+    top = Math.max(top, heightAt(ix, iy).h);
   }
+  o.position.y = top + 0.02;
+  scene.add(o);
+  for (const [x1, y1, x2, y2] of walls) {             // walls block, every 0.4 m
+    const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 0.4));
+    for (let k = 0; k <= n; k++) {
+      const [ix, iy] = localToIsland(o, x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n);
+      addObstacle(ix, iy, 0.22);
+    }
+  }
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(fp[2] - fp[0], fp[3] - fp[1]).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ visible: false }));
+  floor.position.set((fp[0] + fp[2]) / 2, 0.06, -(fp[1] + fp[3]) / 2);
+  o.add(floor);
+  floors.push(floor);
+  const b = { obj: o, fp, roof: o.getObjectByName('roof'), floorY: o.position.y + 0.06 };
+  buildings.push(b);
+  addGlowLights(o);
+  return b;
+}
+async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null) {
+  const o = await loadGLB(`./assets/props/${asset}.json`);
+  const box = new THREE.Box3().setFromObject(o);             // measured unrotated, at the origin
+  const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  o.rotation.y = yaw;
+  o.position.set(x, onFloorOf ? onFloorOf.floorY : groundY(x, y) - 0.05, -y);
+  scene.add(o);
+  const Y = new THREE.Vector3(0, 1, 0);
+  const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z);
+  if (blockR == null && len > wid * 1.6) {
+    // long things (bar counter, tables) block along their length, as a row of small circles
+    const axis = (size.x > size.z ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)).applyAxisAngle(Y, yaw);
+    const c = mid.clone().setY(0).applyAxisAngle(Y, yaw).add(o.position);
+    const n = Math.ceil(len / wid);
+    for (let k = 0; k < n; k++) {
+      const p = c.clone().addScaledVector(axis, ((k + 0.5) / n - 0.5) * len);
+      addObstacle(p.x, -p.z, wid * 0.5);
+    }
+  } else {
+    const c = mid.clone().setY(0).applyAxisAngle(Y, yaw).add(o.position);
+    addObstacle(c.x, -c.z, blockR ?? Math.max(0.4, Math.min(2.2, len * 0.45)));
+  }
+  addGlowLights(o);
+  return o;
+}
+function addGlowLights(o) {
+  o.traverse(m => {
+    if (m.isMesh && m.material === GLOW) {
+      const p = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+      const light = new THREE.PointLight('#ffb35c', 0, 14, 1.6);
+      light.position.copy(p);
+      scene.add(light);
+      campLights.push(light);
+    }
+  });
+}
+
+let tavernB = null, hutB = null;
+async function buildCamp() {
+  const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
+  const fx = toRoad[0] / dl, fy = toRoad[1] / dl;           // forward: toward the road
+  const yaw = faceToward(fx, fy);
+  tavernB = await placeBuilding('tavern', CAMP.x, CAMP.y, yaw);
+  const T = tavernB.obj, at = (lx, ly) => localToIsland(T, lx, ly);
+  // inside the tavern (tavern-local metres, door at -Y)
+  for (const [asset, lx, ly, rot, r] of [
+    ['bar_counter', -1.5, 2.4, 0, null], ['tavern_table', 1.6, -0.6, 0, null], ['tavern_table', -2.6, 0.2, 0, null],
+    ['hearth', 3.95, 0.6, -90, 1.0], ['barrel', -3.9, 2.8, 0, 0.45], ['barrel', -3.3, 2.9, 0, 0.45],
+  ]) await placeProp(asset, ...at(lx, ly), yaw + rot * Math.PI / 180, tavernB, r);
+  // outside: by the door and around
+  await placeProp('notice_board', ...at(-4.0, -5.0), yaw, null);
+  await placeProp('lantern_post', ...at(0.4, -4.8), yaw, null, 0.4);
+  // the hut: beside the tavern, door turned toward the tavern door
+  const hx = CAMP.x + fx * 4 - fy * 15, hy = CAMP.y + fy * 4 + fx * 15;
+  const hutYaw = faceToward(CAMP.x - fy * 1 - hx, CAMP.y + fx * 1 - hy);
+  hutB = await placeBuilding('hut', hx, hy, hutYaw);
+  const H = (lx, ly) => localToIsland(hutB.obj, lx, ly);
+  await placeProp('log_pile', ...H(-3.4, 0.4), hutYaw + 1.57, null);
+  await placeProp('lantern_post', ...H(1.9, -2.4), hutYaw, null, 0.4);
+  await placeProp('stone_pile', ...at(6.5, 3.0), yaw + 0.3, null);
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
     const [li, gi] = glowFor[name];
@@ -776,22 +857,23 @@ async function buildCamp() {
 
 // ---------------------------------------------------------------- player, villagers, camera
 let player = null;
-const followOffset = new THREE.Vector3();
 async function spawnPeople() {
   await buildCamp();
   buildNav();
-  // start on clear ground between the camp and the road
-  let sx = CAMP.x, sy = CAMP.y;
-  for (const f of [0.55, 0.65, 0.45, 0.75, 0.35]) {
-    const x = CAMP.x + (CAMP.road[0] - CAMP.x) * f, y = CAMP.y + (CAMP.road[1] - CAMP.y) * f;
+  // start on clear ground in front of the tavern door
+  const T = tavernB.obj;
+  let [sx, sy] = localToIsland(T, -1.2, -7);
+  for (const d of [-7, -9, -5.5, -11]) {
+    const [x, y] = localToIsland(T, -1.2, d);
     if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
   }
   player = new Walker(await loadGLB('./assets/characters/villager_1.json'), sx, sy, 3.4);
-  for (const [n, dx, dy] of [[2, 3, 1.5], [3, -2.5, 2.5]]) {
-    const v = new Walker(await loadGLB(`./assets/characters/villager_${n}.json`), CAMP.x + dx, CAMP.y + dy, 1.4);
-    v.home = [CAMP.x, CAMP.y];
-    v.npc = true;
-  }
+  const [bx, by] = localToIsland(T, -1.3, 3.15);                 // bartender behind the counter
+  const keeper = new Walker(await loadGLB('./assets/characters/villager_3.json'), bx, by, 0.8);
+  keeper.yaw = T.rotation.y; keeper.npc = true; keeper.home = [bx, by]; keeper.stay = true;
+  const [gx, gy] = localToIsland(T, 2.5, -7);
+  const guest = new Walker(await loadGLB('./assets/characters/villager_2.json'), gx, gy, 1.4);
+  guest.npc = true; guest.home = [gx, gy];
   playerView();
 }
 
@@ -836,7 +918,7 @@ addEventListener('pointerup', e => {
   if (moved > 8 || !quick) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObject(terrainMesh, false)[0];
+  const hit = ray.intersectObjects([terrainMesh, ...floors], false)[0];
   if (!hit) return;
   player.walkTo(hit.point.x, -hit.point.z);
   marker.position.copy(hit.point).add(new THREE.Vector3(0, 0.08, 0));
@@ -883,8 +965,8 @@ renderer.setAnimationLoop(() => {
     if (near) { controls.target.add(d); camera.position.add(d); }
     for (const w of walkers) {
       if (!w.npc) continue;
-      if (!w.target && (w.idleT -= dt) < 0) {           // villagers potter about the camp
-        const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 7;
+      if (!w.stay && !w.target && (w.idleT -= dt) < 0) {   // villagers potter about the camp
+        const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6;
         w.walkTo(w.home[0] + Math.cos(a) * r, w.home[1] + Math.sin(a) * r, false);
         w.idleT = 2 + Math.random() * 5;
       }
@@ -903,6 +985,11 @@ renderer.setAnimationLoop(() => {
   sun.target.position.copy(focus);
   sun.position.copy(focus).add(sunOffset);
   if (DEMO && player) document.getElementById('seed').textContent = `test · x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} · moving ${player.move.toFixed(2)}`;
+  if (player) for (const b of buildings) {               // walk in: the roof lifts off so you can see the room
+    const [lx, ly] = islandToLocal(b.obj, player.x, player.y);
+    const inside = lx > b.fp[0] + 0.1 && lx < b.fp[2] - 0.1 && ly > b.fp[1] + 0.1 && ly < b.fp[3] - 0.1;
+    if (b.roof) b.roof.visible = !inside;
+  }
   marker.material.opacity *= 0.985;
   controls.update();
   renderer.render(scene, camera);
@@ -911,13 +998,14 @@ renderer.setAnimationLoop(() => {
 spawnPeople().then(() => {
   if (/[?&]demo/.test(location.search)) {                // test hook: walk a little way on load
     const from = [player.x, player.y];
-    const toSea = /demo=sea/.test(location.search);
-    player.walkTo(toSea ? player.x - 400 : player.x + 14, toSea ? player.y : player.y - 6);
+    const toSea = /demo=sea/.test(location.search), inside = /demo=inside/.test(location.search);
+    if (inside) player.walkTo(...localToIsland(tavernB.obj, 0.5, 1.0));
+    else player.walkTo(toSea ? player.x - 400 : player.x + 14, toSea ? player.y : player.y - 6);
     const before = player.obj.position.clone();
-    for (let i = 0; i < (toSea ? 3600 : 240); i++) player.update(1 / 60);   // walking, run instantly
+    for (let i = 0; i < (toSea ? 3600 : inside ? 900 : 240); i++) player.update(1 / 60);   // walking, run instantly
     const d = player.obj.position.clone().sub(before);
     controls.target.add(d); camera.position.add(d);
-    console.log('DEMO path', player.path ? player.path.length : -1, 'walked', Math.hypot(player.x - from[0], player.y - from[1]).toFixed(2), 'm', 'at', player.x.toFixed(1), player.y.toFixed(1), 'ground', heightAt(player.x, player.y).h.toFixed(2), 'target', player.target ? 'kept' : 'cleared');
+    console.log('DEMO inside', inside ? JSON.stringify(islandToLocal(tavernB.obj, player.x, player.y).map(v => +v.toFixed(2))) : '-', 'path', player.path ? player.path.length : -1, 'walked', Math.hypot(player.x - from[0], player.y - from[1]).toFixed(2), 'm', 'at', player.x.toFixed(1), player.y.toFixed(1), 'ground', heightAt(player.x, player.y).h.toFixed(2), 'target', player.target ? 'kept' : 'cleared');
   }
 });
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };

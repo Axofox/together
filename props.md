@@ -40,7 +40,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 
 ## 4. Tavern (P1)
 
-- [ ] Tavern exterior (timber house, hanging sign)
+- [x] Tavern: half-timbered, 9 x 7 m, open door, lit windows, tiled roof, chimney, hanging sign; roof lifts off when you walk in (`assets/buildings/tavern.glb`)
 - [x] Bar counter with tap barrel and mugs (`assets/props/bar_counter.glb`)
 - [x] Table with two benches, mugs, candle, bread (`assets/props/tavern_table.glb`)
 - [ ] Interior kit: stools, barrels on rack, hearth with fire, mugs, plates, candles
@@ -65,7 +65,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 
 Each level: exterior plus a one-room interior from the shared kit.
 
-- [ ] Level 1 Hut: wattle walls, straw roof, mud yard
+- [x] Level 1 Hut: wattle-and-daub walls, thatched roof, open door, straw bed (`assets/buildings/hut.glb`), [ ] mud yard
 - [ ] Level 2 Cottage: wooden walls, straw roof, small garden
 - [ ] Level 3 Timber house: half-timbered, tiled roof
 - [ ] Level 4 Stone house: stone walls, slate roof, chimney
@@ -76,7 +76,8 @@ Each level: exterior plus a one-room interior from the shared kit.
 
 - [ ] Floors: dirt, planks, stone tiles, rug
 - [ ] Walls: wattle, plank, plaster, stone, with door and window versions
-- [ ] Furniture: bed (straw, wooden, four-poster), chest, chair, stool, table, shelf, wardrobe, hearth, cooking pot, candle, lantern, painting frame, plant pot
+- [x] Hearth with glowing fire (`assets/props/hearth.glb`), [x] barrel
+- [ ] Furniture: bed (wooden, four-poster), chest, chair, stool, shelf, wardrobe, cooking pot, candle, lantern, painting frame, plant pot
 
 ## 8. Castle stages (P3)
 

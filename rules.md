@@ -159,3 +159,6 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - 🎥 Views: Behind, Shoulder, Front (see your face), Eyes (first person: drag to look; also M, or scroll/zoom all the way in).
 - Look at anything: hold a finger on it (Alt+click on a computer). The camera centres on it and follows it if it moves; drag to circle, pinch or scroll to zoom.
 - Esc or ⟲ always brings the camera back behind you.
+
+## Hidden places (Decided)
+- Hidden places show as ??? in Places with a Hint button (direction, a clue, how far). Close by, crystals at the cave mouth glow and pulse. Find it once and it's in Places for good.

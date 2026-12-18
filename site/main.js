@@ -1045,8 +1045,11 @@ function findPath(fx, fy, tx, ty) {
   const hEst = (n) => Math.hypot(n % W - t[0], Math.floor(n / W) - t[1]);
   g[start] = 0; push(hEst(start), start);
   let seen = 0;
-  while (heap.length && seen++ < 120000) {
+  const closed = new Uint8Array(NAV.w * NAV.h);
+  while (heap.length && seen++ < 3000000) {
     const [, n] = pop();
+    if (closed[n]) continue;                   // an old, worse entry for a spot we've already settled
+    closed[n] = 1;
     if (n === goal) break;
     const i = n % W, j = Math.floor(n / W);
     for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
@@ -1056,7 +1059,7 @@ function findPath(fx, fy, tx, ty) {
       const m = idx(ni, nj);
       if (Math.abs(NAV.height[m] - NAV.height[n]) > 0.9) continue;            // too steep
       const ng = g[n] + (di && dj ? 1.414 : 1);
-      if (ng < g[m]) { g[m] = ng; came[m] = n; push(ng + hEst(m), m); }
+      if (!closed[m] && ng < g[m]) { g[m] = ng; came[m] = n; push(ng + hEst(m), m); }
     }
   }
   if (came[goal] === -1 && goal !== start) return null;
@@ -2479,7 +2482,7 @@ function freeSpot(x, y) {                       // nearest spot you can stand on
 }
 function addPlace(name, x, y, opts = {}) {
   const [px, py] = freeSpot(x, y);
-  const place = { name, x: px, y: py, hidden: !!opts.hidden };
+  const place = { name, x: px, y: py, hidden: !!opts.hidden, clue: opts.clue };
   PLACES.push(place);
   if (opts.stone === false) return;
   const [sx, sy] = freeSpot(px + 1.2, py + 1.2);
@@ -2504,8 +2507,75 @@ function buildPlaces() {
   for (const f of fishingSpots) addPlace('Fishing spot', f.sp.x - Math.cos(f.a) * 2.5, f.sp.y - Math.sin(f.a) * 2.5);
   for (const sp of L.spots || []) {
     if (sp.kind === 'lookout rock') addPlace('Lookout rock', sp.x + 6, sp.y);
-    if (sp.kind === 'cave') addPlace('Hidden cave', sp.x + 4, sp.y, { hidden: !localStorage.getItem('together.cave') });
+    if (sp.kind === 'cave') {
+      const mouth = caveMouth(sp);                                  // the nearest spot you can really walk to
+      buildCaveMouth(mouth, sp);
+      addPlace('Hidden cave', mouth.x, mouth.y, { hidden: !localStorage.getItem('together.cave'), clue: 'under the big mountain' });
+    }
   }
+}
+// the hidden cave: a reachable mouth, glowing crystals that sparkle when you're near, and a hint
+function reachableFrom(x, y) {               // every walkable nav cell you can get to from here (flood fill)
+  const W = NAV.w, seen = new Uint8Array(NAV.w * NAV.h), [i0, j0] = cellOf(x, y), q = [j0 * W + i0];
+  seen[q[0]] = 1;
+  while (q.length) {
+    const n = q.pop(), i = n % W, j = (n - i) / W, h = NAV.height[n];
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj, m = b * W + a;
+      if (a < 0 || b < 0 || a >= W || b >= NAV.h || seen[m] || !NAV.walk[m] || Math.abs(NAV.height[m] - h) > 0.9) continue;
+      seen[m] = 1; q.push(m);
+    }
+  }
+  return seen;
+}
+function caveMouth(sp) {
+  const seen = reachableFrom(...siteToIsland(SQUARE.site, 0, -10));
+  let best = null, bd = 1e9;
+  for (let rad = 3; rad <= 40; rad += 1) for (let k = 0; k < 24; k++) {
+    const a = k / 24 * Math.PI * 2, x = sp.x + Math.cos(a) * rad, y = sp.y + Math.sin(a) * rad, [i, j] = cellOf(x, y);
+    if (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h || !seen[j * NAV.w + i]) continue;
+    const d = Math.hypot(x - sp.x, y - sp.y); if (d < bd) { bd = d; best = { x, y }; }
+    if (best && rad > bd + 2) break;
+  }
+  best = best || { x: sp.x + 4, y: sp.y };
+  best.face = Math.atan2(sp.x - best.x, -(sp.y - best.y));       // the opening looks back down at where you stand
+  return best;
+}
+let caveSparkle = null;
+function buildCaveMouth(m, sp) {
+  const ax = m.x + (sp.x - m.x) / (Math.hypot(sp.x - m.x, sp.y - m.y) || 1) * 3.2, ay = m.y + (sp.y - m.y) / (Math.hypot(sp.x - m.x, sp.y - m.y) || 1) * 3.2;
+  const g = new THREE.Group(), P = [];
+  P.push(paint(at(new THREE.CylinderGeometry(1.25, 1.25, 0.5, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), 0, 0.05, -0.1), new THREE.Color('#141012'), 0.02));   // the dark way in
+  P.push(paint(at(box(2.5, 1.2, 0.5), 0, -0.55, -0.1), new THREE.Color('#141012'), 0.02));
+  for (let k = 0; k <= 8; k++) {                                   // a rough rock arch round it
+    const a = Math.PI * k / 8, rad = 1.75;
+    P.push(paint(at(lumpy(new THREE.IcosahedronGeometry(rr(0.55, 0.8), 0), 0.12), Math.cos(a) * rad, Math.sin(a) * rad * 1.05 - 0.2, 0.2), C.rock_dark, 0.07, C.moss, 0.6));
+  }
+  for (let k = 0; k < 6; k++) P.push(paint(at(lumpy(new THREE.IcosahedronGeometry(rr(1.0, 1.6), 0), 0.12), rr(-2.4, 2.4), rr(1.6, 2.6), rr(-1.2, -0.2)), C.rock, 0.07, C.moss, 0.55));   // rock above, mossy
+  const rock = new THREE.Mesh(mergeGeometries(P), MAT); rock.castShadow = rock.receiveShadow = true; g.add(rock);
+  const glow = new THREE.MeshBasicMaterial({ color: '#9fe8ff' }), glow2 = new THREE.MeshBasicMaterial({ color: '#d9a8ff' });
+  caveSparkle = [];
+  for (let k = 0; k < 7; k++) {                                    // crystals and little mushrooms at the mouth
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(rr(0.12, 0.22), 0), k % 2 ? glow : glow2);
+    c.scale.y = 2; c.position.set(rr(-1.3, 1.3), -0.85 + rr(0, 0.2), rr(0.1, 0.9)); c.rotation.z = rr(-0.4, 0.4);
+    g.add(c); caveSparkle.push(c);
+  }
+  for (let k = 0; k < 4; k++) {
+    const mm = new THREE.Mesh(mergeGeometries([paint(at(new THREE.CylinderGeometry(0.03, 0.04, 0.18, 5), 0, 0.09, 0), C.flower_white, 0.02), paint(at(new THREE.SphereGeometry(0.11, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.17, 0), new THREE.Color('#e8735a'), 0.04)]), MAT);
+    mm.position.set(rr(-1.6, 1.6), -1.0, rr(0.3, 1.2)); g.add(mm);
+  }
+  g.position.set(ax, groundAt(ax, ay) + 1.0, -ay);
+  g.rotation.y = m.face + Math.PI;
+  scene.add(g);
+  addObstacle(ax, ay, 1.6, 'prop');
+  caveSparkle.at = [ax, ay];
+}
+function caveHint(pl) {
+  const dx = pl.x - player.x, dy = pl.y - player.y, d = Math.hypot(dx, dy);
+  const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+  const dir = dirs[(Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8];
+  const far = d > 120 ? 'far away' : d > 60 ? 'a good walk away' : d > 25 ? 'not far now' : 'very close!';
+  toast(`Something hidden lies to the ${dir}, ${pl.clue ? pl.clue + ', ' : ''}${far}. Look for a glow in the rocks.`, 6000);
 }
 function discoverPlaces() {                     // the hidden cave shows up in Places once you've found it
   for (const pl of PLACES) if (pl.hidden && Math.hypot(pl.x - player.x, pl.y - player.y) < 9) {
@@ -2521,7 +2591,13 @@ function openPlaces() {
   const list = $('placeList');
   list.replaceChildren(...PLACES.map(pl => {
     const li = document.createElement('li');
-    if (pl.hidden) { li.append('??? (explore to find it)'); return li; }
+    if (pl.hidden) {
+      li.append('??? Something hidden (explore to find it)');
+      const hb = document.createElement('button'); hb.textContent = 'Hint';
+      hb.addEventListener('click', () => { closePlaces(); caveHint(pl); });
+      li.append(hb);
+      return li;
+    }
     li.append(`${pl.name} · ${Math.round(Math.hypot(pl.x - player.x, pl.y - player.y))} m`);
     const two = document.createElement('span'); two.className = 'two';
     const walk = document.createElement('button'); walk.textContent = 'Walk';
@@ -2654,6 +2730,10 @@ function playTick(dt) {
   pointersUpdate(dt);
   smokeUpdate(dt);
   fishingUpdate(dt);
+  if (caveSparkle && player) {                                     // crystals pulse when you're within 35 m
+    const near = Math.hypot(caveSparkle.at[0] - player.x, caveSparkle.at[1] - player.y) < 35, t = performance.now() / 400;
+    caveSparkle.forEach((c, k) => { c.rotation.y += dt * 0.8; const sc = near ? 1 + 0.25 * Math.sin(t + k) : 1; c.scale.set(sc, sc * 2, sc); });
+  }
   if ((placeT += dt) > 1) { placeT = 0; discoverPlaces(); for (const g of waystones) { const gm = g.getObjectByName('gem'); if (gm) gm.rotation.y += 0.5; } }
   separate();
   for (const w of peers.values()) if (w) w.update(dt);
@@ -3071,6 +3151,15 @@ spawnPeople().then(async () => {
   if (/demo=bigtree/.test(location.search)) {              // test: the village tree from the ground
     const st = SQUARE.site, h = st.level, a = st.yaw;
     camMode = 'free'; controls.target.set(st.x, h + 1.5, -st.y); camera.position.set(st.x + Math.sin(a) * 9, h + 2.5, -st.y + Math.cos(a) * 9); controls.update();
+    window.__shot1 = true;
+    return;
+  }
+  if (/demo=cave/.test(location.search)) {                 // test: can you walk to the hidden cave, and what does it look like
+    const pl = PLACES.find(q => q.name === 'Hidden cave'), sp = { x: caveSparkle.at[0], y: caveSparkle.at[1] };
+    const path = findPath(player.x, player.y, pl.x, pl.y);
+    console.log('CAVE place ' + pl.x.toFixed(1) + ',' + pl.y.toFixed(1) + ' path ' + (path ? path.length + ' corners, ends ' + path[path.length - 1].map(v => v.toFixed(1)) : 'NONE') + ' ground ' + groundAt(pl.x, pl.y).toFixed(1) + ' blocked ' + blocked(pl.x, pl.y, heightAt(pl.x, pl.y).h));
+    const h = groundAt(sp.x, sp.y);
+    camMode = 'free'; controls.target.set(sp.x, h + 1.2, -sp.y); camera.position.set(pl.x + (pl.x - sp.x) * 1.2, h + 3, -(pl.y + (pl.y - sp.y) * 1.2)); controls.update();
     window.__shot1 = true;
     return;
   }

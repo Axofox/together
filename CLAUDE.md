@@ -2,7 +2,7 @@
 
 Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: work, earn, dress up, hang out at the tavern, build a castle together.
 
-- Roadmap: `roadmap.md` (what's done, what's waiting on Tina, what's next; tick items as they land)
+- Roadmap: `roadmap.md` (Now, 3 at most; Waiting on Tina; Next; Later). When an item lands, move it to `done.md`. Tina's ideas: `ideas.md`.
 - Rules: `rules.md` (Decided vs Proposal, keep that marking)
 - Art direction and style lock: `style/STYLE.md` (read before making any asset: identity, references, palette, light, camera, UI)
 - Art quality and workflow (current approach): `style/QUALITY.md` (the fixed quality bar) and `style/WORKFLOW.md` (kit parts in clay first, Tina's OK between steps). Next task: the kit test (step 1 of WORKFLOW.md).
@@ -14,7 +14,8 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Walking: tap to walk with A* pathfinding over a 1 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach, `?demo=inside` walks into the tavern; all log `DEMO ...` to the console. `?demo=ground` logs a ground-contact report, `?demo=view-tavern` / `?demo=view-hut` show low-angle views.
 - Ground: building sites are levelled pads (cut and fill, `makeSite`, `padAt`); everything else stands on the real terrain triangles (`groundAt`, `groundUnder`). See STYLE.md, Standing on the ground.
 - Buildings: `tavern()` and `hut()` in `tools/lowpoly.py` are an empty with `shell` and `roof`; the empty's custom properties (walls, footprint, door) reach the game as glTF extras. The game turns walls into obstacles, adds an invisible floor to walk on, and hides the roof while you're inside (`placeBuilding` in `site/main.js`).
-- Network: `site/net.js`. Online = Supabase project `together` (id gchsnjqwenqoqnsjkjtz, Frankfurt), database functions `join_island`, `save_position`, `chop_tree`, `deliver`, `buy_drink`, `build` (each checks the player's secret); Realtime channel `island` for positions, actions and presence. Offline = same rules in the browser (the artifact preview can't reach Supabase). The cloud workspace can't reach supabase.co either: test game rules with SQL through the Supabase tools, and the game in solo mode.
+- Network: `site/net.js`. Online = Supabase project `together` (id gchsnjqwenqoqnsjkjtz, Frankfurt), database functions `join_island`, `save_position`, `chop_tree`, `deliver`, `buy_drink`, `build`, `buy_tool`, `my_tools`, `remove_building` (each checks the player's secret). Realtime channel `island` for positions, actions and presence. Offline = same rules in the browser (the artifact preview can't reach Supabase). The cloud workspace can't reach supabase.co either: test game rules with SQL through the Supabase tools, and the game in solo mode.
+- Database changes: every change is a file in `supabase/migrations/` (see `supabase/README.md`). Never change the live database without one.
 - Camera: follow mode (locked on your villager, swings behind while walking, no pan) and free mode (Island button). Trees, buildings and props use the `SEE` material: they fade near the camera and in a circle around your villager (`seeThroughUpdate`). People stay solid.
 - Villager: tap your name (`#meBtn`) to rename or change look (`WORLD.rename`); Actions sheet for emotes (`EMOTE_TIME`) and speech bubbles (`say`), sent to friends as `act` broadcasts; How to play (`showHelp`) builds the rules from `RULES`.
 - Play test modes: `?demo=forest` (stand in a dense clump, checks the see-through), `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).

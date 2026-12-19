@@ -19,6 +19,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Villager: tap your name (`#meBtn`) to rename or change look (`WORLD.rename`); Actions sheet for emotes (`EMOTE_TIME`) and speech bubbles (`say`), sent to friends as `act` broadcasts; How to play (`showHelp`) builds the rules from `RULES`.
 - Play test modes: `?demo=forest` (stand in a dense clump, checks the see-through), `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).
 - Build checks: `python3 scenes/build_check.py` (no floating parts, must say 0) and `python3 scenes/eave_check.py` (corner renders, nothing through roofs). Rules in STYLE.md, Built like in real life.
+- Tests: `tests/` (Playwright smoke tests over the demo modes, see `tests/README.md`). GitHub runs them and `build_check.py` on every pull request (`.github/workflows/checks.yml`). Run `cd tests && npm run test:chrome` before pushing a change to `site/`. A new feature gets a `?demo=` mode and a test.
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
 - Scripts list: `scenes/README.md`. `archive/`: old style tests, reference only. Move things there instead of deleting.
 
@@ -27,4 +28,4 @@ Working rules:
 - The island is big. Small dioramas are only for style tests.
 - Tina works from her phone. Show renders, keep replies short, no em dashes.
 - Look at every render before calling an asset done.
-- Work on `claude/` branches. Merge only when Tina says so.
+- Work on `claude/` branches, one task per branch, and open a pull request. Merge only when Tina says so and the checks are green.

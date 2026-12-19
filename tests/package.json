@@ -1,0 +1,12 @@
+{
+  "name": "together-tests",
+  "private": true,
+  "description": "Smoke tests for the Together web game",
+  "scripts": {
+    "test": "playwright test",
+    "test:chrome": "PW_CHANNEL=chrome playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

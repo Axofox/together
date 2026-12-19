@@ -72,7 +72,6 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [x] Netlify project `together-island` created
 
 ## Waiting on Tina
-- [ ] Netlify: open together-island, Link repository, Axofox/together- (main). Then the game is live at a link
 - [ ] Draw the real roads and mountains (placeholders now)
 - [ ] Go through the Proposals in `rules.md`
 
@@ -111,7 +110,14 @@ Status check, 2026-12-18. Ticked = done and pushed. Props have their own list in
 - [ ] Next UX ideas: labels on tappable things, sound
 - [ ] Waiting on Tina: keep your villager across devices and browser resets (email login code or a personal island key)
 
-## Art direction: sculpted storybook kit (current focus)
+## Foundation (current focus, before new features)
+- [x] Smoke tests (walking, inside, play loop, friends) and a GitHub check on every pull request, with the build check
+- [ ] One task per pull request, branches deleted after merge (GitHub setting: Automatically delete head branches)
+- [ ] Database changes in git (`supabase/migrations/`)
+- [ ] Split `site/main.js` into modules (camera, walking, world, network, UI)
+- [ ] Roadmap tidy: Now (3 max), Next, Later; ideas in their own file
+
+## Art direction: sculpted storybook kit
 - [ ] Kit test in grey clay: 3 beams, 3 stones, 3 shingles, a recessed window, a board door, a curved roof section (style/WORKFLOW.md step 1)
 - [ ] Tina approves the parts
 - [ ] Rebuild the tavern from the kit, then the hut, workshop and storehouse

@@ -894,7 +894,47 @@ const loader = new GLTFLoader();
 const GLOW = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6,
   emissive: new THREE.Color('#ffc46b'), emissiveIntensity: 0.6 });
 const glb = {};
+// ---- placeholders while the art is rebuilt (3D restart, 2026-12-19) ----
+// Buildings and props whose model file is gone are drawn as plain clay blocks with the same
+// gameplay data (walls, footprint, door, smoke, size) from assets/placeholders.json, so the game still plays.
+let PLACEHOLDERS = null;
+async function placeholderData() {
+  if (!PLACEHOLDERS) PLACEHOLDERS = fetch('./assets/placeholders.json').then(r => r.ok ? r.json() : { buildings: {}, props: {} }).catch(() => ({ buildings: {}, props: {} }));
+  return PLACEHOLDERS;
+}
+function clayBox(w, h, d, tone = 0.78) {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const c = new Float32Array(g.attributes.position.count * 3).fill(tone);
+  for (let i = 0; i < c.length; i += 3) { c[i] = tone; c[i + 1] = tone * 0.97; c[i + 2] = tone * 0.92; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const m = new THREE.Mesh(g, SEE); m.castShadow = m.receiveShadow = true; m.name = 'placeholder'; return m;
+}
+function placeholderModel(kind, name, P) {
+  const g = new THREE.Group(), root = new THREE.Group(); g.add(root); root.name = name;
+  if (kind === 'buildings') {
+    root.userData = { walls: P.walls, footprint: P.footprint, door: P.door, smoke: P.smoke };
+    for (const [x1, y1, x2, y2] of JSON.parse(P.walls || '[]')) {   // a clay wall along each wall line, no roof
+      const z0 = Math.min(0, P.min[2]), h = 2.6 - z0;          // down into the ground like the old footing
+      const L = Math.hypot(x2 - x1, y2 - y1), wall = clayBox(L + 0.3, h, 0.3);
+      wall.position.set((x1 + x2) / 2, z0 + h / 2, -(y1 + y2) / 2);
+      wall.rotation.y = Math.atan2(y2 - y1, x2 - x1);
+      root.add(wall);
+    }
+  } else {                                                          // a block the size of the old prop
+    const [a0, a1, a2] = P.min, [b0, b1, b2] = P.max;
+    const box = clayBox(b0 - a0, b2 - a2, b1 - a1, 0.7);
+    box.position.set((a0 + b0) / 2, (a2 + b2) / 2, -(a1 + b1) / 2);
+    root.add(box);
+  }
+  return g;
+}
+
 async function loadGLB(path) {
+  const ph = path.match(/assets\/(buildings|props)\/([\w-]+)\.json$/);
+  if (ph && !glb[path]) {
+    const data = await placeholderData(), P = data[ph[1]] && data[ph[1]][ph[2]];
+    if (P) glb[path] = Promise.resolve(placeholderModel(ph[1], ph[2], P));
+  }
   if (!glb[path]) {
     glb[path] = loader.loadAsync(path).then(g => {
       g.scene.traverse(o => {

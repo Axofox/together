@@ -1,4 +1,5 @@
 """Export game-ready GLBs: villagers (6 animatable parts) and copy all assets into site/.
+Buildings and props are being rebuilt with the new kit pipeline (see roadmap.md).
 Run from the repo root:  python3 scenes/export_game_assets.py
 """
 import base64
@@ -40,17 +41,8 @@ def glb_to_gltf_json(src, dst):
         json.dump(gltf, f, separators=(",", ":"))
 
 
-# buildings (root empty carries walls, footprint and door as glTF extras) and the hearth
-for name, fn in (("tavern", lp.tavern), ("hut", lp.hut), ("workshop", lp.workshop)):
-    lp.reset()
-    root = fn(name, (0, 0, 0), seed={"tavern": 3, "hut": 4, "workshop": 6}[name])
-    lp.export_glb(os.path.join(ROOT, "assets", "buildings", f"{name}.glb"), [root])
-lp.reset()
-lp.export_glb(os.path.join(ROOT, "assets", "props", "hearth.glb"), [lp.hearth((0, 0, 0), seed=1)])
-lp.reset()
-lp.export_glb(os.path.join(ROOT, "assets", "props", "barrel.glb"), [lp.barrel((0, 0, 0))])
-lp.reset()
-lp.export_glb(os.path.join(ROOT, "assets", "props", "storehouse.glb"), [lp.storehouse((0, 0, 0), seed=5)])
+# Buildings and props: removed in the 3D restart (2026-12-19). The game draws clay placeholders from
+# site/assets/placeholders.json until the new kit buildings are exported.
 
 # write every model the game uses into the web folder as glTF JSON
 for old in glob.glob(os.path.join(ROOT, "site", "assets", "*", "*.glb")):

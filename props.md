@@ -1,6 +1,8 @@
 # Together: props list (v1, 2026-12-18)
 
 Everything the first versions need, in build order. Tick items off as they get a GLB in `assets/`.
+
+**3D restart (2026-12-19):** all building and prop models were removed; they are rebuilt with the kit pipeline. A tick on a building or prop below means the old version existed, not the new one. Nature in the game (trees, rocks, water) is generated in `site/main.js` and is unchanged.
 **P1** = first playable (walk, gather, one job, tavern). **P2** = building and houses. **P3** = castle, clothes, polish.
 
 Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff, mushroom, crate, barrel, stump with axe, villager.

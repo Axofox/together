@@ -18,7 +18,7 @@ The charm comes from geometry, not textures. Judge every asset as a plain grey c
 - [ ] Windows and doors deeply recessed, with layered frames
 - [ ] Clear primary, secondary and tertiary shapes (mass, then parts, then small details)
 - [ ] Visible structural thickness; overlaps that make sense (a shingle over the one below)
-- [ ] Built like in real life: nothing floats, nothing pokes through (scenes/build_check.py says 0; scenes/eave_check.py corners clean)
+- [ ] Built like in real life: nothing floats, nothing pokes through (the kit gate: 0 floating, 0 flicker, every side reviewed)
 - [ ] Strong silhouette at the game camera distance (low, behind the villager) and from above
 - [ ] Controlled variation: no two shingles or stones identical, but the same family
 

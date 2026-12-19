@@ -120,7 +120,7 @@ Rules:
 6. Parts may sink a little into each other; visible faces must not cut through.
 7. Real sizes: doors about 2 m, bench seats 0.45 m, steps 0.2 m.
 
-Checks: `python3 scenes/build_check.py` (must say 0 floating parts), `python3 scenes/eave_check.py`, a low close render.
+Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget), a review sheet from every side, a low close render.
 
 ## 11. Buildings and details (Decided)
 
@@ -158,7 +158,7 @@ Before rebuilding many buildings, make one small corner perfect in the real game
 
 For every art change, check each line as PASS, FAIL or NOT RUN, with a render as proof:
 
-identity (looks like Together, not a generic prototype), clay shape, built like real life (build_check 0, eave_check clean), palette names only, low camera view, ground contact, scale, fits next to the golden scene, phone performance, original.
+identity (looks like Together, not a generic prototype), clay shape, built like real life (kit gate clean), palette names only, low camera view, ground contact, scale, fits next to the golden scene, phone performance, original.
 
 Never call it done because the code ran. Look at the render.
 

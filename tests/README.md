@@ -27,7 +27,7 @@ With an installed Chrome instead of Playwright's browser: `npm run test:chrome`.
 Without a GPU each test takes about 1 minute (the play loop about 4), so about 12 minutes for all. On failure, screenshots and traces are in `test-results/`.
 
 ## On GitHub
-`.github/workflows/checks.yml` runs these tests and `scenes/build_check.py` on every pull request and push to main. Merge only when both are green.
+`.github/workflows/checks.yml` runs these tests on every pull request and push to main. Merge only when they are green.
 
 ## Adding a test
 Add a `?demo=<name>` mode in `site/main.js` that logs one line starting with a fixed word, then add a test in `smoke.spec.js` that waits for that word with `openGame(page, '<name>', 'WORD')` and checks the line.

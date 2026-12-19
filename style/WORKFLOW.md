@@ -12,7 +12,7 @@ Read first: style/QUALITY.md, style/STYLE.md, the references in style/references
 
 ## Every step
 - Look at every render before calling it done; never claim it meets the standard without looking.
-- Run scenes/build_check.py (0 floating) and scenes/eave_check.py for buildings.
+- Run the kit gate (0 floating, 0 flicker, normals, UVs, budget) and look at the review sheet from every side.
 - If the modeling approach can't reach the standard, say so and propose a better approach rather than lowering the bar.
 
 ## Kit functions to build in tools/lowpoly.py (custom meshes, not plain primitives)

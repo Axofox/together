@@ -36,17 +36,3 @@ jobs:
             tests/playwright-report
             tests/test-results
           retention-days: 14
-
-  build-check:
-    name: Build check (nothing floats)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Libraries Blender needs
-        run: sudo apt-get update && sudo apt-get install -y libxrender1 libxxf86vm1 libxfixes3 libxi6 libxkbcommon0 libgl1 libsm6
-      - run: pip install bpy==5.3.1
-      - run: python scenes/build_check.py

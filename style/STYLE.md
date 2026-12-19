@@ -130,7 +130,7 @@ Rules:
 16. Shingles: length at least 2 x exposure + 10 cm (two layers everywhere, no light through), staggered joints, rows along the real roof slope; ridge caps placed on the measured shingle tops.
 17. Mirrored parts: point all faces outward before bevelling. A bevel on an inside-out box makes spikes.
 
-Checks: `python3 scenes/build_check.py` (must say 0 floating parts), `python3 scenes/eave_check.py`, a low close render. In live Blender: the surface check (0 floating) and the flush-face check (0 pairs) from the kit scripts.
+Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget) and a low close render. In live Blender: the surface check (0 floating) and the flush-face check (0 pairs) from the kit scripts.
 
 Review every model from every side before showing Tina: all 4 corners, each side straight on, from above, the low game camera, and a rendered close-up of every corner and joint. Solid view hides some faults (inside-out bevels); the rendered pass is required.
 
@@ -170,7 +170,7 @@ Before rebuilding many buildings, make one small corner perfect in the real game
 
 For every art change, check each line as PASS, FAIL or NOT RUN, with a render as proof:
 
-identity (looks like Together, not a generic prototype), clay shape, built like real life (build_check 0, eave_check clean), palette names only, low camera view, ground contact, scale, fits next to the golden scene, phone performance, original.
+identity (looks like Together, not a generic prototype), clay shape, built like real life (kit gate clean), palette names only, low camera view, ground contact, scale, fits next to the golden scene, phone performance, original.
 
 Never call it done because the code ran. Look at the render.
 

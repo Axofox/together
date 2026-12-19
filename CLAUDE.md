@@ -20,6 +20,7 @@ Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: w
 - Play test modes: `?demo=forest` (stand in a dense clump, checks the see-through), `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).
 - Build checks: `python3 scenes/build_check.py` (no floating parts, must say 0) and `python3 scenes/eave_check.py` (corner renders, nothing through roofs). Rules in STYLE.md, Built like in real life.
 - Skills: `.claude/skills/` (modeling, texturing, lighting)
+- Scripts list: `scenes/README.md`. `archive/`: old style tests, reference only. Move things there instead of deleting.
 
 Working rules:
 - References set the style only. Never copy the reference art: every asset and layout is an original, seeded, randomised design in that style.

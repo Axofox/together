@@ -60,3 +60,51 @@ test('friends: three simulated friends show up', async ({ page }) => {
   expect(text).toBe('FRIENDS 3');
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------- fragile spots (each was broken once)
+
+test('water: picking flowers never walks you into a stream', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'flowers', 'FLOWERS');
+  expect(text).toMatch(/bouquet 3 /);
+  expect(text, 'steps taken in water').toMatch(/steps in water 0$/);
+  expect(errors).toEqual([]);
+});
+
+test('bridge: you walk over the deck, not through the water', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'bridge', 'BRIDGE');
+  expect(text).toMatch(/^BRIDGE crossed true /);
+  // samples are [height above terrain, distance from the bridge centre]; near the middle you must be up on the deck
+  const samples = JSON.parse(text.slice(text.indexOf('[')));
+  const middle = samples.filter(([, d]) => d < 4);
+  expect(middle.length).toBeGreaterThan(3);
+  for (const [h, d] of middle) expect(h, `height at ${d} m from the centre`).toBeGreaterThan(0.3);
+  expect(errors).toEqual([]);
+});
+
+test('long walk: a path to the hidden cave exists', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'cave', 'CAVE');
+  expect(text, 'path search finds a way').not.toContain('path NONE');
+  expect(text).toMatch(/blocked false$/);
+  expect(errors).toEqual([]);
+});
+
+test('ground: buildings, props and trees stand on the ground, nothing floats', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'ground', 'GROUND');
+  const rows = JSON.parse(text.slice('GROUND '.length));
+  const outdoors = rows.filter((r) => 'contact' in r && !/\(inside\)/.test(r.name));
+  expect(outdoors.length).toBeGreaterThan(5);
+  for (const r of outdoors) expect(r.contact, `${r.name}: lowest point above the ground (m)`).toBeLessThanOrEqual(0.05);
+  const trees = rows.find((r) => 'floating' in r);
+  expect(trees.floating, `floating instanced objects (trees, rocks, stones) in ${trees.name}, worst ${trees.maxFloat} m`).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'shop', 'SHOP');
+  expect(text).toMatch(/^SHOP open true /);
+  expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);
+  const tools = JSON.parse(text.match(/tools (\[[^\]]*\])/)[1]);
+  expect(tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
+  expect(text, 'the coin display shows both tools').toMatch(/hud ".*🪓.*🔨.*"$/);
+  expect(errors).toEqual([]);
+});

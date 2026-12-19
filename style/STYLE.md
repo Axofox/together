@@ -119,8 +119,20 @@ Rules:
 5. Leaning or sitting things rest on the ground, a shelf or a hook.
 6. Parts may sink a little into each other; visible faces must not cut through.
 7. Real sizes: doors about 2 m, bench seats 0.45 m, steps 0.2 m.
+8. Cut ends to fit. Where a timber meets another at an angle, its end is cut to that timber's face: a brace foot follows the post and the sill, its head follows the rail; rafters sit on the wall plate; bargeboards get a plumb cut where they meet. Never a square-ended box pushed into a neighbour.
+9. 2 mm rule. No two outside surfaces may lie in the same plane and overlap (it flickers). Keep them at least 2 mm apart. Overlaps are fine only where nobody sees them (inside a wall, a spindle through a hub).
+10. Same on every side. Whatever comes through one wall comes through the opposite wall the same way: joist ends, joist tails on the gables, purlins, ridge. Count the ends on opposite sides.
+11. One piece or assembly. Made in one go (cast, carved, turned) is one mesh: a gear, a boiler shell, a finial. Put together by people is separate touching parts: beams, boards, stones, bolts.
+12. Measure, don't guess. Place a part on another by reading the other's real surface (vertices, ray cast), not a separate formula.
+13. Stone only where it does a job: plinth, corners, door and window surrounds. Plaster between. The wall continues up between the floor joists; no filler bricks.
+14. Stones are dressed, not bricks: irregular outlines, clipped corners, slightly bowed edges and tilted faces; corner stones alternate long and short.
+15. Gable apex: the two bargeboards are mitred and meet a finial post (drop below, carved top); the ridge caps end against it. Purlin ends come out on both gables.
+16. Shingles: length at least 2 x exposure + 10 cm (two layers everywhere, no light through), staggered joints, rows along the real roof slope; ridge caps placed on the measured shingle tops.
+17. Mirrored parts: point all faces outward before bevelling. A bevel on an inside-out box makes spikes.
 
-Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget), a review sheet from every side, a low close render.
+Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget) and a low close render. In live Blender: the surface check (0 floating) and the flush-face check (0 pairs) from the kit scripts.
+
+Review every model from every side before showing Tina: all 4 corners, each side straight on, from above, the low game camera, and a rendered close-up of every corner and joint. Solid view hides some faults (inside-out bevels); the rendered pass is required.
 
 ## 11. Buildings and details (Decided)
 

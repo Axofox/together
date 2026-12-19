@@ -1,0 +1,110 @@
+// Smoke tests: open the game in each test mode (?demo=...) and check the line it logs.
+// Supabase is blocked, so the game runs in solo mode and writes nothing to the real database.
+// Each test loads the whole island; without a GPU that takes 1 to 3 minutes.
+const { test, expect } = require('@playwright/test');
+
+// Opens the game in a test mode and waits for the line that starts with `prefix`.
+async function openGame(page, mode, prefix) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('page error: ' + e.message));
+  page.on('console', (c) => {
+    // "Failed to load resource" is the blocked Supabase call (expected in solo mode)
+    if (c.type() === 'error' && !/Failed to load resource/.test(c.text())) errors.push('console error: ' + c.text());
+  });
+  await page.route(/supabase\.co/, (r) => r.abort());
+  await page.setViewportSize({ width: 360, height: 240 });   // small canvas: much faster without a GPU
+  const line = page.waitForEvent('console', { predicate: (c) => c.text().startsWith(prefix), timeout: 0 });
+  await page.goto('/index.html?demo' + (mode ? '=' + mode : ''));
+  const text = (await line).text();
+  test.info().annotations.push({ type: 'log', description: text.slice(0, 2000) });
+  return { text, errors };
+}
+
+test('walking: the villager walks a few metres on load', async ({ page }) => {
+  const { text, errors } = await openGame(page, '', 'DEMO');
+  const walked = parseFloat(text.match(/walked ([\d.]+) m/)[1]);
+  expect(walked, text).toBeGreaterThan(5);
+  expect(errors).toEqual([]);
+});
+
+test('inside: the villager walks through the door into the tavern', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'inside', 'DEMO');
+  // position in the tavern's own coordinates; the target was (0.5, 1.0)
+  const [x, y] = JSON.parse(text.match(/DEMO inside (\[[^\]]+\])/)[1]);
+  expect(Math.hypot(x - 0.5, y - 1.0), text).toBeLessThan(1.0);
+  expect(text, 'arrived, so the walk target is cleared').toContain('target cleared');
+  expect(errors).toEqual([]);
+});
+
+test('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
+  test.setTimeout(600_000);                       // fast-forwards about 150 game seconds
+  const { text, errors } = await openGame(page, 'play', 'PLAY');
+  const steps = JSON.parse(text.slice('PLAY '.length));
+  const coins = (s) => +s.match(/coins (\d+)/)[1];
+  const [start, chopped, delivered, drink, built, , removed] = steps;
+
+  expect(chopped, 'chopping leaves a stump and you carry wood').toMatch(/stump true.*carrying wood/);
+  expect(coins(delivered), 'delivering wood pays').toBeGreaterThan(coins(start));
+  expect(delivered).toMatch(/storehouse 1/);
+  expect(coins(drink), 'a drink costs coins').toBeLessThan(coins(delivered));
+  expect(built, 'the hut lands on a plot').toMatch(/built on plot \d+ \(0\.\d\d m off\)/);
+  expect(removed, 'your own hut can be removed').toMatch(/remove: mine true, buildings (\d+) -> (\d+)/);
+  const [, before, after] = removed.match(/buildings (\d+) -> (\d+)/);
+  expect(+after).toBe(+before - 1);
+  expect(coins(removed), 'removing gives coins back').toBeGreaterThan(coins(built));
+  expect(errors).toEqual([]);
+});
+
+test('friends: three simulated friends show up', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'friends', 'FRIENDS');
+  expect(text).toBe('FRIENDS 3');
+  expect(errors).toEqual([]);
+});
+
+// ---------------------------------------------------------------- fragile spots (each was broken once)
+
+test('water: picking flowers never walks you into a stream', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'flowers', 'FLOWERS');
+  expect(text).toMatch(/bouquet 3 /);
+  expect(text, 'steps taken in water').toMatch(/steps in water 0$/);
+  expect(errors).toEqual([]);
+});
+
+test('bridge: you walk over the deck, not through the water', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'bridge', 'BRIDGE');
+  expect(text).toMatch(/^BRIDGE crossed true /);
+  // samples are [height above terrain, distance from the bridge centre]; near the middle you must be up on the deck
+  const samples = JSON.parse(text.slice(text.indexOf('[')));
+  const middle = samples.filter(([, d]) => d < 4);
+  expect(middle.length).toBeGreaterThan(3);
+  for (const [h, d] of middle) expect(h, `height at ${d} m from the centre`).toBeGreaterThan(0.3);
+  expect(errors).toEqual([]);
+});
+
+test('long walk: a path to the hidden cave exists', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'cave', 'CAVE');
+  expect(text, 'path search finds a way').not.toContain('path NONE');
+  expect(text).toMatch(/blocked false$/);
+  expect(errors).toEqual([]);
+});
+
+test('ground: buildings, props and trees stand on the ground, nothing floats', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'ground', 'GROUND');
+  const rows = JSON.parse(text.slice('GROUND '.length));
+  const outdoors = rows.filter((r) => 'contact' in r && !/\(inside\)/.test(r.name));
+  expect(outdoors.length).toBeGreaterThan(5);
+  for (const r of outdoors) expect(r.contact, `${r.name}: lowest point above the ground (m)`).toBeLessThanOrEqual(0.05);
+  const trees = rows.find((r) => 'floating' in r);
+  expect(trees.floating, `floating instanced objects (trees, rocks, stones) in ${trees.name}, worst ${trees.maxFloat} m`).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'shop', 'SHOP');
+  expect(text).toMatch(/^SHOP open true /);
+  expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);
+  const tools = JSON.parse(text.match(/tools (\[[^\]]*\])/)[1]);
+  expect(tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
+  expect(text, 'the coin display shows both tools').toMatch(/hud ".*🪓.*🔨.*"$/);
+  expect(errors).toEqual([]);
+});

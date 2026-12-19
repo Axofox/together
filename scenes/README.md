@@ -6,7 +6,7 @@ Blender scripts. Run from the repo root (`pip install --break-system-packages bp
 | Script | Does |
 |---|---|
 | `export_game_assets.py` | Exports villagers and copies every model in `assets/` into `site/assets/`. Run after changing any model. |
-| `build_check.py` | Lists floating parts in every model. Must say 0. |
+| `build_check.py` | Lists floating parts in every model. Must say 0; exits with an error otherwise (GitHub check). |
 | `eave_check.py` | Corner renders of every building (`renders/eave_*`) to catch parts through roofs. |
 
 ## Style and look tests (renders to `renders/`)

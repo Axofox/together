@@ -3352,6 +3352,7 @@ function groundReport() {
     if (!o.isInstancedMesh) return;
     const m = new THREE.Matrix4(), p = new THREE.Vector3();
     for (let i = 0; i < o.count; i += 7) {
+      if (o.userData.slots?.[i]?.z != null) continue;          // placed at a fixed height on purpose (lily pads float on the water)
       o.getMatrixAt(i, m); p.setFromMatrixPosition(m);
       const g = terrainY(p.x, -p.z);
       if (g == null) continue;

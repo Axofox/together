@@ -1,0 +1,228 @@
+# Together: art direction and style lock (v4, 2026-12-19; v5 direction 2026-12-20)
+
+## v5 direction (2026-12-20): read this first
+
+Tina, 2026-12-20: "I think we are closer to what I want and imagine." Where v5 and the v4 sections below disagree, v5 wins; items marked **Proposal** still need Tina's OK before they become rules.
+
+**One line (Decided):** cosy white storybook houses, chunky and low poly, with painted-look textures, and one steampunk gadget joke per house.
+
+**Two flavours, combined (Decided):**
+- **Cosy storybook:** white or cream plaster, stone only at the base, corners, door arch and sills, timber-framed upper floor that can jut out, big roofs with character (concave swoop, curved bargeboards, chunky uneven tiles), warm glowing windows, lamps, flower boxes, steps.
+- **Cartoon steampunk:** tall narrow houses built from stacked, mismatched blocks of different heights, each with its own small roof; stovepipes and pipes running along the outside walls; outside stairs; round windows.
+- Combined: a cosy white house that grew extra bits over time (a narrow tower, a coloured add-on, a pipe chimney), held together by steampunk plumbing.
+
+**Steampunk joke (Decided):** each house gets one gadget with a job: telescope dome, little steam engine with flywheel, boiler, clock, teapot chimney. Brass and copper, pipes that go somewhere, gauges, valves, steam puffs.
+
+**Liked:** the teapot chimney; the swooping white houses ("they have character"); the observatory house ("funny steampunk").
+**Not liked:** pastel crooked houses (too childish, leaning on purpose felt "too intentional"); tall white serious townhouses (too serious); plain boxes with things stuck on (too straight).
+
+**Proposals (ask Tina):**
+- **Textures:** low poly shapes, detail painted in the texture (tiles, stones, wood grain, dark gaps, light edges, painted light). This replaces "No image textures, no UVs" in section 6: procedural painted materials in Blender, baked to one image per building for the game.
+- **Lean: moved to Decided below (tilt rule, 2026-12-20).**
+
+**Tilt rule (Decided 2026-12-20, Tina liked the 2 and the 7 degree houses from the tilt ladder, `references/ours-v5-tilt-ladder.png`):**
+1. Every tilt has a reason: a tall thin part leans away from the main house, a heavy upper floor sags, a chimney leans with the wind. No reason, no tilt.
+2. One gesture per block: a block leans as a whole, in one direction. Never every wall, beam and window at different angles.
+3. The ground stays level: base, steps and doorstep are flat. The tilt grows with height (a shear, not a rotation): straight at the bottom, leaning at the top.
+4. Numbers: two levels. **Calm** houses (most of the village): the tallest part leans 2 degrees. **Characterful** houses (the odd ones, workshops, the inventor's tower): 7 degrees. Add-ons counter-lean at 0.7 of that, the main house at 0.25. Nothing in between, never more than 7.
+5. Neighbours counter-lean: if the tower leans right, the add-on leans left.
+6. Hanging things stay plumb: lamps, signs, chains hang straight down. Windows and doors follow their wall.
+7. Long lines sag instead of tilting: eaves, ridges and floor bands may dip slightly in the middle.
+8. Test: if you would worry about walking under it, it is too much.
+This replaces the v4 rule "walls lean a little (`wonk`)" in section 4.
+- **Budget:** small house about 1,500 to 2,500 triangles (the first test, `ours-v5-test-painted-house.png`, has about 4,400 faces: too many, mostly small bevels).
+
+**v5 references** (mood only, other artists' work, never copy; the repo is private, keep it that way while these are here):
+
+| File | Use for |
+|---|---|
+| `references/v5-white_houses_swoop_roofs.png` | Concave swooping roofs, curved bargeboards, white walls, stone arches (main shape reference) |
+| `references/v5-white_stone_cottage_scalloped_tiles.png` | White walls, stone corners, scalloped tiles, small tile awnings |
+| `references/v5-observatory_telescope_house.png` | The steampunk joke: one big brass gadget on a cosy house |
+| `references/v5-cartoon_steampunk_stacked_house.png`, `v5-cartoon_steampunk_stacked_house_views.png` | Stacked mismatched blocks, outside pipes and stairs, round windows |
+| `references/v5-steampunk_buildings_sheet.png` | Steampunk clutter: boilers, tanks, pipes, lanterns |
+| `references/v5-rpg_cottages_sheet.png` | Chunky silhouettes, painted texture detail, glowing windows |
+| `references/v5-stone_base_timber_cottage.png` | Big rounded stones and chunky slates done by texture |
+| `references/v5-red_tile_painted_house.png`, `v5-tall_tower_house_blue_roof.png`, `v5-timber_cottage_on_tile_base.png` | Painted low poly look, tall narrow towers, flared roofs |
+| `references/v5-house_with_gazebo_dome.png`, `v5-jettied_house_box_window.png`, `v5-timber_shop_hanging_sign.png`, `v5-small_cottage_flower_box.png` | Add-ons: dome, box window, hanging sign, flower box, jetty |
+| `references/ours-v5-test-*.png` | Our own tests from 2026-12-20 (painted house, wobbly house, three flavours) |
+
+---
+
+What Together looks like. `QUALITY.md` is the quality bar, `WORKFLOW.md` is how we work (kit in clay first, Tina's OK between steps). The skills in `.claude/skills/` are the how-to.
+
+Marking: **Decided** = Tina agreed. **Proposal** = a starting value, check in game and ask Tina before locking it.
+
+This is its own game, not Island District: fantasy is welcome, the camera is low behind your villager, the light is golden and hazy, the colours are warm storybook.
+
+## 1. Identity (Decided)
+
+**Cosy storybook fantasy island you live in, not a map you look down on.**
+
+Handcrafted, stylized miniature architecture with sculpted geometry, slightly exaggerated proportions and soft, organic imperfections. Gently crooked cottages with cream plaster and orange board roofs, pink blossom trees, winding paths, golden haze and sunbeams, little secrets to discover (the hidden cave with glowing crystals).
+
+Feelings: belonging (friends, homes at human scale), wonder (discoveries, a bit of magic), warmth (golden light, cream, wood), craftsmanship (crooked on purpose, neat), easy to read (paths, people and things you can use always stand out).
+
+Avoid: cold grey industrial colours, overhead strategy view as the main camera, plain boxes with triangle roofs, grit and heavy dirt, neon, pure black or white, glossy plastic, random melted wonkiness, copying any game.
+
+## 2. Originality (Decided)
+
+- References set the **style only**. Never copy their compositions, buildings, characters, props or layouts.
+- Every asset and layout is our own design, randomised from seeds, inside these rules.
+- Small dioramas are only style tests. The island is big.
+
+## 3. References (Decided)
+
+| File | Use for |
+|---|---|
+| `references/v4-town-street.png` | Half-timbered houses, jutting upper floors, street life (buildings, current) |
+| `references/v4-cottage.jpg` | Stone quoins, plank roof, shutters, flowers (buildings, current) |
+| `references/v4-forest-light.png` | Golden haze, sunbeams through trees (light, current) |
+| `references/v4-paths-garden.png` | Winding paths, gardens, soft edges (paths and nature, current) |
+| `references/cottage-whimsy.png` | Whimsical cottage mood (v3, still valid for mood) |
+| `references/world-diorama.png` | Faceted nature, trees, rocks (v3) |
+| `references/characters-blocky.png` | Blocky villagers (people, current) |
+| `references/light-dusk-island.jpg`, `light-soft-lake.jpg`, `light-night-glow.jpg` | Dusk, day, night moods |
+
+## 4. Shapes
+
+**Decided:** shape first. Every asset must look good as a grey clay render before any colour.
+
+- **Primary** (about 60 percent of what you notice): big readable masses, the roof dominates the house, slightly exaggerated.
+- **Secondary** (30): how it's built: beams, quoins, recessed windows and doors, layered roof boards, footings, posts.
+- **Tertiary** (10): clusters near doors, paths and things to use: window boxes, ivy, signs, lanterns, firewood. Quiet surfaces in between.
+- **Crooked on purpose:** gently crooked all over, but neat. Boards in tidy rows that follow one big roof curve. The ridge may sag; walls lean a little (`wonk`). Never melted.
+- **Nature:** faceted (icospheres subdiv 1 to 2, 5 to 8 sided cones), lumpy crowns, slight wobble. Trees 7 to 12 m.
+- **Crystals:** sharp facets, clusters of different sizes and angles, rooted in rock.
+- **People:** boxes only, head about a third of body height, mitten hands, stubby legs. Keep this; don't redesign villagers without Tina.
+- **Never:** smooth spheres, subdivision blobs, realistic proportions, details thinner than about 3 cm.
+
+## 5. Colours (Decided: these are the real values in `PALETTE`, `tools/lowpoly.py`)
+
+Use palette names only. New colours go into `PALETTE` first, then here.
+
+| Group | Names and hex |
+|---|---|
+| Walls | `cottage_wall` #efdcbc, `plaster` #e8dcc2, `daub` #e9d3b0, `stone` #bdb6a8, `stone_dark` #8f877a |
+| Roofs | `roof_board` #d77a3e, `roof_board_dark` #b9612f, `terracotta` #c46a4a, `thatch` #c9a558, `roof_slate` #5d6470 |
+| Wood | `timber` #7c5032, `wood` #a27148, `wood_dark` #6e4a30, `plank` #b88a5a, `door_wood` #8a5536, `log_end` #dcb47c |
+| Accents | `shutter` #5f7f8f, `flower_red` #d65a4f, `flower_pink` #e39ab8, `flower_yellow` #e8c94a, `flower_white` #efe8da, `gold` #e2b23c, `iron` #55595e |
+| Green | `grass` #5b8540, `grass_light` #7fae4a, `moss` #3f6a30, `ivy` #4c7a34, `ivy_light` #6c9c44, `leaf` #a3bb3a, `leaf_sage` #8fae6f, `leaf_gold` #c2b25a, `pine` #3f7a3c |
+| Ground | `earth` #6b4a32, `sand` #d8c48e, `rock` #aeadab, `rock_dark` #82817f, `trunk` #6a4a33 |
+| Water | `water` #8fb2d6, `water_light` #c6dcef, `water_deep` #5d86b0 (game river is turquoise, see `site/main.js`) |
+| Glow | `window_glow` #ffc46b, `flame` #ffb347, `ember` #ff7a2e, `crystal` #c9a8e8 (lilac) |
+
+Rules:
+- Orange roofs and pink blossoms are the focal colours. Cream, wood and greens are the calm background.
+- Variation inside a material (3 to 6 percent brightness jitter per face), not random unrelated colours.
+- Golden light warms everything but must not turn the scene one yellow filter.
+- The cave is the cool contrast: lilac crystals in darker stone.
+- **Proposal:** add blossom shades (light #f6c9cd, main #e7a0b1, deep #c87998) and cave stone (#514c59, #746b79, #98909b). Check in game first.
+
+## 6. Surfaces and textures (Decided)
+
+- **No image textures, no UVs.** Colour is per-face vertex colour (`Col`, exported as `COLOR_0`).
+- The hand-painted feel comes from the shared material `TogetherFlat` (paint noise, light worn edges, dark creases, faint bump, roughness 0.82) and in the game from `addSurfaceNoise`.
+- Painted gradients: darker low, lighter high. Props and buildings get ground grime at the bottom (up to 0.9 m on buildings).
+- A bit of dirt where it makes sense: moss and ivy on walls and roofs, worn thresholds, grime at the base. Cosy, not decayed.
+- Details are geometry: a plank is a box, a window is recessed, a frame is four boxes.
+- Glow parts (`glow=True`) use `TogetherGlow`.
+- Baked painted textures are an open idea in the roadmap, not decided.
+
+## 7. Light and atmosphere
+
+**Decided:** golden is the default. Haze and sunbeams are part of the look, not an effect to remove.
+
+| Mood | Sky (horizon, middle, top) | Sun | Feel |
+|---|---|---|---|
+| Golden (default) | #f6cfae, #d2b8d0, #8ea7cc | #ffb066, 20 degrees, from behind | long soft shadows, lavender shade |
+| Day | #e4e9ec to #8fb0d4 | #fff0dc, 48 degrees | clear and readable |
+| Dusk | #f2ab8c to #5b6a9e | #ff9a62, 8 degrees | lights start to glow |
+| Night | #7c5aa8 to #262463 | moon #b3b0ff, weak | warm pools of lamplight |
+
+- Defined in `MOODS` (`tools/lowpoly.py`), mirrored in `site/main.js`. Light button and `#golden` / `#day` / `#dusk` / `#night`.
+- Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour.
+- Blender renders: Cycles, AgX, small depth of field for the miniature look. In the game: no blur.
+- **Proposal:** stronger haze between far layers (not near your villager), a few cheap sunbeam meshes through tree gaps, a cool glow inside the cave with readable paths. Phones first: if it's slow, simplify.
+
+## 8. Camera and composition (Decided: this is what the game does now)
+
+- **Follow view:** low behind your villager (about 17 degrees above the horizon, `FOLLOW.elev` 0.3), distance 10.5 m on a phone, 8.5 m wide screen, aim a little above the head (`LOOK_UP`).
+- Views: Behind, Shoulder, Front, Eyes (Second Life style), quick zoom Near/Mid/Far, free Island view.
+- Trees, buildings and props fade near the camera and around you (`SEE` material). People stay solid.
+- Because you see the world from the side: doors, windows, eaves and footings need real depth from a low angle, not only from above. Always check a low close render.
+- Lead the eye with paths, fences, light, gaps in trees and landmarks.
+
+## 9. Standing on the ground (Decided)
+
+- Building sites are levelled pads (cut and fill), stone footing set in, step at the door.
+- Props, trees and rocks stand on the real terrain triangles.
+- Check: `?demo=ground`, `?demo=view-tavern`, `?demo=view-hut`.
+
+## 10. Built like in real life (Decided)
+
+1. Ground first: footing or stone base on or slightly into the ground.
+2. Posts and walls stand on the base; beams rest on posts or walls.
+3. Roofs rest on the walls; nothing pokes through. A roof's sag only bends the ridge.
+4. Hanging things hang from a bracket, chain or rope you can see.
+5. Leaning or sitting things rest on the ground, a shelf or a hook.
+6. Parts may sink a little into each other; visible faces must not cut through.
+7. Real sizes: doors about 2 m, bench seats 0.45 m, steps 0.2 m.
+8. Cut ends to fit. Where a timber meets another at an angle, its end is cut to that timber's face: a brace foot follows the post and the sill, its head follows the rail; rafters sit on the wall plate; bargeboards get a plumb cut where they meet. Never a square-ended box pushed into a neighbour.
+9. 2 mm rule. No two outside surfaces may lie in the same plane and overlap (it flickers). Keep them at least 2 mm apart. Overlaps are fine only where nobody sees them (inside a wall, a spindle through a hub).
+10. Same on every side. Whatever comes through one wall comes through the opposite wall the same way: joist ends, joist tails on the gables, purlins, ridge. Count the ends on opposite sides.
+11. One piece or assembly. Made in one go (cast, carved, turned) is one mesh: a gear, a boiler shell, a finial. Put together by people is separate touching parts: beams, boards, stones, bolts.
+12. Measure, don't guess. Place a part on another by reading the other's real surface (vertices, ray cast), not a separate formula.
+13. Stone only where it does a job: plinth, corners, door and window surrounds. Plaster between. The wall continues up between the floor joists; no filler bricks.
+14. Stones are dressed, not bricks: irregular outlines, clipped corners, slightly bowed edges and tilted faces; corner stones alternate long and short.
+15. Gable apex: the two bargeboards are mitred and meet a finial post (drop below, carved top); the ridge caps end against it. Purlin ends come out on both gables.
+16. Shingles: length at least 2 x exposure + 10 cm (two layers everywhere, no light through), staggered joints, rows along the real roof slope; ridge caps placed on the measured shingle tops.
+17. Mirrored parts: point all faces outward before bevelling. A bevel on an inside-out box makes spikes.
+
+Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget) and a low close render. In live Blender: the surface check (0 floating) and the flush-face check (0 pairs) from the kit scripts.
+
+Review every model from every side before showing Tina: all 4 corners, each side straight on, from above, the low game camera, and a rendered close-up of every corner and joint. Solid view hides some faults (inside-out bevels); the rendered pass is required.
+
+## 11. Buildings and details (Decided)
+
+- Cream plaster on a stone base with quoins, timber framing, jutting upper floors, recessed arched or round windows with shutters and window boxes, board doors under an arch.
+- Roofs: orange boards (or thatch or terracotta), big overhangs, sagging ridge, crooked leaning chimney with smoke.
+- Details: ivy and moss, weathervanes, hanging signs, lanterns, firewood, stepping stones.
+- Every building has its own silhouette; related, never identical.
+- Built from the kit (`WORKFLOW.md`) once Tina approves it.
+
+## 12. Scale and budgets (Decided)
+
+1 unit = 1 m. Z up in Blender, Y up after export.
+
+| Asset | Size | Triangles |
+|---|---|---|
+| Villager | about 1.35 m | 400 to 700 |
+| Small prop | | under 300 |
+| Tree, rock | | under 400 |
+| Building | | about 1,500 to 6,000, file under about 2 MB |
+| Whole visible scene | | under 150,000 |
+
+Reuse meshes (one board, one stone, many copies).
+
+## 13. Interface
+
+**Decided (current):** rounded (pills 999px, cards 12 to 20px), cream panels #f6efe2 with dark text #2e2a28, gold accent #e2b23c, red #a8453a for warnings. Some sheets and the HUD use dark translucent panels rgba(46,42,40,.85).
+
+**Proposal:** move toward all light, warm panels so the UI matches the storybook world. Ask Tina before changing.
+
+## 14. Golden reference scene (Proposal)
+
+Before rebuilding many buildings, make one small corner perfect in the real game: one kit-built cottage, a curved path, a fence, a blossom tree, a bit of water, your villager in follow view, golden light. Compare every new asset against it in the same light and camera. A separate small cave scene for the crystals later.
+
+## 15. Review
+
+For every art change, check each line as PASS, FAIL or NOT RUN, with a render as proof:
+
+identity (looks like Together, not a generic prototype), clay shape, built like real life (kit gate clean), palette names only, low camera view, ground contact, scale, fits next to the golden scene, phone performance, original.
+
+Never call it done because the code ran. Look at the render.
+
+## 16. Export (Decided)
+
+GLB per asset, vertex colours as `COLOR_0`, origin at bottom centre. Then `python3 scenes/export_game_assets.py` (writes glTF JSON into `site/assets/`). Characters: an empty with `body`, `head`, `arm_L`, `arm_R`, `leg_L`, `leg_R`.

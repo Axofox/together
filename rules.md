@@ -14,7 +14,7 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 - **Decided:** Nothing symmetric. The island is lopsided and organic: irregular coast, bays, scattered features.
 - **Decided:** No fixed plots and no pre-placed village. Players **build wherever they like**.
 - **Decided:** No forest zone. Trees grow in **scattered natural clumps** and **regrow** after cutting.
-- **Decided:** **Tina defines the roads and mountains** herself (`layout/tina_map.json`). The generator makes the coast, tree clumps, rocks, meadows, streams and islets around them. Current roads and mountains are placeholders.
+- **Decided:** **Tina defines the roads and mountains** herself (old map archived in `archive/island-v4/tina_map.json`; island restart 2026-12-20). The generator makes the coast, tree clumps, rocks, meadows, streams and islets around them. Current roads and mountains are placeholders.
 - **Decided:** Players can **place roads** too, wherever they like. Tina's roads are only the starting ones.
 - **Decided:** Trees **don't block building**. Players can build where trees stand, and the trees get cleared.
 - **Decided:** Special spots for exploring and hanging out: a **hidden cave** on the mountain (screened by trees, facing away from roads), a **lookout rock** on the coast, and a **bridge with a fishing spot** on a stream. The generator places them.

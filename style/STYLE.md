@@ -1,4 +1,6 @@
-# Together: art direction and style lock (v4, 2026-12-19; v5 direction 2026-12-20)
+# Together: art direction and style lock (v5, 2026-12-20)
+
+The v4 version of this file is in `archive/style-v4/STYLE.md`.
 
 ## v5 direction (2026-12-20): read this first
 
@@ -57,13 +59,9 @@ This is its own game, not Island District: fantasy is welcome, the camera is low
 
 ## 1. Identity (Decided)
 
-**Cosy storybook fantasy island you live in, not a map you look down on.**
+See the v5 direction at the top. Feelings stay: belonging (friends, homes at human scale), wonder (discoveries, a bit of magic), warmth (golden light, cream, wood), easy to read (paths, people and things you can use always stand out).
 
-Handcrafted, stylized miniature architecture with sculpted geometry, slightly exaggerated proportions and soft, organic imperfections. Gently crooked cottages with cream plaster and orange board roofs, pink blossom trees, winding paths, golden haze and sunbeams, little secrets to discover (the hidden cave with glowing crystals).
-
-Feelings: belonging (friends, homes at human scale), wonder (discoveries, a bit of magic), warmth (golden light, cream, wood), craftsmanship (crooked on purpose, neat), easy to read (paths, people and things you can use always stand out).
-
-Avoid: cold grey industrial colours, overhead strategy view as the main camera, plain boxes with triangle roofs, grit and heavy dirt, neon, pure black or white, glossy plastic, random melted wonkiness, copying any game.
+Avoid: cold grey industrial colours, overhead strategy view as the main camera, plain boxes with things stuck on, grit and heavy dirt, neon, glossy plastic, random melted wonkiness, copying any game.
 
 ## 2. Originality (Decided)
 
@@ -73,16 +71,14 @@ Avoid: cold grey industrial colours, overhead strategy view as the main camera, 
 
 ## 3. References (Decided)
 
+v5 references are listed at the top. Still valid from earlier versions:
+
 | File | Use for |
 |---|---|
-| `references/v4-town-street.png` | Half-timbered houses, jutting upper floors, street life (buildings, current) |
-| `references/v4-cottage.jpg` | Stone quoins, plank roof, shutters, flowers (buildings, current) |
-| `references/v4-forest-light.png` | Golden haze, sunbeams through trees (light, current) |
-| `references/v4-paths-garden.png` | Winding paths, gardens, soft edges (paths and nature, current) |
-| `references/cottage-whimsy.png` | Whimsical cottage mood (v3, still valid for mood) |
-| `references/world-diorama.png` | Faceted nature, trees, rocks (v3) |
 | `references/characters-blocky.png` | Blocky villagers (people, current) |
 | `references/light-dusk-island.jpg`, `light-soft-lake.jpg`, `light-night-glow.jpg` | Dusk, day, night moods |
+
+Older references (v3, v4) are in `archive/style-v4/references/`.
 
 ## 4. Shapes
 
@@ -91,7 +87,7 @@ Avoid: cold grey industrial colours, overhead strategy view as the main camera, 
 - **Primary** (about 60 percent of what you notice): big readable masses, the roof dominates the house, slightly exaggerated.
 - **Secondary** (30): how it's built: beams, quoins, recessed windows and doors, layered roof boards, footings, posts.
 - **Tertiary** (10): clusters near doors, paths and things to use: window boxes, ivy, signs, lanterns, firewood. Quiet surfaces in between.
-- **Crooked on purpose:** gently crooked all over, but neat. Boards in tidy rows that follow one big roof curve. The ridge may sag; walls lean a little (`wonk`). Never melted.
+- **Tilt:** follow the v5 tilt rule at the top (calm 2 degrees, characterful 7, ground level, hanging things plumb). Never melted.
 - **Nature:** faceted (icospheres subdiv 1 to 2, 5 to 8 sided cones), lumpy crowns, slight wobble. Trees 7 to 12 m.
 - **Crystals:** sharp facets, clusters of different sizes and angles, rooted in rock.
 - **People:** boxes only, head about a third of body height, mitten hands, stubby legs. Keep this; don't redesign villagers without Tina.
@@ -119,15 +115,11 @@ Rules:
 - The cave is the cool contrast: lilac crystals in darker stone.
 - **Proposal:** add blossom shades (light #f6c9cd, main #e7a0b1, deep #c87998) and cave stone (#514c59, #746b79, #98909b). Check in game first.
 
-## 6. Surfaces and textures (Decided)
+## 6. Surfaces and textures
 
-- **No image textures, no UVs.** Colour is per-face vertex colour (`Col`, exported as `COLOR_0`).
-- The hand-painted feel comes from the shared material `TogetherFlat` (paint noise, light worn edges, dark creases, faint bump, roughness 0.82) and in the game from `addSurfaceNoise`.
-- Painted gradients: darker low, lighter high. Props and buildings get ground grime at the bottom (up to 0.9 m on buildings).
-- A bit of dirt where it makes sense: moss and ivy on walls and roofs, worn thresholds, grime at the base. Cosy, not decayed.
-- Details are geometry: a plank is a box, a window is recessed, a frame is four boxes.
-- Glow parts (`glow=True`) use `TogetherGlow`.
-- Baked painted textures are an open idea in the roadmap, not decided.
+- **v5 Proposal:** painted-look textures do the detail (see the top). Until Tina locks it, the old rule (per-face vertex colour, `COLOR_0`, shared `TogetherFlat` material) is what the game exports.
+- A bit of dirt where it makes sense: moss and ivy, worn thresholds, grime at the base. Cosy, not decayed.
+- Glow parts (windows, lamps) use `TogetherGlow`.
 
 ## 7. Light and atmosphere
 
@@ -183,13 +175,9 @@ Checks: the kit gate (0 floating, 0 flicker, normals, UVs, budget) and a low clo
 
 Review every model from every side before showing Tina: all 4 corners, each side straight on, from above, the low game camera, and a rendered close-up of every corner and joint. Solid view hides some faults (inside-out bevels); the rendered pass is required.
 
-## 11. Buildings and details (Decided)
+## 11. Buildings and details
 
-- Cream plaster on a stone base with quoins, timber framing, jutting upper floors, recessed arched or round windows with shutters and window boxes, board doors under an arch.
-- Roofs: orange boards (or thatch or terracotta), big overhangs, sagging ridge, crooked leaning chimney with smoke.
-- Details: ivy and moss, weathervanes, hanging signs, lanterns, firewood, stepping stones.
-- Every building has its own silhouette; related, never identical.
-- Built from the kit (`WORKFLOW.md`) once Tina approves it.
+The building list and the reusable kit are in `style/KIT_V5.md`.
 
 ## 12. Scale and budgets (Decided)
 

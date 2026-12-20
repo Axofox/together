@@ -1,20 +1,15 @@
-# Asset workflow (how every new or reworked asset is made)
+# Asset workflow (v5, 2026-12-20)
 
-Act as a senior stylized 3D environment artist working in Blender (tools/lowpoly.py, headless bpy in the cloud workspace).
-Read first: style/QUALITY.md, style/STYLE.md, the references in style/references/ (style only, never copied).
+Read first: `style/STYLE.md` (v5 section and tilt rule), `style/QUALITY.md`, `style/KIT_V5.md` (buildings and kit). The v4 version is in `archive/style-v4/WORKFLOW.md`.
 
 ## Steps, with Tina's OK between them
-1. Kit parts first, in neutral grey clay: sculpted beams, irregular stones, curved overlapping shingles, a recessed window, a board door, a curved roof section (3 variations each where it makes sense). Render a component showcase.
-2. Compare the render side by side with the references; write down what still differs; fix that; show Tina.
-3. Only when the parts are approved: assemble an original building from them (rough massing first, then details). Show Tina.
-4. Then colour and texture (painted with a bit of dirt). Show Tina.
-5. Reuse the same kit for every other building and prop, so the whole island looks like one artist made it.
+1. **Kit parts** in grey clay, one showcase sheet (all parts of `KIT_V5.md`, 2 to 3 variants each). Tina OK.
+2. **Buildings** in the order of `KIT_V5.md`: clay massing, then details from the kit. Tina OK after each.
+3. **Painted materials** (procedural in Blender), then baked into one texture per building. Tina OK.
+4. **Export** to the game and replace the placeholders.
 
 ## Every step
-- Look at every render before calling it done; never claim it meets the standard without looking.
-- Run the kit gate (0 floating, 0 flicker, normals, UVs, budget) and look at the review sheet from every side.
-- If the modeling approach can't reach the standard, say so and propose a better approach rather than lowering the bar.
-
-## Kit functions to build in tools/lowpoly.py (custom meshes, not plain primitives)
-sculpted_beam, irregular_stone, curved_shingle, recessed_window, board_door, curved_roof, weathered_plank, timber_frame.
-Each has parameters for proportions, curvature, bevel, thickness and controlled variation.
+- Look at every render before calling it done. Review all sides, the top and the game camera.
+- Check: 0 floating parts, no flicker (2 mm rule), normals out, budget.
+- In Tina's live Blender: never use Ctrl+Z while Claude is building; save before big changes.
+- If the approach can't reach the bar, say so and propose a better one instead of lowering it.

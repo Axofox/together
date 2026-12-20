@@ -1,4 +1,42 @@
-# Together: art direction and style lock (v4, 2026-12-19)
+# Together: art direction and style lock (v4, 2026-12-19; v5 direction 2026-12-20)
+
+## v5 direction (2026-12-20): read this first
+
+Tina, 2026-12-20: "I think we are closer to what I want and imagine." Where v5 and the v4 sections below disagree, v5 wins; items marked **Proposal** still need Tina's OK before they become rules.
+
+**One line (Decided):** cosy white storybook houses, chunky and low poly, with painted-look textures, and one steampunk gadget joke per house.
+
+**Two flavours, combined (Decided):**
+- **Cosy storybook:** white or cream plaster, stone only at the base, corners, door arch and sills, timber-framed upper floor that can jut out, big roofs with character (concave swoop, curved bargeboards, chunky uneven tiles), warm glowing windows, lamps, flower boxes, steps.
+- **Cartoon steampunk:** tall narrow houses built from stacked, mismatched blocks of different heights, each with its own small roof; stovepipes and pipes running along the outside walls; outside stairs; round windows.
+- Combined: a cosy white house that grew extra bits over time (a narrow tower, a coloured add-on, a pipe chimney), held together by steampunk plumbing.
+
+**Steampunk joke (Decided):** each house gets one gadget with a job: telescope dome, little steam engine with flywheel, boiler, clock, teapot chimney. Brass and copper, pipes that go somewhere, gauges, valves, steam puffs.
+
+**Liked:** the teapot chimney; the swooping white houses ("they have character"); the observatory house ("funny steampunk").
+**Not liked:** pastel crooked houses (too childish, leaning on purpose felt "too intentional"); tall white serious townhouses (too serious); plain boxes with things stuck on (too straight).
+
+**Proposals (ask Tina):**
+- **Textures:** low poly shapes, detail painted in the texture (tiles, stones, wood grain, dark gaps, light edges, painted light). This replaces "No image textures, no UVs" in section 6: procedural painted materials in Blender, baked to one image per building for the game.
+- **Lean:** the cartoon steampunk references tilt slightly. Open question: a small tilt, or upright blocks that get character only from mismatched heights and roofs.
+- **Budget:** small house about 1,500 to 2,500 triangles (the first test, `ours-v5-test-painted-house.png`, has about 4,400 faces: too many, mostly small bevels).
+
+**v5 references** (mood only, other artists' work, never copy; the repo is private, keep it that way while these are here):
+
+| File | Use for |
+|---|---|
+| `references/v5-white_houses_swoop_roofs.png` | Concave swooping roofs, curved bargeboards, white walls, stone arches (main shape reference) |
+| `references/v5-white_stone_cottage_scalloped_tiles.png` | White walls, stone corners, scalloped tiles, small tile awnings |
+| `references/v5-observatory_telescope_house.png` | The steampunk joke: one big brass gadget on a cosy house |
+| `references/v5-cartoon_steampunk_stacked_house.png`, `v5-cartoon_steampunk_stacked_house_views.png` | Stacked mismatched blocks, outside pipes and stairs, round windows |
+| `references/v5-steampunk_buildings_sheet.png` | Steampunk clutter: boilers, tanks, pipes, lanterns |
+| `references/v5-rpg_cottages_sheet.png` | Chunky silhouettes, painted texture detail, glowing windows |
+| `references/v5-stone_base_timber_cottage.png` | Big rounded stones and chunky slates done by texture |
+| `references/v5-red_tile_painted_house.png`, `v5-tall_tower_house_blue_roof.png`, `v5-timber_cottage_on_tile_base.png` | Painted low poly look, tall narrow towers, flared roofs |
+| `references/v5-house_with_gazebo_dome.png`, `v5-jettied_house_box_window.png`, `v5-timber_shop_hanging_sign.png`, `v5-small_cottage_flower_box.png` | Add-ons: dome, box window, hanging sign, flower box, jetty |
+| `references/ours-v5-test-*.png` | Our own tests from 2026-12-20 (painted house, wobbly house, three flavours) |
+
+---
 
 What Together looks like. `QUALITY.md` is the quality bar, `WORKFLOW.md` is how we work (kit in clay first, Tina's OK between steps). The skills in `.claude/skills/` are the how-to.
 

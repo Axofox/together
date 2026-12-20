@@ -132,3 +132,16 @@ test('roads: feet on the road surface, roadside boulders block', async ({ page }
   expect(r.rockMin, 'walking at a boulder stops before it').toBeGreaterThan(r.rockR);
   expect(errors).toEqual([]);
 });
+
+test('water: feet on the banks, deep water blocks, fish swim', async ({ page }) => {
+  test.setTimeout(300_000);
+  const { text, errors } = await openGame(page, 'water', 'WATER');
+  const w = JSON.parse(text.slice('WATER '.length));
+  expect(w.tiles, text).toBeGreaterThan(10);
+  expect(w.maxDepth, 'walking at the lake stops at the edge').toBeLessThan(0.15);
+  expect(w.feetGap, 'feet stand on the bank, not in it').toBeLessThan(0.05);
+  expect(w.inWater, 'every fish stays in the water').toBe(w.fish);
+  expect(w.moved, 'the fish swim').toBeGreaterThan(w.fish * 0.5);
+  expect(w.seam, 'no steps between tiles').toBeLessThan(0.03);
+  expect(errors).toEqual([]);
+});

@@ -7,6 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, RULES } from './net.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
+import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
 const PAL = {
   sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
@@ -252,6 +253,8 @@ function meshHeight(x, y) {
   return -3;                                  // open sea
 }
 let ROADS = null;                        // road kit tiles: surface height and roadside rocks (site/roads.js)
+let WATER = null;                          // water kit: rivers and lakes, their ground, surface and fish (site/water.js)
+let LAKES = [];                            // flat lake beds: {cells: Set, level} (the terrain is levelled under each lake)
 seed = (L.seed * 9301 + 49297) % 233280 || 1;
 document.getElementById('seed').textContent = `island preview · seed ${L.seed}`;
 
@@ -336,8 +339,23 @@ function padAt(x, y, h) {
   }
   return { h: out, yard };
 }
+function lakeAt(n, x, y) {                 // lakes are flat: the ground is levelled under them and graded back over a skirt
+  let out = n;
+  for (const lk of LAKES) {
+    const ci = Math.floor(x / 4), cj = Math.floor(y / 4);
+    let d = 99;
+    for (let i = ci - 4; i <= ci + 4; i++) for (let j = cj - 4; j <= cj + 4; j++) {
+      if (!lk.cells.has(i + ',' + j)) continue;
+      d = Math.min(d, Math.hypot(Math.max(i * 4 - x, 0, x - i * 4 - 4), Math.max(j * 4 - y, 0, y - j * 4 - 4)));
+    }
+    if (d >= lk.flat + lk.skirt) continue;
+    const t = smooth01(1 - (d - lk.flat) / lk.skirt);
+    out = { ...out, h: out.h + (lk.level - out.h) * t };
+  }
+  return out;
+}
 const heightAt = (x, y) => {
-  const n = naturalAt(x, y);
+  const n = LAKES.length ? lakeAt(naturalAt(x, y), x, y) : naturalAt(x, y);
   if (!SITES.length) return n;
   const p = padAt(x, y, n.h);
   return p.h === n.h && !p.yard ? n : { ...n, h: p.h, yard: p.yard };
@@ -352,12 +370,14 @@ function inMeadow(x, y) {
   });
 }
 let terrainMesh = null;
+let TERRAIN_HOLE = { mat: MAT, depth: null };   // the terrain hides itself under water tiles (site/water.js, terrainHole)
 // Exact ground: the height of the terrain triangle you actually see, found through
 // a 4 m grid of triangles. Everything that stands on the ground uses this.
-const TCELL = 4, tgrid = new Map(), tris3 = [];
-function addTri(a, b, c) {
+const TCELL = 4, tgrid = new Map(), tris3 = [], tcol3 = [];
+function addTri(a, b, c, col = null) {
   const id = tris3.length;
   tris3.push([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]);
+  tcol3.push(col ? col.clone() : null);
   const x0 = Math.floor(Math.min(a.x, b.x, c.x) / TCELL), x1 = Math.floor(Math.max(a.x, b.x, c.x) / TCELL);
   const y0 = Math.floor(Math.min(-a.z, -b.z, -c.z) / TCELL), y1 = Math.floor(Math.max(-a.z, -b.z, -c.z) / TCELL);
   for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
@@ -368,6 +388,7 @@ function addTri(a, b, c) {
 }
 // ground height: the terrain, or the road surface where a road tile lies on it (feet stand on the road)
 function groundAt(x, y) {
+  if (WATER && WATER.covers(x, y)) { const w = WATER.groundAt(x, y); if (w > -Infinity) return w; }   // a water tile brings its own ground (banks, bed)
   const g = terrainGroundAt(x, y);
   return ROADS ? Math.max(g, ROADS.at(x, y)) : g;
 }
@@ -382,6 +403,18 @@ function terrainGroundAt(x, y) {
     if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return ay + u * (by - ay) + v * (cy - ay);
   }
   return heightAt(x, y).h;
+}
+function terrainColourAt(x, y) {          // colour of the terrain triangle under (x, y)
+  const z = -y;
+  for (const id of tgrid.get(Math.floor(x / TCELL) + ',' + Math.floor(y / TCELL)) || []) {
+    const [ax, , az, bx, , bz, cx, , cz] = tris3[id];
+    const v0x = bx - ax, v0z = bz - az, v1x = cx - ax, v1z = cz - az, v2x = x - ax, v2z = z - az;
+    const den = v0x * v1z - v1x * v0z;
+    if (Math.abs(den) < 1e-9) continue;
+    const u = (v2x * v1z - v1x * v2z) / den, v = (v0x * v2z - v2x * v0z) / den;
+    if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return tcol3[id];
+  }
+  return null;
 }
 // lowest ground under a small round footprint (so nothing hangs over a slope)
 function groundUnder(x, y, r) {
@@ -398,6 +431,7 @@ function buildTerrain() {
     scene.remove(terrainMesh);
     terrainMesh.geometry.dispose();
     tris3.length = 0;
+    tcol3.length = 0;
     tgrid.clear();
   }
   if (TERRAIN) return buildMeshTerrain();
@@ -446,7 +480,7 @@ function buildTerrain() {
     }
     tmp.copy(k).multiplyScalar(1 + (hsh(Math.round(cx * 3), Math.round(cy * 3), 3) - 0.5) * 0.1);
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    addTri(a, b, c);
+    addTri(a, b, c, tmp);
     for (let i = 0; i < 3; i++) col.push(tmp.r, tmp.g, tmp.b);
   };
   for (let j = 0; j < ny; j++) {
@@ -460,7 +494,8 @@ function buildTerrain() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, MAT);
+  const mesh = new THREE.Mesh(g, TERRAIN_HOLE.mat);
+  if (TERRAIN_HOLE.depth) mesh.customDepthMaterial = TERRAIN_HOLE.depth;   // no terrain shadow from inside a river
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   scene.add(mesh);
@@ -477,16 +512,18 @@ function buildMeshTerrain() {
     const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
     if (n.y < 0) { const s = b.clone(); b.copy(c); c.copy(s); }
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    addTri(a, b, c);
     const k = lava.has(t) ? LAVA : null, cc = TERRAIN.cols;
-    for (let i = 0; i < 3; i++) k ? col.push(k.r, k.g, k.b) : col.push(cc[3 * t] / 255, cc[3 * t + 1] / 255, cc[3 * t + 2] / 255);
+    const tc = k || new THREE.Color(cc[3 * t] / 255, cc[3 * t + 1] / 255, cc[3 * t + 2] / 255);
+    addTri(a, b, c, tc);
+    for (let i = 0; i < 3; i++) col.push(tc.r, tc.g, tc.b);
     for (const v of [p, q, r]) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, MAT);
+  const mesh = new THREE.Mesh(g, TERRAIN_HOLE.mat);
+  if (TERRAIN_HOLE.depth) mesh.customDepthMaterial = TERRAIN_HOLE.depth;   // water kit tiles bring their own ground
   mesh.receiveShadow = true; mesh.castShadow = true;
   scene.add(mesh);
   terrainMesh = mesh;
@@ -958,8 +995,55 @@ const SQUARE = { site: null };
   SQUARE.site = sq;
   for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
+// ---------------------------------------------------------------- water (water kit v5, style/STYLE.md, Water)
+// Lakes live on grid corners (L.lakeCorners: [i, j], the point i*4, j*4), rivers on cells (L.riverCells: [i, j]);
+// explicit tiles can go in L.waterTiles ({kind, x, y, rot, variant, flip}). Each tile brings its own ground with
+// the water dug in; the terrain hides itself there. Lakes are levelled flat. Deep water blocks walking.
+const WATER_KIT = await loadWaterKit();
+const WATER_PLAN = (() => {
+  if (!WATER_KIT) return null;
+  let corners = L.lakeCorners || [], rivers = L.riverCells || [];
+  if (/demo=water/.test(location.search)) { const dm = demoWater(); corners = corners.concat(dm.corners); rivers = rivers.concat(dm.rivers); }
+  const tiles = (L.waterTiles || []).concat(corners.length || rivers.length ? autotileWater(corners, rivers, WATER_KIT, (x, y) => naturalAt(x, y).h) : []);
+  if (!tiles.length) return null;
+  for (const body of lakeBodies(tiles)) {   // balanced cut and fill under each lake
+    let sum = 0, n = 0;
+    for (const [i, j] of body) for (let u = 0.5; u < 4; u += 1) for (let v = 0.5; v < 4; v += 1) { sum += naturalAt(i * 4 + u, j * 4 + v).h; n++; }
+    LAKES.push({ cells: new Set(body.map(c => c.join(','))), level: sum / n, flat: 4, skirt: 8 });
+  }
+  hcache.clear();
+  const cells = [];
+  for (const t of tiles) { const sz = WATER_KIT.pieces[t.kind]?.[0].size || 1; for (let i = 0; i < sz; i++) for (let j = 0; j < sz; j++) cells.push([Math.floor((t.x - sz * 2) / 4) + i, Math.floor((t.y - sz * 2) / 4) + j]); }
+  TERRAIN_HOLE = terrainHole(MAT, cells);
+  const near = (x, y, m) => cells.some(([i, j]) => x > i * 4 - m && x < i * 4 + 4 + m && y > j * 4 - m && y < j * 4 + 4 + m);
+  L.trees = L.trees.filter(([x, y]) => !near(x, y, 1.5));            // nothing grows in the water
+  L.rocks = L.rocks.filter(([x, y, sz]) => !near(x, y, 1 + Math.min(4.5, sz)));
+  return { tiles, near };
+})();
+function demoWater() {                     // ?demo=water: a small wiggly lake with a river running from it, near the camp
+  const corners = [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [0, 2]];
+  const rivers = [[2, 3], [2, 4], [2, 5], [3, 5], [4, 5], [4, 6], [5, 6], [6, 6], [6, 5], [6, 4], [7, 6], [8, 6]];
+  for (let r = 40; r < 140; r += 6) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, ci = Math.floor((CAMP.x + Math.cos(a) * r) / 4), cj = Math.floor((CAMP.y + Math.sin(a) * r) / 4);
+    let ok = true, lo = 1e9, hi = -1e9;
+    for (let x = ci * 4 - 6; x <= ci * 4 + 42 && ok; x += 2) for (let y = cj * 4 - 6; y <= cj * 4 + 34 && ok; y += 2) {
+      const n = naturalAt(x, y);
+      lo = Math.min(lo, n.h); hi = Math.max(hi, n.h);
+      if (n.h < 1.6 || n.mh > 1 || hi - lo > 3) ok = false;
+      if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 8))) ok = false;
+      if (L.streams.some(st => st.some(([px, py]) => Math.hypot(px - x, py - y) < 10))) ok = false;
+      if (SITES.some(st => Math.hypot(st.x - x, st.y - y) < 16)) ok = false;
+    }
+    if (ok) return { corners: corners.map(([i, j]) => [ci + i, cj + j]), rivers: rivers.map(([i, j]) => [ci + i, cj + j]) };
+  }
+  return { corners: [], rivers: [] };
+}
 const bounds = buildTerrain();
 const sea = buildSea(bounds);
+if (WATER_PLAN) {
+  WATER = placeWater(WATER_PLAN.tiles, WATER_KIT, terrainGroundAt, terrainColourAt, MAT2);
+  scene.add(WATER.group);
+}
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
 L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i])           // keep each tree's id (its place in the layout)
@@ -1089,6 +1173,7 @@ function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
   if (h.h < (TERRAIN ? SEA_WALK : 0.55)) return true;          // sea (on the Blender island: only where the water covers the sand)
   if (h.h - fromH > 0.9) return true;                           // too steep
+  if (WATER && WATER.covers(x, y) && WATER.depthAt(x, y) > 0.1) return true;   // the water kit's rivers and lakes
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     for (const [ox, oy, r] of grid.get(key(Math.floor(x / CELL) + i, Math.floor(y / CELL) + j)) || []) {
       const dNew = (x - ox) ** 2 + (y - oy) ** 2, rr2 = (r + 0.35) ** 2;
@@ -1141,6 +1226,7 @@ function layRoads() {
   ROADS = placed;
 }
 layRoads();
+if (WATER) for (const [x, y, r] of WATER.rocks) addObstacle(x, y, r, 'water-rock');   // bank boulders block walking
 
 // ---------------------------------------------------------------- pathfinding
 // Walkable grid (1.5 m squares) over the island, A* search, then string-pulling
@@ -3224,6 +3310,7 @@ renderer.setAnimationLoop(() => {
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
+  if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   if (player) {
     last.copy(player.obj.position);
@@ -3452,6 +3539,7 @@ spawnPeople().then(async () => {
     return;
   }
   if (/demo=roads/.test(location.search)) { roadsTest(); return; }
+  if (/demo=water/.test(location.search)) { waterTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
   if (view) {                                              // test views: low angle at a building
@@ -3640,4 +3728,48 @@ async function roadsTest() {
   controls.update();
   console.log('ROADS ' + JSON.stringify({ tiles: ROADS.tiles, triangles: ROADS.triangles, rocks: ROADS.rocks.length, samples, onRoad,
     maxGap: +maxGap.toFixed(3), roadAboveTerrain: +above.toFixed(3), rockBlocked, rockR: +rr.toFixed(2), rockMin: +rockMin.toFixed(2) }));
+}
+
+// ---------------------------------------------------------------- water test (?demo=water)
+// Walks at the lake: the villager must stop at the edge, feet on the bank; fish must swim; seams in the ground must be closed.
+async function waterTest() {
+  if (!WATER) { console.log('WATER none'); return; }
+  const xs = WATER_PLAN.tiles.map(t => t.x), ys = WATER_PLAN.tiles.map(t => t.y);
+  const lake = WATER_PLAN.tiles.filter(t => t.kind === 'full');
+  const lc = lake.length ? lake[0] : WATER_PLAN.tiles[0];
+  // start on dry land west of the lake and walk straight at it
+  let sx = lc.x - 10, sy = lc.y;
+  for (let k = 0; k < 20 && blocked(sx, sy, heightAt(sx, sy).h); k++) sx -= 1;
+  player.x = sx; player.y = sy; player.yS = null; player.place();
+  player.walkTo(lc.x, lc.y);
+  let maxDepth = 0, maxGap = 0;
+  for (let i = 0; i < 30; i++) {
+    await run(0.2);
+    maxDepth = Math.max(maxDepth, WATER.depthAt(player.x, player.y));
+    maxGap = Math.max(maxGap, Math.abs(player.obj.position.y - groundAt(player.x, player.y)));
+  }
+  const stopAt = Math.hypot(player.x - lc.x, player.y - lc.y);
+  // fish move
+  const f0 = WATER.fish.map(f => [f.x, f.y]);
+  await run(3);
+  const moved = WATER.fish.filter((f, i) => Math.hypot(f.x - f0[i][0], f.y - f0[i][1]) > 0.2).length;
+  const inWater = WATER.fish.filter(f => WATER.depthAt(f.x, f.y) > 0.15).length;
+  // seams: ground heights on both sides of every shared tile edge
+  let seam = 0;
+  for (const t of WATER_PLAN.tiles) for (const [dx, dy] of [[2, 0], [0, 2]]) {
+    for (let s = -1.9; s <= 1.9; s += 0.1) {
+      const x = t.x + dx + (dy ? s : 0), y = t.y + dy + (dx ? s : 0);
+      if (!WATER.covers(x + dx * 0.05, y + dy * 0.05)) continue;
+      seam = Math.max(seam, Math.abs(WATER.groundAt(x - dx * 0.01, y - dy * 0.01) - WATER.groundAt(x + dx * 0.01, y + dy * 0.01)));
+    }
+  }
+  camMode = 'free';
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2, mh = groundAt(mx, my);
+  controls.target.set(mx, mh, -my);
+  camera.position.set(mx + 6, mh + 22, -(my - 26));
+  controls.update();
+  const kinds = {};
+  for (const t of WATER_PLAN.tiles) kinds[t.kind] = (kinds[t.kind] || 0) + 1;
+  console.log('WATER ' + JSON.stringify({ tiles: WATER.tiles, kinds, triangles: WATER.triangles, fish: WATER.fish.length, moved, inWater,
+    pads: WATER.pads.length, maxDepth: +maxDepth.toFixed(3), feetGap: +maxGap.toFixed(3), stopAt: +stopAt.toFixed(2), seam: +seam.toFixed(4) }));
 }

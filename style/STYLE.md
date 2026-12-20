@@ -226,3 +226,16 @@ Dirt roads are built from the road kit (`tools/road_kit.py`, game: `site/roads.j
 - **Placing:** the layout lists `roadTiles` ({kind, x, y, rot, variant}) or `roadCells` ([i, j] grid cells, picked automatically by `autotile`). Tiles are draped over the terrain.
 - **Budget:** about 500 to 1,000 triangles per tile; the kit file is about 240 KB gzipped.
 - Test: `?demo=roads` lays a small network, walks it and walks into a boulder (smoke test).
+
+## 18. Water (Decided 2026-12-20)
+
+Rivers and lakes are built from the water kit (`tools/water_kit.py`, game: `site/water.js`). Fish, lily pads, reeds and water weed come with it.
+- **Kit:** tiles on the same 4 m grid as the roads. River: straight, spring pool (end), T, cross, tight curve, wide curve (2 x 2), mouth (river into a lake). Lake: lives on grid corners (dual grid), five shapes: one corner, edge, diagonal, three corners, full. Three wobble variants each.
+- **Shape:** every tile is a full 4 x 4 m patch of ground with the water dug in: grass, a bank of earth and wet sand down to the waterline, then the bed. River water 2 m wide, about 0.45 m deep; lakes a little deeper. Water sits 0.32 m below the grass.
+- **Joins:** a river meets the middle of a tile edge, a lake shore crosses a tile edge at its middle. Every edge is one of four cross-sections (dry, river, lake shore, open water) and all wobble fades out at the edges, so any piece joins any other. Check: `python3 tools/water_kit.py` prints the worst seam (must be 0 mm).
+- **Look:** turquoise, light in the shallows and deep teal in the middle, see-through enough to show the bed and the fish; slow waves, streaks drifting downstream, a white edge along the real shoreline only. Reeds and cattails at the waterline sway, lily pads bob, weed moves with the current.
+- **Fish:** wander between deep spots, rest, dart away from people, jump now and then with a ripple.
+- **Physics (game):** the tile's ground is the ground (`groundAt`), so feet stand on the banks. Water deeper than 0.1 m blocks walking; bank boulders are obstacles (tag `water-rock`); reeds, pebbles and tufts don't block. Lakes are levelled flat (cut and fill) under their tiles.
+- **Placing:** the layout lists `lakeCorners` ([i, j], the grid point i*4, j*4), `riverCells` ([i, j]) and/or `waterTiles`. Water runs downhill: the game picks the flow direction from the terrain.
+- **Blender island (Island_v1):** the lake and river are filled to the beds dug in the terrain (collection `Water_v1`): lake level 3.22 m (its spill height), the river falls to the sea at 0 m. Colliders like `Island_collider`: `Water_Rocks_collider` (every rock bigger than a pebble) and `Water_Deep_collider` (water deeper than 0.5 m); water surfaces carry `water=True`.
+- Test: `?demo=water` lays a small lake and river, walks at the lake, checks the fish and the seams (smoke test).

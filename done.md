@@ -110,3 +110,6 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Smoke tests (walking, inside, play loop, friends) and a GitHub check on every pull request, with the build check
 - [x] Database changes in git (`supabase/migrations/`, matches the live database)
 - [x] Roadmap split: plan (`roadmap.md`), done (`done.md`), ideas (`ideas.md`)
+
+## Island from Blender (2026-12-20)
+- [x] Game shows only the villagers on Tina's Blender island (volcano, lake, river) with her kit trees scattered over the grass; village meshes switched off, code kept

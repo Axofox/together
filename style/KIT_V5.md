@@ -1,0 +1,50 @@
+# Together v5: building list and reusable kit (draft, 2026-12-20)
+
+Target look: `references/ours-v5-test-painted-house.png` (Tina: "very close to what I want"). Style rules: `STYLE.md` v5 section and tilt rule.
+Status: **Proposal**. Tina approves this list, then the kit is built in grey clay, then the buildings (WORKFLOW.md).
+
+## 1. Buildings (what the game needs)
+
+| Building | Size (m) | Tilt | Steampunk joke | Inside (game) | Notes |
+|---|---|---|---|---|---|
+| **Tavern** | 9 x 7, 2 floors | calm 2 | Beer boiler: copper brewing kettle on the side wall, pipe into the bar, steam whistle at closing time | Bar with taps, tables and benches, hearth, stairs | The village meeting place; biggest windows, hanging sign, outdoor benches |
+| **Workshop** (inventor) | 7 x 5 + tower | characterful 7 | Telescope or crane on a stacked tower; steam engine with flywheel driving the workbench | Workbench, gears on the wall, tool rack | The odd one: stacked mismatched blocks, outside stairs, most pipes |
+| **Shop** (general store) | 6 x 5 | calm 2 | Pneumatic tube or clockwork sign that turns; brass shop bell on a spring | Counter, shelves, crates, scales | Big shop window, awning, goods outside the door |
+| **House S** (starter) | 4 x 3 | calm 2 | Teapot chimney | One room: bed, table, stove | Players' first home |
+| **House M** | 5 x 4, 2 floors | calm 2 | Rooftop water tank with gauge, or a little windmill | Two rooms | Jettied upper floor |
+| **House L** | 6 x 5 + add-on | characterful 7 on the add-on | Weather machine or clock on the gable | Three rooms | Stacked add-on, outside stairs |
+
+Every building: its own silhouette, same family; one joke each; built from the kit below.
+**Open:** more buildings from `props.md` later (storehouse, market stall, bank, smithy, mill, bakery, pier).
+
+## 2. Reusable kit (one part, many buildings)
+
+Each part has 2 to 3 variants (seeded), the painted material set, and is checked once (floating, flicker, all sides).
+
+| Group | Parts | Used by |
+|---|---|---|
+| **Base** | stone plinth, corner quoins (long/short), stone steps (1 to 3), stone stairs with landing | all |
+| **Walls** | white plaster ground wall, stone ground wall, coloured plaster (red, ochre, sage) for add-ons, wall corner | all |
+| **Timber** | sill beam, joist ends (jetty), corner post, mid post, top plate, brace (cut to fit), king post | timber floors |
+| **Openings** | arched door with stone surround, plank door, shop window (wide), stone-framed window, timber window, round attic window, porthole | all |
+| **Roof** | swoop roof (sizes 4, 5, 6, 9 m), curved bargeboards, ridge caps, gable wall following the curve, small awning, dormer | all |
+| **Tower / add-on** | narrow tower block (1.4 x 1.6), coloured add-on block, small own roof, tilt (shear 2 or 7) | workshop, House L |
+| **Chimneys** | plaster chimney with stone band, flashing, brass cowl, stovepipe, smoke puffs | all |
+| **Steampunk** | copper pipe straight/elbow/flange/clamp, valve wheel, pressure gauge, boiler on saddles, firebox, flywheel, gear, steam whistle, water tank | the jokes |
+| **Details** | wall lamp on bracket, hanging sign, flower box, shutters, barrel, crate, bench | all |
+
+## 3. Materials (painted look, one set for everything)
+
+white plaster, coloured plasters, stone (big rounded stones, dark gaps), wood (calm grain), roof tiles (chunky, follow the curve), slate (blue), copper, brass, iron, window glow.
+Made procedurally in Blender, then baked into one texture per building for the game (**Proposal**, see STYLE.md).
+
+## 4. Build order
+
+1. Kit parts in grey clay, one showcase sheet: Tina OK.
+2. House S (smallest, tests the kit), then Tavern (most important), Shop, Workshop, House M, House L. Tina OK after each.
+3. Painted materials and baking: Tina OK.
+4. Export to the game, replace the placeholders.
+
+## 5. Budgets
+
+House S under 2,000 triangles, House M/L and Shop under 3,500, Tavern and Workshop under 6,000. Reuse meshes (one tile, many copies). The first test house has about 4,400 faces, mostly small bevels: the kit versions use fewer.

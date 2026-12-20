@@ -2,7 +2,7 @@
 
 Reads site/assets/island/island.json (exported from Blender: Island_v1 / Island_terrain,
 recentred, centimetres, one colour per triangle) and writes site/island_layout.json:
-the coastline (contour at sea level), and trees scattered over the grass.
+the coastline (contour at sea level), and trees: a forest on the side away from the start, rare trees near it.
 Nothing else: no roads, buildings, rocks, streams or spots (those come later from Blender).
 
     python3 tools/island_from_blender.py
@@ -18,7 +18,6 @@ OUT = ROOT / 'site/island_layout.json'
 SEED = 20261220
 CELL = 1.0              # height grid, metres
 SEA = 0.55              # below this the game counts it as water (blocked())
-TREE_GAP = 9.0          # minimum distance between trees: scattered, no forest
 
 d = json.loads(SRC.read_text())
 V = np.array(d['verts'], dtype=np.float64).reshape(-1, 3) / 100.0
@@ -128,15 +127,57 @@ for j in range(1, ny - 1):
             continue
         cand.append((x0 + (i + 0.5) * CELL, y0 + (j + 0.5) * CELL))
 rng.shuffle(cand)
-cell = TREE_GAP / math.sqrt(2)
-taken, trees = {}, []
+
+# Forest on the side away from the start spot, rare trees on the start side (Tina, 2026-12-20).
+# The forest edge wanders, the forest has thick patches and thin bits, species come in stands.
+def ss(e):
+    e = max(0.0, min(1.0, e))
+    return e * e * (3 - 2 * e)
+
+def wave(x, y, k, ph):
+    return (math.sin(x * .021 * k + 1.3 + ph) * math.cos(y * .027 * k - .7 + ph) + .6 * math.sin(x * .05 * k + y * .043 * k + 2.1 + ph)) / 1.6
+
+gxs, gys = [c[0] for c in cand], [c[1] for c in cand]
+cx, cy = sum(gxs) / len(gxs), sum(gys) / len(gys)
+ax, ay = start[0] - cx, start[1] - cy
+al = math.hypot(ax, ay) or 1
+ax, ay = ax / al, ay / al
+span = max(max(gxs) - min(gxs), max(gys) - min(gys))
+
+def forest(x, y):
+    edge = -((x - cx) * ax + (y - cy) * ay) / span + .12 * wave(x, y, 1, 0)
+    return ss((edge + .05) / .25)
+
+def stand(x, y):
+    fam = ('pine', 'beech') if wave(x, y, 2.6, 4) > 0 else ('oak', 'birch')
+    if rng.random() < .15:
+        fam = ('oak', 'birch', 'beech', 'pine')
+    return rng.choice([k for k in kinds if k.startswith(fam)])
+
+MAX_FOREST, MAX_OPEN = 170, 35                    # fewer trees than before (307)
+cell = 4.0
+taken, trees, nf, no = {}, [], 0, 0
 for x, y in cand:
+    f = forest(x, y)
+    thick = .5 + .5 * ss((wave(x - 40, y + 70, 3.3, 1) + .6) / 1.2)
+    if f > .1:
+        if nf >= MAX_FOREST or rng.random() > f * thick:
+            continue
+        gap = 5.5 + 6 * (1 - f)
+    else:
+        if no >= MAX_OPEN or rng.random() > .25:
+            continue
+        gap = 22
     gx, gy = int(x // cell), int(y // cell)
-    gap = TREE_GAP * rng.uniform(0.9, 2.6)           # uneven spacing: some pairs and some open meadow
-    if any(math.hypot(x - tx, y - ty) < gap for ix in range(gx - 3, gx + 4) for iy in range(gy - 3, gy + 4) for tx, ty in taken.get((ix, iy), [])):
+    r = int(gap // cell) + 1
+    if any(math.hypot(x - tx, y - ty) < gap for ix in range(gx - r, gx + r + 1) for iy in range(gy - r, gy + r + 1) for tx, ty in taken.get((ix, iy), [])):
         continue
     taken.setdefault((gx, gy), []).append((x, y))
-    trees.append([round(x + rng.uniform(-0.4, 0.4), 2), round(y + rng.uniform(-0.4, 0.4), 2), rng.choice(pool)])
+    trees.append([round(x + rng.uniform(-0.4, 0.4), 2), round(y + rng.uniform(-0.4, 0.4), 2), stand(x, y) if f > .1 else rng.choice(pool)])
+    if f > .1:
+        nf += 1
+    else:
+        no += 1
 
 xs, ys = [p[0] for p in coast], [p[1] for p in coast]
 layout = {
@@ -151,4 +192,4 @@ layout = {
     'islets': [], 'clumps': [], 'spots': [],
 }
 OUT.write_text(json.dumps(layout, separators=(',', ':')))
-print(f'start {start}, coast {len(coast)} pts, {layout["config"]["land_w"]} x {layout["config"]["land_h"]} m, trees {len(trees)} from {len(cand)} grass cells')
+print(f'start {start}, coast {len(coast)} pts, {layout["config"]["land_w"]} x {layout["config"]["land_h"]} m, trees {len(trees)} (forest {nf}, open side {no}) from {len(cand)} grass cells')

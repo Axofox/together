@@ -214,3 +214,15 @@ Never call it done because the code ran. Look at the render.
 ## 16. Export (Decided)
 
 GLB per asset, vertex colours as `COLOR_0`, origin at bottom centre. Then `python3 scenes/export_game_assets.py` (writes glTF JSON into `site/assets/`). Characters: an empty with `body`, `head`, `arm_L`, `arm_R`, `leg_L`, `leg_R`.
+
+## 17. Roads (Decided 2026-12-20)
+
+Dirt roads are built from the road kit (`tools/road_kit.py`, game: `site/roads.js`). Look: `references/ours-v5-road-kit.png`.
+- **Kit:** tiles on a 4 m grid: straight, dead end, T, cross, tight curve, wide curve (2 x 2 tiles). Three wobble variants each. Every road end meets the middle of a tile edge.
+- **Shape:** 2 m wide dirt with two wheel ruts, a slight hump, a worn grassy edge that dips under the grass. Never ruler-straight: the road meanders about 30 cm and breathes a little in width.
+- **Joins:** all wobble, width and noise fade to nothing in the last 0.9 m before a tile edge, so every edge has the same cross-section and any piece joins any other in any rotation. Check: border heights match (0 mm).
+- **Rocks:** boulder clusters (one big, one or two small) beside the road, pebbles and grass tufts on the worn edge, the odd flat stone in the dirt. Nothing within 0.45 m of a tile edge.
+- **Physics (game):** the road surface is part of the ground (`groundAt`), so feet stand on the road, not in it; boulders are obstacles for walking and pathfinding (`addObstacle`, tag `road-rock`); pebbles and tufts don't block.
+- **Placing:** the layout lists `roadTiles` ({kind, x, y, rot, variant}) or `roadCells` ([i, j] grid cells, picked automatically by `autotile`). Tiles are draped over the terrain.
+- **Budget:** about 500 to 1,000 triangles per tile; the kit file is about 240 KB gzipped.
+- Test: `?demo=roads` lays a small network, walks it and walks into a boulder (smoke test).

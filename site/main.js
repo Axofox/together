@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, RULES } from './net.js';
+import { loadRoadKit, autotile, placeRoads } from './roads.js';
 
 const PAL = {
   sea: '#5d86b0', sand: '#d8c48e', sand_wet: '#c4ae78', grass: '#5b8540', grass_light: '#6f9a48',
@@ -217,6 +218,7 @@ function setMood(name) {
 }
 
 const L = await (await fetch('./island_layout.json')).json();
+let ROADS = null;                          // road kit tiles: surface height and roadside rocks (site/roads.js)
 seed = (L.seed * 9301 + 49297) % 233280 || 1;
 document.getElementById('seed').textContent = `island preview · seed ${L.seed}`;
 
@@ -330,7 +332,12 @@ function addTri(a, b, c) {
     tgrid.get(k).push(id);
   }
 }
+// ground height: the terrain, or the road surface where a road tile lies on it (feet stand on the road)
 function groundAt(x, y) {
+  const g = terrainGroundAt(x, y);
+  return ROADS ? Math.max(g, ROADS.at(x, y)) : g;
+}
+function terrainGroundAt(x, y) {
   const z = -y;
   for (const id of tgrid.get(Math.floor(x / TCELL) + ',' + Math.floor(y / TCELL)) || []) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris3[id];
@@ -1020,6 +1027,38 @@ function blocked(x, y, fromH, fx = x, fy = y) {
   return false;
 }
 
+
+// ---------------------------------------------------------------- roads (road kit v5, style/STYLE.md, Roads)
+// Tiles come from the layout (L.roadTiles: {kind, x, y, rot, variant}) or from grid cells (L.roadCells: [i, j],
+// autotiled). The road surface is part of the ground (groundAt), roadside boulders block walking.
+const ROAD_KIT = await loadRoadKit();
+function demoRoadCells() {                 // ?demo=roads: a small test network on a flat, empty spot near the camp
+  const shape = [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [2, 1], [2, 2], [4, 1]];
+  for (let r = 34; r < 120; r += 6) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, ci = Math.floor((CAMP.x + Math.cos(a) * r) / 4), cj = Math.floor((CAMP.y + Math.sin(a) * r) / 4);
+    let ok = true, lo = 1e9, hi = -1e9;
+    for (let x = ci * 4 - 1; x <= ci * 4 + 21 && ok; x += 1) for (let y = cj * 4 - 1; y <= cj * 4 + 13 && ok; y += 1) {
+      const h = heightAt(x, y).h;
+      lo = Math.min(lo, h); hi = Math.max(hi, h);
+      if (blocked(x, y, h) || hi - lo > 2.5) ok = false;
+      if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 6))) ok = false;
+    }
+    if (ok) return shape.map(([i, j]) => [ci + i, cj + j]);
+  }
+  return [];
+}
+function layRoads() {
+  if (!ROAD_KIT) return;
+  let tiles = L.roadTiles || [];
+  const cells = (L.roadCells || []).concat(/demo=roads/.test(location.search) ? demoRoadCells() : []);
+  if (cells.length) tiles = tiles.concat(autotile(cells, ROAD_KIT, ROAD_KIT.tile));
+  if (!tiles.length) return;
+  const placed = placeRoads(tiles, ROAD_KIT, terrainGroundAt, MAT2);
+  scene.add(placed.group);
+  for (const [x, y, r] of placed.rocks) addObstacle(x, y, r, 'road-rock');
+  ROADS = placed;
+}
+layRoads();
 
 // ---------------------------------------------------------------- pathfinding
 // Walkable grid (1.5 m squares) over the island, A* search, then string-pulling
@@ -3327,6 +3366,7 @@ spawnPeople().then(async () => {
     run(0.5).then(() => console.log('FOREST trees around: ' + best.n));
     return;
   }
+  if (/demo=roads/.test(location.search)) { roadsTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
   if (view) {                                              // test views: low angle at a building
@@ -3477,3 +3517,41 @@ async function friendsTest() {
 }
 
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };
+
+// ---------------------------------------------------------------- road test (?demo=roads)
+// Walks along the test road and into a roadside boulder: feet must stay on the road surface, the boulder must block.
+async function roadsTest() {
+  if (!ROADS) { console.log('ROADS none'); return; }
+  const cs = ROADS.cells || [];
+  const xs = ROADS.tilesList.map(t => t.x), ys = ROADS.tilesList.map(t => t.y);
+  const y0 = Math.min(...ys), west = Math.min(...xs), east = Math.max(...xs);
+  player.x = west; player.y = y0; player.yS = null; player.place();
+  player.walkTo(east - 4, y0);
+  let onRoad = 0, maxGap = 0, above = 0, samples = 0;
+  for (let i = 0; i < 40; i++) {
+    await run(0.2);
+    const s = ROADS.at(player.x, player.y), t = terrainGroundAt(player.x, player.y);
+    samples++;
+    if (s > t) { onRoad++; maxGap = Math.max(maxGap, Math.abs(player.obj.position.y - s)); above = Math.max(above, s - t); }
+  }
+  // the biggest roadside boulder: it must block, and walking at it must stop before it
+  const rk = ROADS.rocks.reduce((a, b) => (b[2] > a[2] ? b : a));
+  const [rx, ry, rr] = rk;
+  const rockBlocked = blocked(rx, ry, heightAt(rx, ry).h);
+  let sx = rx, sy = ry;
+  for (let k = 0; k < 24; k++) {
+    const a = k / 24 * Math.PI * 2, x = rx + Math.cos(a) * 2.2, y = ry + Math.sin(a) * 2.2;
+    if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
+  }
+  player.x = sx; player.y = sy; player.yS = null; player.place();
+  player.walkTo(rx, ry);
+  let rockMin = 99;
+  for (let i = 0; i < 20; i++) { await run(0.2); rockMin = Math.min(rockMin, Math.hypot(player.x - rx, player.y - ry)); }
+  camMode = 'free';
+  const mx = (west + east) / 2, my = y0 + 3, mh = groundAt(mx, my);
+  controls.target.set(mx, mh, -my);
+  camera.position.set(mx + 4, mh + 9, -(my - 14));
+  controls.update();
+  console.log('ROADS ' + JSON.stringify({ tiles: ROADS.tiles, triangles: ROADS.triangles, rocks: ROADS.rocks.length, samples, onRoad,
+    maxGap: +maxGap.toFixed(3), roadAboveTerrain: +above.toFixed(3), rockBlocked, rockR: +rr.toFixed(2), rockMin: +rockMin.toFixed(2) }));
+}

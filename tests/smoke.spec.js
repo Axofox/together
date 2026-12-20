@@ -108,3 +108,15 @@ test('workshop: buying the axe and hammer takes coins and gives the tools', asyn
   expect(text, 'the coin display shows both tools').toMatch(/hud ".*🪓.*🔨.*"$/);
   expect(errors).toEqual([]);
 });
+
+test('roads: feet on the road surface, roadside boulders block', async ({ page }) => {
+  test.setTimeout(300_000);
+  const { text, errors } = await openGame(page, 'roads', 'ROADS');
+  const r = JSON.parse(text.slice('ROADS '.length));
+  expect(r.tiles, text).toBeGreaterThan(4);
+  expect(r.onRoad, 'the walk stays on the road').toBeGreaterThan(r.samples * 0.8);
+  expect(r.maxGap, 'feet stand on the road surface, not in it').toBeLessThan(0.05);
+  expect(r.rockBlocked, 'a roadside boulder blocks walking').toBe(true);
+  expect(r.rockMin, 'walking at a boulder stops before it').toBeGreaterThan(r.rockR);
+  expect(errors).toEqual([]);
+});

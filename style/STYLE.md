@@ -20,11 +20,11 @@ Tina, 2026-12-20: "I think we are closer to what I want and imagine." Where v5 a
 - **Textures:** low poly shapes, detail painted in the texture (tiles, stones, wood grain, dark gaps, light edges, painted light). This replaces "No image textures, no UVs" in section 6: procedural painted materials in Blender, baked to one image per building for the game.
 - **Lean: moved to Decided below (tilt rule, 2026-12-20).**
 
-**Tilt rule (Decided 2026-12-20, Tina picked the 7 degree house from the tilt ladder, `references/ours-v5-tilt-ladder.png`):**
+**Tilt rule (Decided 2026-12-20, Tina liked the 2 and the 7 degree houses from the tilt ladder, `references/ours-v5-tilt-ladder.png`):**
 1. Every tilt has a reason: a tall thin part leans away from the main house, a heavy upper floor sags, a chimney leans with the wind. No reason, no tilt.
 2. One gesture per block: a block leans as a whole, in one direction. Never every wall, beam and window at different angles.
 3. The ground stays level: base, steps and doorstep are flat. The tilt grows with height (a shear, not a rotation): straight at the bottom, leaning at the top.
-4. Numbers: tall narrow parts (towers) lean 7 degrees; add-ons counter-lean about 5 degrees (0.7 of the tower); the main house about 1.75 degrees (0.25). Never more than 7.
+4. Numbers: two levels. **Calm** houses (most of the village): the tallest part leans 2 degrees. **Characterful** houses (the odd ones, workshops, the inventor's tower): 7 degrees. Add-ons counter-lean at 0.7 of that, the main house at 0.25. Nothing in between, never more than 7.
 5. Neighbours counter-lean: if the tower leans right, the add-on leans left.
 6. Hanging things stay plumb: lamps, signs, chains hang straight down. Windows and doors follow their wall.
 7. Long lines sag instead of tilting: eaves, ridges and floor bands may dip slightly in the middle.

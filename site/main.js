@@ -222,6 +222,9 @@ const L = await (await fetch('./island_layout.json')).json();
 // (tools/island_from_blender.py). The village meshes (tavern, huts, props, square, plots, spots)
 // are switched off until the new kit arrives; their code stays.
 const VILLAGE = false;
+// The Blender beach is a wide flat at sea level: the water sits a little lower so the sand stays dry,
+// and you can walk anywhere the sand is above the water (waves reach SEA_Y + 0.12).
+const SEA_Y = -0.3, SEA_WALK = -0.12;
 const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 const TREE_KIT = L.treeKit ? await (await fetch('./' + L.treeKit)).json() : null;
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
@@ -501,6 +504,7 @@ function buildSea(bounds) {
     color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
   }));
   sea.receiveShadow = true;
+  if (TERRAIN) sea.position.y = SEA_Y;
   scene.add(sea);
   return sea;
 }
@@ -1083,7 +1087,7 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
-  if (h.h < 0.55) return true;                                  // sea
+  if (h.h < (TERRAIN ? SEA_WALK : 0.55)) return true;          // sea (on the Blender island: only where the water covers the sand)
   if (h.h - fromH > 0.9) return true;                           // too steep
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     for (const [ox, oy, r] of grid.get(key(Math.floor(x / CELL) + i, Math.floor(y / CELL) + j)) || []) {
@@ -3219,7 +3223,7 @@ renderer.setAnimationLoop(() => {
 });
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
-  sea.position.y = Math.sin(t * 0.6) * 0.06;
+  sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
   playTick(dt);
   if (player) {
     last.copy(player.obj.position);

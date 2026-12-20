@@ -55,6 +55,15 @@ test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('beach: you walk down to the waterline, never into the sea', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'sea', 'DEMO');
+  const ground = parseFloat(text.match(/ground (-?[\d.]+)/)[1]);
+  expect(parseFloat(text.match(/walked ([\d.]+) m/)[1]), text).toBeGreaterThan(10);
+  expect(ground, 'stops on the sand, above the water (SEA_WALK -0.12)').toBeGreaterThanOrEqual(-0.12);
+  expect(ground, 'reached the beach flat by the water').toBeLessThan(0.5);
+  expect(errors).toEqual([]);
+});
+
 test('friends: three simulated friends show up', async ({ page }) => {
   const { text, errors } = await openGame(page, 'friends', 'FRIENDS');
   expect(text).toBe('FRIENDS 3');

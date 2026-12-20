@@ -1,42 +1,28 @@
-# Art quality standards (sculpted storybook kit)
+# Art quality standards (v5, 2026-12-20)
 
-The bar is fixed: improve the asset until it meets these, never lower them to fit what was made.
-A render that runs is not proof of quality: look at it, compare it with the references, list what differs.
+The bar is fixed: improve the asset until it meets these, never lower them to fit what was made. A render that runs is not proof: look at it, compare it with the references, list what differs. The v4 version is in `archive/style-v4/QUALITY.md`.
 
 ## The look in one line
-Handcrafted, stylized miniature architecture with sculpted geometry, slightly exaggerated proportions and soft, organic imperfections. Storybook, not childish. Not generic low poly, voxel, plastic toy or photoreal.
+Cosy white storybook houses, chunky and low poly, with painted-look textures, and one steampunk gadget joke per house. Target: `references/ours-v5-test-painted-house.png`.
 
-## Shape first
-The charm comes from geometry, not textures. Judge every asset as a plain grey clay render first.
+## Shape (judge it in grey clay first)
+- [ ] Strong, readable silhouette at the low game camera and from above; the roof dominates
+- [ ] Chunky, exaggerated proportions: thick beams, big roofs, fat chimneys; nothing thinner than about 3 cm
+- [ ] Concave swooping roofs with curved bargeboards; the roof sits on the walls (measured), nothing pokes through
+- [ ] Stone only where it does a job (base, corners, door arch, sills); white or coloured plaster between
+- [ ] Soft chamfered edges on wood and stone, no razor corners
+- [ ] Tilt follows the tilt rule (STYLE.md); never melted or random
+- [ ] One steampunk joke that has a job: pipes go somewhere, gauges sit on pipes, engines drive something
+- [ ] Built like in real life: nothing floats, no flicker (2 mm rule), same on every side where it should be
 
-## Geometry checklist (every asset)
-- [ ] Softly rounded and bevelled edges (no hard box corners on wood or stone)
-- [ ] Subtly irregular silhouettes; controlled asymmetry, no perfect mathematical symmetry unless the building needs it
-- [ ] Exaggerated but believable proportions: oversized roofs, chunky beams, thick walls
-- [ ] Gentle curves in roofs, beams and ridges; rooflines not ruler-straight
-- [ ] Shingles, stones, boards and beams modeled one by one (not painted on)
-- [ ] Windows and doors deeply recessed, with layered frames
-- [ ] Clear primary, secondary and tertiary shapes (mass, then parts, then small details)
-- [ ] Visible structural thickness; overlaps that make sense (a shingle over the one below)
-- [ ] Built like in real life: nothing floats, nothing pokes through (the kit gate: 0 floating, 0 flicker, every side reviewed)
-- [ ] Strong silhouette at the game camera distance (low, behind the villager) and from above
-- [ ] Controlled variation: no two shingles or stones identical, but the same family
+## Texture (painted look)
+- [ ] Detail is in the texture where geometry would be too heavy: tiles, stones, wood grain, dark gaps, light edges
+- [ ] Tiles follow the roof curve; stones are big and rounded; wood grain is calm, not stripy
+- [ ] Warm glowing windows; cosy dirt at the base, not decay
 
-## Avoid / aim for
-| Avoid | Aim for |
-| --- | --- |
-| Perfect rectangular blocks | Slightly irregular sculpted shapes |
-| Straight rooflines | Gently curved or uneven rooflines |
-| Flat wall details | Dimensional details |
-| Sharp corners | Soft bevelled edges |
-| Identical repeats | Handcrafted variation |
-| Realistic proportions | Deliberately exaggerated proportions |
-| Excess decoration | Purposeful, believable details |
-| Generic low poly | Rich stylized miniature |
+## Budget (phones)
+- [ ] Within the triangle budget in `KIT_V5.md`; reuse one mesh many times
+- [ ] Building file under about 2 MB
 
-## Then colour and texture
-Only after the shape is approved: painted look with a bit of dirt (STYLE.md, Storybook v4 direction).
-
-## Budgets (the game runs on phones)
-- Reuse one part many times (one shingle mesh, many copies) wherever possible.
-- Keep a building's exported file under about 2 MB; say so when a design needs more.
+## Review before showing Tina
+All 4 sides, the top, the low game camera, and rendered close-ups of joints. Show the render.

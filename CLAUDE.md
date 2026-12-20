@@ -1,15 +1,15 @@
 # Together
 
-Cosy medieval life sim for 1 to 10 friends, in the browser. One shared island: work, earn, dress up, hang out at the tavern, build a castle together.
+Cosy storybook life sim (white cottages + cartoon steampunk) for 1 to 10 friends, in the browser. One shared island: work, earn, dress up, hang out at the tavern, build a castle together.
 
 - Roadmap: `roadmap.md` (Now, 3 at most; Waiting on Tina; Next; Later). When an item lands, move it to `done.md`. Tina's ideas: `ideas.md`.
 - Rules: `rules.md` (Decided vs Proposal, keep that marking)
 - Art direction and style lock: `style/STYLE.md` (read before making any asset: identity, references, palette, light, camera, UI)
-- 3D restart (2026-12-19): all old building and prop models were removed. New approach: a modular kit on a 1 m grid, one trim-sheet texture, buildings assembled from recipes, every module through an automatic gate (flicker, floating, normals, UVs, budget) and a review sheet from every side. Villagers are kept for now. Art quality and workflow: `style/QUALITY.md`, `style/WORKFLOW.md`.
+- Art v5 (2026-12-20): building list and reusable kit in `style/KIT_V5.md`; quality and workflow in `style/QUALITY.md`, `style/WORKFLOW.md`. Villagers are kept. Old style material is in `archive/style-v4/`.
 - Props to build: `props.md` (ticks on buildings and props refer to the removed old versions)
 - Villager toolkit: `tools/lowpoly.py` (`pip install --break-system-packages bpy`, runs headless). Its building and prop functions are the old approach: don't build on them.
-- Island layout: `tools/island_layout.py [seed]` writes `layout/island_layout.json` (all positions in metres) and `renders/island_layout.png`. The 3D island is built from that JSON.
-- Web preview: `site/` (Three.js, vendored, no build step). `site/main.js` builds the 3D island from `site/island_layout.json` (the layout script writes it). Netlify publishes `site/`.
+- Island: being restarted (2026-12-20). The old generator, layout and Tina's map are in `archive/island-v4/`. The game still loads `site/island_layout.json` until the new island replaces it.
+- Web preview: `site/` (Three.js, vendored, no build step). `site/main.js` builds the 3D island from `site/island_layout.json`. Netlify publishes `site/`.
 - Game assets: `python3 scenes/export_game_assets.py` exports villagers and writes every model in `assets/` into `site/assets/` as glTF JSON (the artifact preview can't serve .glb). Missing buildings and props are drawn as clay placeholders from `site/assets/placeholders.json` (their walls, footprint, door and size); remove an entry there when its new model arrives.
 - Walking: tap to walk with A* pathfinding over a 1 m grid (`buildNav`, `findPath` in `site/main.js`). Test mode: `?demo` walks 4 s on load, `?demo=sea` walks to the beach, `?demo=inside` walks into the tavern; all log `DEMO ...` to the console. `?demo=ground` logs a ground-contact report, `?demo=view-tavern` / `?demo=view-hut` show low-angle views.
 - Ground: building sites are levelled pads (cut and fill, `makeSite`, `padAt`); everything else stands on the real terrain triangles (`groundAt`, `groundUnder`). See STYLE.md, Standing on the ground.

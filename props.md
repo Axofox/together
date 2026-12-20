@@ -1,5 +1,7 @@
 # Together: props list (v1, 2026-12-18)
 
+**v5 (2026-12-20):** buildings (tavern, workshop, tailor, tool shop, bakery, homes level 1 to 3) and their kit are now planned in `style/KIT_V5.md`; sections 4 and 6 below are the old plan.
+
 Everything the first versions need, in build order. Tick items off as they get a GLB in `assets/`.
 
 **3D restart (2026-12-19):** all building and prop models were removed; they are rebuilt with the kit pipeline. A tick on a building or prop below means the old version existed, not the new one. Nature in the game (trees, rocks, water) is generated in `site/main.js` and is unchanged.

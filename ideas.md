@@ -20,5 +20,8 @@ Tina's ideas, not started and not decided. When one is picked, it moves to `road
   - Footprints that stay on the beach until the next season
   - Everyone online sees it at the same moment, so friends can watch it together
 
+## Editing the island
+- [ ] Island editor: an edit mode in the game to delete, move, rotate and add rocks, trees and props, change tree looks, terraform and grow the land like a Second Life sim, and later simple shapes. Becomes the base for the players' Sims-style build mode. Full plan: `plans/island-editor.md`
+
 ## Look and feel
 - [ ] Better avatars

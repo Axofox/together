@@ -27,7 +27,7 @@ test('walking: the villager walks a few metres on load', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('inside: the villager walks through the door into the tavern', async ({ page }) => {
+test.skip('inside: the villager walks through the door into the tavern', async ({ page }) => {
   const { text, errors } = await openGame(page, 'inside', 'DEMO');
   // position in the tavern's own coordinates; the target was (0.5, 1.0)
   const [x, y] = JSON.parse(text.match(/DEMO inside (\[[^\]]+\])/)[1]);
@@ -36,7 +36,7 @@ test('inside: the villager walks through the door into the tavern', async ({ pag
   expect(errors).toEqual([]);
 });
 
-test('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
+test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
   test.setTimeout(600_000);                       // fast-forwards about 150 game seconds
   const { text, errors } = await openGame(page, 'play', 'PLAY');
   const steps = JSON.parse(text.slice('PLAY '.length));
@@ -61,16 +61,19 @@ test('friends: three simulated friends show up', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// Skipped (2026-12-20): the village meshes are switched off (VILLAGE in site/main.js) while the
+// island comes from Blender. Turn these back on when the new buildings and spots are placed.
+
 // ---------------------------------------------------------------- fragile spots (each was broken once)
 
-test('water: picking flowers never walks you into a stream', async ({ page }) => {
+test.skip('water: picking flowers never walks you into a stream', async ({ page }) => {
   const { text, errors } = await openGame(page, 'flowers', 'FLOWERS');
   expect(text).toMatch(/bouquet 3 /);
   expect(text, 'steps taken in water').toMatch(/steps in water 0$/);
   expect(errors).toEqual([]);
 });
 
-test('bridge: you walk over the deck, not through the water', async ({ page }) => {
+test.skip('bridge: you walk over the deck, not through the water', async ({ page }) => {
   const { text, errors } = await openGame(page, 'bridge', 'BRIDGE');
   expect(text).toMatch(/^BRIDGE crossed true /);
   // samples are [height above terrain, distance from the bridge centre]; near the middle you must be up on the deck
@@ -81,14 +84,14 @@ test('bridge: you walk over the deck, not through the water', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test('long walk: a path to the hidden cave exists', async ({ page }) => {
+test.skip('long walk: a path to the hidden cave exists', async ({ page }) => {
   const { text, errors } = await openGame(page, 'cave', 'CAVE');
   expect(text, 'path search finds a way').not.toContain('path NONE');
   expect(text).toMatch(/blocked false$/);
   expect(errors).toEqual([]);
 });
 
-test('ground: buildings, props and trees stand on the ground, nothing floats', async ({ page }) => {
+test.skip('ground: buildings, props and trees stand on the ground, nothing floats', async ({ page }) => {
   const { text, errors } = await openGame(page, 'ground', 'GROUND');
   const rows = JSON.parse(text.slice('GROUND '.length));
   const outdoors = rows.filter((r) => 'contact' in r && !/\(inside\)/.test(r.name));
@@ -99,7 +102,7 @@ test('ground: buildings, props and trees stand on the ground, nothing floats', a
   expect(errors).toEqual([]);
 });
 
-test('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
+test.skip('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   expect(text).toMatch(/^SHOP open true /);
   expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);

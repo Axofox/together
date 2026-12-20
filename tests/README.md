@@ -14,6 +14,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
 | workshop | buying the axe and hammer takes coins and gives the tools |
 
+Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.
+
 The last five cover things that broke before (see the Fix lines in `roadmap.md`).
 
 Every test also fails on any page error or console error.

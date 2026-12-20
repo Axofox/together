@@ -218,7 +218,37 @@ function setMood(name) {
 }
 
 const L = await (await fetch('./island_layout.json')).json();
-let ROADS = null;                          // road kit tiles: surface height and roadside rocks (site/roads.js)
+// Island from Tina's Blender (2026-12-20): the terrain mesh and the tree kit come from Blender
+// (tools/island_from_blender.py). The village meshes (tavern, huts, props, square, plots, spots)
+// are switched off until the new kit arrives; their code stays.
+const VILLAGE = false;
+const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
+const TREE_KIT = L.treeKit ? await (await fetch('./' + L.treeKit)).json() : null;
+const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
+if (TERRAIN) {
+  const V = TERRAIN.verts, T = TERRAIN.tris;
+  TERRAIN.tri = [];
+  for (let t = 0; t < T.length; t += 3) {
+    const p = [T[t], T[t + 1], T[t + 2]].map(i => [V[3 * i] / 100, V[3 * i + 1] / 100, V[3 * i + 2] / 100]);
+    const id = TERRAIN.tri.length; TERRAIN.tri.push(p);
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    for (let i = Math.floor(Math.min(...xs) / MESH_CELL); i <= Math.floor(Math.max(...xs) / MESH_CELL); i++)
+      for (let j = Math.floor(Math.min(...ys) / MESH_CELL); j <= Math.floor(Math.max(...ys) / MESH_CELL); j++) {
+        const k = i + ',' + j; if (!MESH_GRID.has(k)) MESH_GRID.set(k, []); MESH_GRID.get(k).push(id);
+      }
+  }
+}
+function meshHeight(x, y) {
+  for (const id of MESH_GRID.get(Math.floor(x / MESH_CELL) + ',' + Math.floor(y / MESH_CELL)) || []) {
+    const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = TERRAIN.tri[id];
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(den) < 1e-12) continue;
+    const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den, w = 1 - u - v;
+    if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6) return u * az + v * bz + w * cz;
+  }
+  return -3;                                  // open sea
+}
+let ROADS = null;                        // road kit tiles: surface height and roadside rocks (site/roads.js)
 seed = (L.seed * 9301 + 49297) % 233280 || 1;
 document.getElementById('seed').textContent = `island preview · seed ${L.seed}`;
 
@@ -238,7 +268,8 @@ function landHeight(x, y) {
   const d = edgeDist(x, y, coast);
   let sd = ins ? d : -d;
   let h;
-  if (sd >= 0) h = 1.0 + 1.6 * Math.min(sd / 45, 1) ** 0.8 + noise(x, y) * 0.9 * Math.min(1, sd / 12);
+  if (TERRAIN) return { h: meshHeight(x, y), sd, mh: 0 };
+  if (sd >= 0) h =1.0 + 1.6 * Math.min(sd / 45, 1) ** 0.8 + noise(x, y) * 0.9 * Math.min(1, sd / 12);
   else h = Math.max(-3, 1.0 + sd * 0.1);
   for (const [ix, iy, r] of L.islets) {
     const di = Math.hypot(x - ix, y - iy);
@@ -366,6 +397,7 @@ function buildTerrain() {
     tris3.length = 0;
     tgrid.clear();
   }
+  if (TERRAIN) return buildMeshTerrain();
   const dx = DISTRICT ? [DISTRICT.x - 55, DISTRICT.x + 55] : [], dy = DISTRICT ? [DISTRICT.y - 55, DISTRICT.y + 55] : [];
   const xs = L.shore.map(p => p[0]).concat(L.islets.map(i => i[0] + i[2] + 15), L.islets.map(i => i[0] - i[2] - 15), dx);
   const ys = L.shore.map(p => p[1]).concat(L.islets.map(i => i[1] + i[2] + 15), L.islets.map(i => i[1] - i[2] - 15), dy);
@@ -428,6 +460,31 @@ function buildTerrain() {
   const mesh = new THREE.Mesh(g, MAT);
   mesh.receiveShadow = true;
   mesh.castShadow = true;
+  scene.add(mesh);
+  terrainMesh = mesh;
+  return { x0, x1, y0, y1 };
+}
+// the island exactly as modelled in Blender: its triangles and painted colours (linear rgb per triangle)
+function buildMeshTerrain() {
+  const pos = [], col = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const lava = new Set(TERRAIN.lava || []), LAVA = new THREE.Color('#ff7a2a');
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  TERRAIN.tri.forEach(([p, q, r], t) => {
+    a.set(p[0], p[2], -p[1]); b.set(q[0], q[2], -q[1]); c.set(r[0], r[2], -r[1]);
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (n.y < 0) { const s = b.clone(); b.copy(c); c.copy(s); }
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    addTri(a, b, c);
+    const k = lava.has(t) ? LAVA : null, cc = TERRAIN.cols;
+    for (let i = 0; i < 3; i++) k ? col.push(k.r, k.g, k.b) : col.push(cc[3 * t] / 255, cc[3 * t + 1] / 255, cc[3 * t + 2] / 255);
+    for (const v of [p, q, r]) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, MAT);
+  mesh.receiveShadow = true; mesh.castShadow = true;
   scene.add(mesh);
   terrainMesh = mesh;
   return { x0, x1, y0, y1 };
@@ -680,7 +737,26 @@ function settle(mesh, only = null) {
 }
 
 const treeMeshes = [], treeById = new Map();
+function kitTreeGeom(T) {                     // a tree from the Blender kit: triangles in cm, one colour per triangle
+  const P = T.pos, pos = new Float32Array(P.length), col = new Float32Array(P.length);
+  for (let i = 0; i < P.length; i += 3) { pos[i] = P[i] / 100; pos[i + 1] = P[i + 2] / 100; pos[i + 2] = -P[i + 1] / 100; }
+  for (let t = 0; t < P.length / 9; t++) for (let k = 0; k < 3; k++) col.set([T.cols[3 * t] / 255, T.cols[3 * t + 1] / 255, T.cols[3 * t + 2] / 255], 9 * t + 3 * k);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
 function buildTrees() {
+  if (TREE_KIT) {
+    const place = ([x, y]) => { const s = rr(0.9, 1.15); return { x, y, scale: [s, s * rr(0.95, 1.1), s], rotY: rr(0, 6.28), shade: rr(0.92, 1.06), foot: 0.2 }; };
+    for (const [name, T] of Object.entries(TREE_KIT.trees)) {
+      const items = L.trees.filter(t => t[2] === name);
+      if (items.length) treeMeshes.push(instance(kitTreeGeom(T), items, place));
+    }
+    for (const mesh of treeMeshes) mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
+    return;
+  }
   const pines = L.trees.filter(t => t[2] === 'pine');
   const rounds = L.trees.filter(t => t[2] !== 'pine');
   const place = ([x, y]) => {
@@ -811,6 +887,7 @@ function buildSpots() {
 // ---------------------------------------------------------------- camp spot
 // A flat, open spot next to the first road, where players start and the tavern camp stands.
 function findCamp() {
+  if (L.start) return { x: L.start[0], y: L.start[1], road: [L.start[0] + 10, L.start[1]] };   // where new players arrive
   const road = L.roads[0]?.pts ?? [[0, 0]];
   const [rx, ry] = road[Math.floor(road.length * 0.45)];
   let best = null;
@@ -835,7 +912,7 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
 const CAMP = findCamp();
-DISTRICT = (() => {                       // off the coast nearest the village, pointing out to sea
+DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
   const cx = coast.reduce((a, p) => a + p[0], 0) / coast.length, cy = coast.reduce((a, p) => a + p[1], 0) / coast.length;
@@ -845,12 +922,13 @@ DISTRICT = (() => {                       // off the coast nearest the village, 
 hcache.clear();                           // heights near the coast changed
 const STREET = 'Willow Lane';
 const PLOTS = [];                         // marked spots where friends build their huts, along the street
-for (const v of [-21, -7, 7, 21]) for (const u of [-8.5, 8.5]) {
+if (DISTRICT) for (const v of [-21, -7, 7, 21]) for (const u of [-8.5, 8.5]) {
   const [x, y] = districtXY(u, v), [sx, sy] = districtXY(0, v);
   PLOTS.push({ n: PLOTS.length + 1, x, y, yaw: Math.atan2(sx - x, -(sy - y)) });   // the door faces the street
 }
 const SQUARE = { site: null };
 (function planSites() {
+  if (!VILLAGE) return;
   const toRoad = [CAMP.road[0] - CAMP.x, CAMP.road[1] - CAMP.y], dl = Math.hypot(...toRoad);
   const fx = toRoad[0] / dl, fy = toRoad[1] / dl;           // forward: toward the road
   const face = (dx, dy) => Math.atan2(dx, -dy);              // yaw so the door (local -Y) faces (dx, dy)
@@ -881,7 +959,7 @@ const sea = buildSea(bounds);
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
 L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i])           // keep each tree's id (its place in the layout)
-  .filter(([x, y]) => Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
+  .filter(([x, y]) => !VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
 buildRiverBits();
 buildRocks();
@@ -1449,6 +1527,7 @@ function addGlowLights(o) {
 
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 async function buildCamp() {
+  if (!VILLAGE) return;                    // village meshes are off (see VILLAGE)
   const [tSite, hSite] = SITES;
   const yaw = tSite.yaw;
   tavernB = await placeBuilding(tSite);
@@ -2572,6 +2651,7 @@ function addPlace(name, x, y, opts = {}) {
   scene.add(g); waystones.push(g);
 }
 function buildPlaces() {
+  if (!VILLAGE) return;
   const T = tavernB.obj;
   addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -10));   // at the edge, clear of the big tree's roots
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
@@ -2848,17 +2928,18 @@ let player = null;
 async function spawnPeople() {
   await buildCamp();
   buildNav();
-  const T = tavernB.obj;
-  const [bx, by] = localToIsland(T, -1.3, 3.15);                 // bartender behind the counter
+  const T = tavernB?.obj;
+  const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
+  const [bx, by] = T ? localToIsland(T, -1.3, 3.15) : near(4, 3);   // bartender behind the counter (or two villagers chatting at the start)
   const keeper = new Walker(await loadGLB('./assets/characters/villager_3.json'), bx, by, 0.8);
-  keeper.yaw = T.rotation.y; keeper.npc = true; keeper.home = [bx, by]; keeper.stay = true;
-  const [gx, gy] = localToIsland(T, 2.5, -7);
+  keeper.yaw = T ? T.rotation.y : 0; keeper.npc = true; keeper.home = [bx, by]; keeper.stay = true;
+  const [gx, gy] = T ? localToIsland(T, 2.5, -7) : near(-3, 5);
   const guest = new Walker(await loadGLB('./assets/characters/villager_2.json'), gx, gy, 1.4);
   guest.npc = true; guest.home = [gx, gy];
   for (const [tree, at] of WORLD.cut) if (Date.now() - at < RULES.regrowMs) cutTree(tree, false);
-  // start on clear ground in front of the tavern door (new players)
-  let [sx, sy] = localToIsland(T, -1.2, -7);
-  for (const d of [-7, -9, -5.5, -11]) {
+  // start on clear ground in front of the tavern door (new players), or at the island's start spot
+  let [sx, sy] = T ? localToIsland(T, -1.2, -7) : near(0, 0);
+  if (T) for (const d of [-7, -9, -5.5, -11]) {
     const [x, y] = localToIsland(T, -1.2, d);
     if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
   }
@@ -3500,15 +3581,16 @@ async function playTest() {
   console.log('PLAY ' + JSON.stringify(log));
 }
 async function friendsTest() {
-  const T = tavernB.obj;
+  const T = tavernB?.obj;                  // near the tavern, or near you while the village is off
+  const localToIsland2 = (o, lx, ly) => o ? localToIsland(o, lx, ly) : [player.x + lx, player.y + ly + 8];
   const ppl = [['a1', 'Martin', 2, -3, -8], ['a2', 'Sophie', 4, 1.5, -9], ['a3', 'Jonas', 3, 4, -6]];
   for (const [id, name, look, lx, ly] of ppl) {
-    const [x, y] = localToIsland(T, lx, ly);
+    const [x, y] = localToIsland2(T, lx, ly);
     WORLD.emit('peer', { id, name, look, x, y, yaw: 0 });
   }
   await run(1);
   for (const [id, , , lx, ly] of ppl) {   // they walk a few metres
-    const [x, y] = localToIsland(T, lx + 2, ly - 3);
+    const [x, y] = localToIsland2(T, lx + 2, ly - 3);
     WORLD.emit('peer', { id, x, y, yaw: 0, carrying: id === 'a2' });
   }
   WORLD.emit('act', { id: 'a3', act: 'drink' });

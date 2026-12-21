@@ -1,10 +1,12 @@
 // The wood workshop and the tool shop. Models: tools/shops.py, painted maps: tools/shop_textures.py.
-// The models carry only material names and tints; the maps are shared, so both shops load them once.
+// The models carry only material names and tints; the painted maps are shared, so both shops load them once.
+// Each building adds one map of its own on a second UV: red shade in corners, green dirt, blue broad tone.
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', plaster: 'plaster', roof: 'roof', copper: 'metal', brass: 'metal', iron: 'metal', steel: 'metal' };
-const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1], pinion: ['z', -2.2] };   // idle machines turn slowly, a kick speeds them up
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', iron: 'iron', brass: 'metal', steel: 'metal' };
+const METAL = new Set(['metal', 'copper', 'iron']);
+const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
 let sky = null;
@@ -37,23 +39,43 @@ function reflections(renderer) {
   pm.dispose();
   return sky;
 }
-function material(src, renderer, prepare) {
-  if (!mats.has(src.name)) {
-    mats.set(src.name, (async () => {
+// Same numbers as SHADE, DIRT and DIRT_AMOUNT in tools/shops.py.
+function weather(m, macro) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, rd) => {
+    prev(sh, rd);
+    sh.uniforms.uMacro = { value: macro };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 macroUv; varying vec2 vMacroUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMacroUv = macroUv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMacro; varying vec2 vMacroUv;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 macro = texture2D(uMacro, vMacroUv).rgb, shade = mix(vec3(0.30, 0.23, 0.24), vec3(1.0), macro.r);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.075, 0.045), macro.g * 0.62) * mix(vec3(0.84, 0.84, 0.87), vec3(1.12, 1.10, 1.06), macro.b) * shade;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= shade;');
+  };
+  m.customProgramCacheKey = () => key + '-weather';
+}
+function material(shop, src, renderer, prepare) {
+  const id = shop + ':' + src.name;
+  if (!mats.has(id)) {
+    mats.set(id, (async () => {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: src.color.clone(), roughness: 0.85 });
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffb04a'); m.emissiveIntensity = 0.85; m.color.multiplyScalar(0.25); }
       const tex = TEXTURE[src.name];
       if (tex) {
         const [color, normal, orm] = await Promise.all(['color', 'normal', 'orm'].map(k => map(`${tex}_${k}`, renderer)));
         Object.assign(m, { map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 0.6 });
-        m.normalScale.set(1, -1);                       // same turn the glTF loader makes when a mesh has no tangents
-        if (tex === 'metal') { m.color.multiplyScalar(0.8); m.envMap = reflections(renderer); m.envMapIntensity = 0.38; }
+        m.normalScale.set(1.3, -1.3);                    // same turn the glTF loader makes when a mesh has no tangents
+        if (METAL.has(tex)) { m.color.multiplyScalar(0.8); m.envMap = reflections(renderer); m.envMapIntensity = 0.38; }
       }
       prepare(m);
+      weather(m, await map(shop + '_macro', renderer));
       return m;
     })());
   }
-  return mats.get(src.name);
+  return mats.get(id);
 }
 
 // Returns { obj, hook(name) -> world position, kick(), update(dt) }.
@@ -62,7 +84,9 @@ export async function loadShop(name, { loader, renderer, prepare }) {
   const meshes = [];
   obj.traverse(o => { if (o.isMesh) meshes.push(o); });
   await Promise.all(meshes.map(async o => {
-    o.material = await material(o.material, renderer, prepare);
+    o.geometry.setAttribute('macroUv', o.geometry.attributes.uv1);
+    o.geometry.deleteAttribute('uv1');
+    o.material = await material(name, o.material, renderer, prepare);
     o.castShadow = o.receiveShadow = true;
   }));
   const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: obj.getObjectByName(n), axis, speed })).filter(w => w.node);

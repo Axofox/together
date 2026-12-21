@@ -20,16 +20,22 @@ from mathutils import Matrix, Vector
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEX = os.path.join(ROOT, 'assets', 'textures', 'shops')
 
-# name: (texture, tint, metallic allowed). Tints are linear multipliers on the painted texture.
-# middles of the biggest stones in the stone texture (uv), each has 20 cm of clean stone around it
-STONES = [(.644, .726), (.436, .639), (.486, .086), (.001, .464), (.701, .154), (.564, .474), (.451, .291), (.106, .281)]
+# name: (texture, tint). Tints are linear multipliers on the painted texture.
 MATS = {
-    'boards': ('wood', (1.0, 1.0, 1.0)), 'timber': ('wood', (.60, .50, .46)), 'door': ('wood', (.78, .56, .42)),
-    'stone': ('stone', (1, 1, 1)), 'plaster': ('plaster', (1, 1, 1)), 'roof': ('roof', (1, 1, 1)),
-    'copper': ('metal', (.86, .36, .16)), 'brass': ('metal', (.88, .55, .17)), 'iron': ('metal', (.10, .11, .13)),
-    'steel': ('metal', (.55, .58, .62)), 'teal': (None, (.075, .20, .22)), 'endgrain': (None, (.62, .36, .15)),
-    'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.50, .36, .18)),
+    'boards': ('wood', (1.0, 1.0, 1.0)), 'timber': ('wood', (.62, .53, .49)), 'door': ('wood', (.80, .60, .47)),
+    'stone': ('stone', (1, 1, 1)), 'block': ('block', (1, 1, 1)), 'brick': ('brick', (1, 1, 1)), 'plaster': ('plaster', (1, 1, 1)),
+    'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
+    'copper': ('copper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
+    'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
 }
+SIZE = {'wood': 2, 'paint': 2, 'stone': 2, 'roof': 2, 'plaster': 2}              # metres per texture, 1 for the rest
+
+
+def metres(mat): return SIZE.get(MATS[mat][0], 1.0)
+
+
+# how the macro map is used, the same numbers as in site/shops.js: shade colour in deep corners, dirt colour and strength
+SHADE, DIRT, DIRT_AMOUNT = (.30, .23, .24), (.105, .075, .045), .62
 
 
 def T(x=0, y=0, z=0, rx=0, ry=0, rz=0):
@@ -65,40 +71,45 @@ class Kit:
 
     # ---- uv: u along the grain, v across, one board of the wood texture per timber
     def grain(self, mat, along, across, width, slot):
-        if MATS[mat][0] == 'wood' and mat != 'boards':
+        if MATS[mat][0] in ('wood', 'paint') and mat != 'boards':
             return (along / 2 + slot * .37, (int(slot * 8) + .5) / 8 + across / max(width, .02) * .085)
-        k = 1.0 if MATS[mat][0] == 'metal' else 2.0
+        k = metres(mat)
         return (along / k + slot, across / k + slot * 3)
 
-    def box(self, dim, M, mat='timber', ch=.025, taper=0.0, one=False):
-        """A squared timber or dressed stone: the long edges are chamfered, the ends are cut square."""
+    def box(self, dim, M, mat='timber', ch=.03, wob=.004):
+        """A squared timber or dressed stone. Every edge is worn round, nothing is ruler straight: long timbers bow a little."""
         ax = max(range(3), key=lambda i: dim[i])
         b, c = [(1, 2), (2, 0), (0, 1)][ax]
         L, w, d = dim[ax] / 2, dim[b] / 2, dim[c] / 2
         ch = min(ch, w * .45, d * .45)
-        if ch < .012 or min(w, d) < .0605: return self.plain(dim, M, mat)
+        if min(w, d) < .026: return self.plain(dim, M, mat)
+        r = self.rnd
+        thin = min(w, d) < .046
         ring = [(-w + ch, -d), (w - ch, -d), (w, -d + ch), (w, d - ch), (w - ch, d), (-w + ch, d), (-w, d - ch), (-w, -d + ch)]
-        verts = []
-        for s in (-1, 1):
-            k = 1 - (taper if s > 0 else 0)
+        ends = [(-L, 0), (L, 0)] if thin else [(-L, ch), (-L + ch, 0), (L - ch, 0), (L, ch)]
+        bow = (0, 0)
+        if not thin and L > .55 and mat != 'plaster':
+            ends.insert(2, (r.uniform(-.2, .2) * L, 0)); bow = (r.uniform(-.011, .011) * min(L, 1.6), r.uniform(-.008, .008) * min(L, 1.6))
+        verts, along = [], []
+        for n, (s, inset) in enumerate(ends):
+            m = 1 if len(ends) == 5 and n == 2 else 0
             for p, q in ring:
-                v = [0, 0, 0]; v[ax], v[b], v[c] = s * L, p * k, q * k
-                verts.append(v)
-        slot = self.rnd.random()
+                v = [0, 0, 0]
+                v[ax] = s + r.uniform(-wob, wob)
+                v[b] = p * (1 - inset / w) + bow[0] * m + r.uniform(-wob, wob); v[c] = q * (1 - inset / d) + bow[1] * m + r.uniform(-wob, wob)
+                verts.append(v); along.append(s)
+        slot = r.random()
         faces, uvs = [], []
-        for i in range(8):
-            j = (i + 1) % 8
-            faces.append((i, j, j + 8, i + 8))
-            side = i in (1, 2, 3, 5, 6, 7) and i not in (1, 3, 5, 7)
-            k, W = (1, d * 2) if side else (0, w * 2)
-            f = lambda n, s: self.grain(mat, s * L, ring[n][k], W, slot)
-            uvs.append([f(i, -1), f(j, -1), f(j, 1), f(i, 1)])
-        for s, idx in ((0, range(8)), (8, range(8, 16))):
+        for e in range(len(ends) - 1):
+            for i in range(8):
+                j = (i + 1) % 8
+                f = (e * 8 + i, e * 8 + j, e * 8 + 8 + j, e * 8 + 8 + i)
+                k, W = (1, d * 2) if i in (2, 6) else (0, w * 2)
+                faces.append(f); uvs.append([self.grain(mat, along[t], ring[t % 8][k], W, slot) for t in f])
+        n = len(verts)
+        for idx in (range(8), range(n - 8, n)):
             faces.append(tuple(idx))
-            uvs.append([self.grain(mat, ring[n][0] * .3, ring[n][1], d * 2, slot) for n in range(8)])
-        if one:
-            cu, cv = self.rnd.choice(STONES); k = .28 / max(dim)
-            uvs = [[(cu + (verts[i][ax] * k) / 2, cv + (verts[i][c if abs(verts[f[0]][b]) == w and abs(verts[f[1]][b]) == w else b] * k) / 2) for i in f] for f in faces]
+            uvs.append([self.grain(mat, ring[t % 8][0] * .3, ring[t % 8][1], d * 2, slot) for t in idx])
         self.add(mat, verts, faces, uvs, M)
 
     def plain(self, dim, M, mat):
@@ -111,7 +122,7 @@ class Kit:
             uvs.append([self.grain(mat, v[t][ax], v[t][o[0]], dim[o[0]], slot) if o else (.3, .3) for t in f])
         self.add(mat, v, faces, uvs, M)
 
-    def beam(self, p, q, w, d, mat='timber', ch=.025, out=(0, -1, 0)):
+    def beam(self, p, q, w, d, mat='timber', ch=.03, out=(0, -1, 0)):
         """A timber from p to q; w across, d towards `out`."""
         p, q = Vector(p), Vector(q)
         x = (q - p).normalized(); y = Vector(out); y = (y - x * y.dot(x)).normalized(); z = x.cross(y)
@@ -124,7 +135,7 @@ class Kit:
         """A flat outline (x, z) pushed back by depth along +y. uv 'up': wood grain runs up."""
         n = len(poly)
         verts = [(x, 0, z) for x, z in poly] + [(x, depth, z) for x, z in poly]
-        k = 1.0 if MATS[mat][0] == 'metal' else 2.0
+        k = metres(mat)
         f = (lambda x, z: (z / k, x / k)) if uv == 'up' else (lambda x, z: (x / k, z / k))
         faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
         uvs = [[f(*poly[i]) for i in range(n)], [f(*poly[i]) for i in range(n - 1, -1, -1)]]
@@ -141,8 +152,8 @@ class Kit:
         """Turned part: profile [(radius, z)] spun round local z."""
         verts = [(r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z) for r, z in prof for i in range(n)]
         faces, uvs, run = [], [], 0
-        slot = self.rnd.random() if mat != 'copper' else .25
-        k = 1.0 if MATS[mat][0] == 'metal' else 2.0
+        slot = self.rnd.random()
+        k = metres(mat)
         big = max(r for r, _ in prof)
         reps = max(1, round(2 * pi * big / k * 8)) / 8
         for a in range(len(prof) - 1):
@@ -152,7 +163,7 @@ class Kit:
                 faces.append((a * n + i, a * n + j, a * n + n + j, a * n + n + i))
                 q = [(i / n * reps, run / k), ((i + 1) / n * reps, run / k), ((i + 1) / n * reps, (run + e) / k), (i / n * reps, (run + e) / k)]
                 if MATS[mat][0] == 'wood': q = [(v + slot, (int(slot * 8) + .5 + (.7 * abs((u * n / reps) % 2 - 1) - .35)) / 8) for u, v in q]
-                uvs.append([(u, v + slot) for u, v in q] if MATS[mat][0] == 'metal' else q)
+                uvs.append([(u, v + slot) for u, v in q] if metres(mat) == 1 else q)
             run += e
         if caps:
             for a in (0, len(prof) - 1):
@@ -201,54 +212,65 @@ class Kit:
         self.lathe([(r * .18, -.03), (r * .18, th + .03)], X, 'brass', 8)
 
     # ---- masonry
-    def plinth(self, x0, y0, x1, y1, h, out=.10):
-        a, b, c, d = x0 - out, y0 - out, x1 + out, y1 + out
-        s = .05
-        verts = [(a, b, -.35), (c, b, -.35), (c, d, -.35), (a, d, -.35), (a, b, h - s), (c, b, h - s), (c, d, h - s), (a, d, h - s),
-                 (a + s, b + s, h), (c - s, b + s, h), (c - s, d - s, h), (a + s, d - s, h)]
-        faces, uvs = [(8, 9, 10, 11), (3, 2, 1, 0)], [[(verts[i][0] / 2, verts[i][1] / 2) for i in f] for f in ((8, 9, 10, 11), (3, 2, 1, 0))]
-        for lo in (0, 4):
-            for i in range(4):
-                j = (i + 1) % 4; f = (lo + i, lo + j, lo + j + 4, lo + i + 4)
-                k = i % 2
-                faces.append(f); uvs.append([(verts[v][k] / 2 + i * .31, verts[v][2] / 2) for v in f])
+    def plinth(self, x0, y0, x1, y1, h, out=.12):
+        """Mortared field stone, corners and top edge worn round."""
+        def ring(o, c, z):
+            a, b, e, d = x0 - o, y0 - o, x1 + o, y1 + o
+            return [(a + c, b, z), (e - c, b, z), (e, b + c, z), (e, d - c, z), (e - c, d, z), (a + c, d, z), (a, d - c, z), (a, b + c, z)]
+        s = min(.07, h * .3)
+        verts = ring(out + .03, .10, -.35) + ring(out, .10, h - s) + ring(out - s * .3, .09, h - s * .3) + ring(out - s, .07, h)
+        faces, uvs = [tuple(range(24, 32))], [[(verts[i][0] / 2, verts[i][1] / 2) for i in range(24, 32)]]
+        up = [(-.35) / 2, (h - s) / 2, (h - s * .3) / 2 + .01, h / 2 + .03]
+        for e in range(3):
+            run = 0
+            for i in range(8):
+                j = (i + 1) % 8
+                n = math.dist(verts[i][:2], verts[j][:2]) / 2
+                faces.append((e * 8 + i, e * 8 + j, e * 8 + 8 + j, e * 8 + 8 + i))
+                uvs.append([(run, up[e]), (run + n, up[e]), (run + n, up[e + 1]), (run, up[e + 1])]); run += n
         self.add('stone', verts, faces, uvs)
 
     def block(self, dim, M):
-        """One dressed stone: chamfered, a little uneven, one stone of the texture."""
+        """One dressed stone, a little uneven."""
         r = self.rnd
-        self.box([d * r.uniform(.95, 1.03) for d in dim], M @ T(rz=r.uniform(-.03, .03), ry=r.uniform(-.03, .03)), 'stone', .045, one=True)
+        self.box([d * r.uniform(.94, 1.03) for d in dim], M @ T(rz=r.uniform(-.04, .04), ry=r.uniform(-.03, .03)), 'block', .05, .012)
 
     def quoins(self, x, y, sx, sy, z0, z1):
-        n = max(1, round((z1 - z0) / .30)); h = (z1 - z0) / n
+        n = max(1, round((z1 - z0) / .42)); h = (z1 - z0) / n
         for i in range(n):
-            a, b = (.46, .30) if i % 2 else (.30, .46)
-            self.block((a, b, h - .02), T(x - sx * (a / 2 - .06), y - sy * (b / 2 - .06), z0 + h * (i + .5)))
+            a, b = (.56, .38) if i % 2 else (.38, .56)
+            self.block((a, b, h - .015), T(x - sx * (a / 2 - .07), y - sy * (b / 2 - .07), z0 + h * (i + .5)))
 
-    def chimney(self, x, y, z0, z1, w=.62):
-        self.prism([(-w / 2, z0), (w / 2, z0), (w * .44, z1), (-w * .44, z1)], w * .92, T(x, y - w * .46), 'plaster')
-        self.box((w * 1.06, w * .98, .13), T(x, y, z1 - .42), 'stone', .03)
-        self.box((w * 1.25, w * 1.17, .17), T(x, y, z1 + .06), 'stone', .05)
-        self.cyl(.15, .34, T(x, y, z1 + .12), 'copper', 10, .13)
-        self.lathe([(.24, 0), (.20, .06), (.03, .20)], T(x, y, z1 + .50), 'brass', 10)
-        for i in range(3):
-            a = i * 2.1; self.box((.03, .03, .16), T(x + .13 * cos(a), y + .13 * sin(a), z1 + .47), 'iron', .005)
-        self.hook('smoke', (x, y, z1 + .75))
+    def chimney(self, x, y, z0, z1, w=.66):
+        """Old brick, two corbelled courses at the top, one clay pot."""
+        def stack(a, b, wa, wb):
+            c = .03
+            R = lambda z, t: [(x + p * t, y + q * t * .92, z) for p, q in ((-.5 + c, -.5), (.5 - c, -.5), (.5, -.5 + c), (.5, .5 - c), (.5 - c, .5), (-.5 + c, .5), (-.5, .5 - c), (-.5, -.5 + c))]
+            v = R(a, wa) + R(b, wb); fs, us, run = [tuple(range(8)), tuple(range(8, 16))], [], 0
+            us = [[(v[i][0], v[i][1]) for i in f] for f in fs]
+            for i in range(8):
+                j = (i + 1) % 8; n = math.dist(v[i], v[j])
+                fs.append((i, j, j + 8, i + 8)); us.append([(run, a), (run + n, a), (run + n, b), (run, b)]); run += n
+            self.add('brick', v, fs, us)
+        stack(z0, z1 - .28, w * 1.05, w * .94); stack(z1 - .30, z1 - .19, w * 1.08, w * 1.08); stack(z1 - .20, z1 - .06, w * 1.22, w * 1.22)
+        self.lathe([(.20, 0), (.17, .06), (.145, .34), (.18, .37), (.18, .43), (.12, .43), (.12, .30)], T(x, y, z1 - .08), 'clay', 10, False)
+        self.lathe([(.13, 0), (.0005, .001)], T(x, y, z1 + .23), 'dark', 8, False)
+        self.hook('smoke', (x, y, z1 + .45))
 
     # ---- openings, placed on a wall frame W (x along the wall, -y out of the wall, z up)
     def window(self, W, x, z, w, h, nx=2, nz=2, shutters=False):
         M = W @ T(x, 0, z)
-        self.box((w, .04, h), M @ T(0, -.035, h / 2), 'glow', .0)
+        self.plain((w, .04, h), M @ T(0, -.02, h / 2), 'glow')
         for s in (-1, 1): self.box((.11, .16, h + .10), M @ T(s * (w / 2 + .03), -.05, h / 2))
         self.box((w + .34, .20, .13), M @ T(0, -.07, h + .05))
         self.box((w + .40, .26, .11), M @ T(0, -.10, -.05))
-        for i in range(1, nx): self.box((.045, .05, h), M @ T(-w / 2 + w * i / nx, -.062, h / 2), ch=.008)
-        for i in range(1, nz): self.box((w, .046, .045), M @ T(0, -.060, h * i / nz), ch=.008)
+        for i in range(1, nx): self.box((.055, .055, h), M @ T(-w / 2 + w * i / nx, -.05, h / 2), ch=.012)
+        for i in range(1, nz): self.box((w, .054, .055), M @ T(0, -.048, h * i / nz), ch=.012)
         if shutters:
             for s in (-1, 1):
                 X = M @ T(s * (w / 2 + .09 + w * .27), -.055, h / 2)
-                self.box((w * .50, .05, h + .02), X, 'teal', .012)
-                for k in (-1, 1): self.box((w * .46, .03, .07), X @ T(0, -.031, k * h * .3), 'teal', .008)
+                self.box((w * .50, .05, h + .02), X, 'paint', .015)
+                for k in (-1, 1): self.box((w * .46, .03, .07), X @ T(0, -.031, k * h * .3), 'paint', .01)
 
     def porthole(self, W, x, z, r):
         M = W @ T(x, 0, z) @ T(rx=pi / 2)
@@ -264,17 +286,17 @@ class Kit:
         for zz in (.42, 1.38):
             self.box((w * .78, .03, .09), M @ T(-w * .06, -.077, zz), 'iron', .01)
         self.lathe([(.05, 0), (.05, .03), (.03, .05), (.045, .09), (.0005, .11)], M @ T(w * .33, -.07, .98, rx=pi / 2), 'brass', 8, False)
-        n = 7
+        n = 5
         for sgn in (-1, 1):
-            for i in range(4): self.block((.30 if i % 2 else .23, .30, s / 4 - .015), M @ T(sgn * (r + (.13 if i % 2 else .10)), -.04, s / 4 * (i + .5)))
+            for i in range(3): self.block((.32 if i % 2 else .24, .30, s / 3 - .015), M @ T(sgn * (r + (.14 if i % 2 else .10)), -.04, s / 3 * (i + .5)))
         for i in range(n):
             a = pi * (i + .5) / n
-            self.block((.235, .32, .25 if i != n // 2 else .32), M @ T((r + .10) * cos(a), -.05, s + (w * .36 + .10) * sin(a)) @ T(ry=pi / 2 - a))
+            self.block((.33, .32, .25 if i != n // 2 else .34), M @ T((r + .10) * cos(a), -.05, s + (w * .36 + .10) * sin(a)) @ T(ry=pi / 2 - a))
         for i in range(2):
-            self.box((w + .62 - i * .3, .72 - i * .34, .17), M @ T(0, -.32 + i * .16, -z + .07 + i * .17), 'stone', .04)
+            self.box((w + .70 - i * .34, .80 - i * .38, .20), M @ T(0, -.36 + i * .18, -z + .07 + i * .19), 'block', .05, .012)
 
     def lamp(self, W, x, z):
-        M = W @ T(x, -.03, z)
+        M = W @ T(x, -.012, z)
         self.box((.05, .05, .34), M @ T(0, 0, .10), 'iron', .01)
         self.box((.045, .36, .045), M @ T(0, -.17, .22), 'iron', .01)
         p = M @ T(0, -.32, 0)
@@ -331,19 +353,22 @@ class Swoop:
 
 def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.045, caps=True):
     """Roof from a to b along local x; slopes fall along +y and -y."""
-    nd, nx = 8, 6
+    nd, nx = 7, 8
     ds = [R.S * (i / nd) ** 1.12 for i in range(nd + 1)]
     dip = lambda i, d: -sag * sin(pi * i / nx) * (1 - .35 * d / R.S)
     for s in sides:
         verts, faces, uvs = [], [], []
         arc = [0]
         for p, q in zip(ds, ds[1:]): arc.append(arc[-1] + math.dist((p, R.z(p)), (q, R.z(q))))
+        inner = lambda i: 0 < i < nx
         for i in range(nx + 1):
             x = a + (b - a) * i / nx
-            for d in ds:
-                verts.append((x, s * d, R.z(d) + dip(i, d)))
-            for d in ds:
-                y, z = R.above(d, R.th); verts.append((x, s * y, z + dip(i, d)))
+            q = [k.rnd.uniform(-.014, .014) if inner(i) and j else 0 for j in range(nd + 1)]             # old roofs ripple
+            q[-1] *= 2; out = k.rnd.uniform(-.035, .035) if inner(i) else 0
+            for j, d in enumerate(ds):
+                verts.append((x, s * (d + out * (j == nd)), R.z(d) + dip(i, d) + q[j]))
+            for j, d in enumerate(ds):
+                y, z = R.above(d, R.th); verts.append((x, s * (y + out * (j == nd)), z + dip(i, d) + q[j]))
         w, m = nd + 1, 2 * (nd + 1)
         for i in range(nx):
             u0, u1 = (a + (b - a) * i / nx) / 2, (a + (b - a) * (i + 1) / nx) / 2
@@ -363,16 +388,20 @@ def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.045, caps=True):
         k.add('roof', verts, faces, uvs, M)
         for x, o in ((a, -1), (b, 1)):                                 # curved bargeboards, one plank each
             vs, fs, us = [], [], []
+            c, bend = .035, [k.rnd.uniform(-.012, .012) for _ in ds]
             for j, d in enumerate(ds):
-                y1, z1 = R.above(d, R.th + .05); y0, z0 = R.above(d, -.17)
-                if j == nd: y1 += .05; y0 += .05
-                for dx in (-.03, .09): vs += [(x + o * dx, s * max(0, y0), z0), (x + o * dx, s * y1, z1)]
+                y1, z1 = R.above(d, R.th + .06); y0, z0 = R.above(d, -.19)
+                if j == nd: y1 += .06; y0 += .06
+                y0, L = max(0, y0), max(.1, math.hypot(y1 - y0, z1 - z0)); ey, ez = (y1 - y0) / L * c, (z1 - z0) / L * c
+                for dx, t in ((-.03, 0), (-.03, 1), (.10 - c, 1), (.10, 2), (.10, 3), (.10 - c, 0)):
+                    y, z = {0: (y0, z0), 1: (y1, z1), 2: (y1 - ey, z1 - ez), 3: (y0 + ey, z0 + ez)}[t]
+                    vs.append((x + o * dx, s * y, z + bend[j]))
+            v = (.41, .47, .472, .465, .41, .405)
             for j in range(nd):
-                p = j * 4; u = arc[j] / 2; v = arc[j + 1] / 2; c = 3.5 / 8; e = .085 / 1
-                for f in ((0, 1, 5, 4), (2, 6, 7, 3), (1, 3, 7, 5), (0, 4, 6, 2)):
-                    fs.append(tuple(p + t for t in f))
-                    us.append([((v if t > 3 else u), c + (e * .5 if t % 2 else -e * .5)) for t in f])
-            fs += [(0, 2, 3, 1), (nd * 4, nd * 4 + 1, nd * 4 + 3, nd * 4 + 2)]; us += [[(0, .4), (.05, .4), (.05, .47), (0, .47)]] * 2
+                for t in range(6):
+                    f = (j * 6 + t, j * 6 + (t + 1) % 6, j * 6 + 6 + (t + 1) % 6, j * 6 + 6 + t)
+                    fs.append(f); us.append([(arc[i // 6] / 2, v[i % 6]) for i in f])
+            fs += [tuple(range(6)), tuple(range(nd * 6, nd * 6 + 6))]; us += [[(.02 * i, v[i]) for i in range(6)]] * 2
             k.add('timber', vs, fs, us, M)
     if caps:
         n = max(3, round((b - a) / .42)); L = (b - a) / n
@@ -380,12 +409,11 @@ def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.045, caps=True):
         for i in range(n):
             f = (i + .5) / n
             sec = [(-.19, -.17), (-.12, .03), (0, .09), (.12, .03), (.19, -.17), (0, -.06)]
-            A = L * .54
+            A = L * .508
             vs = [(sx * A, y * g, z * g + (.02 if sx > 0 else 0)) for sx, g in ((-1, 1.0), (1, 1.12)) for y, z in sec]
             fs = [(j, (j + 1) % 6, 6 + (j + 1) % 6, 6 + j) for j in range(6)] + [tuple(range(6)), tuple(range(11, 5, -1))]
-            tile = ((i * 3) % 8 / 8 + .06, (i * 5) % 8 / 8 + .065)
-            us = [[(tile[0] + vs[t][0] * .10, tile[1] + vs[t][1] * .18) for t in fc] for fc in fs]
-            k.add('roof', vs, fs, us, M @ T(a + (b - a) * f, 0, top - sag * sin(pi * f)))
+            us = [[(i * .37 + vs[t][0], i * .23 + vs[t][1] - vs[t][2]) for t in fc] for fc in fs]
+            k.add('clay', vs, fs, us, M @ T(a + (b - a) * f, 0, top - sag * sin(pi * f)))
 
 
 def gable(k, R, half, z0, M, mat, th=.14, inset=.02):
@@ -410,135 +438,125 @@ def boiler(k, x, y, z, L, r, along='y'):
     for t in (-.42, 0, .42):
         k.lathe([(r * .9, L * t - .035), (r + .025, L * t - .035), (r + .025, L * t + .035), (r * .9, L * t + .035)], H, 'brass', 14, False)
     for t in (-.27, .27):
-        k.box((r * 1.7, .24, z), B @ T(0, L * t, -z / 2 - r * .45), 'stone', .04)
+        k.box((r * 1.7, .24, z), B @ T(0, L * t, -z / 2 - r * .45), 'block', .05, .01)
     k.lathe([(.13, 0), (.13, .05), (.10, .07), (.0005, .07)], B @ T(0, -L / 2 - .08, .02, rx=pi / 2), 'iron', 10, False)
     return B @ Vector((0, 0, r))
 
 
 # ------------------------------------------------------------------ 1. the wood workshop
 def workshop():
-    """Bring your logs: a long low timber hall, a log tray under the hatch, and a steam saw in the lean-to."""
+    """Bring your logs: a long low timber hall, a log tray under an open hatch, and a steam saw in the lean-to."""
     k = Kit(21, lean=1.75)
-    x0, x1, y0, y1, base, top = -3.0, 1.15, -1.75, 1.75, .45, 2.55
+    x0, x1, y0, y1, base, top = -3.4, 1.6, -1.95, 1.95, .50, 2.98
     k.plinth(x0, y0, x1, y1, base)
-    k.plinth(x1 + .10, -1.55, 3.0, 1.35, .16, .06)
+    k.plinth(x1 + .16, -1.75, 4.05, 1.55, .15, .06)
     F = walls(x0, y0, x1, y1)
-    R = Swoop(1.75, .62, top, 2.35)
+    R = Swoop(1.95, .72, top, 2.55)
+    hatch, door = -1.05, 1.42                                           # along the front wall, from its middle
     for side, (W, L) in F.items():
         h = L / 2
         if side in ('left', 'right'): W = W @ T(0, -.006, .006)
-        k.box((L - .2, .10, top - base - .1), W @ T(0, .15, (top + base) / 2), 'dark', 0)
-        front = side == 'front'
-        spans = [(-h, h)] if not front else [(-h, -h + .28), (-h + 2.28, h)]
-        for a, b in spans:                                             # boards, standing up
+        k.plain((L - .2, .10, top - base - .1), W @ T(0, .15, (top + base) / 2), 'dark')
+        for a, b in ([(-h, h)] if side != 'front' else [(-h, hatch - 1.0), (hatch + 1.0, h)]):       # boards, standing up
             k.prism([(a, base), (b, base), (b, top), (a, top)], .10, W @ T(0, -.02), 'boards', 'up')
-        k.box((L + .16, .24, .20), W @ T(0, .0, base + .09))            # sill beam and top plate
-        k.box((L + .16, .22, .20), W @ T(0, .01, top - .13))
-        for x in (-h + .02, h - .02): k.box((.24, .24, top - base - .06), W @ T(x, .0, (top + base) / 2 - .03))
+        k.box((L + .18, .26, .22), W @ T(0, .0, base + .10))            # sill beam and top plate
+        k.box((L + .18, .24, .22), W @ T(0, .01, top - .14))
+        for x in (-h + .02, h - .02): k.box((.27, .27, top - base - .06), W @ T(x, .0, (top + base) / 2 - .03), ch=.04)
         if side in ('left', 'right'):
-            gable(k, R, 1.75, top - .02, W @ T(0, -.0), 'plaster')
-            k.box((2 * R.at(top + .17), .20, .17), W @ T(0, -.05, top + .08))
-            for s in (-1, 1): k.beam(W @ Vector((s * .95, -.06, top + .16)), W @ Vector((s * .10, -.06, R.z(.55) - .02)), .15, .12, out=W.to_3x3() @ Vector((0, -1, 0)))
-            k.box((.17, .13, R.z(0) - top - .15), W @ T(0, -.045, (R.z(0) + top) / 2 + .05)) if side == 'right' else None
-    front, back, left, right = (F[n][0] for n in ('front', 'back', 'left', 'right'))
-    # hatch where the wood goes in: open bay, counter, roller tray
-    cx = -h_front(F) + 1.28
-    for s in (-1, 1): k.box((.20, .22, top - base - .2), front @ T(cx + s * 1.05, -.03, (top + base) / 2))
-    k.box((1.95, .30, .13), front @ T(cx, -.08, 1.02), 'boards', .03)
-    k.box((1.95, .08, .56), front @ T(cx, -.0, .72), 'boards', .0)
-    for s in (-1, 1): k.beam(front @ Vector((cx + s * .95, -.06, top - .62)), front @ Vector((cx + s * .52, -.06, top - .20)), .13, .12)
-    for i, z in enumerate((1.45, 1.45, 1.75)):                           # cut boards waiting inside
-        k.box((1.5 - i * .2, .10, .16), front @ T(cx + (i - 1) * .1, .0, 1.155 + i * .155), 'boards', .02)
-    tx = cx + F['front'][0].translation.x
+            gable(k, R, 1.95, top - .02, W, 'plaster')
+            k.box((2 * R.at(top + .18), .22, .19), W @ T(0, -.05, top + .09))
+            if side == 'right': k.box((.20, .15, R.z(0) - top - .15), W @ T(0, -.045, (R.z(0) + top) / 2 + .05))
+    front, back, left = (F[n][0] for n in ('front', 'back', 'left'))
+    mid = (x0 + x1) / 2
+    # the open hatch: counter, dark room behind, a few cut boards
+    for s in (-1, 1): k.box((.20, .22, top - base - .25), front @ T(hatch + s * 1.03, -.03, (top + base) / 2 - .02))
+    k.prism([(-.95, base), (.95, base), (.95, 1.08), (-.95, 1.08)], .09, front @ T(hatch, -.015), 'boards', 'up')
+    k.box((2.0, .34, .13), front @ T(hatch, -.08, 1.14), 'boards', .035)
+    for i in range(2): k.box((1.45 - i * .3, .10, .17), front @ T(hatch + .1, .02, 1.285 + i * .165), 'boards', .025)
+    tx = hatch + mid
     for s in (-1, 1):
-        k.box((.13, 1.0, .18), T(tx + s * .90, y0 - .72, .66)); k.box((.15, .15, .62), T(tx + s * .90, y0 - 1.08, .29))
-    for i in range(4):
-        k.cyl(.085, 1.72, T(tx - .86, y0 - .38 - i * .24, .66, ry=pi / 2), 'steel', 10)
-    k.box((1.95, .12, .13), T(tx, y0 - 1.24, .69))
-    k.hook('drop', (tx, y0 - .74, .76))
-    # sign: a sawn round with three log ends
-    k.plumb = 2.6
-    sx, sy = tx, y0 - .60
-    for s in (-1, 1): k.box((.07, .60, .07), T(sx + s * .52, y0 - .34, 2.23), 'iron', .015)
-    for s in (-1, 1): k.box((.035, .035, .12), T(sx + s * .52, sy, 2.18), 'iron', .005)
-    k.box((1.55, .09, .56), T(sx, sy, 1.84), 'teal', .03)
-    for z in (1.56, 2.12): k.box((1.66, .12, .08), T(sx, sy, z), 'brass', .015)
-    for dx, dz in ((-.15, -.10), (.15, -.10), (0, .14)):
-        for o in (0, pi): k.lathe([(.145, 0), (.145, .10), (.115, .10), (.115, .085), (.0005, .085)], T(sx + dx, sy, 1.83 + dz, rz=o) @ T(rx=pi / 2), 'endgrain', 10, False)
+        k.box((.13, .98, .17), T(tx + s * .80, y0 - .66, .66), ch=.03); k.box((.15, .15, .64), T(tx + s * .80, y0 - 1.02, .30), ch=.03)
+    for i in range(3): k.cyl(.085, 1.54, T(tx - .77, y0 - .36 - i * .27, .66, ry=pi / 2), 'steel', 9)
+    k.box((1.76, .13, .14), T(tx, y0 - 1.17, .69), ch=.03)
+    k.hook('drop', (tx, y0 - .64, .76))
+    k.door(front, door, base, 1.0, 1.92)
+    k.lamp(front, door - .98, 2.12)
+    # the sign stands on its own post, away from the wall
+    sx, sy = x0 - .55, y0 - .95
+    k.plumb = 0
+    k.box((.17, .17, 2.45), T(sx, sy, 1.12), ch=.035); k.block((.42, .42, .22), T(sx, sy, .06))
+    k.box((1.12, .12, .12), T(sx + .42, sy, 2.18), ch=.025); k.beam((sx + .03, sy, 1.78), (sx + .42, sy, 2.14), .09, .09)
+    for s in (-1, 1): k.plain((.03, .03, .20), T(sx + .56 + s * .27, sy, 2.04), 'iron')
+    k.box((.78, .08, .60), T(sx + .56, sy, 1.66), 'paint', .03)
+    for dx, dz in ((-.14, -.10), (.14, -.10), (0, .14)):
+        for o in (0, pi): k.lathe([(.135, 0), (.135, .07), (.11, .085), (.0005, .085)], T(sx + .56 + dx, sy, 1.65 + dz, rz=o) @ T(rx=pi / 2), 'endgrain', 9, False)
     k.plumb = None
-    k.door(front, F['front'][1] / 2 - .92, base, .94, 1.74)
-    k.lamp(front, F['front'][1] / 2 - .20, 2.02)
-    k.window(back, -1.05, 1.15, .80, .85); k.window(back, 1.05, 1.15, .80, .85)
-    k.window(left, 0, 1.15, 1.0, .85, 3, 2)
-    k.porthole(left, 0, top + .78, .27)
+    k.window(back, -1.25, 1.30, .90, .95); k.window(back, 1.25, 1.30, .90, .95)
+    k.window(left, 0, 1.30, 1.0, .95)
+    k.porthole(left, 0, top + .92, .30)
     # crane under the ridge on the left gable, a log on the hook
-    rz = R.z(0) - .22
-    k.beam((x0 + .3, 0, rz), (x0 - 1.12, 0, rz), .20, .20, out=(0, 0, 1))
-    k.beam((x0 - .02, 0, rz - .62), (x0 - .68, 0, rz - .08), .13, .13, out=(0, 1, 0))
+    rz = R.z(0) - .24
+    k.beam((x0 + .3, 0, rz), (x0 - 1.30, 0, rz), .22, .22, out=(0, 0, 1))
+    k.beam((x0 - .02, 0, rz - .66), (x0 - .72, 0, rz - .08), .14, .14, out=(0, 1, 0))
     k.plumb = rz
-    hx = x0 - .92
-    for s in (-1, 1): k.box((.16, .035, .30), T(hx, s * .06, rz - .22), 'iron', .01)
-    k.cyl(.12, .10, T(hx, .05, rz - .26, rx=pi / 2), 'brass', 10)
-    k.cyl(.022, .95, T(hx, 0, rz - 1.28), 'rope', 6)
-    for s in (-1, 1): k.pipe([(hx, 0, rz - 1.26), (hx, s * .42, rz - 1.62)], .02, 'rope', 6)
-    for s in (-1, 1): k.lathe([(.15, -.03), (.185, -.03), (.185, .03), (.15, .03)], T(hx, s * .42, rz - 1.78, rx=pi / 2), 'rope', 9, False)
-    k.log((hx, -.75, rz - 1.78), (hx, .75, rz - 1.78), .165)
+    hx = x0 - 1.08
+    for s in (-1, 1): k.plain((.16, .035, .30), T(hx, s * .06, rz - .22), 'iron')
+    k.cyl(.12, .10, T(hx, .05, rz - .26, rx=pi / 2), 'brass', 9)
+    k.cyl(.024, .80, T(hx, 0, rz - 1.13), 'rope', 5)
+    for s in (-1, 1): k.pipe([(hx, 0, rz - 1.11), (hx, s * .42, rz - 1.47)], .022, 'rope', 5)
+    for s in (-1, 1): k.lathe([(.15, -.03), (.19, -.03), (.19, .03), (.15, .03)], T(hx, s * .42, rz - 1.63, rx=pi / 2), 'rope', 8, False)
+    k.log((hx, -.75, rz - 1.63), (hx, .75, rz - 1.63), .165)
     k.plumb = None
-    # wood stacked against the left wall between two posts
-    for y in (-1.45, 1.45):
-        k.box((.12, .12, 1.0), T(x0 - .50, y, .42))
-    for row, n in enumerate((9, 8, 7)):
+    # a low stack of logs against the back half of the left wall
+    for y in (.02, 1.70): k.box((.13, .13, .80), T(x0 - .52, y, .32), ch=.03)
+    for row, n in enumerate((5, 4)):
         for i in range(n):
-            r = .138 + k.rnd.uniform(-.006, .008)
-            y = (i - (n - 1) / 2) * .264
-            k.log((x0 - .72 + k.rnd.uniform(-.04, .04), y, .13 + row * .222), (x0 - .13, y, .13 + row * .222), r)
+            y = .86 + (i - (n - 1) / 2) * .284
+            k.log((x0 - .80 + k.rnd.uniform(-.05, .05), y, .14 + row * .238), (x0 - .13, y, .14 + row * .238), .148 + k.rnd.uniform(-.006, .008))
     # lean-to with the steam saw
-    lx, ty0, ty1 = 2.88, -1.45, 1.25
+    lx, ty0, ty1 = 3.72, -1.45, 1.25
     for y in (ty0, ty1):
-        k.box((.20, .20, 1.50), T(lx, y, .90)); k.block((.36, .36, .22), T(lx, y, .22))
-        k.beam((lx, y, 1.26), (lx - .46, y, 1.76), .12, .12)
-    k.box((.20, ty1 - ty0 + .60, .18), T(lx, (ty0 + ty1) / 2, 1.72))
-    for i in range(5):
-        y = ty0 - .05 + (ty1 - ty0 + .1) * i / 4
-        k.beam((x1 - .02, y, 2.24), (lx + .30, y, 1.78), .11, .13, out=(0, 0, 1))
-    lean_roof(k, x1 + .02, lx + .46, ty0 - .22, ty1 + .30, 2.42, 1.80)
-    k.box((.95, 1.9, .10), T(1.98, -.35, .92), 'boards', .02)            # saw table
-    for sx_ in (-1, 1):
-        for y in (-1.18, .48): k.box((.13, .13, .74), T(1.98 + sx_ * .38, y, .52))
-    k.box((.80, 1.7, .10), T(1.98, -.35, .42))
-    k.moving('saw', (2.22, -.45, 1.0))
-    blade(k, T(2.22, -.45, 1.0, rz=pi / 2), .50)
+        k.box((.22, .22, 1.62), T(lx, y, .96), ch=.04); k.block((.42, .42, .24), T(lx, y, .22))
+        k.beam((lx, y, 1.34), (lx - .50, y, 1.86), .13, .13)
+    k.box((.22, ty1 - ty0 + .60, .20), T(lx, (ty0 + ty1) / 2, 1.84))
+    for i in range(3):
+        y = ty0 - .05 + (ty1 - ty0 + .1) * i / 2
+        k.beam((x1 - .02, y, 2.52), (lx + .30, y, 1.91), .14, .15, out=(0, 0, 1))
+    lean_roof(k, x1 + .02, lx + .50, ty0 - .30, ty1 + .34, 2.72, 1.94)
+    c = 2.75
+    k.box((.92, 1.5, .11), T(c, -.35, .92), 'boards', .03)               # saw table
+    for a in (-1, 1):
+        for y in (-.95, .25): k.box((.13, .13, .76), T(c + a * .36, y, .50), ch=.03)
+    k.moving('saw', (c + .16, -.35, 1.0))
+    blade(k, T(c + .16, -.35, 1.0, rz=pi / 2), .46)
     k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
-    k.log((1.90, -1.15, 1.12), (1.90, .30, 1.12), .16)
-    # steam engine: boiler, stack through the lean-to roof edge, pipe to the cylinder, flywheel on the saw shaft
-    top_ = boiler(k, 2.12, 1.86, .74, 1.15, .36, 'x')
-    k.pipe([(2.45, 1.86, 1.02), (2.45, 1.86, 3.05)], .115, 'iron', 10)
-    k.lathe([(.13, 0), (.13, .05), (.21, .20), (.21, .27), (.13, .27)], T(2.45, 1.86, 3.02), 'copper', 10)
-    k.hook('steam', (2.45, 1.86, 3.35))
-    k.pipe([(1.85, 1.86, 1.05), (1.85, 1.86, 1.42), (1.85, 1.02, 1.42), (1.85, 1.02, .98)], .055)
-    k.cyl(.13, .34, T(1.85, 1.02, .70), 'brass', 10)
-    k.box((.36, .36, .56), T(1.85, 1.02, .42), 'stone', .04)
-    k.lathe([(.12, 0), (.12, .05), (.09, .06), (.0005, .06)], T(1.85, 1.80, 1.44, rx=pi / 2) @ T(0, .16, -.09), 'brass', 10, False)
-    k.cyl(.04, .90, T(1.36, -.45, 1.0, ry=pi / 2), 'steel', 8)
-    k.moving('flywheel', (1.45, -.45, 1.0))
-    k.wheel(.40, .09, T(1.50, -.45, 1.0, rz=pi / 2))
+    k.log((c - .18, -.95, 1.115), (c - .18, .22, 1.115), .15)
+    k.cyl(.04, 1.12, T(x1 + .30, -.35, 1.0, ry=pi / 2), 'steel', 8)
+    k.box((.16, .22, 1.02), T(x1 + .62, -.35, .52), ch=.03)
+    k.moving('flywheel', (x1 + .42, -.35, 1.0))
+    k.wheel(.42, .09, T(x1 + .46, -.35, 1.0, rz=pi / 2))
     k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
-    k.chimney(.35, .75, 3.0, 5.15)
-    swoop_roof(k, R, x0 - .42, x1 + .34, Matrix())
-    k.hook('serve', (tx, y0 - 1.9, 0)); k.hook('door', (F['front'][1] / 2 - .92 + (x0 + x1) / 2, y0, 0))
+    # the boiler stands behind the lean-to; one pipe carries the steam in to the engine
+    boiler(k, 2.95, 2.45, .74, 1.15, .36, 'x')
+    k.pipe([(3.30, 2.45, 1.02), (3.30, 2.45, 3.0)], .115, 'iron', 9)
+    k.lathe([(.13, 0), (.13, .05), (.21, .20), (.21, .27), (.13, .27)], T(3.30, 2.45, 2.97), 'copper', 10)
+    k.hook('steam', (3.30, 2.45, 3.3))
+    k.pipe([(2.62, 2.45, 1.05), (2.62, 2.45, 1.40), (2.62, .95, 1.40), (2.62, .95, .98)], .055)
+    k.cyl(.14, .36, T(2.62, .95, .68), 'brass', 10)
+    k.block((.40, .40, .56), T(2.62, .95, .41))
+    k.chimney(.55, .85, 3.5, 5.75)
+    swoop_roof(k, R, x0 - .50, x1 + .42, Matrix())
+    k.hook('serve', (tx, y0 - 1.9, 0)); k.hook('door', (door + mid, y0, 0))
     return k
-
-
-def h_front(F): return F['front'][1] / 2
 
 
 def blade(k, M, r):
     pts = []
-    for i in range(20):
-        a = 2 * pi * i / 20
-        pts += [(r * sin(a), r * cos(a)), (r * .86 * sin(a + .06), r * .86 * cos(a + .06))]
+    for i in range(16):
+        a = 2 * pi * i / 16
+        pts += [(r * sin(a), r * cos(a)), (r * .86 * sin(a + .07), r * .86 * cos(a + .07))]
     k.prism(pts, .03, M @ T(0, -.015), 'steel')
-    k.cyl(.12, .08, M @ T(0, .04, 0, rx=pi / 2), 'brass', 10)
+    k.cyl(.12, .08, M @ T(0, .04, 0, rx=pi / 2), 'brass', 9)
 
 
 def lean_roof(k, xa, xb, ya, yb, za, zb):
@@ -563,104 +581,81 @@ def lean_roof(k, xa, xb, ya, yb, za, zb):
 
 # ------------------------------------------------------------------ 2. the tool shop
 def toolshop():
-    """Tall and narrow with a jettied upper floor. The joke: a clockwork sign, turned by a steam engine on the side wall."""
-    k = Kit(34, lean=2.0, ground=.4)
-    X, y0, y1, base, mid = 2.05, -1.75, 1.75, .40, 2.62
-    jy0, jy1, top = y0 - .32, y1 + .02, 3.62
+    """Plaster below, a jettied timber floor above. The joke: a clockwork sign, turned by a steam engine at the side."""
+    k = Kit(34, lean=2.0, ground=.45)
+    X, y0, y1, base, mid = 2.65, -2.05, 2.05, .46, 3.0
+    jy0, jy1, top = y0 - .36, y1 + .02, 4.02
     k.plinth(-X, y0, X, y1, base)
     F = walls(-X, y0, X, y1)
-    for side, (W, L) in F.items():                                     # ground floor: plaster between stone corners
-        k.box((L, .16, mid - base), W @ T(0, .08, (mid + base) / 2), 'plaster', 0)
+    for side, (W, L) in F.items(): k.box((L, .20, mid - base), W @ T(0, .10, (mid + base) / 2), 'plaster', .06)
     for sx in (-1, 1):
-        for y, sy in ((y0, -1), (y1, 1)): k.quoins(sx * X, y, sx, sy, base, mid - .10)
+        for y, sy in ((y0, -1), (y1, 1)): k.quoins(sx * X, y, sx, sy, base, mid - .12)
     front, right, back, left = (F[n][0] for n in ('front', 'right', 'back', 'left'))
-    for i in range(8):                                                 # joists carry the upper floor, front and back
-        x = -X + .12 + (2 * X - .24) * i / 7
-        k.box((.15, jy1 - jy0 + .20, .17), T(x, (jy0 + jy1) / 2, mid - .06))
+    for i in range(6):                                                 # joists carry the upper floor, front and back
+        x = -X + .2 + (2 * X - .4) * i / 5
+        k.box((.19, jy1 - jy0 + .22, .20), T(x, (jy0 + jy1) / 2, mid - .07), ch=.035)
     U = walls(-X - .06, jy0, X + .06, jy1)
-    R = Swoop(X + .06, .55, top, 2.45)
+    R = Swoop(X + .06, .66, top, 2.75)
     for side, (W, L) in U.items():                                     # upper floor: timber frame
         if side in ('left', 'right'): W = W @ T(0, -.006, .006)
-        h = L / 2; out = W.to_3x3() @ Vector((0, -1, 0))
-        k.prism([(-h, mid + .04), (h, mid + .04), (h, top), (-h, top)], .12, W @ T(0, .02), 'boards' , 'up')
-        k.box((L + .19, .24, .20), W @ T(0, .02, mid + .10)); k.box((L + .19, .22, .18), W @ T(0, .02, top - .12))
-        for x in (-h + .04, h - .04): k.box((.22, .22, top - mid - .06), W @ T(x, .015, (top + mid) / 2 - .03))
+        h = L / 2
+        k.prism([(-h, mid + .04), (h, mid + .04), (h, top), (-h, top)], .12, W @ T(0, .02), 'boards', 'up')
+        k.box((L + .20, .26, .23), W @ T(0, .02, mid + .11)); k.box((L + .20, .24, .20), W @ T(0, .02, top - .13))
+        for x in (-h + .04, h - .04): k.box((.25, .25, top - mid - .06), W @ T(x, .015, (top + mid) / 2 - .03), ch=.04)
         if side in ('front', 'back'):
             gable(k, R, X + .06, top - .02, W @ T(0, .02), 'plaster')
-            k.box((2 * R.at(top + .16), .20, .16), W @ T(0, -.02, top + .07))
-            for s in (-1, 1):
-                k.beam(W @ Vector((s * 1.35, -.03, top + .15)), W @ Vector((s * .95, -.03, R.z(1.0) - .03)), .14, .12, out=out)
-            if side == 'back': k.window(W, 0, top + .42, .70, .85)
-        else:
-            for s in (-1, 1): k.beam(W @ Vector((s * (h - .15), -.02, mid + .2)), W @ Vector((s * (h - .72), -.02, top - .18)), .14, .12, out=out)
-            k.box((.16, .16, top - mid - .3), W @ T(0, .0, (top + mid) / 2))
-            for x in (-.62, .62): k.window(W, x, mid + .30, .52, .50, 2, 2)
-    # front: door left, wide shop window right with a counter and a little tiled awning
-    k.door(front, -1.12, base, .96, 1.98)
-    k.window(front, .72, 1.05, 1.62, 1.05, 4, 2)
-    k.box((1.95, .46, .10), front @ T(.72, -.30, .98), 'boards', .025)
-    for s in (-1, 1): k.beam(front @ Vector((.72 + s * .78, -.03, .55)), front @ Vector((.72 + s * .78, -.44, .92)), .11, .11, out=(1, 0, 0))
-    # tools for sale on the counter and in the window
-    c = front @ T(.72, 0, 1.03)
-    hammer(k, c @ T(-.62, -.36, .04, rz=.5) @ T(ry=pi / 2), .40)
-    axe(k, c @ T(-.42, -.045, .42), .62); saw_tool(k, c @ T(.02, -.075, .62), .5); wrench(k, c @ T(.50, -.075, .22), .60, 'steel')
-    k.lathe([(.0005, 0), (.12, 0), (.13, .15), (.115, .15), (.11, .03), (.0005, .03)], c @ T(.45, -.36, -.008), 'copper', 10, False)
-    k.box((.26, .18, .14), c @ T(.05, -.38, .07), 'teal', .02)
-    awning(k, front, .72, 2.36, 2.15, .62)
-    k.lamp(front, -.32, 1.98)
-    k.window(left, 0, 1.0, .95, .90, 3, 2, True)
-    k.window(back, -.90, 1.0, .66, .90, 2, 2, True); k.window(back, .90, 1.0, .66, .90, 2, 2, True)
+            k.box((2 * R.at(top + .18), .22, .19), W @ T(0, -.02, top + .09))
+            if side == 'back': k.window(W, 0, top + .55, .78, .92)
+    # front: door left, shop window right with an empty sill to trade over and a little tiled awning
+    k.door(front, -1.42, base, 1.06, 2.06)
+    k.window(front, 1.02, 1.24, 1.62, 1.12, 3, 2)
+    k.box((1.98, .44, .11), front @ T(1.02, -.28, 1.17), 'boards', .035)
+    for s in (-1, 1): k.beam(front @ Vector((1.02 + s * .72, -.03, .72)), front @ Vector((1.02 + s * .72, -.42, 1.11)), .12, .12, out=(1, 0, 0))
+    awning(k, front, 1.02, 2.70, 2.10, .66)
+    k.lamp(front, -.36, 2.18)
+    k.window(left, 0, 1.22, 1.0, 1.0, 2, 2, True)
+    k.window(back, 0, 1.22, 1.0, 1.0, 2, 2, True)
+    k.porthole(right, -.35, 1.95, .34)
     # clockwork sign on the gable: crossed hammer and wrench in front of a turning gear
-    sy, sz = jy0, top + .92
-    k.cyl(.09, .62, T(0, sy + .05, sz, rx=pi / 2), 'iron', 10)
-    k.beam((0, sy - .02, sz - .70), (0, sy - .46, sz - .10), .12, .12, out=(1, 0, 0))
-    k.box((.20, .56, .16), T(0, sy - .25, sz - .02), 'timber', .03)
-    sy -= .44
-    k.moving('gear', (0, sy - .12, sz)); k.gear(.80, 12, .10, T(0, sy - .17, sz), 'copper', .74)
-    k.lathe([(.0005, .0), (.60, 0), (.60, .04), (.0005, .04)], T(0, sy - .17, sz, rx=pi / 2), 'teal', 16, False)
-    k.moving('pinion', (0, 0, 0))
-    d = .80 * .935 + .40 * .935; an = radians(-24)
-    px, pz = d * cos(an), sz + d * sin(an)
-    k.pivots['pinion'] = k.sheared(Vector((px, sy - .12, pz)))
-    k.gear(.40, 6, .10, T(px, sy - .17, pz), 'brass', .5)
+    sy, sz = jy0, top + 1.0
+    k.cyl(.09, .66, T(0, sy + .05, sz, rx=pi / 2), 'iron', 9)
+    k.box((.20, .60, .17), T(0, sy - .25, sz - .02), 'timber', .03)
+    sy -= .48
+    k.moving('gear', (0, sy - .12, sz)); k.gear(.80, 12, .10, T(0, sy - .17, sz), 'copper', .76)
     k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
-    k.cyl(.05, .62, T(px, sy + .46, pz, rx=pi / 2), 'iron', 8)
-    hammer(k, T(0, sy - .30, sz) @ T(ry=radians(42)) @ T(0, 0, -.80), 1.62)
-    wrench(k, T(0, sy - .42, sz) @ T(ry=radians(-42)) @ T(0, 0, -.80), 1.62, 'steel')
-    k.lathe([(.12, 0), (.12, .30), (.08, .34), (.0005, .34)], T(0, sy - .16, sz, rx=pi / 2), 'brass', 10, False)
-    # steam engine on the right wall; its shaft runs up into the attic and turns the pinion
-    ex = X + .62
-    boiler(k, ex, .55, .72, 1.25, .35)
-    k.pipe([(ex, .92, 1.0), (ex, .92, 2.15), (X + .02, .92, 2.15)], .06)
-    k.pipe([(ex, .20, 1.0), (ex, .20, 1.62)], .10, 'iron', 10)
-    k.lathe([(.11, 0), (.11, .04), (.18, .16), (.18, .22), (.11, .22)], T(ex, .20, 1.60), 'copper', 10)
-    k.hook('steam', (ex, .20, 1.9))
-    k.lathe([(.13, 0), (.13, .05), (.10, .06), (.0005, .06)], T(ex, .92, 1.55, rx=pi / 2) @ T(0, 0, .05), 'brass', 10, False)
-    k.box((.40, .46, .62), T(ex, -.62, .30), 'stone', .04)
-    k.cyl(.14, .36, T(ex, -.44, .74, rx=pi / 2), 'brass', 10)
-    k.pipe([(ex, -.02, .80), (ex, -.44, .80)], .045)
-    k.cyl(.04, .62, T(X - .05, -.95, .80, ry=pi / 2), 'steel', 8)
-    k.box((.10, .55, .05), T(ex + .0, -.98, .80), 'steel', .01)
-    k.box((.32, .22, .66), T(X + .24, -.95, .33), 'stone', .04)
-    k.moving('flywheel', (ex - .10, -.95, .80)); k.wheel(.46, .08, T(ex - .06, -.95, .80, rz=pi / 2))
+    k.lathe([(.0005, .0), (.60, 0), (.60, .04), (.0005, .04)], T(0, sy - .17, sz, rx=pi / 2), 'paint', 16, False)
+    hammer(k, T(0, sy - .30, sz) @ T(ry=radians(42)) @ T(0, 0, -.74), 1.50)
+    wrench(k, T(0, sy - .42, sz) @ T(ry=radians(-42)) @ T(0, 0, -.74), 1.50, 'steel')
+    k.lathe([(.11, 0), (.11, .30), (.07, .34), (.0005, .34)], T(0, sy - .16, sz, rx=pi / 2), 'brass', 9, False)
+    # steam engine on the right, clear of the wall; the pipe goes in to the clockwork
+    ex = X + .92
+    boiler(k, ex, .70, .74, 1.20, .36)
+    k.pipe([(ex, 1.02, 1.0), (ex, 1.02, 2.30), (X + .02, 1.02, 2.30)], .06)
+    k.pipe([(ex, .36, 1.0), (ex, .36, 1.80)], .10, 'iron', 9)
+    k.lathe([(.11, 0), (.11, .04), (.18, .16), (.18, .22), (.11, .22)], T(ex, .36, 1.78), 'copper', 10)
+    k.hook('steam', (ex, .36, 2.1))
+    k.block((.44, .50, .60), T(ex, -.52, .28))
+    k.cyl(.14, .36, T(ex, -.34, .74, rx=pi / 2), 'brass', 10)
+    k.pipe([(ex, .12, .80), (ex, -.36, .80)], .045)
+    k.box((.09, .60, .06), T(ex, -.94, .78), 'steel', .01)
+    k.block((.30, .26, .66), T(ex - .42, -1.05, .32))
+    k.cyl(.04, .52, T(ex - .50, -1.05, .80, ry=pi / 2), 'steel', 8)
+    k.moving('flywheel', (ex - .10, -1.05, .80)); k.wheel(.46, .09, T(ex - .10, -1.05, .80, rz=pi / 2))
     k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
-    # goods outside: a barrel of handles by the corner, a crate
-    bx, by = -X - .50, -1.35
-    k.barrel(bx, by, 0, .30, .72)
-    for a, t, l in ((.3, .16, .62), (2.4, .14, .70), (4.4, .18, .58)):
-        k.box((.05, .05, l + .35), T(bx + .12 * cos(a), by + .12 * sin(a), .72 + l / 2 - .12, rx=-t * sin(a), ry=t * cos(a)), 'boards', .01)
-    shovel(k, T(bx - .02, by + .05, .5, ry=-.10), 1.05)
-    k.box((.52, .52, .46), T(-X - .48, -.55, .23, rz=.12), 'boards', .02)
-    for s in (-1, 1):
-        for zz in (.07, .39): k.box((.58, .05, .08), T(-X - .48, -.55, zz, rz=.12) @ T(0, s * .265), ch=.01)
-    k.chimney(-1.15, .95, 3.9, 5.75)
-    swoop_roof(k, R, -jy1 - .36, -jy0 + .42, T(rz=-pi / 2))
-    k.hook('serve', (.72, y0 - 1.25, 0)); k.hook('door', (-1.12, y0, 0))
+    # goods outside: one barrel of handles, away from the door
+    bx, by = -X - .78, -1.55
+    k.barrel(bx, by, 0, .32, .78)
+    for a, t, l in ((.3, .16, .62), (2.4, .14, .74)):
+        k.box((.055, .055, l + .35), T(bx + .12 * cos(a), by + .12 * sin(a), .76 + l / 2 - .12, rx=-t * sin(a), ry=t * cos(a)), 'boards', .01)
+    shovel(k, T(bx - .02, by + .05, .52, ry=-.10), 1.05)
+    k.chimney(-1.45, 1.05, 4.6, 6.55)
+    swoop_roof(k, R, -jy1 - .42, -jy0 + .46, T(rz=-pi / 2))
+    k.hook('serve', (1.02, y0 - 1.3, 0)); k.hook('door', (-1.42, y0, 0))
     return k
 
 
 def awning(k, W, x, z, w, d):
-    M = W @ T(x, -.02, z)
+    M = W @ T(x, .015, z)
     vs = [(-w / 2, 0, .0), (w / 2, 0, .0), (w / 2, -d, -.24), (-w / 2, -d, -.24)]
     vs += [(a, b - .01, c + .10) for a, b, c in vs]
     fs = [(4, 7, 6, 5), (0, 1, 2, 3), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2), (0, 4, 5, 1)]
@@ -705,33 +700,51 @@ BUILD = {'workshop': workshop, 'toolshop': toolshop}
 
 
 # ------------------------------------------------------------------ into Blender
-def materials(mode):
-    """clay: grey. paint: the full maps. plain: name and tint only, the game adds the shared maps."""
+def materials(mode, name=''):
+    """clay: grey. paint: all maps. plain: name and tint only, the game adds the shared maps."""
     out, clay = {}, mode == 'clay'
-    for name, (tex, tint) in MATS.items():
-        m = bpy.data.materials.new(name); m.use_nodes = True
-        nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    macro = bpy.data.images.load(os.path.join(TEX, name + '_macro.png')) if mode == 'paint' else None
+    if macro: macro.name, macro.colorspace_settings.name = name + '_macro', 'Non-Color'
+    for mat, (tex, tint) in MATS.items():
+        m = bpy.data.materials.new(mat + ('_full' if mode == 'paint' else '')); m.use_nodes = True
+        nt = m.node_tree; b = nt.nodes['Principled BSDF']; L = nt.links
         b.inputs['Base Color'].default_value = (*tint, 1); b.inputs['Roughness'].default_value = .8
-        if name == 'glow':
-            b.inputs['Emission Color'].default_value = (1, .50, .14, 1); b.inputs['Emission Strength'].default_value = .4 if clay else 2.0
-        if clay:
-            b.inputs['Base Color'].default_value = (.55, .53, .50, 1) if name not in ('dark',) else (.12, .12, .12, 1)
-            b.inputs['Emission Strength'].default_value = 0
-        elif tex and mode == 'paint':
-            img = lambda kind: nt.nodes.new('ShaderNodeTexImage')
-            c, o, n = img(0), img(1), img(2)
-            for node, kind in ((c, 'color'), (o, 'orm'), (n, 'normal')):
-                node.image = bpy.data.images.load(os.path.join(TEX, f'{tex}_{kind}.png'), check_existing=True)
-                if kind != 'color': node.image.colorspace_settings.name = 'Non-Color'
-            mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'
-            mix.inputs['Factor'].default_value = 1
-            rgba = [s for s in mix.inputs if s.type == 'RGBA']
-            nt.links.new(c.outputs[0], rgba[0]); rgba[1].default_value = (*tint, 1)
-            nt.links.new([s for s in mix.outputs if s.type == 'RGBA'][0], b.inputs['Base Color'])
-            sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(o.outputs[0], sep.inputs[0])
-            nt.links.new(sep.outputs[1], b.inputs['Roughness']); nt.links.new(sep.outputs[2], b.inputs['Metallic'])
-            nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(n.outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal'])
-        out[name] = m
+        out[mat] = m
+        if clay: b.inputs['Base Color'].default_value = (.12, .12, .12, 1) if mat == 'dark' else (.55, .53, .50, 1)
+        if mode != 'paint': continue
+        def node(kind, **kw):
+            n = nt.nodes.new('ShaderNode' + kind)
+            for k, v in kw.items(): setattr(n, k, v)
+            return n
+        def mix(fac, x, y, blend='MIX'):
+            n = node('Mix', data_type='RGBA', blend_type=blend); c = [s for s in n.inputs if s.type == 'RGBA']
+            for sock, v in ((n.inputs['Factor'], fac), (c[0], x), (c[1], y)):
+                if hasattr(v, 'is_output'): L.new(v, sock)
+                else: sock.default_value = v
+            return [s for s in n.outputs if s.type == 'RGBA'][0]
+        def times(x, y): n = node('Math', operation='MULTIPLY'); L.new(x, n.inputs[0]); n.inputs[1].default_value = y; return n.outputs[0]
+        uv = node('UVMap', uv_map='Macro'); t = node('TexImage', image=macro); L.new(uv.outputs[0], t.inputs[0])
+        rgb = node('SeparateColor'); L.new(t.outputs[0], rgb.inputs[0])
+        col = (*tint, 1)
+        if tex:
+            uv0 = node('UVMap', uv_map='UVMap'); maps = {}
+            for kind in ('color', 'orm', 'normal'):
+                i = node('TexImage', image=bpy.data.images.load(os.path.join(TEX, f'{tex}_{kind}.png'), check_existing=True)); maps[kind] = i
+                L.new(uv0.outputs[0], i.inputs[0])
+                if kind != 'color': i.image.colorspace_settings.name = 'Non-Color'
+            col = mix(1.0, maps['color'].outputs[0], col, 'MULTIPLY')
+            orm = node('SeparateColor'); L.new(maps['orm'].outputs[0], orm.inputs[0])
+            L.new(orm.outputs[1], b.inputs['Roughness']); L.new(orm.outputs[2], b.inputs['Metallic'])
+            nm = node('NormalMap', uv_map='UVMap'); nm.inputs['Strength'].default_value = 1.3
+            L.new(maps['normal'].outputs[0], nm.inputs['Color']); L.new(nm.outputs[0], b.inputs['Normal'])
+        shade = mix(rgb.outputs[0], (*SHADE, 1), (1, 1, 1, 1))
+        if mat == 'glow':
+            b.inputs['Base Color'].default_value = (.12, .06, .02, 1)
+            L.new(mix(1.0, shade, (1, .50, .14, 1), 'MULTIPLY'), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 2.0
+            continue
+        col = mix(times(rgb.outputs[1], DIRT_AMOUNT), col, (*DIRT, 1))
+        col = mix(1.0, col, mix(rgb.outputs[2], (.84, .84, .87, 1), (1.12, 1.10, 1.06, 1)), 'MULTIPLY')
+        L.new(mix(1.0, col, shade, 'MULTIPLY'), b.inputs['Base Color'])
     return out
 
 
@@ -758,10 +771,75 @@ def to_blender(k, name, mats):
         bpy.context.collection.objects.link(o); o.parent = root
         bpy.context.view_layer.objects.active = o
         me.shade_smooth() if hasattr(me, 'shade_smooth') else None
-        me.set_sharp_from_angle(angle=radians(35))
+        me.set_sharp_from_angle(angle=radians(62))                    # worn edges shade round, real corners stay
+        wn = o.modifiers.new('Soft edges', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 60
     for h, p in k.hooks.items():
         e = bpy.data.objects.new('hook_' + h, None); e.location = p; e.parent = root; bpy.context.collection.objects.link(e)
     return root
+
+
+def macro_uv(root):
+    """A second, unique unwrap of the whole building for the shade and dirt map."""
+    obs = [o for o in root.children if o.type == 'MESH']
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs:
+        o.data.uv_layers.active = o.data.uv_layers.new(name='Macro'); o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=radians(66), island_margin=.0015, area_weight=0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in obs: o.data.uv_layers['UVMap'].active_render = True
+    return obs
+
+
+def bake_macro(root, name, size=2048):
+    """R: ambient occlusion of the real building. G: dirt (splashed up from the ground, washed down in streaks, caught in corners). B: broad tone."""
+    obs = macro_uv(root)
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 8
+    bpy.ops.mesh.primitive_plane_add(size=60); floor = bpy.context.object
+    m = bpy.data.materials.new('macro_bake'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+    def add(kind, **kw):
+        n = nt.nodes.new('ShaderNode' + kind)
+        for a, b in kw.items(): setattr(n, a, b)
+        return n
+    def put(s, v): nt.links.new(v, s) if hasattr(v, 'is_output') else setattr(s, 'default_value', v)
+    def math_(op, a, b): n = add('Math', operation=op, use_clamp=True); put(n.inputs[0], a); put(n.inputs[1], b); return n.outputs[0]
+    def span(v, a, b, c=0.0, d=1.0):
+        n = add('MapRange', interpolation_type='SMOOTHSTEP')
+        for i, x in enumerate((v, a, b, c, d)): put(n.inputs[i], x)
+        return n.outputs[0]
+    def noise(scale, detail=5):
+        mp = add('Mapping'); put(mp.inputs['Vector'], geo.outputs['Position']); mp.inputs['Scale'].default_value = scale
+        n = add('TexNoise'); put(n.inputs['Vector'], mp.outputs[0]); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = detail
+        return n.outputs[0]
+    geo = add('NewGeometry')
+    wide, near = add('AmbientOcclusion', samples=16), add('AmbientOcclusion', samples=16)
+    wide.inputs['Distance'].default_value = 1.1; near.inputs['Distance'].default_value = .22
+    ao = math_('MULTIPLY', math_('POWER', wide.outputs['AO'], .9), span(near.outputs['AO'], 0, 1, .35, 1))
+    pos, nor = add('SeparateXYZ'), add('SeparateXYZ'); put(pos.inputs[0], geo.outputs['Position']); put(nor.inputs[0], geo.outputs['Normal'])
+    n1 = noise((2.3, 2.3, 2.3))
+    splash = math_('MULTIPLY', span(pos.outputs[2], 1.15, -.05), span(n1, .25, .7, .25, 1))
+    corner = math_('MULTIPLY', span(near.outputs['AO'], .85, .30), span(n1, .3, .65, .3, 1))
+    wall = span(math_('ABSOLUTE', nor.outputs[2], 0), .7, .2)
+    rain = math_('MULTIPLY', math_('MULTIPLY', span(noise((5.5, 5.5, .45)), .54, .74), wall), .55)
+    dirt = math_('ADD', math_('MAXIMUM', splash, corner), rain)
+    rgb = add('CombineColor'); put(rgb.inputs[0], ao); put(rgb.inputs[1], dirt); put(rgb.inputs[2], span(noise((.8, .8, .8), 3), .3, .7))
+    em, out = add('Emission'), add('OutputMaterial'); put(em.inputs[0], rgb.outputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
+    img = bpy.data.images.new(name + '_macro', size, size); img.colorspace_settings.name = 'Non-Color'
+    tex = add('TexImage'); tex.image = img; nt.nodes.active = tex
+    keep = [[s.material for s in o.material_slots] for o in obs]
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs:
+        o.select_set(True)
+        for s in o.material_slots: s.material = m
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.bake(type='EMIT', margin=6, margin_type='EXTEND')
+    for o, ms in zip(obs, keep):
+        for s, mm in zip(o.material_slots, ms): s.material = mm
+        o.data.uv_layers.active = o.data.uv_layers['UVMap']
+    bpy.data.objects.remove(floor); bpy.data.materials.remove(m)
+    img.filepath_raw = os.path.join(TEX, name + '_macro.png'); img.file_format = 'PNG'; img.save()
+    return img
 
 
 def tris(root):
@@ -893,6 +971,7 @@ VIEWS = {'hero': (-30, 14, 13.5), 'right': (42, 16, 13.5), 'back': (150, 18, 13.
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
+    ap.add_argument('--macro', action='store_true', help='bake shade and dirt again (after any change to the model)')
     ap.add_argument('--export', action='store_true'); ap.add_argument('--blend', action='store_true')
     ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(VIEWS))
     ap.add_argument('--only', default=','.join(BUILD)); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
@@ -901,7 +980,10 @@ if __name__ == '__main__':
     for name in a.only.split(','):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         k = BUILD[name](); bad = settle(k)
-        root = to_blender(k, name, materials('clay' if a.shots == 'clay' else 'plain' if a.export else 'paint'))
+        root = to_blender(k, name, materials('clay' if a.shots == 'clay' else 'plain'))
+        if a.shots != 'clay':
+            if a.macro: bake_macro(root, name)
+            else: macro_uv(root)
         loose = floating(k)
         by = {}
         for _, m, _, fs in k.parts: by[m] = by.get(m, 0) + sum(len(f) - 2 for f, _ in fs)
@@ -911,6 +993,13 @@ if __name__ == '__main__':
             out = os.path.join(ROOT, 'site', 'assets', 'shops'); os.makedirs(out, exist_ok=True)
             bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + '.glb'), export_format='GLB', export_yup=True,
                                       export_image_format='NONE', export_apply=True)
+            from PIL import Image                                         # the shade and dirt map, next to the model
+            Image.open(os.path.join(TEX, name + '_macro.png')).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(out, name + '_macro.webp'), quality=70, method=6)
+        if a.shots == 'paint':
+            full = materials('paint', name)
+            for o in root.children:
+                for s in o.material_slots if o.type == 'MESH' else ():
+                    s.material = full[s.material.name]
         if a.shots:
             stage(a.shots == 'clay', LAMPS[name])
             for v in a.views.split(','):
@@ -919,6 +1008,11 @@ if __name__ == '__main__':
             for im in bpy.data.images:
                 if im.filepath: im.pack()
             bpy.context.scene.render.engine = 'BLENDER_EEVEE'             # quick to look around in
+            for m in list(bpy.data.materials):
+                if m.name.endswith('_full'):
+                    old = bpy.data.materials.get(m.name[:-5])
+                    if old: bpy.data.materials.remove(old)
+                    m.name = m.name[:-5]
             views = [s for sc in bpy.data.screens for ar in sc.areas for s in ar.spaces if s.type == 'VIEW_3D']
             for v in views: v.shading.type = 'RENDERED'; v.overlay.show_relationship_lines = False
             print('3D views set to Rendered:', len(views))

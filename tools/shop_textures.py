@@ -6,7 +6,7 @@ The way senior stylised artists do it:
 3. colour in layers, using the sculpt as the mask: base, variation per piece, dark warm gaps, light worn edges, dirt
 4. bake base colour and ORM (occlusion R, roughness G, metal B) for the game
 
-The metal is neutral grey: copper, brass and iron are the same maps with a tint.
+'metal' is neutral grey: brass and steel are the same maps with a tint.
 Every tile repeats in both directions. Run: python3 tools/shop_textures.py [--size 1024] [--only wood,stone]
 Writes assets/textures/shops/<name>_{color,normal,orm}.png (not in git, rebuilt by this script) and the
 small copies the game loads, site/assets/shops/*.webp. Needs: bpy, numpy, scipy, pillow.
@@ -116,29 +116,86 @@ def wood(u, v):
                    gap=1 - body, blotch=perlin(uu, v, 3, 9, 20) * .5 + .5)
 
 
+def fbm(u, v, n, seed, octaves=4, m=None):
+    """Rough natural surface: big lumps with ever smaller ones on top."""
+    return sum(perlin(u, v, n * 2 ** i, (m or n) * 2 ** i, seed + i) * .55 ** i for i in range(octaves))
+
+
+def courses(u, v, size, heights, wide, seed, joint, round_, rough):
+    """Stones or bricks laid in rows, the way a mason does: joints never line up. Returns piece id, row, distance to the joint (m)."""
+    rng = np.random.default_rng(seed)
+    u = u + (perlin(u, v, 7, 7, seed + 1) * .6 + perlin(u, v, 24, 24, seed + 2) * .25) * rough / size
+    v = (v + (perlin(u % 1, v, 6, 6, seed + 3) * .6 + perlin(u % 1, v, 24, 24, seed + 4) * .25) * rough / size) % 1
+    u = u % 1
+    tops = np.concatenate([[0], np.cumsum(heights)]) / np.sum(heights)
+    row = np.clip(np.searchsorted(tops, v, side='right') - 1, 0, len(heights) - 1)
+    own, d, fx, fy = (np.zeros(u.shape) for _ in range(4))
+    n = 0
+    for k in range(len(heights)):
+        w = rng.uniform(*wide, int(round(size / np.mean(wide)))); w = w / w.sum()
+        cut = np.concatenate([[0], np.cumsum(w)])
+        x = (u - rng.random()) % 1
+        i = np.clip(np.searchsorted(cut, x, side='right') - 1, 0, len(w) - 1)
+        hx, hy = w[i] * size / 2, (tops[k + 1] - tops[k]) * size / 2
+        px, py = (x - cut[i]) * size - hx, (v - tops[k]) * size - hy
+        qx, qy = np.abs(px) - (hx - joint - round_), np.abs(py) - (hy - joint - round_)
+        sd = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - round_
+        m = row == k
+        own[m], d[m], fx[m], fy[m] = (n + i)[m], -sd[m], (px / hx)[m], (py / hy)[m]
+        n += len(w)
+    return own.astype(int), n, d, fx, fy
+
+
 def stone(u, v):
-    """Big rounded field stones, a little wider than tall."""
-    n = 26
-    p = relaxed(n, 9, 5)
-    rng = np.random.default_rng(5)
-    wu = u + perlin(u, v, 6, 6, 21) * .012
-    wv = v + perlin(u, v, 6, 6, 22) * .012
-    own, e, dx, dy = cells(wu, wv, p)
-    e = e * 2 + perlin(u, v, 14, 14, 23) * .006 + perlin(u, v, 34, 34, 24) * .003
-    body = np.sqrt(np.clip(1 - (1 - np.clip((e - .014) / .055, 0, 1)) ** 2, 0, 1))
-    tx, ty = rng.uniform(-.07, .07, (2, n))
-    size = rng.uniform(.035, .055, n)[own]
-    # planes: each stone is cut by a few flat faces, like chisel work
-    facet = np.full(u.shape, 9.0)
-    for _ in range(4):
-        a, s, c = rng.uniform(0, 6.28, n)[own], rng.uniform(.10, .26, n)[own], rng.uniform(.004, .020, n)[own]
-        facet = np.minimum(facet, c - (dx * np.cos(a) + dy * np.sin(a)) * 2 * s)
-    top = np.minimum(size, size * .82 + facet) + (dx * tx[own] + dy * ty[own]) * 2
-    pits = smooth(.62, .95, perlin(u, v, 46, 46, 25)) * .7
-    h = body * top + perlin(u, v, 18, 18, 26) * .0022 * body - pits * .0025 * body
-    h += (1 - body) * perlin(u, v, 60, 60, 27) * .002
-    return h, dict(piece=rng.random(n)[own], grain=pits, dark=0 * u, gap=1 - smooth(0, .45, body),
-                   blotch=perlin(u, v, 7, 7, 28) * .5 + .5)
+    """Field stones laid in rough rows with sunken lime mortar, weathered and a little mossy."""
+    own, n, d, fx, fy = courses(u, v, 2, (.36, .27, .40, .25, .34, .38), (.30, .62), 61, .012, .055, .035)
+    rng = np.random.default_rng(6)
+    d = d + fbm(u, v, 18, 81, 3) * .006
+    body = np.sqrt(np.clip(1 - (1 - np.clip(d / .050, 0, 1)) ** 2, 0, 1))
+    tilt = fx * rng.uniform(-.010, .010, n)[own] + fy * rng.uniform(-.008, .008, n)[own]
+    skin = fbm(u, v, 9, 91, 5) * .0085                               # broken, not polished
+    layers = np.abs(fbm(u, v, 5, 97, 3, 12)) * .006                   # the bed of the rock shows as soft ledges
+    pits = smooth(.55, .95, fbm(u, v, 44, 101, 2))
+    h = body * (.034 + rng.uniform(-.008, .010, n)[own] + tilt + skin - layers - pits * .004)
+    sandy = fbm(u, v, 60, 107, 2) * .0018
+    h = np.where(body > .02, h + sandy * .4, .004 + sandy + fbm(u, v, 14, 111, 2) * .002)
+    moss = smooth(.1, .75, fbm(u, v, 5, 115, 4)) * smooth(.75, .1, body)
+    return h, dict(piece=rng.random(n)[own], hue=rng.random(n)[own] ** 1.6, grain=np.clip(smooth(.0, .9, -fbm(u, v, 11, 119, 4)) * .8 + pits * .5, 0, 1),
+                   dark=0 * u, gap=(1 - smooth(0, .35, body)) * .75, age=moss * .8, blotch=fbm(u, v, 4, 123, 4) * .5 + .5)
+
+
+def block(u, v):
+    """The face of one dressed stone, no joints: tooled, pitted, stained. For corner stones, steps and arches."""
+    skin = fbm(u, v, 4, 131, 5) * .010
+    tool = perlin(u + perlin(u, v, 4, 4, 137) * .05, v, 5, 34, 138) * smooth(-.2, .5, perlin(u, v, 4, 4, 139)) * .0022
+    pits = smooth(.72, 1.1, fbm(u, v, 26, 141, 2)) * .8
+    chip = smooth(.40, .75, fbm(u, v, 5, 145, 4)) * .005
+    return skin + tool - pits * .005 - chip, dict(piece=.5 + .4 * perlin(u, v, 2, 2, 149), hue=smooth(-.2, .8, fbm(u, v, 3, 151, 3)),
+        grain=np.clip(pits + smooth(.1, .9, -fbm(u, v, 7, 153, 4)) * .7, 0, 1), dark=0 * u, gap=0 * u,
+        age=smooth(.25, .85, fbm(u, v, 4, 157, 4)) * .55, blotch=fbm(u, v, 3, 161, 4) * .5 + .5)
+
+
+def brick(u, v):
+    """Old hand-made chimney bricks, soot in the joints. 1 m tile, ten courses."""
+    own, n, d, fx, fy = courses(u, v, 1, (1.0, .96, 1.04, 1.0, .97, 1.03, 1.0, .98, 1.04, .98), (.21, .27), 171, .006, .012, .008)
+    rng = np.random.default_rng(12)
+    d = d + fbm(u, v, 24, 181, 3) * .0028
+    body = smooth(0, .014, d)
+    broken = (rng.random(n)[own] > .86) * smooth(.0, .5, fbm(u, v, 9, 185, 3))
+    h = body * (.013 + rng.uniform(-.003, .003, n)[own] + fbm(u, v, 16, 189, 4) * .0026 - broken * .006) + (1 - body) * fbm(u, v, 40, 193, 2) * .001
+    return h, dict(piece=rng.random(n)[own], hue=rng.random(n)[own] ** 3, grain=smooth(.1, .9, fbm(u, v, 22, 197, 3)), dark=0 * u, gap=(1 - body) * .75,
+                   age=smooth(.15, .8, fbm(u, v, 4, 199, 4)) * .55, blotch=fbm(u, v, 3, 203, 4) * .5 + .5)
+
+
+def paint(u, v):
+    """The same boards, painted long ago: the paint is chipped at the edges and along the grain."""
+    h, m = wood(u, v)
+    c = curve(h, 2, .010)
+    flake = fbm(u, v, 5, 211, 5, 14) * .8 + smooth(.1, 1, c / np.percentile(c, 98)) * .55 + smooth(.1, 1, m['grain']) * .12
+    chip = smooth(.60, .66, flake)
+    film = (1 - chip) * (1 - m['gap'])
+    return h * .8 + film * .0022, dict(piece=m['piece'] * .5 + .25, grain=m['grain'] * (.25 + .75 * chip), dark=m['dark'] * (.35 + .65 * chip), gap=m['gap'],
+                                       age=chip, blotch=fbm(u, v, 3, 215, 4) * .5 + .5)
 
 
 def roof(u, v):
@@ -147,7 +204,7 @@ def roof(u, v):
     rows, cols = 8, 8
     H = np.zeros_like(u)
     piece, gap, low = np.zeros_like(u), np.ones_like(u), np.zeros_like(u)
-    done = np.zeros(u.shape, bool)
+    done, tone_b = np.zeros(u.shape, bool), np.zeros_like(u)
     cut = [np.sort((np.arange(cols) + .5 * (r % 2) + rng.uniform(-.13, .13, cols)) / cols) for r in range(rows)]
     drop = rng.uniform(-.016, .016, (rows, cols))
     tone = rng.random((rows, cols))
@@ -163,25 +220,27 @@ def roof(u, v):
         x = ((u - left) % 1) * 2
         w = ((right - left) % 1) * 2
         s = np.minimum(x, w - x) + perlin(u, v, 30, 30, 31) * .003
-        y = (v - r / rows) * 2 - drop[rr, kk] - lean[rr, kk] * (x - w / 2) + perlin(u, v, 26, 26, 32) * .005
+        y = (v - r / rows) * 2 - drop[rr, kk] - lean[rr, kk] * (x - w / 2) + perlin(u, v, 26, 26, 32) * .007 - smooth(.45, .8, perlin(u, v, 13, 13, 37)) * .022   # knocked-off corners
         y = y - np.clip(.055 - s, 0, 1) ** 2 * 9                     # rounded lower corners
         inside = (y > 0) & (s > .003) & ~done
         rim = np.minimum(smooth(0, .016, y), smooth(.003, .017, s))
         h = .046 - .030 * np.clip(y / .27, 0, 1.3) + (rim - 1) * .012 + (x / w - .5) ** 2 * -.012
         H = np.where(inside, h, H)
         piece = np.where(inside, tone[rr, kk], piece)
+        tone_b = np.where(inside, (tone[rr, kk] * 7.3 % 1) ** 2.5, tone_b)
         gap = np.where(inside, 1 - rim, gap)
         low = np.where(inside, smooth(.10, .0, y), low)
         done |= inside
     H = np.where(done, H, .002)
-    H += perlin(u, v, 16, 16, 33) * .0022 + perlin(u, v, 50, 24, 34) * .0009
+    H += fbm(u, v, 12, 331, 5) * .0042
+    lichen = smooth(.12, .7, fbm(u, v, 5, 341, 5)) * (.35 + .65 * gap)
     pits = smooth(.66, .95, perlin(u, v, 48, 48, 35)) * .6
-    return H - pits * .002, dict(piece=piece, grain=pits, dark=1.0 * ~done, gap=gap * .6, low=low,
+    return H - pits * .002, dict(piece=piece, hue=np.clip(tone_b, 0, 1), age=lichen * .75, grain=np.clip(pits + smooth(.05, .9, -fbm(u, v, 9, 351, 4)) * .55, 0, 1), dark=1.0 * ~done, gap=gap * .6, low=low,
                                  blotch=perlin(u, v, 6, 6, 36) * .5 + .5)
 
 
 def metal(u, v):
-    """Hammered sheets (1 m tile, two plates high) with a lapped seam and rivets."""
+    """Hammered sheets (1 m tile, two plates high) with a lapped seam and rivets. Dirt and corrosion start in the hollows."""
     p = relaxed(150, 3, 6)
     own, e, dx, dy = cells(u + perlin(u, v, 8, 8, 41) * .01, v + perlin(u, v, 8, 8, 42) * .01, p)
     r2 = dx * dx + dy * dy
@@ -197,30 +256,54 @@ def metal(u, v):
     ring = smooth(.028, .017, d) * (riv <= 0)
     line = smooth(.03, .0, t) * (t < .5) + smooth(.030, .0, np.abs(t - .175))
     return h, dict(piece=.5 + .25 * perlin(u, v, 3, 3, 45) + .10 * (np.random.default_rng(2).random(150)[own] - .5), grain=np.clip(1 - dent, 0, 1) * .5,
-                   dark=np.clip(line * .7 + ring * .8, 0, 1), gap=0 * u, blotch=perlin(u, v, 5, 5, 44) * .5 + .5)
+                   dark=np.clip(line * .7 + ring * .8, 0, 1), gap=0 * u, age=smooth(.10, .62, fbm(u, v, 4, 401, 5) + line * .35 + ring * .5), blotch=fbm(u, v, 5, 411, 4) * .5 + .5)
+
+
+def iron(u, v):
+    """Forged iron, rusting: scale comes off in flakes."""
+    f = fbm(u, v, 4, 421, 5)
+    rust = smooth(-.02, .42, f)
+    h = fbm(u, v, 7, 431, 4) * .003 + rust * (.0012 + fbm(u, v, 38, 441, 3) * .0022)
+    return h, dict(piece=fbm(u, v, 3, 451, 3) * .4 + .5, hue=smooth(.2, .7, f), grain=smooth(.2, .9, fbm(u, v, 30, 461, 2)), dark=0 * u, gap=0 * u,
+                   age=rust, blotch=fbm(u, v, 9, 471, 3) * .5 + .5)
 
 
 def plaster(u, v):
-    """Hand-trowelled lime plaster: broad soft strokes, a few flakes."""
+    """Hand-trowelled lime plaster: broad strokes, hairline cracks, rain stains, a few patches where the top coat fell off."""
     w = perlin(u, v, 4, 4, 51) * .04
     trowel = perlin(u + w, v - w, 5, 9, 52) * .6 + perlin(u - w, v + w, 12, 20, 53) * .4
-    flake = .6 * smooth(.62, .66, perlin(u, v, 7, 7, 54) + perlin(u, v, 28, 28, 55) * .12)
-    h = trowel * .005 + perlin(u, v, 50, 50, 56) * .0006 - flake * .004
-    return h, dict(piece=0 * u + .5, grain=np.clip(-trowel, 0, 1), dark=0 * u, gap=flake, blotch=perlin(u, v, 3, 3, 57) * .5 + .5)
+    f = fbm(u, v, 3, 541, 5)
+    flake = smooth(.60, .625, f)
+    line = np.abs(fbm(u, v, 3, 551, 4))
+    crack = smooth(.016, .003, line) * smooth(.05, .4, perlin(u, v, 3, 3, 561)) * (1 - flake)
+    h = trowel * .006 + fbm(u, v, 14, 571, 4) * .0022 - flake * (.009 + fbm(u, v, 30, 581, 2) * .002) - crack * .004
+    return h, dict(piece=trowel * .4 + .5, grain=np.clip(smooth(.0, .9, -trowel) * .5, 0, 1), dark=crack * .55, gap=0 * u, age=flake,
+                   blotch=fbm(u, v, 3, 591, 4, 2) * .5 + .5)
 
 
 # colours are sRGB hex. low/high: the per-piece range. gap: deepest colour. edge: worn edge. dirt: soft stain
+# alt: a second hue some pieces lean to. age: what time adds (moss, soot, bare wood, rust, verdigris), with its own roughness
 LOOK = {
     'wood': dict(f=wood, size=2, low='8a5432', high='b87a48', gap='3a2216', grain='6a3c24', edge='dfa870', dirt='7d5a44',
                  rough=(.66, .88), up=0.0),
-    'stone': dict(f=stone, size=2, low='8f8580', high='d2c3a8', gap='4f423b', grain='857a72', edge='efe4cf', dirt='8f8f70',
-                  rough=(.74, .92), up=.22),
-    'roof': dict(f=roof, size=2, low='a9472f', high='d9764a', gap='4a211c', grain='8d3b2a', edge='f3a672', dirt='9a5a3e',
-                 rough=(.58, .82), up=.10),
-    'metal': dict(f=metal, size=1, low='cfc7bd', high='efe8df', gap='5a4a42', grain='b5aba0', edge='ffffff', dirt='a9bdb0',
-                  rough=(.26, .55), up=0.0, metallic=.9),
-    'plaster': dict(f=plaster, size=2, low='e9dfca', high='f1e8d6', gap='cdb897', grain='dccdb2', edge='fbf5e8', dirt='d9c6a4',
-                    rough=(.86, .95), up=.03, wear=.15),
+    'stone': dict(f=stone, size=2, low='77706a', high='b3aa9b', alt='a98d6c', gap='4d4238', grain='6a625a', edge='d9d0bd', dirt='7c7561',
+                  age='6b7046', rough=(.80, .96), up=.16),
+    'block': dict(f=block, size=1, low='948b80', high='b8ad9c', alt='b09a7c', gap='5a4f45', grain='7a7067', edge='d6ccb8', dirt='857b69',
+                  age='767a58', rough=(.80, .96), up=.06, px=512, wear=.45),
+    'brick': dict(f=brick, size=1, low='8a4632', high='b0654a', alt='6d4a44', gap='4b4038', grain='74382a', edge='d29678', dirt='6e4a3e',
+                  age='4a3c37', rough=(.80, .95), up=.10, px=512, wear=.4),
+    'roof': dict(f=roof, size=2, low='9c4530', high='cc6c46', alt='8a5648', gap='3d1c18', grain='7c3527', edge='eaa27a', dirt='7a4c3e',
+                 age='8b8558', rough=(.66, .92), up=.10),
+    'paint': dict(f=paint, size=2, low='3f6f72', high='558a88', gap='2a2a26', grain='355c60', edge='86b0a8', dirt='4b655f',
+                  age='8f623f', rough=(.50, .78), up=0.0, px=512),
+    'metal': dict(f=metal, size=1, low='cfc7bd', high='efe8df', gap='5a4a42', grain='b5aba0', edge='ffffff', dirt='a89c90',
+                  age='b5a899', age_rough=.65, rough=(.30, .55), up=0.0, metallic=.9, px=512),
+    'copper': dict(f=metal, size=1, low='8f4a2c', high='bd6d42', gap='38211a', grain='7c4028', edge='f2b083', dirt='6d4030',
+                   age='5f9484', age_rough=.85, rough=(.30, .55), up=0.0, metallic=.9, px=512),
+    'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',
+                 age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
+    'plaster': dict(f=plaster, size=2, low='ddd0b6', high='efe5d0', gap='bfa988', grain='cdbd9e', edge='f9f2e3', dirt='c4ad88',
+                    age='b4977a', rough=(.86, .96), up=.04, wear=.35, px=512),
 }
 
 
@@ -234,7 +317,7 @@ def sculpt(name, spec, n):
     g = (np.arange(n) + .5) / n
     u, v = np.meshgrid(g, g)
     h, masks = spec['f'](u, v)
-    masks.setdefault('low', 0 * u)
+    for k in ('low', 'age', 'hue'): masks.setdefault(k, 0 * u)
     pad, size = n // 12, spec['size']                               # neighbours, so the bake repeats without a seam
     idx = np.arange(-pad, n + pad)
     wrap = lambda a: a[np.ix_(idx % n, idx % n)].ravel().astype(np.float32)
@@ -311,22 +394,29 @@ def painted(name, spec):
     geo = n.add('ShaderNodeNewGeometry')
     worn, hollow = n.attr('worn'), n.attr('hollow')
     col = n.mix(n.attr('piece'), lin(spec['low']), lin(spec['high']))                       # 1 base, one tone per piece
-    blot = n.attr('blotch')
+    age, blot = n.attr('age'), n.attr('blotch')
+    if 'alt' in spec and 'alt_on' not in spec: col = n.mix(n.math('MULTIPLY', n.attr('hue'), .8), col, lin(spec['alt']))
     col = n.mix(n.math('MULTIPLY', n.span(blot, .5, .95), .45), col, lin(spec['dirt']))     # 2 soft stains
     col = n.mix(n.math('MULTIPLY', n.attr('grain'), .62), col, lin(spec['grain']))          # 3 grain, pits, dents
     col = n.mix(n.math('MULTIPLY', n.attr('low'), .30), col, lin(spec['edge']))             # 4 light on the lower tile lip
+    if 'age' in spec:
+        old = n.mix(n.attr('hue'), lin(spec['age']), lin(spec['alt'])) if 'alt_on' in spec else n.mix(n.math('MULTIPLY', n.attr('grain'), .5), lin(spec['age']), lin(spec['gap']))
+        col = n.mix(n.math('MULTIPLY', age, .92), col, old)
     if spec['up']:                                                                         # 5 painted light from above
         s = n.add('ShaderNodeSeparateXYZ'); n.put(s.inputs[0], geo.outputs['Normal'])
         k = n.span(s.outputs['Y'], -.7, .7, 1 - spec['up'], 1 + spec['up'])
         c = n.add('ShaderNodeCombineColor')
         for i in range(3): n.put(c.inputs[i], k)
         col = n.mix(1.0, col, c.outputs[0], 'MULTIPLY')
-    deep = n.math('MAXIMUM', n.span(ao, .92, .35), n.math('MAXIMUM', n.math('MULTIPLY', hollow, .55), n.attr('dark')), True)
+    deep = n.math('MAXIMUM', n.span(ao, .99, .38), n.math('MAXIMUM', n.math('MULTIPLY', hollow, .55), n.attr('dark')), True)
     col = n.mix(n.math('MULTIPLY', n.math('MAXIMUM', deep, n.math('MULTIPLY', n.attr('gap'), .75)), .88), col, lin(spec['gap']))
     col = n.mix(n.math('MULTIPLY', worn, .62), col, lin(spec['edge']))                      # 6 worn edges last
     lo, hi = spec['rough']
     r = n.math('ADD', n.span(n.math('ADD', blot, n.math('MULTIPLY', deep, .8)), .2, 1.2, lo, hi), n.math('MULTIPLY', worn, -.12), True)
     met = n.math('MULTIPLY', spec.get('metallic', 0.0), n.math('SUBTRACT', 1.0, n.math('MULTIPLY', deep, .7)), True)
+    if 'age_rough' in spec:                                                                # corroded metal is dull
+        r = n.math('ADD', n.math('MULTIPLY', r, n.math('SUBTRACT', 1.0, age)), n.math('MULTIPLY', age, spec['age_rough']), True)
+        met = n.math('MULTIPLY', met, n.math('SUBTRACT', 1.0, n.math('MULTIPLY', age, .9)), True)
     orm = n.add('ShaderNodeCombineColor')
     n.put(orm.inputs[0], n.math('POWER', ao, 1.3)); n.put(orm.inputs[1], r); n.put(orm.inputs[2], met)
     em = n.add('ShaderNodeEmission'); out = n.add('ShaderNodeOutputMaterial')
@@ -370,7 +460,7 @@ def for_game(name):
     os.makedirs(to, exist_ok=True)
     for kind in ('color', 'normal', 'orm'):
         im = Image.open(os.path.join(OUT, f'{name}_{kind}.png')).convert('RGB')
-        if kind == 'orm' or name == 'plaster': im = im.resize((512, 512), Image.LANCZOS)
+        if kind == 'orm' or LOOK[name].get('px') == 512: im = im.resize((512, 512), Image.LANCZOS)
         im.save(os.path.join(to, f'{name}_{kind}.webp'), quality=90 if kind == 'normal' else 86, method=6)
 
 

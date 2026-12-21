@@ -1670,11 +1670,11 @@ async function placeShop(name, x, y, what, blocks) {
   return shop;
 }
 async function buildWoodShop() {
-  woodShop = await placeShop('workshop', CAMP.x, CAMP.y - 8.5, 'storehouse', [[-3.5, -1.5, 2.8, 1.7], [-2.6, -2.7, -0.9, -2.2]]);
+  woodShop = await placeShop('workshop', CAMP.x, CAMP.y - 8.5, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]]);
   storeObj = woodShop.obj;
 }
 async function buildToolShop() {
-  toolShop = await placeShop('toolshop', CAMP.x + 8.5, CAMP.y - 8.5, 'workshop', [[-2.3, -1.6, 2.8, 1.6]]);
+  toolShop = await placeShop('toolshop', CAMP.x + 11, CAMP.y - 8.5, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]]);
   workshopObj = toolShop.obj;
 }
 

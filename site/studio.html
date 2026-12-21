@@ -29,11 +29,11 @@ body.locked{background:#163f39}body.locked>:not(#gate){display:none!important}
 <label>Email<input name="email" type="email" autocomplete="username" required></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <button class="primary" type="submit" disabled>Sign in to Studio</button>
-<output aria-live="polite">Checking session?</output>
+<output aria-live="polite">Checking session…</output>
 <a href="./">Return to the game</a>
 </form>
 </section>
 <header><button id="panel" title="Toggle controls" aria-label="Toggle controls">☰</button><b>Together</b><small id="status">Mapping the island…</small></header>
-<div id="tools"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><button id="load">Open</button><button id="save" class="primary">Save</button><button id="walk">Walk</button></div>
-<input id="file" type="file" accept=".json" hidden><aside hidden></aside><canvas id="mini" width="174" height="144"></canvas><div hidden id="box"></div><nav></nav><div id="note">Loading the Blender island…</div>
+<div id="tools"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><button id="save" class="primary" title="Put this island in the game for everyone">Publish</button><button id="walk">Walk</button></div>
+<aside hidden></aside><canvas id="mini" width="174" height="144"></canvas><div hidden id="box"></div><nav></nav><div id="note">Loading the Blender island…</div>
 <script type="module" src="./studio-login.js"></script></html>

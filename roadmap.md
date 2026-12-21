@@ -10,13 +10,14 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] GitHub setting: Settings, General, turn on "Automatically delete head branches"
 - [ ] Delete the old `claude/*` branches (list in the chat of 2026-12-19)
 - [ ] Approve the kit parts (after the kit test)
+- [ ] Look at the texture test corner (`?demo=textures`) and pick the aging strength
 - [ ] Draw the real roads and mountains (placeholders now)
 - [ ] Go through the Proposals in `rules.md`
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
 - [ ] Rebuild the tavern from the kit, then the hut, workshop and storehouse
-- [ ] Painted textures with a bit of dirt
+- [ ] Painted textures with a bit of dirt: test corner built, next the island (ground, rocks, trees, water), then buildings
 - [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 - [ ] **Your own hut:** go inside, sleep, decorate; a list of who owns which hut
 

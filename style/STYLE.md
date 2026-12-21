@@ -120,6 +120,11 @@ Rules:
 - **v5 Proposal:** painted-look textures do the detail (see the top). Until Tina locks it, the old rule (per-face vertex colour, `COLOR_0`, shared `TogetherFlat` material) is what the game exports.
 - A bit of dirt where it makes sense: moss and ivy, worn thresholds, grime at the base. Cosy, not decayed.
 - Glow parts (windows, lamps) use `TogetherGlow`.
+- **More depth, clean and aged (Tina, 2026-12-21: "more depth please", dust or dirt for aging, "or have both versions"; "way way better" on the clean and aged sheet):** every material has painted depth (dark gaps, light tops), bumps, shine and soft shadows, and one aging layer on top with a strength from 0 to 1. Copper when aged: dusty, a little rust, dents and scratches, some green.
+- **Proposal:** aging around 0.3 for most houses, 0.6 and up only for old or abandoned places (cosy, not decayed).
+- **Material kit (test corner only for now, `?demo=textures`):** `python3 tools/material_kit.py` makes the repeating textures and `python3 tools/rock_bake.py` the baked boulder (81,920 triangles down to 160), both in `site/assets/materials/`. `site/materials-kit.js` turns them into game materials, adds the aging layer and the sky reflections. Recipes in Blender: `tools/blender_materials.py`.
+- Geometry using the kit needs UVs in metres (divided by the tile size in `KIT`) and a `face` attribute (place on the face and its size, for worn edges).
+- Metal needs a sky to reflect (`skyEnvironment`), otherwise it looks black.
 
 ## 7. Light and atmosphere
 

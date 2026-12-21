@@ -162,3 +162,14 @@ test('studio island: the published island is drawn, its land edits are walkable 
   expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('textures: the test corner stands on a flat spot, blocks walking and draws clean and aged', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'textures', 'TEXTURES');
+  const [, a, b] = text.match(/solid (\d+)\/(\d+)/);
+  expect(a, text).toBe(b);
+  expect(text).toContain('feet free');
+  expect(+text.match(/triangles (\d+)/)[1], 'cheap enough for phones').toBeLessThan(8000);
+  await expect(page.locator('#labAge')).toHaveValue('60');
+  await page.waitForTimeout(3000);                 // a broken shader logs an error on the first drawn frame
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,138 @@
+const layouts = [
+  ['rail','Brass Rail','Tools and resources in one row'],
+  ['compass','Pocket Compass','Open a wheel of actions'],
+  ['tabs','Workshop Tabs','Keep shortcuts along the edge'],
+  ['belt','Tool Belt','Keep tools close to your thumbs'],
+  ['quiet','Quiet Mode','Show actions near buildings'],
+  ['classic','Original','Use the familiar island controls']
+];
+const paths = {
+  placesBtn:'<path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>',
+  bagBtn:'<path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M4 10Q4 6 8 6h8q4 0 4 4v11H4zM4 11q8 6 16 0M10 13h4v4h-4z"/>',
+  buildBtn:'<path d="M13 3l8 8-4 4-8-8zM11 9l-9 10 3 3 10-10M9 7L6 4l4-2 3 1"/>',
+  actBtn:'<path d="M6 13V6a1.5 1.5 0 013 0v5-8a1.5 1.5 0 013 0v8-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v8q0 8-7 8-4 0-7-6l-2-4q1-3 4 1zM20 3l2 4"/>',
+  compass:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M17 5l-3 9-7 5 3-9z"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  settings:'<path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  coin:'<circle cx="12" cy="12" r="10" fill="#e99f27" stroke="#ffe085"/><path fill="#fff1ac" stroke="none" d="M12 5l2 4 5 3-5 2-2 5-2-5-5-2 5-3z"/>',
+  log:'<path fill="#ad5b2c" stroke="#f4b670" d="M4 10l10-6c6-3 12 7 6 11l-10 6z"/><ellipse cx="7" cy="15.5" rx="5" ry="6" fill="#ffcd88" stroke="#97451d"/><path stroke="#b86932" d="M6 14l2 3"/>'
+};
+function icon(key){
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[key]+'</svg>';
+}
+export function installHud({context,clearPanels}){
+  const $=id=>document.getElementById(id);
+  const key='together.hud.v1';
+  const actions={placesBtn:'Places',bagBtn:'Bag',buildBtn:'Build',actBtn:'Actions'};
+  const root=document.createElement('div');
+  root.id='islandHud';
+  root.innerHTML=`
+    <div id="hudBar">
+      <button id="resources" aria-label="Resources and friends">${icon('coin')}<span id="goldCount"></span>${icon('log')}<span id="logCount"></span></button>
+      <nav id="shortcuts" aria-label="Island shortcuts">
+        ${Object.entries(actions).map(([id,label])=>`<button data-action="${id}" title="${label}" aria-label="${label}">${icon(id)}<span>${label}</span></button>`).join('')}
+      </nav>
+    </div>
+    <button id="hudWheel" aria-label="Quick actions" aria-expanded="false" aria-controls="shortcuts">${icon('compass')}</button>
+    <button id="nearAction" hidden></button>
+    <button id="hudMenu" title="Menu and layout" aria-label="Menu and layout" aria-haspopup="dialog">${icon('menu')}</button>
+    <dialog id="hudDialog" aria-labelledby="hudTitle">
+      <header><h2 id="hudTitle">Island menu</h2><button aria-label="Close menu" id="hudClose">×</button></header>
+      <section id="hudTools">
+        <button id="chooseHud">${icon('settings')} Menu style <strong id="layoutName"></strong> ›</button>
+        <div id="menuItems"></div>
+      </section>
+      <section id="layoutCards" hidden></section>
+    </dialog>`;
+  document.body.append(root);
+  const dialog=$('hudDialog'),wheel=$('hudWheel'),cards=$('layoutCards'),menu=$('menuItems');
+  const wheelOpen=on=>{
+    wheel.setAttribute('aria-expanded',String(on));
+    root.classList.toggle('wheelOpen',on);
+  };
+  function choose(id){
+    const layout=layouts.find(([k])=>k===id)||layouts[0];
+    document.body.dataset.layout=layout[0];
+    $('layoutName').textContent=layout[1];
+    wheelOpen(false);
+    update();
+  }
+  function update(){
+    $('goldCount').textContent=parseInt($('coins').textContent,10)||0;
+    $('logCount').textContent=$('wood').textContent.match(/\d+/)?.[0]||'0';
+    $('resources').title=[$('coins'),$('wood'),$('carry'),$('online')].map(e=>e.textContent).join(' · ');
+    root.querySelector('[data-action="buildBtn"]').disabled=$('buildBtn').hidden;
+    for(const b of root.querySelectorAll('#shortcuts button')){
+      b.classList.toggle('current',$(b.dataset.action).getAttribute('aria-expanded')==='true');
+    }
+    const label=document.body.dataset.layout==='quiet'?context():null;
+    $('nearAction').hidden=!label;
+    if(label && $('nearAction').textContent!==label.text)$('nearAction').textContent=label.text;
+  }
+  const obs=new MutationObserver(update);
+  obs.observe(document.querySelector('.status'),{childList:true,subtree:true});
+  for(const id of Object.keys(actions))obs.observe($(id),{attributes:true,attributeFilter:['hidden','aria-expanded']});
+  let saved;
+  try{saved=localStorage.getItem(key)}catch{}
+  choose(saved);
+  setInterval(()=>{if(document.body.dataset.layout==='quiet')update()},300);
+  $('nearAction').onclick=()=>context()?.run();
+  wheel.onclick=()=>wheelOpen(!root.classList.contains('wheelOpen'));
+  function showMenu(picker=false){
+    wheelOpen(false);
+    clearPanels();
+    $('hudTools').hidden=picker;
+    cards.hidden=!picker;
+    dialog.classList.toggle('picker',picker);
+    $('hudTitle').textContent=picker?'Choose your menu':'Island menu';
+    if(picker){
+      cards.replaceChildren(...layouts.map(([id,name,desc])=>{
+        const b=document.createElement('button');
+        b.dataset.layoutId=id;
+        b.setAttribute('aria-pressed',String(document.body.dataset.layout===id));
+        b.innerHTML=(id==='classic'?'<div class="original">Together</div>':`<img alt="" src="./hud-${id}.png">`)+`<b>${name}</b><small>${desc}</small>`;
+        return b;
+      }));
+    }else{
+      const items={...actions,online:$('online').textContent,meBtn:$('meName').textContent+' · Profile',viewBtn:'Camera',reset:'My villager',island:'Whole island',mood:'Light · '+$('mood').textContent,zoomIn:'Zoom in',zoomOut:'Zoom out',zoomPick:'Zoom · '+$('zoomPick').textContent,helpBtn:'How to play'};
+      menu.replaceChildren(...Object.entries(items).map(([id,label])=>{
+        const b=document.createElement('button');
+        b.dataset.action=id;b.textContent=label;b.disabled=$(id).hidden;
+        return b;
+      }));
+      const summary=document.createElement('small');summary.textContent=$('resources').title;
+      menu.prepend(summary);
+    }
+    if(!dialog.open)dialog.showModal();
+    if(picker)cards.querySelector('[aria-pressed="true"]').focus();
+  }
+  $('hudMenu').onclick=()=>showMenu();
+  $('resources').onclick=()=>showMenu();
+  $('chooseHud').onclick=()=>showMenu(true);
+  $('hudClose').onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    const {action,layoutId}=b.dataset;
+    if(layoutId){
+      choose(layoutId);
+      try{localStorage.setItem(key,layoutId)}catch{}
+      dialog.close();
+    }
+    if(action){
+      const target=$(action),wasOpen=target.getAttribute('aria-expanded')==='true';
+      dialog.close();wheelOpen(false);clearPanels();
+      if(!wasOpen)target.click();
+    }
+  });
+  document.addEventListener('pointerdown',e=>{if(!root.contains(e.target))wheelOpen(false)},true);
+  window.addEventListener('keydown',e=>{
+    if(dialog.open){e.stopImmediatePropagation();return}
+    if(e.key==='Escape'&&root.classList.contains('wheelOpen')){wheelOpen(false);e.stopImmediatePropagation()}
+  },true);
+}

@@ -1,3 +1,4 @@
+import {installHud} from './hud.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
 // Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
 // Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
@@ -3353,6 +3354,23 @@ async function spawnPeople() {
   setCarrying(player, me.carrying === 'wood');
   hookNetwork();
   buildPlaces();
+  installHud({
+    clearPanels() {
+      closeSheet(); closeShop(); closeBag(); closePlaces();
+      $('viewSheet').hidden = true;
+    },
+    context() {
+      if (placing || task || shopping || delivering || !player) return null;
+      const near = obj => obj && Math.hypot(player.x - obj.userData.spot[0], player.y - obj.userData.spot[1]) < 7;
+      if (WORLD.me.carrying === 'wood' && near(storeObj))
+        return { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
+      if (near(workshopObj)) return { text: 'Visit workshop', run() {
+        task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 };
+        player.walkTo(...task.at);
+      }};
+      return null;
+    }
+  });
   refreshHud();
   playerView();
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);

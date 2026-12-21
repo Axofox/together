@@ -17,6 +17,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | roads | feet on the road surface, roadside boulders block |
 | water | feet on the banks, deep water blocks, fish swim |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
+| textures | the texture test corner stands free, blocks walking, its materials compile |
 
 Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.
 

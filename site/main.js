@@ -3912,6 +3912,7 @@ spawnPeople().then(async () => {
     run(0.5).then(() => console.log('FOREST trees around: ' + best.n));
     return;
   }
+  if (/demo=textures/.test(location.search)) { await texturesTest(); return; }
   if (/demo=roads/.test(location.search)) { roadsTest(); return; }
   if (/demo=studio/.test(location.search)) { studioTest(); return; }
   if (/demo=water/.test(location.search)) { waterTest(); return; }
@@ -4076,6 +4077,40 @@ async function studioTest() {
   player.walkTo(x0, y0 - 8);
   await run(4);
   console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), warehouseBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
+}
+
+// ---------------------------------------------------------------- texture test corner (?demo=textures): clean and aged materials side by side
+async function texturesTest() {
+  let spot = null;
+  for (let r = 22; r < 160 && !spot; r += 5) for (let k = 0; k < 20 && !spot; k++) {       // the nearest flat, empty 20 x 11 m
+    const x0 = CAMP.x + Math.cos(k / 20 * Math.PI * 2) * r, y0 = CAMP.y + Math.sin(k / 20 * Math.PI * 2) * r;
+    let ok = true, lo = 1e9, hi = -1e9;
+    for (let x = x0 - 10; x <= x0 + 10 && ok; x++) for (let y = y0 - 7; y <= y0 + 4 && ok; y++) {
+      const h = heightAt(x, y).h;
+      lo = Math.min(lo, h); hi = Math.max(hi, h);
+      if (hi - lo > 1.1 || blocked(x, y, h)) ok = false;
+    }
+    if (ok) spot = { x: x0, y: y0 };
+  }
+  if (!spot) { console.log('TEXTURES no flat spot'); return; }
+  const stand = (x) => {                                   // in front of one of the houses, looking at it
+    player.x = x; player.y = spot.y - 6.5; player.yaw = Math.PI; player.path = []; player.target = null; player.place();
+    playerView();
+  };
+  const { buildMaterialLab } = await import('./material-lab.js');
+  const lab = await buildMaterialLab({ scene, renderer, spot, groundAt, moods: MOODS, moodName, sunDir, onMood: (f) => moodHooks.push(f), go: stand });
+  for (const [x, y, r] of lab.solids) addObstacle(x, y, r, 'textures');
+  buildNav();
+  stand(innerWidth < innerHeight ? spot.x + 4.6 : spot.x);        // a phone held upright fits one house: start at the aged one
+  await run(0.3);
+  const solid = lab.solids.filter(([x, y]) => blocked(x, y, groundAt(x, y))).length;
+  console.log(`TEXTURES at ${spot.x.toFixed(1)},${spot.y.toFixed(1)} triangles ${lab.tris} solid ${solid}/${lab.solids.length} feet ${blocked(player.x, player.y, groundAt(player.x, player.y)) ? 'stuck' : 'free'}`);
+  window.__look = (from, to) => {                                                        // close-ups for checks: metres from the corner's middle, [right, up, towards you]
+    const h = groundAt(spot.x, spot.y), at = ([x, y, z]) => new THREE.Vector3(spot.x + x, h + y, -spot.y + z);
+    camMode = 'free'; controls.minDistance = .5; camera.near = .1; camera.updateProjectionMatrix();
+    controls.target.copy(at(to)); camera.position.copy(at(from)); controls.update();
+  };
+  window.__shot1 = true;
 }
 
 // ---------------------------------------------------------------- road test (?demo=roads)

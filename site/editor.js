@@ -1,4 +1,5 @@
-﻿import * as T from 'three'
+﻿import {finishIsland} from './materials.js'
+import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {terrain} from './land.js'
@@ -9,7 +10,7 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.15,2400)
 let renderer
 try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){note.textContent='Enable WebGL 2 or open this file in Chrome or Edge.';throw e}
 const canvas=renderer.domElement;document.body.append(canvas)
-renderer.setPixelRatio(Math.min(1.6,devicePixelRatio))
+renderer.setPixelRatio(Math.max(1,Math.min(2,Math.max(1.4,devicePixelRatio),Math.sqrt(5100000/(innerWidth*innerHeight)))))
 function size(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 size();window.onresize=size
 scene.background=new T.Color('#addfe1');scene.fog=new T.FogExp2('#c4e6de',.00115)
@@ -79,6 +80,7 @@ function template(type){
   else geo=new T.BoxGeometry()
   geo.computeBoundingBox();put(geo,wood,0,-geo.boundingBox.min.y)
  }
+ if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh)painted.detail(m,type==='Boulder'||type==='Pebble'?'stone':props.includes(type)?'wood':'plaster')})
  templates.set(type,g);return g
 }
 for(const [name,{pos,cols}] of Object.entries(kit)){
@@ -101,6 +103,7 @@ function shadows(){
  let p=walking?villager.position:orbit.target
  sun.target.position.copy(p);sun.position.set(-80,140,75).add(p);renderer.shadowMap.needsUpdate=true
 }
+const painted=finishIsland(renderer,land,water,depot,treeMat)
 function rebuild(){
  for(let m of group.children)if(m.isInstancedMesh)m.dispose()
  group.clear();lookup.clear()
@@ -466,6 +469,6 @@ renderer.setAnimationLoop(time=>{
  const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':dirty?'Unsaved':'Local draft')+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
- renderer.render(scene,camera)
+ painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
 })
 

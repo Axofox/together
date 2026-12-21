@@ -1736,7 +1736,13 @@ function updateDrop(dt) {
 }
 
 async function buildCamp() {
-  if (!VILLAGE) return buildTimberStore();
+  if (!VILLAGE) {
+    await Promise.all([buildTimberStore(), buildForge().catch(error => {
+      console.error('Workshop could not load', error);
+      toast('Workshop unavailable. Reload to try again.');
+    })]);
+    return;
+  }
   const [tSite, hSite] = SITES;
   const yaw = tSite.yaw;
   tavernB = await placeBuilding(tSite);
@@ -2135,7 +2141,11 @@ function setBouquet(w, n) {
 async function doTask(tk) {
   if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
   if (tk.kind === 'waystone') return openPlaces();
-  if (tk.kind === 'workshop') return openShop();
+  if (tk.kind === 'workshop') {
+    if (!atForge()) return toast('Walk closer to the counter.');
+    player.yaw = Math.atan2(workshopObj.position.x - player.x, workshopObj.position.z + player.y);
+    return openShop();
+  }
   if (tk.kind === 'fishing') return startFishing(fishingSpots[0]);
   if (tk.kind === 'pick') {
     act(player, 'bow', 0.9, () => {
@@ -2759,6 +2769,94 @@ function refreshPlots() { for (const p of PLOTS) { const g = plotMarks.get(p.n);
 
 // ---------------------------------------------------------------- workshop: an open shed where you buy tools
 let workshopObj = null;
+
+let pressRig = null, shopping = false, buying = false;
+async function buildForge() {
+  const x = CAMP.x + 8.5, y = CAMP.y - 8.5;
+  const { scene: shop } = await loader.loadAsync('./workshop.glb');
+  shop.position.set(x, groundAt(x, y), -y);
+  shop.rotation.y = Math.PI;
+  shop.userData.what = 'workshop';
+  shop.userData.spot = [x + 1.35, y + 3.6];
+  shop.traverse(m => {
+    if (!m.isMesh) return;
+    m.castShadow = m.receiveShadow = true;
+    if (m.material.map) m.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  });
+  const ram = new THREE.Group();
+  ram.position.set(0, 1.96, 1.98);
+  function piece(w, h, z, offset, color) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, z),
+      new THREE.MeshStandardMaterial({ color, metalness: .42, roughness: .42 }));
+    mesh.position.y = offset;
+    mesh.castShadow = true;
+    ram.add(mesh);
+  }
+  piece(.17, 1.4, .17, .85, 0x997257);
+  piece(.5, .32, .41, .16, 0x354153);
+  piece(.53, .075, .43, .22, 0xf2a438);
+  shop.add(ram);
+  const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.034),
+    new THREE.MeshBasicMaterial({ color: 0xffb633 }), 20);
+  sparks.visible = false;
+  sparks.frustumCulled = false;
+  shop.add(sparks);
+  pressRig = { ram, sparks, speed: 0, phase: 'idle', age: 0, bursts: [], transform: new THREE.Object3D() };
+  for (let i = -2.4; i < 2.5; i += .96)
+    for (let j = -1.65; j < 1.8; j += .82) addObstacle(x + i, y + j, .59, 'forge');
+  addObstacle(x, y + 2, .5, 'forge');
+  scene.add(shop);
+  workshopObj = shop;
+}
+function strikeForge() {
+  if (!pressRig) return;
+  pressRig.phase = 'fall';
+  pressRig.speed = 0;
+  pressRig.ram.position.y = 1.96;
+}
+function updateForge(dt) {
+  const r = pressRig;
+  if (!r || (r.phase === 'idle' && !r.sparks.visible)) return;
+  const p = r.ram.position;
+  // Substep the guided hammer to keep contact stable at low frame rates.
+  for (let time = dt; time > 0; time -= 1 / 120) {
+    const h = Math.min(time, 1 / 120);
+    if (r.phase === 'lift') {
+      p.y = Math.min(1.96, p.y + h * 1.55);
+      if (p.y >= 1.96) r.phase = 'idle';
+    } else if (r.phase === 'fall') {
+      r.speed -= 9.81 * h;
+      p.y += r.speed * h;
+      if (p.y <= 1.1) {
+        p.y = 1.1;
+        if (r.speed < -2) {
+          r.age = 0;
+          r.sparks.visible = true;
+          r.bursts = Array.from({ length: r.sparks.count }, () =>
+            new THREE.Vector3(Math.random() * 4 - 2, 1 + Math.random() * 2.6, .35 + Math.random() * 1.6));
+        }
+        r.speed *= -.24;
+        if (r.speed < .28) r.phase = 'lift';
+      }
+    }
+  }
+  if (!r.sparks.visible) return;
+  const t = r.age += dt, o = r.transform;
+  r.bursts.forEach((v, i) => {
+    o.position.set(v.x * t, 1.13 + v.y * t - 4.905 * t * t, 2.2 + v.z * t);
+    o.scale.setScalar(Math.max(0, 1 - t / .63));
+    o.updateMatrix();
+    r.sparks.setMatrixAt(i, o.matrix);
+  });
+  r.sparks.instanceMatrix.needsUpdate = true;
+  if (t >= .63) r.sparks.visible = false;
+}
+function atForge() {
+  if (!workshopObj || !player) return false;
+  const [x,y] = workshopObj.userData.spot;
+  return Math.hypot(player.x - x, player.y - y) <= 3.1;
+}
+
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
 function axeGeom() { return mergeGeometries([paint(at(box(0.06, 0.75, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.05, 0.16, 0.24), 0, 0.3, 0.1), C.iron, 0.05)]); }
 function hammerGeom() { return mergeGeometries([paint(at(box(0.06, 0.6, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.12, 0.12, 0.3), 0, 0.28, 0), C.iron, 0.05)]); }
@@ -2769,7 +2867,7 @@ async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.p
   workshopObj.userData.what = 'workshop';
   workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
-function closeShop() { $('shopSheet').hidden = true; }
+function closeShop() { shopping = false; $('shopSheet').hidden = true; }
 // your bag: what you carry and what you've collected
 function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
 function openBag() {
@@ -2794,33 +2892,64 @@ function openBag() {
 $('bagBtn').addEventListener('click', () => ($('bagSheet').hidden ? openBag() : closeBag()));
 $('bagClose').addEventListener('click', closeBag);
 function openShop() {
-  closeSheet(); closePlaces();
-  $('shopTitle').textContent = 'Workshop';
-  const list = $('shopList');
-  list.replaceChildren(...Object.entries(RULES.tools).map(([id, t]) => {
-    const li = document.createElement('li');
-    const owned = WORLD.me.tools?.includes(id);
-    li.append(`${t.name} · ${t.price} coins · ${t.what}`);
-    const b = document.createElement('button');
-    b.textContent = owned ? 'Yours' : 'Buy';
-    b.disabled = owned;
-    b.addEventListener('click', async () => {
-      const coins = await WORLD.buyTool(id);
-      if (coins == null) return toast(WORLD.me.coins < t.price ? `The ${t.name.toLowerCase()} costs ${t.price} coins. Chop and deliver wood to earn more.` : 'That didn\'t go through. Try again.');
-      act(player, 'cheer', 1.2);
-      WORLD.sendAct('say', { text: `Got a new ${t.name.toLowerCase()}!` });
-      say(player, `A new ${t.name.toLowerCase()}!`);
-      toast(`You bought the ${t.name.toLowerCase()}. ${t.what}.`);
-      refreshHud(); openShop();
-    });
-    li.append(b);
-    return li;
-  }));
+  if (!atForge()) return;
+  closeSheet(); closePlaces(); closeBag();
+  shopping = true;
+  renderStock();
   $('shopSheet').hidden = false;
+}
+function renderStock() {
+  $('shopTitle').textContent = `Cinder & Cog   ·   ${WORLD.me.coins} coins`;
+  const stock = { ...RULES.tools, drink: { price: RULES.drink, name: 'Cider', what: 'Enjoy a drink at the forge' } };
+  $('shopList').replaceChildren(...Object.entries(stock).map(([id, t]) => {
+    const row = document.createElement('li'), info = document.createElement('span');
+    info.style.cssText = 'flex:1;min-width:120px';
+    const name = document.createElement('strong'), detail = document.createElement('small');
+    name.textContent = t.name;
+    detail.style.cssText = 'display:block;color:#705d48;margin-top:3px';
+    detail.textContent = t.what;
+    info.append(name, detail);
+    const button = document.createElement('button');
+    const owned = WORLD.me.tools?.includes(id), short = t.price - WORLD.me.coins;
+    button.textContent = owned ? 'Owned' : short > 0 ? `Need ${short} more` : `Buy · ${t.price} coins`;
+    button.disabled = buying || owned || short > 0;
+    button.setAttribute('aria-label', t.name + ' · ' + button.textContent);
+    if (button.disabled) button.style.background = '#e3d6c1';
+    if (short > 0 && !owned) name.textContent += ` · ${t.price} coins`;
+    button.addEventListener('click', async () => {
+      if (!shopping || buying || !atForge() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
+      buying = true;
+      renderStock();
+      try {
+        const coins = await (id === 'drink' ? WORLD.drink() : WORLD.buyTool(id));
+        if (coins == null) return toast('Purchase unavailable. Check your balance and try again.');
+        refreshHud();
+        if (id === 'drink') {
+          act(player, 'drink', 3.2);
+          WORLD.sendAct('drink');
+          toast('Cheers! Enjoy your cider.');
+        } else {
+          strikeForge();
+          act(player, 'cheer', 1.2);
+          holdTool(player, id, 2);
+          toast(`${t.name} added to your bag. ${t.what}.`);
+        }
+      } catch (error) {
+        console.warn('Workshop purchase', error);
+        toast('Check your bag and balance before retrying.');
+      } finally {
+        buying = false;
+        if (shopping) renderStock();
+      }
+    });
+    row.append(info, button);
+    return row;
+  }));
 }
 $('shopClose').addEventListener('click', closeShop);
 // your own hut: remove it (half the coins back)
 function openHut(bb) {
+  shopping = false;
   closeSheet(); closePlaces();
   $('shopTitle').textContent = 'Your hut';
   const li = document.createElement('li'), b = document.createElement('button');
@@ -2891,7 +3020,11 @@ function addPlace(name, x, y, opts = {}) {
   scene.add(g); waystones.push(g);
 }
 function buildPlaces() {
-  if (!VILLAGE) return;
+  if (!VILLAGE) {
+    if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
+    if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
+    return;
+  }
   const T = tavernB.obj;
   addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -10));   // at the edge, clear of the big tree's roots
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
@@ -2982,7 +3115,7 @@ function discoverPlaces() {                     // the hidden cave shows up in P
 }
 function closePlaces() { $('placeSheet').hidden = true; $('placesBtn').setAttribute('aria-expanded', 'false'); }
 function openPlaces() {
-  closeSheet();
+  closeShop(); closeSheet();
   const list = $('placeList');
   list.replaceChildren(...PLACES.map(pl => {
     const li = document.createElement('li');
@@ -2996,7 +3129,14 @@ function openPlaces() {
     li.append(`${pl.name} · ${Math.round(Math.hypot(pl.x - player.x, pl.y - player.y))} m`);
     const two = document.createElement('span'); two.className = 'two';
     const walk = document.createElement('button'); walk.textContent = 'Walk';
-    walk.addEventListener('click', () => { closePlaces(); goTo(pl.x, pl.y); });
+    walk.addEventListener('click', () => {
+      closePlaces();
+      if (pl.name === 'Workshop' && workshopObj) {
+        task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 };
+        playerView();
+        player.walkTo(...task.at);
+      } else goTo(pl.x, pl.y);
+    });
     const tp = document.createElement('button'); tp.textContent = 'Teleport';
     tp.addEventListener('click', () => { closePlaces(); teleport(pl.x, pl.y, pl.name); });
     two.append(walk, tp); li.append(two);
@@ -3486,6 +3626,8 @@ function tick(dt) {
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);
+  updateForge(dt);
+  if (shopping && !atForge()) closeShop();
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));
@@ -3532,15 +3674,18 @@ spawnPeople().then(async () => {
     console.log('MARKER at height ' + g[2].toFixed(1)); window.__shot1 = true;
     return;
   }
-  if (/demo=shop/.test(location.search)) {                 // test: walk to the workshop, buy an axe and a hammer, chat
+  if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: walk to the workshop, buy an axe and a hammer, chat
     WORLD.me.coins = 40; refreshHud();
     task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 }; player.walkTo(...task.at);
     for (let t = 0; t < 40 && $('shopSheet').hidden; t++) await run(0.5);
     const open = !$('shopSheet').hidden;
-    for (const b of [...$('shopList').querySelectorAll('button')]) { b.click(); await new Promise(r => setTimeout(r, 200)); }
+    for (let i = 0; i < 3; i++) {
+      $('shopList').querySelectorAll('button')[i].click();
+      await run(2);
+    }
     await new Promise(r => setTimeout(r, 300));
     console.log('SHOP open ' + open + ' coins ' + WORLD.me.coins + ' tools ' + JSON.stringify(WORLD.me.tools) + ' hud "' + $('coins').textContent + '"');
-    chatLine('Martin', 'Anyone at the tavern?'); speak('On my way!');
+    console.log('FORGE',pressRig?.phase,pressRig?.ram.position.y,pressRig?.sparks.visible);
     camMode = 'free';
     const c = workshopObj.position;
     controls.target.set(c.x, c.y + 1.2, c.z); camera.position.copy(c).add(new THREE.Vector3(...[Math.sin(workshopObj.rotation.y) * 9, 4.5, Math.cos(workshopObj.rotation.y) * 9])); controls.update();

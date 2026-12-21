@@ -1460,8 +1460,13 @@ class Walker {
     }
     if (moving && this.acting?.loop) this.stopActing();
     if (!moving && n.yaw != null) { let dY = Math.atan2(Math.sin(n.yaw - this.yaw), Math.cos(n.yaw - this.yaw)); this.yaw += dY * Math.min(1, dt * 6); }
-    this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
-    this.phase += dt * (moving ? this.speed * 3.1 : 1.6);
+    // Animate every step, even near a network target. Bridge brief packet
+    // gaps without extrapolating position or interrupting a new emote.
+    const stepped = d > 0.05 && d <= 12;
+    this.strideHold = d > 12 ? 0 : stepped ? 0.12 : Math.max(0, (this.strideHold || 0) - dt);
+    const walking = stepped || (this.strideHold > 0 && !this.acting);
+    this.move += ((walking ? 1 : 0) - this.move) * Math.min(1, dt * 8);
+    this.phase += dt * (walking ? this.speed * 3.1 : 1.6);
     this.animate(dt);
     this.place();
   }

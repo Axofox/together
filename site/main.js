@@ -1,4 +1,4 @@
-import {installHud} from './hud.js';
+import {installHud,icon as hudIcon} from './hud.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
 // Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
 // Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
@@ -1812,7 +1812,7 @@ function toast(text, ms = 3200) {
 function refreshHud() {
   const me = WORLD.me;
   if (!me) return;
-  $('coins').textContent = `${me.coins} coins${me.tools?.includes('axe') ? ' 🪓' : ''}${me.tools?.includes('hammer') ? ' 🔨' : ''}`;
+  $('coins').textContent = `${me.coins} coins`;
   $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
   $('wood').textContent = `storehouse ${WORLD.village.wood} wood`;
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
@@ -1916,6 +1916,10 @@ function chatLine(name, text, mine = false) {
   if (box.childElementCount > 40) box.firstElementChild.remove();
   scrollChatToBottom();
 }
+function clearPanels() {
+  closeSheet(); closeShop(); closeBag(); closePlaces();
+  $('viewSheet').hidden = true;
+}
 function closeSheet() {
   $('actSheet').hidden = true;
   $('actBtn').setAttribute('aria-expanded', 'false');
@@ -1923,7 +1927,7 @@ function closeSheet() {
 }
 $('actBtn').addEventListener('click', () => {
   const open = $('actSheet').hidden;
-  closeFriends();
+  clearPanels();
   $('actSheet').hidden = !open;
   $('hint').style.opacity = 0;
   $('actBtn').setAttribute('aria-expanded', String(open));
@@ -2167,7 +2171,6 @@ async function doTask(tk) {
       if (!pickFlower(tk.mesh, tk.i)) return toast('Someone picked it first.');
       WORLD.sendAct('pick', { k: tk.mesh, i: tk.i });
       setBouquet(player, bouquet + 1);
-      stepDone('pick');
       toast(bouquet === 1 ? 'A flower! Pick more, then tap a friend to give them your bouquet.' : `${bouquet} flowers in your bouquet.`);
     });
     return;
@@ -2175,7 +2178,6 @@ async function doTask(tk) {
   if (tk.kind === 'give' || tk.kind === 'greet') {
     const w = tk.to;
     player.yaw = Math.atan2(w.x - player.x, -(w.y - player.y));
-    stepDone('friend');
     if (tk.kind === 'greet') { act(player, 'wave', EMOTE_TIME.wave || 1.6); WORLD.sendAct('wave'); return; }
     const n = bouquet;
     act(player, 'bow', 1.0);
@@ -2197,7 +2199,6 @@ async function doTask(tk) {
       WORLD.sendAct('carry', { tree: tk.tree });
       toast('Got wood! Take it to the storehouse.');
       refreshHud();
-      stepDone('chop');
     });
   }
   if (tk.kind === 'storehouse') {
@@ -2216,7 +2217,6 @@ async function doTask(tk) {
     WORLD.sendAct('cheer');
     toast(`Log delivered · +${RULES.pay} coins · Balance ${coins}`);
     refreshHud();
-    stepDone('deliver');
   }
   if (tk.kind === 'bar') {
     const coins = await WORLD.drink();
@@ -2225,7 +2225,6 @@ async function doTask(tk) {
     WORLD.sendAct('drink');
     toast(`Cheers! -${RULES.drink} coins.`);
     refreshHud();
-    stepDone('drink');
   }
 }
 
@@ -2437,92 +2436,12 @@ function separate() {                // villagers gently push apart instead of w
     }
   }
 }
-// ---------------------------------------------------------------- first steps: a short checklist for new players
-const STEPS = [
-  { id: 'chop', text: 'Tap a tree to chop it.' },
-  { id: 'deliver', text: 'Tap Timber & Co. to deliver your log for 5 coins.' },
-  ...(VILLAGE ? [{ id: 'drink', text: 'Treat yourself: tap the tavern bar for a drink.' }] : []),
-  { id: 'pick', text: 'Pick a flower in a meadow.' },
-  { id: 'friend', text: 'Give your flowers to a friend, or tap one to wave hello.' },
-];
-const stepStore = { get() { try { return JSON.parse(localStorage.getItem('together.steps')) || {}; } catch { return {}; } },
-  set(v) { try { localStorage.setItem('together.steps', JSON.stringify(v)); } catch { /* fine */ } } };
-let stepsDone = stepStore.get();
-const goalMark = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#f2c14e' }));
-goalMark.visible = false;
-scene.add(goalMark);
-function currentStep() { return stepsDone.off ? null : STEPS.find(st => !stepsDone[st.id]) || null; }
-function stepDone(id) {
-  if (stepsDone[id] || stepsDone.off) return;
-  const was = currentStep();
-  stepsDone[id] = true;
-  stepStore.set(stepsDone);
-  if (!currentStep()) {
-    stepsDone.off = true; stepStore.set(stepsDone);
-    setTimeout(() => toast(`First steps done! Save up ${RULES.hutCoins} coins to build your own hut.`), 2600);
-  } else if (was && was.id === id) setTimeout(() => { if (currentStep()) toast('Step done ✓ ' + currentStep().text); }, 2600);
-  showSteps();
-}
-function showSteps() {
-  const st = currentStep(), box = $('steps');
-  box.hidden = !st;
-  if (!st) return;
-  $('stepsHead').textContent = `FIRST STEPS ${STEPS.indexOf(st) + 1}/${STEPS.length}`;
-  let t = st.text;
-  if (st.id === 'friend' && !nearestFriend()) t = 'Give your flowers to a friend. Nobody else is here yet: invite someone!';
-  if (st.id === 'drink' && WORLD.me && WORLD.me.coins < RULES.drink) t = 'Earn a few coins first, then tap the tavern bar for a drink.';
-  $('stepsText').textContent = t;
-  $('stepsGo').textContent = st.id === 'friend' && !nearestFriend() ? 'Invite' : 'Show me';
-}
-function nearestFriend() {
-  let best = null, bd = 1e9;
-  for (const w of peers.values()) if (w) { const d = Math.hypot(w.x - player.x, w.y - player.y); if (d < bd) { bd = d; best = w; } }
-  return best;
-}
-function stepGoal() {                       // where the current step happens: [x, y] on the island, or null
-  const st = currentStep();
-  if (!st || !player) return null;
-  if (st.id === 'chop') {
-    if (WORLD.me.carrying) return storeObj ? [storeObj.position.x, -storeObj.position.z, 5.5] : null;
-    let best = null, bd = 1e9;
-    for (const m of treeMeshes) {
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      const top = m.geometry.boundingBox.max.y;
-      for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y, top * sl.scale[1] + 1.2]; } }
-    }
-    return best;                              // [x, y, height above the ground: just over the crown]
-  }
-  if (st.id === 'deliver') return storeObj ? [storeObj.position.x, -storeObj.position.z, 5.5] : null;
-  if (st.id === 'drink') {                  // outside: over the tavern door; inside: over the bar
-    const [lx, ly] = islandToLocal(tavernB.obj, player.x, player.y), fp = tavernB.fp;
-    const inside = lx > fp[0] && lx < fp[2] && ly > fp[1] && ly < fp[3];
-    if (!inside) { const [dx, dy] = localToIsland(tavernB.obj, -1.4, fp[1] - 0.6); return [dx, dy, 4.2]; }
-    const v = barObj?.getWorldPosition(new THREE.Vector3()); return v ? [v.x, -v.z, 2.4] : null;
-  }
-  if (st.id === 'pick') {
-    let best = null, bd = 1e9;
-    for (const m of flowerMeshes) for (const sl of m.userData.slots) if (!sl.hidden) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (d < bd) { bd = d; best = [sl.x, sl.y, 1.6]; } }
-    return best;
-  }
-  if (st.id === 'friend') { const w = nearestFriend(); return w ? [w.x, w.y, 3.0] : null; }
-  return null;
-}
-let goalCache = null, goalT = 0;
 function goTo(x, y) {                        // walk up to a place, stopping a little short
   const d = Math.hypot(x - player.x, y - player.y) || 1, k = Math.max(0, d - 1.6) / d;
   task = null;
   player.walkTo(player.x + (x - player.x) * k, player.y + (y - player.y) * k);
   playerView();
 }
-$('stepsGo').addEventListener('click', () => {
-  const st = currentStep();
-  if (st?.id === 'friend' && !nearestFriend()) return invite();
-  if (storeObj && WORLD.me.carrying === 'wood' && (st?.id === 'deliver' || st?.id === 'chop')) return visitStore();
-  const g = stepGoal();
-  if (g) goTo(g[0], g[1]); else if (WORLD.me.carrying) toast('Take your wood to the storehouse first.');
-});
-$('stepsHide').addEventListener('click', (e) => { e.stopPropagation(); $('steps').classList.add('mini'); });
-$('steps').addEventListener('click', () => { if ($('steps').classList.contains('mini')) $('steps').classList.remove('mini'); });
 async function invite() {
   const url = location.origin + location.pathname;
   try { if (navigator.share) { await navigator.share({ title: 'Together', text: 'Come to my island!', url }); return; } } catch { return; }
@@ -2532,7 +2451,7 @@ async function invite() {
 // ---------------------------------------------------------------- friends: who is here, and where
 function closeFriends() { $('friendSheet').hidden = true; $('online').setAttribute('aria-expanded', 'false'); }
 function openFriends() {
-  closeSheet();
+  clearPanels();
   const list = $('friendList'), people = [...peers.values()].filter(Boolean)
     .map(w => ({ w, d: Math.hypot(w.x - player.x, w.y - player.y) })).sort((a, b) => a.d - b.d);
   list.replaceChildren(...(people.length ? people.map(({ w, d }) => {
@@ -2594,12 +2513,12 @@ function setWatched(toId, fromId, fromName, on) {
   if (toId === WORLD.id && on) toast(`👀 ${fromName} is watching you`);
 }
 
-// arrows at the screen edge for friends (and the next step) you can't see
+// arrows at the screen edge for friends you can't see
 const edgeEls = new Map();
-function edgeArrow(key, pos3, label, goal, onTap) {
+function edgeArrow(key, pos3, label, onTap) {
   let el = edgeEls.get(key);
   if (!el) {
-    el = document.createElement('button'); el.className = 'edge' + (goal ? ' goal' : '');
+    el = document.createElement('button'); el.className = 'edge';
     el.innerHTML = '<i></i><span></span>';
     el.addEventListener('click', () => onTap());
     $('edges').append(el); edgeEls.set(key, el);
@@ -2623,16 +2542,7 @@ function pointersUpdate(dt) {
   for (const [id, w] of peers) if (w) {
     const d = Math.round(Math.hypot(w.x - player.x, w.y - player.y));
     if (d < 8) continue;                     // right next to you: no arrow needed
-    edgeArrow('p' + id, headOf(w), `${w.name || 'friend'} ${d} m`, false, () => goTo(w.x, w.y));
-  }
-  if ((goalT -= dt) <= 0) { goalT = 1.5; goalCache = stepGoal(); showSteps(); }
-  const g = goalCache, mini = $('steps').classList.contains('mini');
-  goalMark.visible = !!g && !mini && camMode === 'follow';
-  if (g && !mini) {
-    const y = groundAt(g[0], g[1]);
-    goalMark.position.set(g[0], y + (g[2] ?? 3.2) + Math.sin(performance.now() / 300) * 0.25, -g[1]);
-    goalMark.rotation.y += dt * 1.5;
-    if (Math.hypot(g[0] - player.x, g[1] - player.y) > 4) edgeArrow('goal', goalMark.position, 'next step', true, () => goTo(g[0], g[1]));
+    edgeArrow('p' + id, headOf(w), `${w.name || 'friend'} ${d} m`, () => goTo(w.x, w.y));
   }
   for (const el of edgeEls.values()) if (!el.dataset.seen) el.hidden = true;
 }
@@ -2888,21 +2798,40 @@ function closeShop() { shopping = false; $('shopSheet').hidden = true; }
 // your bag: what you carry and what you've collected
 function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
 function openBag() {
-  closeSheet(); closePlaces(); closeShop();
+  clearPanels();
   const me = WORLD.me, rows = [];
-  const row = (text, btn, fn) => { const li = document.createElement('li'); li.append(text); if (btn) { const b = document.createElement('button'); b.textContent = btn; b.addEventListener('click', fn); li.append(b); } rows.push(li); };
-  const tools = (me.tools || []).map(t => RULES.tools[t]?.name).filter(Boolean);
-  row(`🪓 Tools: ${tools.length ? tools.join(', ') : 'none yet (the workshop sells them)'}`);
-  row(`🪵 ${me.carrying === 'wood' ? 'A log of wood (take it to the storehouse)' : 'No wood'}`);
-  row(`💐 ${bouquet ? `${bouquet} flower${bouquet > 1 ? 's' : ''} (tap a friend to give them)` : 'No flowers'}`);
-  const fish = fishLog.bag || [];
-  if (!fish.length) row('🐟 No fish yet (try the fishing platform)');
-  fish.forEach((f, i) => row(`🐟 ${f.size} cm ${f.name}`, 'Let go', () => {
+  function slot(image,name,value,hint,release){
+    const li=document.createElement('li');
+    li.innerHTML=hudIcon(image);
+    const label=document.createElement('strong'),count=document.createElement('b'),detail=document.createElement('small');
+    label.textContent=name;
+    count.textContent=value;
+    detail.textContent=hint;
+    li.append(label,count,detail);
+    if(release){
+      const button=document.createElement('button');
+      button.textContent='Let go';
+      button.setAttribute('aria-label','Let go of '+name);
+      button.onclick=release;
+      li.append(button);
+    }
+    rows.push(li);
+  }
+  for(const [id,tool] of Object.entries(RULES.tools)){
+    const owned=me.tools?.includes(id);
+    slot(id==='axe'?'axe':'buildBtn',tool.name,owned?'Owned':'',(owned?'Ready to use':'Sold at the workshop'));
+  }
+  const wood=me.carrying==='wood';
+  slot('log','Wood',wood?1:0,wood?'Deliver to the storehouse':'Chop a tree');
+  slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
+  const fish=fishLog.bag || [];
+  if(!fish.length)slot('fish','Fish',0,'Try the fishing platform');
+  fish.forEach((f,i)=>slot('fish',f.name,f.size+' cm','',()=>{
     fishLog.bag.splice(i, 1);
     try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
     toast(`Splash! The ${f.name} swims away.`); openBag();
   }));
-  if (fishLog.n) row(`⭐ ${fishLog.n} fish caught${fishLog.best ? `, biggest a ${fishLog.best.size} cm ${fishLog.best.name}` : ''}`);
+  if (fishLog.n) slot('fish','Fishing record',fishLog.n,`Fish caught${fishLog.best ? `, biggest a ${fishLog.best.size} cm ${fishLog.best.name}` : ''}`);
   $('bagList').replaceChildren(...rows);
   $('bagSheet').hidden = false; $('bagBtn').setAttribute('aria-expanded', 'true');
 }
@@ -2910,7 +2839,7 @@ $('bagBtn').addEventListener('click', () => ($('bagSheet').hidden ? openBag() : 
 $('bagClose').addEventListener('click', closeBag);
 function openShop() {
   if (!atForge()) return;
-  closeSheet(); closePlaces(); closeBag();
+  clearPanels();
   shopping = true;
   renderStock();
   $('shopSheet').hidden = false;
@@ -2967,7 +2896,7 @@ $('shopClose').addEventListener('click', closeShop);
 // your own hut: remove it (half the coins back)
 function openHut(bb) {
   shopping = false;
-  closeSheet(); closePlaces();
+  clearPanels();
   $('shopTitle').textContent = 'Your hut';
   const li = document.createElement('li'), b = document.createElement('button');
   li.append('Remove this hut? You get 15 coins back.');
@@ -3132,7 +3061,7 @@ function discoverPlaces() {                     // the hidden cave shows up in P
 }
 function closePlaces() { $('placeSheet').hidden = true; $('placesBtn').setAttribute('aria-expanded', 'false'); }
 function openPlaces() {
-  closeShop(); closeSheet();
+  clearPanels();
   const list = $('placeList');
   list.replaceChildren(...PLACES.map(pl => {
     const li = document.createElement('li');
@@ -3355,10 +3284,7 @@ async function spawnPeople() {
   hookNetwork();
   buildPlaces();
   installHud({
-    clearPanels() {
-      closeSheet(); closeShop(); closeBag(); closePlaces();
-      $('viewSheet').hidden = true;
-    },
+    clearPanels,
     context() {
       if (placing || task || shopping || delivering || !player) return null;
       const near = obj => obj && Math.hypot(player.x - obj.userData.spot[0], player.y - obj.userData.spot[1]) < 7;
@@ -3542,7 +3468,7 @@ document.getElementById('reset').addEventListener('click', playerView);
 // quick zoom: near, mid, far (one tap each)
 const ZOOMS = [['Near', 5], ['Mid', null], ['Far', 26]];
 let zoomI = 1;
-$('viewBtn').addEventListener('click', () => { $('viewSheet').hidden = !$('viewSheet').hidden; });
+$('viewBtn').addEventListener('click', () => { const open = $('viewSheet').hidden; clearPanels(); $('viewSheet').hidden = !open; });
 for (const b of document.querySelectorAll('#viewSheet [data-view]')) b.addEventListener('click', () => { $('viewSheet').hidden = true; setView(b.dataset.view); });
 $('lookBar').addEventListener('click', playerView);
 $('zoomPick').addEventListener('click', () => {
@@ -3721,14 +3647,6 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
-  if (/demo=marker/.test(location.search)) {               // test: the step marker over the nearest tree
-    goalT = 0; await run(0.2);
-    const g = goalCache, y = groundAt(g[0], g[1]);
-    camMode = 'free'; controls.target.set(g[0], y + 5, -g[1]);
-    camera.position.set(g[0] + 12, y + 7, -g[1] + 12); controls.update();
-    console.log('MARKER at height ' + g[2].toFixed(1)); window.__shot1 = true;
-    return;
-  }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: walk to the workshop, buy an axe and a hammer, chat
     WORLD.me.coins = 40; refreshHud();
     task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 }; player.walkTo(...task.at);

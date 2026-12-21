@@ -176,7 +176,7 @@ export async function buildMaterialLab({ scene, renderer, spot, groundAt, moods,
     #labPanel .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     #labPanel output { min-width: 42px; text-align: right; }
     #labPanel button { flex: 1; height: 40px; border: 0; border-radius: 10px; background: #e2b23c; color: #2e2a28; font: 600 14px system-ui, sans-serif; cursor: pointer; }
-    #steps, .edge { display: none !important; }
+    .edge { display: none !important; }
     @media (max-width: 720px) { #labPanel { top: calc(120px + env(safe-area-inset-top)); } }
     #labFps { font-weight: 500; color: #5e5348; }
   </style>

@@ -22,19 +22,9 @@
   .status #coins { background: #e2b23c; }
   .toast { position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translate(-50%, -8px); max-width: min(92vw, 420px); background: rgba(46, 42, 40, .9); color: #f6efe2; padding: 10px 16px; border-radius: 14px; font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
   .status #online { pointer-events: auto; cursor: pointer; border: 0; font: 600 13px system-ui, sans-serif; line-height: normal; }
-  .steps { position: fixed; left: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); width: min(60vw, 250px); background: rgba(246, 239, 226, .95); color: #2e2a28; border-radius: 16px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.22); box-sizing: border-box; font: 14px/1.35 system-ui, sans-serif; }
-  .steps b { display: block; font-size: 12px; color: #8a6a3a; letter-spacing: .02em; }
-  .steps .row { display: flex; gap: 6px; margin-top: 8px; }
-  .steps button { flex: 1; height: 36px; border: 0; border-radius: 10px; background: #e9dcc4; color: #2e2a28; font: 600 13px system-ui, sans-serif; cursor: pointer; }
-  .steps button.main { background: #e2b23c; }
-  body:has(.sheet:not([hidden])) .steps { display: none; }
-  body:has(#steps:not([hidden]):not(.mini)) #hint { display: none; }
-  .steps.mini { width: auto; padding: 8px 12px; cursor: pointer; }
-  .steps.mini p, .steps.mini .row { display: none; }
   .edge { position: fixed; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; background: rgba(46, 42, 40, .85); color: #f6efe2; border: 0; border-radius: 999px; padding: 5px 10px 5px 6px; font: 600 12px system-ui, sans-serif; cursor: pointer; pointer-events: auto; white-space: nowrap; }
   .edge[hidden] { display: none; }
   .edge i { display: inline-block; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid currentColor; font-style: normal; }
-  .edge.goal { background: #e2b23c; color: #2e2a28; }
   .friends li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e3d5bb; list-style: none; }
   .friends ul { margin: 0; padding: 0; max-height: 40vh; overflow: auto; }
   .friends button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #e2b23c; color: #2e2a28; font: 600 13px system-ui, sans-serif; cursor: pointer; }
@@ -59,14 +49,11 @@
   @media(max-width:950px) {
     body .dock { width:min(440px,100vw - 20px); }
     body .actbtn { bottom:calc(72px + env(safe-area-inset-bottom)); }
-    body .steps, body .sheet, body:has(.dock) .hint { bottom:calc(130px + env(safe-area-inset-bottom)); }
+    body .sheet, body:has(.dock) .hint { bottom:calc(130px + env(safe-area-inset-bottom)); }
     .chat { margin-bottom:64px; }
-    body:has(.chat:not([hidden])) .steps { bottom:calc(145px + min(20vh,145px) + env(safe-area-inset-bottom)); }
-    body:has(.dock:focus-within) .steps { display:none; }
   }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .zoom { position: fixed; right: 14px; bottom: calc(136px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
-  body:has(#steps:not([hidden]):not(.mini)) #bagBtn { display: none; }
   .zoom .btn { width: 46px; height: 46px; font-size: 24px; font-weight: 700; }
   .big { position: fixed; right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); border: 0; border-radius: 999px; background: #e2b23c; color: #2e2a28; font: 700 16px system-ui, sans-serif; padding: 0 20px; height: 48px; box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
   .buildbar { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(46, 42, 40, .92); color: #f6efe2; border-radius: 18px; padding: 10px 12px; display: grid; gap: 8px; width: min(94vw, 420px); }
@@ -148,17 +135,12 @@
     <button class="ghost" type="button" id="joinCancel" hidden>Cancel</button>
   </form>
 </div>
-<div class="steps" id="steps" hidden>
-  <b id="stepsHead">FIRST STEPS 1/5</b>
-  <p id="stepsText" style="margin:2px 0 0"></p>
-  <div class="row"><button class="main" id="stepsGo">Show me</button><button id="stepsHide">Hide</button></div>
-</div>
 <div class="sheet friends" id="friendSheet" hidden>
   <b style="font:600 15px system-ui, sans-serif">On the island</b>
   <ul id="friendList"></ul>
   <button class="share" id="shareBtn">Invite a friend</button>
 </div>
-<div class="sheet friends" id="placeSheet" hidden style="top: calc(60px + env(safe-area-inset-top)); bottom: auto">
+<div class="sheet friends" id="placeSheet" hidden>
   <b style="font:600 15px system-ui, sans-serif">Places</b>
   <ul id="placeList"></ul>
 </div>
@@ -167,7 +149,7 @@
   <ul id="shopList"></ul>
   <button class="share" id="shopClose">Close</button>
 </div>
-<div class="sheet" id="viewSheet" hidden style="left:auto;right:64px;width:min(70vw,240px);bottom:calc(200px + env(safe-area-inset-bottom))">
+<div class="sheet" id="viewSheet" hidden>
   <div class="grid" style="grid-template-columns:1fr 1fr"><button data-view="behind">Behind</button><button data-view="shoulder">Shoulder</button><button data-view="front">Front</button><button data-view="eyes">Eyes</button><button data-view="build">Build view</button><button data-view="top">Top down</button></div>
   <p style="margin:0;font:12px/1.35 system-ui,sans-serif;color:#5a4a3a">Hold your finger on anything to look at it (Alt+click on a computer). Esc or ⟲ brings you back.</p>
 </div>

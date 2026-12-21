@@ -1,0 +1,22 @@
+﻿# Together • Island Studio
+
+Open Island Studio.html directly in a modern WebGL 2 browser. It contains the original island, tree kit, a villager and the new depot. It makes no network requests. Keep a JSON export of edits before moving the HTML file or clearing storage.
+
+## Source build
+
+This is a working copy of the Together site from the downloaded main archive. Run python -m http.server 8742 --bind 127.0.0.1 inside site, then visit http://127.0.0.1:8742/?edit for the studio. The plain root runs the original game with its existing network configuration. Only the studio is offline. The editor runs separately from the live game. Its local JSON does not change player saves, the upstream Blender mesh or the server.
+
+Use the menu at top left to collapse controls. Explore pans by dragging, orbits on right drag, zooms with the wheel and moves via WASD plus R/F. Two fingers orbit and pinch. Click the minimap on wide screens to jump. Whole island frames the coast. Start returns to the freight yard.
+
+Add places the selected item on dry land. Choose Trees to place, scatter, erase or change the island season. Select by clicking. Drag to move. Q/E rotate, Delete removes and Ctrl+D duplicates. Shift-click or box-select for sets, then Save set and choose it under Add. Edit shape dimensions, orientation, colour and material presets under Select. Use the Land brushes on the terrain, including underwater. Beach creates dry ground. Flatten samples the first point. Undo and redo cover edits. Walk uses WASD or press and hold on the ground. E returns to the studio.
+
+Warehouse meadow loads a starter layout. Reset island returns to the original tree placements on the sampled terrain. Save downloads a version 1 JSON snapshot. Open imports it. Each save has objects, groups, season and sparse land edits indexed by (north + 320) * 769 + east + 384. Each land entry stores [height, surface]. Browser storage is origin-specific and limited. Save a file for large edits.
+
+## Verification
+
+Run /?edit&demo=editor and /?edit&demo=land on the source server. The first checks placing, transforming, deleting and restoring objects and JSON round trip. The second checks height changes and walking on reclaimed seabed. Each logs one result and restores the draft.
+
+## Scope
+
+Standalone creator preview. Walk uses local slope and footprint checks, not the live game navigation mesh. The original island has no roads or lake tiles in its layout. The studio does not update the game road and water systems. Trees use instance tint. Surface and shape colours are previews. No account privileges are granted by the URL. Do not use a query parameter for access control. Live publication, server-enforced player plots and resource payments are separate work.
+

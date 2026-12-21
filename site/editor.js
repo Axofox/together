@@ -1,0 +1,471 @@
+﻿import * as T from 'three'
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {terrain} from './land.js'
+const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
+let timer
+function say(msg){clearTimeout(timer);note.hidden=false;note.textContent=msg;timer=setTimeout(()=>note.hidden=true,3200)}
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(43,1,.15,2400)
+let renderer
+try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){note.textContent='Enable WebGL 2 or open this file in Chrome or Edge.';throw e}
+const canvas=renderer.domElement;document.body.append(canvas)
+renderer.setPixelRatio(Math.min(1.6,devicePixelRatio))
+function size(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+size();window.onresize=size
+scene.background=new T.Color('#addfe1');scene.fog=new T.FogExp2('#c4e6de',.00115)
+scene.add(new T.HemisphereLight(0xfff8ec,0xb7c7cb,1.65))
+const sun=new T.DirectionalLight(0xffedc4,2.1);sun.position.set(-80,140,75);scene.add(sun,sun.target);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:370});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.06;sun.shadow.bias=-.0002
+const orbit=new OrbitControls(camera,canvas)
+orbit.maxPolarAngle=1.48;orbit.minDistance=3;orbit.maxDistance=810;orbit.screenSpacePanning=false
+orbit.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}
+orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
+const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
+const L=await get('island_layout.json'),kit=(await get(L.treeKit)).trees,treeNames=Object.keys(kit)
+const land=terrain(await get(L.terrain),scene),height=land.height
+const water=new T.Mesh(new T.PlaneGeometry(2300,2300),new T.MeshStandardMaterial({color:'#3ba7af',roughness:.65}))
+water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
+const loader=new GLTFLoader(),[depot,villager]=await Promise.all(['depot.glb','assets/characters/villager_1.json'].map(async path=>(await loader.loadAsync(window.studioAssets?.[path]||path)).scene))
+scene.add(villager);villager.visible=false
+const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
+const key='together.island.studio.2',props=['Boulder','Pebble','Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
+const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
+const finishes={Plaster:'#fff4dc',Stone:'#a39d94',Timber:'#945732',Terracotta:'#cf6040',Brass:'#dda641',Glass:'#81d6de'}
+let state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]},sel=[],past=[],future=[],walking=false,mode='Explore',tool='Raise',radius=9,strength=1,paint='Grass',choice='Warehouse',species=treeNames[0],shape='Box',snap=false,density=5,boxMode=false,brush='Single',multi=false,dirty=false
+const isTree=o=>treeNames.includes(o.type),uid=()=>crypto.randomUUID?.()||String(Math.random())
+const group=new T.Group();scene.add(group)
+const matCache=new Map(),templates=new Map(),instances=new Map(),lookup=new Map()
+function mat(color){
+ if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,flatShading:true,roughness:.85}))
+ return matCache.get(color)
+}
+function template(type){
+ if(templates.has(type))return templates.get(type)
+ let g=new T.Group()
+ function put(geo,col,x=0,y=0,z=0){let m=new T.Mesh(geo,mat(col));m.position.set(x,y,z);g.add(m);return m}
+ function block(w,h,d,x,y,z,c){return put(new T.BoxGeometry(w,h,d),c,x,y,z)}
+ const wood='#a96639',trim='#e1a865',iron='#384552'
+ if(type==='Warehouse')g=depot
+ else if(type==='Cottage'){
+  block(4,2.8,3,0,1.4,0,'#ffefd2');block(1,2,.15,0,1,1.5,wood)
+  for(let i of [-1,1]){
+   block(1,.9,.16,i*1.25,1.55,1.5,'#ffcd68')
+   block(4.6,.24,2.45,0,3.38,i*.91,'#b65138').rotation.x=i*.66
+   block(.18,2.8,3.12,i*1.94,1.4,0,wood)
+  }
+  block(3.95,1.2,1.7,0,3,0,'#ffe2ba')
+ }else if(type==='Bench'||type==='Fence'){
+  for(let i of [-1,1])block(.14,type==='Bench'?.55:1.35,.2,i*.81,type==='Bench'?.275:.675,0,wood)
+  if(type==='Bench')block(2,.14,.56,0,.57,0,trim)
+  else for(let h of [.46,1.06])block(2,.16,.12,0,h,.1,trim)
+ }else if(type==='Barrel'){
+  put(new T.CylinderGeometry(.46,.46,1.1,10),wood,0,.55)
+  for(let h of [.15,.94])put(new T.CylinderGeometry(.48,.48,.085,10),iron,0,h)
+ }else if(type==='Crate'){
+  block(1,1,1,0,.5,0,wood);for(let h of [.1,.9])block(1.06,.12,1.06,0,h,0,trim)
+  block(.12,1.12,.12,0,.5,.5,trim).rotation.z=.78
+ }else if(type==='Boulder'||type==='Pebble'){
+  let m=put(new T.DodecahedronGeometry(1),'#938e81',0,.28)
+  m.scale.set(1.35,.85,1);if(type==='Pebble'){m.scale.multiplyScalar(.32);m.position.y=.08}
+ }else{
+  let geo
+  if(type==='Wedge'){
+   let path=new T.Shape();path.moveTo(-.5,0);path.lineTo(.5,0);path.lineTo(.5,1);path.closePath()
+   geo=new T.ExtrudeGeometry(path,{depth:1,bevelEnabled:false});geo.center()
+  }else if(type==='Ring')geo=new T.TorusGeometry(.45,.065,8,24)
+  else if(type==='Half pipe'){geo=new T.TorusGeometry(.42,.095,8,20,Math.PI);geo.rotateZ(Math.PI);geo.center()}
+  else if(type==='Sphere')geo=new T.SphereGeometry(.5,16,10)
+  else if(type==='Cone')geo=new T.ConeGeometry(.5,1,14)
+  else if(type==='Cylinder')geo=new T.CylinderGeometry(.5,.5,1,14)
+  else geo=new T.BoxGeometry()
+  geo.computeBoundingBox();put(geo,wood,0,-geo.boundingBox.min.y)
+ }
+ templates.set(type,g);return g
+}
+for(const [name,{pos,cols}] of Object.entries(kit)){
+ const geo=new T.BufferGeometry(),p=[],c=[]
+ for(let i=0;i<pos.length;i+=3){
+  p.push(pos[i]/100,pos[i+2]/100,-pos[i+1]/100)
+  let k=Math.floor(i/9)*3;c.push(cols[k]/255,cols[k+1]/255,cols[k+2]/255)
+ }
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('color',new T.Float32BufferAttribute(c,3));geo.computeVertexNormals();geo.computeBoundingBox()
+ instances.set(name,geo)
+}
+let outlines=[]
+function position(m,o){
+ m.position.set(o.x,height(o.x,o.y)+(o.z||0),-o.y)
+ m.rotation.set((o.pitch||0)*Math.PI/180,o.rot*Math.PI/180,(o.lean||0)*Math.PI/180,'YXZ')
+ m.scale.set(...(o.axes||[1,1,1])).multiplyScalar(o.scale);m.updateMatrix()
+}
+const treeMat=new T.MeshStandardMaterial({vertexColors:true,flatShading:true}),dummy=new T.Object3D()
+function shadows(){
+ let p=walking?villager.position:orbit.target
+ sun.target.position.copy(p);sun.position.set(-80,140,75).add(p);renderer.shadowMap.needsUpdate=true
+}
+function rebuild(){
+ for(let m of group.children)if(m.isInstancedMesh)m.dispose()
+ group.clear();lookup.clear()
+ for(let m of outlines){m.removeFromParent();m.geometry.dispose();m.material.dispose()}outlines=[]
+ const trees=new Map()
+ for(const o of state.objects){
+  if(isTree(o)){if(!trees.has(o.type))trees.set(o.type,[]);trees.get(o.type).push(o);continue}
+  const m=template(o.type).clone();m.userData.id=o.id
+  if(o.tint)m.traverse(p=>{if(p.isMesh)p.material=mat(o.tint)})
+  position(m,o);group.add(m);lookup.set(o.id,m)
+ }
+ for(let [type,items] of trees){
+  let m=new T.InstancedMesh(instances.get(type),treeMat,items.length);m.userData.items=items;group.add(m)
+  items.forEach((o,i)=>{
+   position(dummy,o);m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,new T.Color(o.tint||seasonColors[state.season]))
+   lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
+  })
+ }
+ group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
+ if(!walking)for(let id of sel){
+  let m=lookup.get(id);if(!m)continue
+  let h=new T.Box3Helper(m.bounds||new T.Box3().setFromObject(m),0xffed72);scene.add(h);outlines.push(h)
+ }
+}
+function harbor(){
+ state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]}
+ land.restore(state.land)
+ let level=height(-150,-6)
+ land.brush(-150,-6,11,4,'Flatten',level)
+ const put=(type,x,y,rot=0,scale=1)=>state.objects.push({type,x,y,rot,scale,id:uid()})
+ put('Warehouse',-150,-6)
+ for(let i=0;i<32;i++){
+  const x=-150+i*.8,y=-14-Math.sin(i*.18)*2
+  land.brush(x,y,1.8,1,'Paint',0,'Path')
+ }
+ for(let i=0;i<6;i++)land.brush(-150,-10-i,2,1,'Paint',0,'Path')
+ for(let i=0;i<5;i++)put('Fence',-143+i*2,-10+.1*i,3)
+ put('Bench',-141,-11.2);put('Barrel',-145,-9);put('Barrel',-144,-8.6);put('Crate',-145,-7.7)
+ put('oak_C',-140,-7,120,1.5);put('birch_A',-157,-9,65,1.3);put('pine_B',-158,-4,52,1.35)
+ put('Boulder',-157,-11,28);put('Pebble',-156,-12)
+ put('beech_A',-135,-9,15,1.4);put('oak_B',-159,-20,92,1.6);put('Boulder',-139,-8,56,.7)
+ put('birch_B',-134,-20,33,1.3)
+}
+function record(){past.push(JSON.stringify(state));if(past.length>36)past.shift();future=[]}
+function persist(){
+ try{localStorage.setItem(key,JSON.stringify(state));dirty=false}catch{dirty=true;say('Storage full. Save your JSON file.')}
+ $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
+ map()
+}
+function restore(){sel=[];land.restore(state.land);rebuild();persist();ui()}
+function historyStep(a,b){if(!a.length||walking)return;b.push(JSON.stringify(state));state=JSON.parse(a.pop());restore()}
+function change(fn,refresh=true){record();fn();rebuild();persist();if(refresh)ui()}
+function selected(){return state.objects.filter(o=>sel.includes(o.id))}
+function focus(x,y,dist=46){
+ orbit.target.set(x,Math.max(0,height(x,y)),-y);camera.position.copy(orbit.target).add(new T.Vector3(.36,.65,.82).multiplyScalar(dist));orbit.update()
+}
+function map(){
+ ctx.fillStyle='#459fa7';ctx.fillRect(0,0,174,144)
+ for(let y=0;y<144;y++)for(let x=0;x<174;x++){
+  let h=height((x-87)*4,(72-y)*4)
+  if(h<-.3)continue
+  ctx.fillStyle=h<.6?'#f6d990':h<12?'#9ebc65':h<32?'#619267':'#886c50';ctx.fillRect(x,y,1,1)
+ }
+ ctx.fillStyle='#255c41';for(let o of state.objects)ctx.fillRect(87+o.x/4,72-o.y/4,1.5,1.5)
+ ctx.beginPath();ctx.arc(87+orbit.target.x/4,72+orbit.target.z/4,4,0,7);ctx.fillStyle='white';ctx.fill();ctx.stroke()
+}
+mini.onclick=e=>{if(!walking){focus((e.offsetX-87)*4,(72-e.offsetY)*4);map()}}
+orbit.addEventListener('end',()=>{map();shadows()})
+const tools=['Explore','Select','Add','Trees','Land','Shapes'],icons=['✥','➤','＋','♠','◒','◇']
+function btn(title,fn,active=false,parent=panel){
+ let b=document.createElement('button');b.textContent=title;b.onclick=fn;b.classList.toggle('active',active);parent.append(b);return b
+}
+function el(tag,text='',parent=panel){let n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+function options(title,values,value,fn){
+ let label=el('label',title),s=el('select','',label)
+ for(let v of values)s.add(new Option(v.replaceAll('_',' '),v))
+ s.value=value;s.onchange=()=>fn(s.value)
+}
+function slider(title,min,max,step,v,fn,live=false){
+ let l=el('label',title+'  ·  '+v),r=el('input');Object.assign(r,{type:'range',min,max,step,value:v})
+ r.oninput=()=>{l.textContent=title+'  ·  '+r.value;if(live)fn(+r.value)}
+ r.onchange=()=>{if(!live)fn(+r.value)}
+}
+function check(title,v,fn){let n=el('input','',el('label',title));n.type='checkbox';n.checked=v;n.onchange=()=>fn(n.checked)}
+function row(){let n=el('div');n.className='row';return n}
+let collapsed=innerWidth<780
+$('#panel').onclick=()=>{collapsed=!collapsed;ui()}
+function setMode(m){collapsed=m===mode?!collapsed:false;mode=m;boxMode=false;sel=[];rebuild();ui()}
+function remove(){if(sel.length)change(()=>{state.objects=state.objects.filter(o=>!sel.includes(o.id));sel=[]})}
+function duplicate(){if(sel.length)change(()=>{let a=selected().map(o=>({...structuredClone(o),id:uid(),x:o.x+2,rot:o.rot+Math.random()*9}));state.objects.push(...a);sel=a.map(o=>o.id)})}
+function modify(fn){if(sel.length)change(()=>selected().forEach(fn),false)}
+function ui(){
+ panel.replaceChildren();nav.replaceChildren();panel.hidden=walking||collapsed;$('#panel').hidden=walking;nav.hidden=walking
+ orbit.enabled=!walking;mini.hidden=walking
+ $('#walk').textContent=walking?'Edit':'Walk'
+ for(let id of ['save','load','undo','redo'])$('#'+id).hidden=walking
+ if(walking)return
+ tools.forEach((v,i)=>{let b=btn(v,()=>setMode(v),mode===v,nav);b.prepend(el('i',icons[i],document.createDocumentFragment()))})
+ let a=selected(),o=a[0]
+ ring.visible=false;el('h2',mode==='Select'&&o?(a.length===1?o.type.replace('_',' '):a.length+' selected'):mode==='Explore'?'Island studio':mode)
+ if(mode==='Explore'){
+  el('small',state.objects.length+' objects  ·  1 m terrain grid')
+  el('p','Drag to pan. Right-drag to orbit. Scroll or pinch to zoom. Click the map to jump.')
+  let r=row();btn('Whole island',()=>{focus(0,0,Math.min(695,Math.max(435,435/camera.aspect)));map();shadows();collapsed=true;ui()},false,r);btn('Start',()=>{focus(-146,-12,32);map();shadows()},false,r)
+  el('p','WASD moves the camera. R and F change altitude. Walk tests the ground under the centre of your view.')
+  el('small','Local draft • Save exports an island file.')
+  btn('Warehouse meadow',()=>{if(confirm('Load the starter scene? You can undo this.')){record();harbor();restore();focus(-146,-12,32);shadows()}})
+  btn('Reset island',()=>{if(confirm('Restore the original island? You can undo this.')){record();state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]};restore()}})
+ }
+ if(mode==='Select'){
+  if(!o)el('p','Click an object to inspect it. Drag to move. Shift adds to your selection.')
+  check('Box select',boxMode,v=>boxMode=v);check('Multi-select',multi,v=>multi=v)
+  if(o){
+   el('small',o.x.toFixed(1)+' m east · '+o.y.toFixed(1)+' m north')
+   let r=row();btn('Duplicate',duplicate,false,r);btn('Delete',remove,false,r)
+   slider('Scale',.5,2,.05,o.scale,v=>modify(t=>t.scale=v))
+   slider('Rotation',0,360,snap?15:1,Math.round((o.rot%360+360)%360),v=>modify(t=>t.rot=v))
+   slider('Elevation',-2,20,.1,o.z||0,v=>modify(t=>t.z=v))
+   if(isTree(o)){
+    options('Species',treeNames,o.type,v=>modify(t=>{if(isTree(t))t.type=v}))
+    options('Lean',['0','2','7'],String(o.lean||0),v=>modify(t=>t.lean=+v))
+    options('Leaves',['Seasonal','Spring','Summer','Autumn','Winter','Blossom'],o.leaves||'Seasonal',v=>modify(t=>{t.leaves=v;t.tint=v==='Blossom'?'#ff9bb9':seasonColors[v]}))
+   }
+   if(shapes.includes(o.type)){
+    ;['Width','Height','Depth'].forEach((label,i)=>slider(label,.1,15,.1,o.axes?.[i]||1,v=>modify(t=>{t.axes??=[1,1,1];t.axes[i]=v})))
+    slider('Pitch',-180,180,1,o.pitch||0,v=>modify(t=>t.pitch=v))
+    slider('Roll',-180,180,1,o.lean||0,v=>modify(t=>t.lean=v))
+    options('Material',Object.keys(finishes),o.finish||'Timber',v=>modify(t=>{t.finish=v;t.tint=finishes[v]}))
+   }
+   let color=el('input','',el('label','Tint'));color.type='color';color.value=o.tint||'#ffffff';color.onchange=()=>modify(t=>t.tint=color.value)
+   let r2=row();btn('Randomise',()=>modify(t=>{t.rot=Math.random()*360;t.scale=.75+Math.random()*.6}),false,r2)
+   btn('Save set',()=>change(()=>{state.groups.push(structuredClone(a));say('Saved under Add')}),false,r2)
+  }
+ }
+ if(mode==='Add'||mode==='Trees'||mode==='Shapes'){
+  if(mode==='Add')options('Object',[...props,...state.groups.map((_,i)=>'Set '+(i+1))],choice,v=>choice=v)
+  if(mode==='Trees'){
+   options('Species',[...treeNames,'Mixed'],species,v=>species=v)
+   options('Season',Object.keys(seasonColors),state.season,v=>change(()=>state.season=v))
+  }
+  if(mode==='Shapes')options('Shape',shapes,shape,v=>shape=v)
+  if(mode!=='Shapes'){
+   options('Brush',['Single','Scatter','Erase'],brush,v=>{brush=v;ui()})
+   if(brush!=='Single'){
+    slider('Radius (m)',2,32,1,radius,v=>radius=v,true)
+    if(brush==='Scatter')slider('Density',1,20,1,density,v=>density=v,true)
+   }
+  }
+  el('p','Tap the land to place. Use Select to adjust objects. Right-drag to orbit.')
+ }
+ if(['Select','Add','Trees','Shapes'].includes(mode))check('Snap 1 m / 15°',snap,v=>{snap=v;ui()})
+ if(mode==='Land'){
+  options('Brush',['Raise','Lower','Smooth','Flatten','Roughen','Paint','Beach','Hill','Mound','Crater','Cliff','Bay'],tool,v=>{tool=v;ui()})
+  slider('Radius (m)',1,48,1,radius,v=>radius=v,true)
+  if(tool==='Paint')options('Surface',Object.keys(land.colors),paint,v=>paint=v)
+  else slider('Strength',.1,4,.1,strength,v=>strength=v,true)
+  el('p','Drag to sculpt. Flatten samples the first point. Beach raises the seabed. Lower floods the land.')
+ }
+}
+function addAt(x,y){
+ if(snap){x=Math.round(x);y=Math.round(y)}
+ const single=brush==='Single'||mode==='Shapes'
+ if(!single&&brush==='Erase'){
+  state.objects=state.objects.filter(o=>!((mode==='Trees'?isTree(o):o.type===choice)&&Math.hypot(o.x-x,o.y-y)<radius));return
+ }
+ let type=mode==='Trees'?species:mode==='Shapes'?shape:choice
+ for(let i=0;i<(single?1:density);i++){
+  const d=single?0:Math.sqrt(Math.random())*radius,t=Math.random()*6.28,px=x+Math.sin(t)*d,py=y+Math.cos(t)*d
+  if(height(px,py)<-.12)continue
+  if(type.startsWith('Set ')){
+   let set=state.groups[+type.slice(4)-1];if(!set)continue
+   for(let o of set)state.objects.push({...structuredClone(o),id:uid(),x:px+o.x-set[0].x,y:py+o.y-set[0].y})
+  }else state.objects.push({id:uid(),x:px,y:py,type:type==='Mixed'?treeNames[Math.floor(Math.random()*treeNames.length)]:type,scale:single?1:.7+Math.random()*.6,rot:single?0:Math.random()*360})
+ }
+}
+const ray=new T.Raycaster(),ring=new T.Mesh(new T.RingGeometry(.97,1,64),new T.MeshBasicMaterial({color:0xfff1a3,depthTest:false,transparent:true,side:T.DoubleSide}))
+ring.rotation.x=-Math.PI/2;ring.renderOrder=10;ring.visible=false;scene.add(ring)
+function point(e,pick=false){
+ ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera)
+ if(pick){
+  const hit=ray.intersectObject(group)[0];if(!hit)return
+  let m=hit.object;while(m.parent&&m.parent!==group)m=m.parent
+  return m.userData.items?.[hit.instanceId]?.id||m.userData.id
+ }
+ const hit=ray.intersectObjects([...land.tiles.filter(m=>m.visible),water],false)[0]
+ if(!hit)return
+ const {x,z,y}=hit.point
+ if(Math.abs(x)>382||Math.abs(z)>318)return
+ return {x,y:-z,h:y}
+}
+let drag=null,touches=new Set()
+function stroke(p){
+ if(mode==='Land')land.brush(p.x,p.y,radius,strength,tool,drag.h,paint)
+ else addAt(p.x,p.y)
+ drag.last=p;rebuild()
+}
+function finish(){
+ if(!drag)return
+ if(drag.rect){
+  const r=$('#box').getBoundingClientRect();sel=[]
+  for(let o of state.objects){
+   let p=new T.Vector3(o.x,height(o.x,o.y),-o.y).project(camera),x=(p.x+1)*innerWidth/2,y=(1-p.y)*innerHeight/2
+   if(p.z<1&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)sel.push(o.id)
+  }
+  $('#box').hidden=true;boxMode=false;rebuild()
+ }
+ if(drag.changed)persist()
+ drag=null;ui()
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(walking||e.button!==0||mode==='Explore')return
+ touches.add(e.pointerId)
+ if(touches.size>1){finish();orbit.enabled=true;return}
+ let p=point(e);if(!p)return
+ orbit.enabled=false;canvas.setPointerCapture(e.pointerId)
+ drag={...p,h:height(p.x,p.y),sx:e.clientX,sy:e.clientY,last:p}
+ if(mode==='Select'){
+  if(boxMode){drag.rect=true;$('#box').hidden=false;Object.assign($('#box').style,{left:e.clientX+'px',top:e.clientY+'px',width:'0',height:'0'});return}
+  let id=point(e,true)
+  if(!id)sel=[]
+  else if(e.shiftKey||multi)sel=sel.includes(id)?sel.filter(i=>i!==id):[...sel,id]
+  else if(!sel.includes(id))sel=[id]
+  if(sel.length)collapsed=false;drag.start=selected().map(o=>[o,o.x,o.y]);rebuild()
+ }else if(e.pointerType!=='touch'){record();drag.changed=true;stroke(p)}
+},true)
+canvas.addEventListener('pointermove',e=>{
+ if(walking||mode==='Explore'){ring.visible=false;return}
+ if(drag?.rect){
+  Object.assign($('#box').style,{left:Math.min(drag.sx,e.clientX)+'px',top:Math.min(drag.sy,e.clientY)+'px',width:Math.abs(drag.sx-e.clientX)+'px',height:Math.abs(drag.sy-e.clientY)+'px'});return
+ }
+ let p=point(e);if(!p)return
+ ring.visible=mode==='Land'||(['Trees','Add'].includes(mode)&&brush!=='Single')
+ ring.position.set(p.x,p.h+.1,-p.y);ring.scale.setScalar(radius)
+ if(!drag||Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<4)return
+ if(mode==='Select'){
+  if(!drag.start.length)return
+  if(!drag.changed){record();drag.changed=true}
+  for(let [o,x,y] of drag.start){let round=snap?Math.round:v=>v;o.x=round(x+p.x-drag.x);o.y=round(y+p.y-drag.y)}
+  rebuild()
+ }else if(ring.visible&&Math.hypot(p.x-drag.last.x,p.y-drag.last.y)>radius*.22){
+  if(!drag.changed){record();drag.changed=true}stroke(p)
+ }
+})
+canvas.addEventListener('pointerup',e=>{
+ touches.delete(e.pointerId)
+ if(drag&&!drag.changed&&mode!=='Select'){record();drag.changed=true;stroke(drag)}
+ finish()
+},true)
+canvas.onpointercancel=e=>{touches.delete(e.pointerId);finish()}
+const keys=new Set()
+function toggleWalk(){
+ if(!walking){
+  let x=orbit.target.x,y=-orbit.target.z
+  if(height(x,y)<-.12){say('Centre your view on dry ground first.');return}
+  for(let o of state.objects)if(o.type==='Warehouse'&&Math.hypot(x-o.x,y-o.y)<6*o.scale){
+   const a=o.rot*Math.PI/180,nx=o.x+Math.sin(a)*8*o.scale,ny=o.y-Math.cos(a)*8*o.scale
+   if(pass(nx,ny)){x=nx;y=ny}
+  }
+  if(!pass(x,y)){say('Pick a clear spot away from objects.');return}
+  villager.position.set(x,height(x,y),-y);ring.visible=false;sel=[]
+ }else focus(villager.position.x,-villager.position.z,32)
+ walking=!walking;villager.visible=walking;rebuild();ui();keys.clear()
+ if(walking)say('WASD or hold the ground to walk. E returns to editing.')
+}
+$('#walk').onclick=toggleWalk
+let goal=null
+canvas.addEventListener('pointerdown',e=>{if(walking)goal=point(e)})
+canvas.addEventListener('pointermove',e=>{if(walking&&e.buttons)goal=point(e)})
+window.addEventListener('pointerup',()=>goal=null)
+function pass(x,y){
+ if(height(x,y)<-.12)return false
+ return !state.objects.some(o=>{
+  if(Math.abs(x-o.x)>12||Math.abs(y-o.y)>12)return false
+  let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale
+  if(o.type==='Warehouse')return Math.abs(u)<3.15&&Math.abs(v)<4.15&&(Math.abs(u)>2.58||v>3.6||v< -3.55&&Math.abs(u)>1)
+  if(o.type==='Cottage')return Math.abs(u)<2.1&&Math.abs(v)<1.6
+  if(shapes.includes(o.type))return Math.abs(u)<(o.axes?.[0]||1)*.5&&Math.abs(v)<(o.axes?.[2]||1)*.5
+  return Math.hypot(u,v)<(o.type==='Boulder'?1.2:.49)
+ })
+}
+function update(dt){
+ let axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b)),dx=axis('d','a')+axis('arrowright','arrowleft'),dz=axis('s','w')+axis('arrowdown','arrowup')
+ if(walking){
+  let p=villager.position
+  if(goal){dx=goal.x-p.x;dz=-goal.y-p.z}
+  let l=Math.hypot(dx,dz)
+  if(l>.08){
+   let x=p.x+dx/l*dt*4,z=p.z+dz/l*dt*4,h=height(x,-z)
+   if(pass(x,-z)&&Math.abs(h-p.y)<.06+dt*4*.82)p.set(x,h,z)
+   villager.rotation.y=Math.atan2(dx,dz)
+  }
+  for(let o of state.objects)if(o.type==='Warehouse'||o.type==='Cottage'){
+   const m=lookup.get(o.id)
+   m.visible=!(Math.abs(p.x-o.x)<4*o.scale&&o.y+p.z<4*o.scale&&o.y+p.z> -9*o.scale)
+  }
+  camera.position.copy(p).add(new T.Vector3(0,5,8));camera.lookAt(p.x,p.y+1,p.z)
+ }else{
+  let speed=dt*Math.max(8,orbit.getDistance()*.55)*(keys.has('shift')?2:1)
+  let delta=new T.Vector3(dx,axis('r','f'),dz).applyAxisAngle(new T.Vector3(0,1,0),orbit.getAzimuthalAngle()).multiplyScalar(speed)
+  if(delta.lengthSq()){shadows();orbit.target.add(delta);camera.position.add(delta)}
+  orbit.update()
+ }
+}
+$('#undo').onclick=()=>historyStep(past,future);$('#redo').onclick=()=>historyStep(future,past)
+window.onkeydown=e=>{
+ if(['INPUT','SELECT'].includes(e.target.tagName))return
+ const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+ if(ctrl&&['s','z','y','d'].includes(k)){e.preventDefault();if(e.repeat||walking)return
+  if(k==='d')duplicate();else $(k==='s'?'#save':k==='y'||e.shiftKey?'#redo':'#undo').click();return}
+ keys.add(k);if(e.repeat)return
+ if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
+ if((k==='e'||k==='q')&&sel.length)modify(t=>t.rot+=(k==='q'?-15:15))
+ else if(k==='e')toggleWalk()
+ if(k==='delete')remove()
+}
+window.onkeyup=e=>keys.delete(e.key.toLowerCase());window.onblur=()=>{keys.clear();goal=null;finish()}
+$('#save').onclick=()=>{
+ const link=document.createElement('a');link.download='island_edits.json'
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+function validate(s){
+ const obj=o=>o&&typeof o.id==='string'&&[...props,...treeNames,...shapes].includes(o.type)&&[o.x,o.y,o.scale,o.rot,o.lean??0,o.z??0,o.pitch??0].every(Number.isFinite)&&o.scale>0&&o.scale<=2&&(!o.axes||Array.isArray(o.axes)&&o.axes.length===3&&o.axes.every(Number.isFinite))&&(!o.tint||/^#[0-9a-f]{6}$/i.test(o.tint))
+ if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))))throw Error('Invalid island')
+ return s
+}
+$('#load').onclick=()=>$('#file').click()
+$('#file').onchange=async e=>{
+ try{let next=validate(JSON.parse(await e.target.files[0].text()));record();state=next;choice='Warehouse';restore();say('Island opened')}catch{say('Choose a valid Island Studio JSON file.')}e.target.value=''
+}
+harbor();try{if(localStorage.getItem(key))state=validate(JSON.parse(localStorage.getItem(key)))}catch{say('Could not restore the last draft.')}
+focus(-146,-12,32);restore();focus(-146,-12,32);map();shadows()
+say('Island ready • Select a tool below')
+let prev=0
+const demo=new URLSearchParams(location.search).get('demo')
+if(demo==='editor'||demo==='land'){
+ const before=JSON.stringify(state),previousPast=past,previousFuture=future
+ past=[];future=[]
+ try{
+  if(demo==='editor'){
+   const count=state.objects.length
+   mode='Add';choice='Boulder';addAt(-146,-12)
+   let rock=state.objects.at(-1);rock.x+=2;rock.rot=45;record()
+   const tree=state.objects.findIndex(isTree);state.objects.splice(tree,1)
+   const deleted=state.objects.length===count
+   state=validate(JSON.parse(past.pop()))
+   const readBack=validate(JSON.parse(JSON.stringify(state)))
+   const ok=deleted&&readBack.objects.length===count+1&&readBack.objects.at(-1).x===-144&&readBack.objects.at(-1).rot===45
+   console.log('EDIT '+JSON.stringify({ok,count}))
+   say(ok?'EDIT • Object checks passed':'EDIT • Check failed')
+  }else{
+   const h=height(-146,-12)
+   land.brush(-146,-12,8,1,'Raise',0)
+   const raised=height(-146,-12)>h&&pass(-146,-12)
+   const sea=height(285,115)<-.3
+   land.brush(285,115,8,1,'Beach',0)
+   const ok=raised&&sea&&pass(285,115)&&pass(286,115)
+   console.log('LAND '+JSON.stringify({ok,raised,sea}))
+   say(ok?'LAND • Terrain checks passed':'LAND • Check failed')
+  }
+ }finally{state=JSON.parse(before);past=previousPast;future=previousFuture;mode='Explore';land.restore(state.land);rebuild();ui()}
+}
+renderer.setAnimationLoop(time=>{
+ const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
+ const p=walking?villager.position:orbit.target
+ $('#status').textContent=(walking?'Walking':dirty?'Unsaved':'Local draft')+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
+ renderer.render(scene,camera)
+})
+

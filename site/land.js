@@ -1,0 +1,65 @@
+﻿import * as T from 'three'
+// Layout coordinates are east, north, elevation. One metre per sample.
+export function terrain(src,scene){
+ const W=769,H=641,N=W*H,idx=(x,y)=>(y+320)*W+x+384
+ const original=new Float32Array(N).fill(-8),base=new Float32Array(N*3)
+ const {verts:v,tris:t,cols:c}=src,lava=new Set(src.lava)
+ for(let i=0;i<t.length;i+=3){
+  let [[a,b,h],[d,e,k],[f,g,l]]=[0,1,2].map(j=>v.slice(t[i+j]*3,t[i+j]*3+3).map(n=>n/100))
+  const det=(e-g)*(a-f)+(f-d)*(b-g)
+  if(Math.abs(det)<1e-8)continue
+  for(let y=Math.ceil(Math.min(b,e,g));y<=Math.max(b,e,g);y++)
+  for(let x=Math.ceil(Math.min(a,d,f));x<=Math.max(a,d,f);x++){
+   const u=((e-g)*(x-f)+(f-d)*(y-g))/det,w=((g-b)*(x-f)+(a-f)*(y-g))/det
+   if(u<-.00001||w<-.00001||u+w>1.00001)continue
+   let n=idx(x,y),z=u*h+w*k+(1-u-w)*l
+   if(z<original[n])continue
+   original[n]=z
+   for(let j=0;j<3;j++)base[n*3+j]=lava.has(i/3)?[1,.23,.04][j]:c[i+j]/255
+  }
+ }
+ const colors={Grass:'#86b95b',Meadow:'#c3cf69',Dirt:'#b58056',Sand:'#efd18b',Rock:'#888487',Path:'#dab174'}
+ const paint=Object.fromEntries(Object.entries(colors).map(([k,v])=>[k,new T.Color(v)]))
+ let z=original.slice(),edits={},tiles=[]
+ const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1})
+ for(let y=-320;y<320;y+=64)for(let x=-384;x<384;x+=64){
+  const g=new T.PlaneGeometry(64,64,64,64);g.rotateX(-Math.PI/2)
+  g.setAttribute('color',new T.BufferAttribute(new Float32Array(65*65*3),3))
+  const m=new T.Mesh(g,material);m.position.set(x+32,0,-y-32);m.receiveShadow=true
+  m.userData={x,y};tiles.push(m);scene.add(m)
+ }
+ function update(x0=0,y0=0,r=1000){
+  for(const m of tiles){
+   const {x,y}=m.userData
+   if(Math.abs(x+32-x0)>33+r||Math.abs(y+32-y0)>33+r)continue
+   const g=m.geometry,{position:p,color:c}=g.attributes
+   let high=-10
+   for(let j=0;j<65;j++)for(let i=0;i<65;i++){
+    let n=idx(x+i,y+64-j),q=j*65+i,h=z[n],col=paint[edits[n]?.[1]]||(original[n]<-.3&&h>-.4?paint.Sand:null)
+    high=Math.max(high,h);p.setY(q,h)
+    let f=.95+.09*((Math.imul(n,2654435761)>>>0)/4294967296)
+    c.setXYZ(q,f*(col?.r??base[n*3]),f*(col?.g??base[n*3+1]),f*(col?.b??base[n*3+2]))
+   }
+   m.visible=high>-.31;p.needsUpdate=c.needsUpdate=true;g.computeBoundingSphere()
+  }
+ }
+ function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];update()}
+ function height(x,y){
+  if(Math.abs(x)>=384||Math.abs(y)>=320)return -8
+  let a=Math.floor(x),b=Math.floor(y),n=idx(a,b),u=x-a,v=y-b
+  return u>v?z[n]*(1-u)+z[n+1]*(u-v)+z[n+W+1]*v:z[n]*(1-v)+z[n+W]*(v-u)+z[n+W+1]*u
+ }
+ function brush(cx,cy,r,power,mode,level,color){
+  let changes=[]
+  for(let y=Math.ceil(cy-r);y<=cy+r;y++)for(let x=Math.ceil(cx-r);x<=cx+r;x++){
+   let d=Math.hypot(x-cx,y-cy)/r
+   if(d>1||Math.abs(x)>=383||Math.abs(y)>=319)continue
+   const n=idx(x,y),h=z[n],f=1-d*d*(3-2*d),a=power*f,s=(z[n-1]+z[n+1]+z[n-W]+z[n+W])/4
+   let next={Raise:h+a,Lower:h-a,Smooth:h+(s-h)*Math.min(a,1),Flatten:h+(level-h)*Math.min(a,1),Roughen:h+a*(Math.random()-.5),Paint:h,Hill:h+a*r*.4,Mound:h+a*r*.17,Crater:h+power*r*(.12*Math.exp(-80*(d-.72)**2)-.35*f),Bay:h-a*r*.6,Cliff:h+(d<.8?power*r*.35:0),Beach:Math.max(h,-8+9*Math.min(1,f*3))}[mode]
+   changes.push([n,[Math.round(Math.min(140,Math.max(-30,next))*100)/100,mode==='Paint'?color:edits[n]?.[1]||'']])
+  }
+  for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
+  update(cx,cy,r)
+ }
+ return {height,restore,brush,tiles,colors,N}
+}

@@ -180,6 +180,10 @@
   </div>
 </div>
 <div class="hint" id="hint">Tap to walk · tap a tree to chop · drag to turn</div>
-<script type="module" src="./main.js"></script>
+<script type="module">
+const params=new URLSearchParams(location.search)
+if(params.has('edit')||['editor','land'].includes(params.get('demo')))location.replace('./studio.html'+location.search)
+else import('./main.js')
+</script>
 </body>
 </html>

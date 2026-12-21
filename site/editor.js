@@ -1,4 +1,4 @@
-﻿import {lights,utilities,rocks,sets,furnish} from './inventory.js'
+﻿import {collection,lights,utilities,rocks,sets,furnish} from './inventory.js'
 import {finishIsland} from './materials.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -22,14 +22,14 @@ orbit.maxPolarAngle=1.48;orbit.minDistance=3;orbit.maxDistance=810;orbit.screenS
 orbit.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}
 orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
-const L=await get('island_layout.json'),kit=(await get(L.treeKit)).trees,treeNames=Object.keys(kit)
+const L=await get('island_layout.json'),library=await collection(),catalog=library.categories,treeNames=catalog.Trees
 const land=terrain(await get(L.terrain),scene),height=land.height
 const water=new T.Mesh(new T.PlaneGeometry(2300,2300),new T.MeshStandardMaterial({color:'#3ba7af',roughness:.65}))
 water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
 const loader=new GLTFLoader(),[depot,villager]=await Promise.all(['depot.glb','assets/characters/villager_1.json'].map(async path=>(await loader.loadAsync(window.studioAssets?.[path]||path)).scene))
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
-const key='together.island.studio.2',props=[...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
+const key='together.island.studio.2',props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 const finishes={Plaster:'#fff4dc',Stone:'#a39d94',Timber:'#945732',Terracotta:'#cf6040',Brass:'#dda641',Glass:'#81d6de'}
 let state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]},sel=[],past=[],future=[],walking=false,mode='Explore',tool='Raise',radius=9,strength=1,paint='Grass',choice='Warehouse',species=treeNames[0],shape='Box',snap=false,density=5,boxMode=false,brush='Single',multi=false,dirty=false
@@ -46,6 +46,7 @@ function template(type){
  function put(geo,col,x=0,y=0,z=0){let m=new T.Mesh(geo,mat(col));m.position.set(x,y,z);g.add(m);return m}
  function block(w,h,d,x,y,z,c){return put(new T.BoxGeometry(w,h,d),c,x,y,z)}
  const wood='#a96639',trim='#e1a865',iron='#384552'
+ if(library.has(type)){g=library.model(type,painted);templates.set(type,g);return g}
  if(type==='Warehouse')g=depot
  else if(utilities.includes(type)||type in lights||rocks.slice(2).includes(type))furnish(type,put,block)
  else if(type==='Cottage'){
@@ -82,21 +83,17 @@ function template(type){
   else geo=new T.BoxGeometry()
   geo.computeBoundingBox();put(geo,wood,0,-geo.boundingBox.min.y)
  }
- if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh&&!m.userData.bulb)painted.detail(m,rocks.includes(type)?'stone':props.includes(type)?'wood':'plaster')})
+ if(lights[type]&&type!=='Campfire')g.traverse(m=>{if(m.isMesh&&!m.userData.bulb){m.material=m.material.clone();m.material.metalness=.35;m.material.roughness=.38}})
+ else if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh&&!m.userData.bulb)painted.detail(m,rocks.includes(type)?'stone':props.includes(type)?'wood':'plaster')})
  templates.set(type,g);return g
 }
-for(const [name,{pos,cols}] of Object.entries(kit)){
- const geo=new T.BufferGeometry(),p=[],c=[]
- for(let i=0;i<pos.length;i+=3){
-  p.push(pos[i]/100,pos[i+2]/100,-pos[i+1]/100)
-  let k=Math.floor(i/9)*3;c.push(cols[k]/255,cols[k+1]/255,cols[k+2]/255)
- }
- geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('color',new T.Float32BufferAttribute(c,3));geo.computeVertexNormals();geo.computeBoundingBox()
- instances.set(name,geo)
-}
+for(const name of treeNames)instances.set(name,library.tree(name))
 let outlines=[]
 function position(m,o){
- m.position.set(o.x,height(o.x,o.y)+(o.z||0),-o.y)
+ let h=height(o.x,o.y)
+ if(o.type.startsWith('Lily pad'))h=Math.max(-.26,h)
+ if(o.type.startsWith('Fish '))h=Math.max(-.38,h)
+ m.position.set(o.x,h+(o.z||0),-o.y)
  m.rotation.set((o.pitch||0)*Math.PI/180,o.rot*Math.PI/180,(o.lean||0)*Math.PI/180,'YXZ')
  m.scale.set(...(o.axes||[1,1,1])).multiplyScalar(o.scale);m.updateMatrix()
 }
@@ -124,7 +121,7 @@ function rebuild(){
    lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
   })
  }
- sources=[];group.updateMatrixWorld(true);group.traverse(o=>{if(o.userData.bulb)sources.push(o.getWorldPosition(new T.Vector3()))});relight();group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
+ sources=[];group.updateMatrixWorld(true);group.traverse(o=>{if(o.userData.bulb)sources.push(Object.assign(o.getWorldPosition(new T.Vector3()),{blue:o.userData.blue}))});relight();group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
  if(!walking)for(let id of sel){
   let m=lookup.get(id);if(!m)continue
   let h=new T.Box3Helper(m.bounds||new T.Box3().setFromObject(m),0xffed72);scene.add(h);outlines.push(h)
@@ -197,8 +194,7 @@ function setMode(m){brush='Single';placing=false;collapsed=m===mode?!collapsed:f
 function remove(){if(sel.length)change(()=>{state.objects=state.objects.filter(o=>!sel.includes(o.id));sel=[]})}
 function duplicate(){if(sel.length)change(()=>{let a=selected().map(o=>({...structuredClone(o),id:uid(),x:o.x+2,rot:o.rot+Math.random()*9}));state.objects.push(...a);sel=a.map(o=>o.id)})}
 function modify(fn){if(sel.length)change(()=>selected().forEach(fn),false)}
-
-let category='Featured',query='',inventoryScroll=0,night=false,placing=false
+let growth='All stages',category='Featured',query='',inventoryScroll=0,night=false,placing=false
 const libraryStyle=el('style','',document.head)
 libraryStyle.textContent=`
 aside.library{width:min(348px,92vw);padding:14px;max-height:calc(100dvh - 186px);overflow:auto}
@@ -219,7 +215,7 @@ let sources=[]
 function relight(){
  const target=walking?villager.position:orbit.target
  sources.sort((a,b)=>a.distanceToSquared(target)-b.distanceToSquared(target))
- lamps.forEach((lamp,i)=>{let src=sources[i];lamp.intensity=night&&src?16:0;if(src)lamp.position.copy(src)})
+ lamps.forEach((lamp,i)=>{let src=sources[i];lamp.intensity=night&&src?16:0;if(src){lamp.position.copy(src);lamp.color.set(src.blue?0x61ffeb:0xffac47)}})
 }
 function dusk(){
  night=!night;scene.children.find(o=>o.isHemisphereLight).intensity=night?.29:1.65
@@ -256,17 +252,18 @@ function preview(name){
  renderer.setScissorTest(false);renderer.setViewport(vp);renderer.shadowMap.needsUpdate=need
  model.removeFromParent();let url=img.toDataURL();thumbs.set(cache,url);return url
 }
-const labelName=n=>n.replace('_',' ').replace(/^./,c=>c.toUpperCase())
+const labelName=n=>n.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
 function inventory(){
  const saved=state.groups.map((_,i)=>'Set '+(i+1))
- const all={Featured:['Lantern post','oak_A','Rock cluster','Well','Handcart','Forest nook','Planter','Warehouse','Picnic table'],Trees:treeNames,Rocks:rocks,Lighting:Object.keys(lights),Utilities:[...utilities,'Bench','Fence','Crate','Barrel'],Buildings:['Cottage','Warehouse'],Sets:Object.keys(sets),Saved:saved}
+ const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post'],Utilities:[...utilities,'Bench','Fence','Crate','Barrel'],Buildings:[...catalog.Buildings,'Cottage','Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
  const search=el('input');search.type='search';search.placeholder='Search the inventory';search.value=query
  const categories=el('div');categories.className='categories'
  for(let k in all)btn(k,()=>{category=k;query='';inventoryScroll=0;ui()},!query&&category===k,categories)
+ if(category==='Trees')options('Growth',['All stages','Sapling','Young','Grown'],growth,v=>{growth=v;inventoryScroll=0;ui()})
  const info=el('small'),shelf=el('div');shelf.className='shelf'
  function list(){
   shelf.replaceChildren()
-  const items=query?[...new Set(Object.values(all).flat())].filter(k=>labelName(k).toLowerCase().includes(query.toLowerCase())):all[category]
+  const items=query?[...new Set(Object.values(all).flat())].filter(k=>labelName(k).toLowerCase().includes(query.toLowerCase())):category==='Trees'&&growth!=='All stages'?treeNames.filter(n=>growth==='Grown'?n.split('_').length===2:n.endsWith(growth.toLowerCase())):all[category]
   info.textContent=items.length?items.length+' items · '+(placing?'Placing '+labelName(choice):'Choose an item, then tap the land'):category==='Saved'&&!query?'Multi-select objects and choose Save set.':'No matches. Try a different name.'
   for(let name of items){
    const b=btn(labelName(name),()=>{
@@ -378,7 +375,7 @@ function addAt(x,y){
  let type=mode==='Trees'?species:mode==='Shapes'?shape:choice
  for(let i=0;i<(single?1:density);i++){
   const d=single?0:Math.sqrt(Math.random())*radius,t=Math.random()*6.28,px=x+Math.sin(t)*d,py=y+Math.cos(t)*d
-  if(height(px,py)<-.12)continue
+  if(height(px,py)<-.12&&!catalog.Pond.includes(type))continue
   if(mode==='Add'&&(Object.hasOwn(sets,type)||type.startsWith('Set '))){placeBundle(px,py,type);continue}
   if(type.startsWith('Set ')){
    let set=state.groups[+type.slice(4)-1];if(!set)continue
@@ -485,7 +482,7 @@ function pass(x,y){
  return !state.objects.some(o=>{
   if(Math.abs(x-o.x)>12||Math.abs(y-o.y)>12)return false
   let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale
-  if(o.type==='Footbridge')return false
+  if(o.type==='Footbridge'||catalog.Paths.includes(o.type)||catalog['Road kit'].includes(o.type)||catalog.Pond.includes(o.type))return false
   if(o.type==='Warehouse')return Math.abs(u)<3.15&&Math.abs(v)<4.15&&(Math.abs(u)>2.58||v>3.6||v< -3.55&&Math.abs(u)>1)
   if(o.type==='Cottage')return Math.abs(u)<2.1&&Math.abs(v)<1.6
   if(shapes.includes(o.type))return Math.abs(u)<(o.axes?.[0]||1)*.5&&Math.abs(v)<(o.axes?.[2]||1)*.5

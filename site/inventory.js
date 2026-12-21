@@ -16,10 +16,42 @@ export function furnish(type,put,block){
  const b=(x,y,z,w,h,d,m=oak)=>block(w,h,d,x,y,z,m)
  const tube=(x,y,z,r,h,m=metal,k=10,r2=r)=>put(new T.CylinderGeometry(r2,r,h,k),m,x,y,z)
  const glow=(x,y,z,r,h)=>{let o=tube(x,y,z,r,h,'#ffde81',6);o.material=new T.MeshStandardMaterial({color:'#fff5ae',emissive:'#ffb13e',emissiveIntensity:2});o.userData.bulb=true;return o}
- function lamp(x,y){
-  glow(x,y,0,.235,.52)
-  for(let i of [-1,1])for(let j of [-1,1])b(x+i*.16,y,j*.16,.039,.54,.039,metal)
-  tube(x,y-.29,0,.18,.11,gold,8,.29);tube(x,y+.39,0,.38,.26,green,8,.08);tube(x,y+.56,0,.07,.12,gold)
+ const copper='#c76832',patina='#176664',bronze='#60321d',brass='#f2b74c'
+ function hoop(x,y,z,r,w,color,flat=false){
+  let m=put(new T.TorusGeometry(r,w,5,20),color,x,y,z)
+  if(flat)m.rotation.x=Math.PI/2
+  return m
+ }
+ function pipe(points,r,color){
+  let line=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(x,y,z)))
+  put(new T.TubeGeometry(line,18,r,7,false),color)
+ }
+ function cog(x,y,z,r){
+  hoop(x,y,z,r*.8,r*.16,brass)
+  for(let i=0;i<10;i++){
+   let a=i*Math.PI/5
+   b(x+Math.sin(a)*r,y+Math.cos(a)*r,z,r*.22,r*.34,.075,copper).rotation.z=-a
+  }
+  for(let i=0;i<3;i++)b(x,y,z,.04,r*1.52,.045,brass).rotation.z=i*Math.PI/3
+  put(new T.IcosahedronGeometry(r*.23),metal,x,y,z+.055)
+ }
+ function lamp(x,y,blue=false){
+  let glass=put(new T.SphereGeometry(.295,12,8),gold,x,y,0)
+  glass.scale.y=1.36;glass.material=new T.MeshStandardMaterial({emissive:blue?0x31ffe1:0xff9a25,emissiveIntensity:2.6,color:blue?0x99ffed:0xffdd8d})
+  glass.userData.bulb=true;glass.userData.blue=blue
+  for(let k of [-1,1]){
+   tube(x,y+k*.355,0,.2,.1,copper,12,.205)
+   hoop(x,y+k*.32,0,.21,.035,brass,true)
+  }
+  for(let i=0;i<5;i++){
+   let a=i*2*Math.PI/5
+   pipe([-.35,0,.35].map((h,j)=>[x+Math.cos(a)*(j===1?.325:.19),y+h,Math.sin(a)*(j===1?.325:.19)]),.022,bronze)
+  }
+  hoop(x,y,0,.305,.018,brass,true)
+  tube(x,y+.44,0,.4,.16,patina,12,.21);hoop(x,y+.36,0,.386,.034,brass,true)
+  tube(x,y+.56,0,.21,.13,copper,10,.075);tube(x,y+.65,0,.084,.085,brass)
+  tube(x,y-.46,0,.065,.16,brass,8,.2)
+  put(new T.OctahedronGeometry(.093),blue?patina:brass,x,y-.58,0)
  }
  if(rocks.includes(type)){
   const stone=(x,y,z,w,h,d,m)=>{let o=put(new T.DodecahedronGeometry(1),m,x,y,z);o.scale.set(w,h,d);o.rotation.y=x*3+.4}
@@ -28,12 +60,26 @@ export function furnish(type,put,block){
   if(type==='Rock cluster')for(let [x,z,r] of [[-.5,.2,.9],[.62,0,.62],[.1,1,.41],[-.82,1,.29]])stone(x,r*.35,z,r,r*.85,r*.9,x<0?'#807d77':'#a09888')
   if(type==='Cliff outcrop')for(let i=-2;i<=2;i++){let h=4.8-Math.abs(i)*1.25; tube(i*1.12,h/2,Math.cos(i)*.45,1.42,h,i%2?'#837972':'#938c80',7,.94)}
  }else if(lights[type]&&type!=='Campfire'){
-  let y=lights[type]
-  tube(0,.14,0,.32,.28,rock,8,.24);tube(0,.4,0,.185,.32);tube(0,.49+y*.5-.4,0,.114,y-.16,green,10,.085)
-  for(let h of [.55,y-.39])tube(0,h,0,.145,.09,gold)
-  if(type==='Twin lantern'){
-   b(0,y-.37,0,1.68,.13,.14,green);for(let i of [-1,1])lamp(i*.62,y)
-  }else lamp(0,y)
+  let y=lights[type],twin=type==='Twin lantern',low=type==='Garden light',top=low?.66:y+.92
+  tube(0,.12,0,.37,.24,rock,8,.33);tube(0,.35,0,.288,.27,patina,10,.21)
+  tube(0,(top+.4)/2,0,.147,top-.4,patina,10,.082)
+  for(let h of [.26,.47,top-.06])tube(0,h,0,h<.5?.295:.153,.076,brass)
+  if(low){lamp(0,y+.16,true);hoop(0,y+.98,0,.125,.032,brass)}
+  else{
+   tube(0,top+.11,0,.145,.2,copper,10,.045)
+   put(new T.OctahedronGeometry(.109),brass,0,top+.25,0)
+   for(let dir of twin?[-1,1]:[1]){
+    let x=dir*.91
+    pipe([[dir*.13,.47,0],[dir*.2,.88,0],[dir*.17,top-.32,0],[dir*.44,top+.015,0],[x,top-.012,0],[x,y+.68,0]],.069,copper)
+    for(let h of [1.01,top-.62])tube(dir*.18,h,0,.091,.092,brass)
+    lamp(x,y,dir<0);hoop(dir*.44,top-.29,0,.208,.036,brass)
+   }
+   cog(0,top-.57,.163,.27)
+   tube(0,.75,0,.211,.44,copper);hoop(0,.94,0,.21,.035,brass,true)
+   hoop(0,.76,.213,.148,.037,bronze)
+   tube(0,.76,.217,.13,.042,'#ffecb4').rotation.x=Math.PI/2
+   b(.029,.796,.251,.023,.118,.023,metal).rotation.z=-.66
+  }
  }else if(type==='Campfire'){
   for(let i=0;i<10;i++)put(new T.DodecahedronGeometry(.2),rock,.64*Math.sin(i*.628),.14,.64*Math.cos(i*.628))
   for(let i=0;i<3;i++){b(0,.22+i*.045,0,1.04,.13,.16).rotation.y=i*1.05;let o=glow((i-1)*.19,.47,0,.17,i===1?.71:.43);o.scale.x=.8;o.rotation.z=(i-1)*.27}
@@ -78,3 +124,39 @@ export function furnish(type,put,block){
   for(let i of [-1,1]){for(let j of [-1,0,1])b(i*1.04,.73,j*2.35,.14,1.25,.14);b(i*1.04,1.3,0,.15,.13,5)}
  }
 }
+// Exported from Untitled.blend. Keep mesh buffers compact until the first placement.
+export async function collection(){
+ const file=await fetch(window.studioAssets?.['collection.bin']||'./collection.bin')
+ if(!file.ok)throw Error('Missing Blender collection')
+ const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json()
+ const textures={},materials={},categories={}
+ const decoder=new T.TextureLoader()
+ await Promise.all(Object.entries(data.images).map(async([name,bytes])=>{
+  const tex=await decoder.loadAsync('data:image/'+(bytes.startsWith('/9j')?'jpeg':'png')+';base64,'+bytes)
+  tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;textures[name]=tex
+ }))
+ for(const [name,[cat]] of Object.entries(data.items))(categories[cat]??=[]).push(name)
+ function geo(part){
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(part.p.map(v=>v*.001),3))
+  if(part.u.length)g.setAttribute('uv',new T.Float32BufferAttribute(part.u.map(v=>v/4096),2))
+  if(part.c.length)g.setAttribute('color',new T.Float32BufferAttribute(part.c.map(v=>v/255),3))
+  g.setIndex(part.i);g.computeVertexNormals();g.computeBoundingBox();return g
+ }
+ function model(type,painted){
+  const group=new T.Group()
+  for(let [key,p] of Object.entries(data.items[type][1])){
+   const info=data.materials[key]||{},lit=/Glass|Glow|Fire/.test(key),textured=!!info.image
+   let m=materials[key]??=new T.MeshStandardMaterial({map:textures[info.image]||null,color:p.c.length?'#ffffff':info.color||'#ffffff',vertexColors:!!p.c.length,side:T.DoubleSide,flatShading:true,roughness:.78,emissive:lit?0xffab3d:0,emissiveIntensity:lit?1.45:0})
+   let child=new T.Mesh(geo(p),m)
+   if(key.startsWith('T_')&&!lit)painted.detail(child,/Wood/.test(key)?'wood':/Stone/.test(key)?'stone':'plaster')
+   if(lit&&type==='Kit lamp post'){
+    const marker=new T.Object3D();child.geometry.boundingBox.getCenter(marker.position);marker.userData.bulb=true;group.add(marker)
+   }
+   group.add(child)
+  }
+  return group
+ }
+ return {categories,model,tree:name=>geo(data.items[name][1].tree),has:name=>Object.hasOwn(data.items,name)}
+}
+

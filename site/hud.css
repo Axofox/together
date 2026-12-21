@@ -1,0 +1,195 @@
+/* Each layout uses the same game actions and bottom chat. */
+body[data-layout] {--ink:#103c36;--paper:#fff1d2;--brass:#e9b55b;--top:calc(14px + env(safe-area-inset-top));--bottom:calc(12px + env(safe-area-inset-bottom))}
+body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#actBtn,#buildBtn){display:none}
+#islandHud [hidden],body:has(.join:not([hidden])) #islandHud,[data-layout=classic] :is(#hudBar,#hudWheel),[data-layout=quiet] #shortcuts{display:none}
+#islandHud button{font:650 14px/1.2 "Nunito Sans",system-ui;cursor:pointer;border:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;color:inherit;background:transparent;padding:0 12px}
+#islandHud button:disabled{opacity:.52;cursor:default}
+#islandHud button:focus-visible{outline:3px solid #feac31;outline-offset:-3px}
+#islandHud svg{width:24px;height:24px;flex-shrink:0}
+#hudBar,#islandHud #hudMenu,#islandHud #hudWheel,#islandHud #nearAction,#shortcuts{position:fixed;z-index:3}
+#hudBar{top:var(--top);left:14px;color:var(--paper)}
+#islandHud :is(#resources,#hudWheel,#hudMenu,#nearAction){box-shadow:0 3px 10px #24160942,inset 0 1px #fff3;border:1.5px solid var(--brass);border-radius:24px;background:#123b36f5;color:var(--paper)}
+#islandHud #hudMenu{right:14px;top:var(--top);width:46px;border-radius:15px}
+#islandHud #resources{font-variant-numeric:tabular-nums;gap:5px}
+#resources svg:nth-of-type(2){margin-left:7px}
+#shortcuts{display:flex}
+#islandHud #hudWheel{display:none}
+#islandHud #nearAction{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 99px);color:var(--ink);background:var(--paper);white-space:nowrap}
+body:has(.chat:not([hidden])) #nearAction{bottom:auto;top:calc(var(--top) + 58px)}
+[data-layout=rail] #hudBar{left:50%;transform:translateX(-50%);background:linear-gradient(#1b5148,#0c302f);border:2px solid var(--brass);padding:3px 10px;display:flex;align-items:center;border-radius:32px;box-shadow:0 4px 10px #20150c50}
+[data-layout=rail] #shortcuts{position:static;border-left:1px solid #f6c26d70;padding-left:6px}
+[data-layout=rail] #islandHud #resources{background:none;border:none;box-shadow:none;padding-right:17px}
+[data-layout=rail] #shortcuts svg{color:#ffcb79}
+#shortcuts button{border-radius:22px}
+[data-layout=tabs] #hudBar{right:72px;left:auto}
+[data-layout=tabs] #islandHud #resources,[data-layout=tabs] #shortcuts button{background:var(--paper);color:var(--ink);box-shadow:0 3px 8px #2b1d1b40}
+[data-layout=tabs] #shortcuts{left:0;top:42%;transform:translateY(-50%);flex-direction:column;gap:6px}
+[data-layout=tabs] #shortcuts button{border-radius:0 24px 24px 0;border:1px solid #bb8745;justify-content:start;padding-right:22px}
+[data-layout=tabs] #shortcuts button:before{content:'';border-radius:50%;background:#c78d36;width:6px;height:6px;margin-right:4px}
+[data-layout=compass] #islandHud #hudWheel{display:flex;bottom:var(--bottom);right:18px;border:3px solid var(--brass);width:60px;height:60px;border-radius:50%}
+[data-layout=compass] #hudWheel svg{width:33px;height:33px}
+[data-layout=compass] #shortcuts{display:none;right:14px;bottom:calc(var(--bottom) + 70px);border:3px solid #ac7233;background:#79512c;border-radius:50%;overflow:hidden;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 5px 16px #21180566}
+[data-layout=compass] .wheelOpen #shortcuts{display:grid}
+[data-layout=compass] #shortcuts button{width:92px;height:92px;border-radius:0;background:var(--paper);color:#163d34;flex-direction:column;gap:2px;font-size:12px}
+[data-layout=compass] #shortcuts button:nth-child(-n+2){padding-top:16px}
+[data-layout=compass] #shortcuts button:nth-child(n+3){padding-bottom:16px}
+[data-layout=compass] #shortcuts:after{content:'';position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:var(--ink);border:4px solid var(--brass);width:18px;height:18px;border-radius:50%;pointer-events:none}
+[data-layout=belt] #shortcuts,[data-layout=belt] #islandHud :is(#resources,#hudMenu){background:linear-gradient(#814626,#472412);border:2px solid #392112;outline:1px dashed #e2a861;outline-offset:-5px;border-radius:15px;box-shadow:0 4px 10px #25120865}
+[data-layout=belt] #shortcuts{bottom:var(--bottom);left:50%;transform:translateX(-50%);padding:9px;gap:7px}
+[data-layout=belt] #shortcuts button{width:56px;height:48px;color:#ffda8b;background:#482311;border-radius:10px;border:1px solid #aa6b37;box-shadow:inset 0 2px 6px #24140e}
+[data-layout=belt] #shortcuts svg{width:29px;height:29px}
+[data-layout=belt] #shortcuts span{display:none}
+body[data-layout=belt] .dock{bottom:calc(var(--bottom) + 75px)}
+body[data-layout]:not([data-layout=classic],[data-layout=compass]) .dock{width:min(420px,94vw)}
+body[data-layout]:not([data-layout=classic]) .sayform{background:#123b36e8;border:1px solid var(--brass);padding:3px}
+body[data-layout=belt] .sayform{background:#502a19}
+body[data-layout]:not([data-layout=classic]) .sayform button{background:#f4c572;border-radius:24px}
+body[data-layout]:not([data-layout=classic]) .chat{margin-bottom:6px}
+body[data-layout] .join{z-index:10}
+body[data-layout] .toast{z-index:6}
+body[data-layout=belt] .buildbar{bottom:calc(var(--bottom) + 134px)}
+body[data-layout]:not([data-layout=classic]) .buildbar{z-index:6}
+body[data-layout]:not([data-layout=classic]) .hint{display:none}
+#islandHud #shortcuts button:is(:hover,.current){color:#fff7de;background:#24695c;box-shadow:inset 0 0 0 2px #e6b45e}
+#hudDialog{box-sizing:border-box;width:min(410px,94vw);max-height:88dvh;background:#fff9ed;color:var(--ink);border:1px solid #deb674;border-radius:22px;padding:18px;box-shadow:0 14px 80px #102f3450}
+#hudDialog::backdrop{background:#10292788;backdrop-filter:blur(4px)}
+#hudDialog.picker{width:min(970px,96vw)}
+#hudDialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#hudDialog h2{margin:0;font:700 25px Bitter,Georgia}
+#hudDialog #hudClose{font-size:24px}
+#hudDialog #chooseHud{width:100%;margin-bottom:10px;background:var(--ink);color:var(--paper);border-radius:12px}
+#chooseHud strong{margin-left:auto;color:#ffcb79}
+#menuItems,#layoutCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#menuItems small{grid-column:1/-1;margin:0 0 6px}
+#hudDialog :is(#menuItems,#layoutCards) button{background:#f2e7d2;border-radius:12px;overflow-wrap:anywhere}
+#layoutCards{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#hudDialog #layoutCards button{padding:6px 6px 14px;flex-direction:column;gap:5px;border:2px solid transparent;justify-content:start}
+#layoutCards img,.original{width:100%;aspect-ratio:3/2;object-fit:contain;display:grid;place-items:center;border-radius:7px;background:#e6d8bc;color:#54442f;font:700 24px Bitter,Georgia;margin-bottom:6px}
+#layoutCards small{font-weight:450}
+#hudDialog #layoutCards [aria-pressed=true]{border-color:#be8b34;background:var(--ink);color:white}
+#hudDialog #menuItems button:hover,#hudDialog #layoutCards button:hover{box-shadow:inset 0 0 0 2px #dca855}
+@media(max-width:850px){
+ [data-layout=rail] #shortcuts span,[data-layout=tabs] #shortcuts span,[data-layout=tabs] #shortcuts button:before{display:none}
+ [data-layout=rail] #hudBar{left:8px;transform:none;padding:2px}
+ [data-layout=rail] #shortcuts button{padding:0 9px}
+ [data-layout=tabs] #shortcuts{left:50%;top:auto;bottom:calc(var(--bottom) + 58px);flex-direction:row;transform:translateX(-50%)}
+ [data-layout=tabs] #shortcuts button{border-radius:12px;padding:0 14px}
+}
+@media(max-width:510px){
+ [data-layout=rail] #hudBar{flex-direction:column;align-items:start;gap:4px;background:none;border:none;box-shadow:none}
+ [data-layout=rail] #islandHud #resources,[data-layout=rail] #shortcuts{background:var(--ink);border:1px solid var(--brass);border-radius:24px}
+ [data-layout=rail] #shortcuts{padding:0 5px}
+ [data-layout=rail] #shortcuts button{padding:0 12px}
+ #hudDialog{padding:10px}
+ #layoutCards{gap:6px}
+
+ 
+}
+
+.dock .sayform, .dock .sayform input, .dock .sayform button {border-radius:999px}
+.dock .sayform input {padding-inline:16px;box-sizing:border-box;height:44px}
+@font-face{font-family:Bitter;src:url("./bitter.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Nunito Sans";src:url("./nunito-sans.woff2") format("woff2");font-weight:200 1000;font-display:swap}
+body[data-layout]{
+ --ui:"Nunito Sans",system-ui,sans-serif;
+ --panel-top:calc(var(--top) + 62px);
+ --panel-bottom:calc(var(--bottom) + 62px);
+ --edge:max(12px,env(safe-area-inset-right));
+ --ivory:#fff8e8;
+ --line:#ddc397;
+}
+body[data-layout] :is(.sheet,.sheet button,.dock input,.dock button,.chat,.join button,.buildbar button,.status,.btn,.actbtn,.toast,#hudDialog){font-family:var(--ui)}
+body[data-layout] :is(.sheet,.dock,.join,.buildbar) button:focus-visible,#hudDialog summary:focus-visible{outline:3px solid #bd6b14;outline-offset:-3px}
+body[data-layout] .sheet,#hudDialog{
+ background:linear-gradient(155deg,#fffbef,#f9ecd4);color:var(--ink);
+ border:1px solid #b98641;border-radius:20px;box-shadow:0 6px 24px #25150840,inset 0 0 0 3px #fff9eb;
+}
+body[data-layout] .sheet{
+ top:var(--panel-top);right:var(--edge);left:auto;bottom:auto;
+ width:min(380px,100vw - var(--edge) - 12px - env(safe-area-inset-left));
+ max-height:calc(100dvh - var(--panel-top) - var(--panel-bottom));
+ padding:12px 15px 16px;gap:12px;overflow:auto;overscroll-behavior:contain;
+ z-index:5;font:600 15px/1.35 var(--ui);
+}
+.sheet header,#hudDialog header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:6px;gap:6px}
+.sheet header{position:sticky;top:0;z-index:1;background:var(--ivory);box-shadow:0 -16px var(--ivory)}
+.sheet header b{font:700 20px/1.2 Bitter,Georgia,serif}
+body[data-layout] .sheet button,#hudDialog #menuItems button{
+ min-height:44px;background:#efe0c4;color:var(--ink);font:750 14px/1.15 var(--ui);
+ border-radius:12px;border:1px solid #e1c89e;cursor:pointer;padding:6px 10px;height:auto
+}
+body[data-layout] .sheet .panelClose,#hudDialog #hudClose{
+ flex:0 0 44px;height:44px;background:transparent;color:var(--ink);border:none;font:500 26px/1 var(--ui);border-radius:50%
+}
+body[data-layout] .sheet button:hover,#hudDialog #hudClose:hover{background:#ffda90}
+body[data-layout] .sheet ul{max-height:none;overflow:visible}
+body[data-layout] .sheet li:last-child{border-bottom:none}
+body[data-layout] .sheet li button:last-child:not(:disabled),body[data-layout] .sheet #shareBtn{background:var(--ink);color:var(--ivory)}
+.sheet .grid button{overflow-wrap:anywhere}
+#bagList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body[data-layout] #bagList li{
+ display:grid;grid-template-columns:1fr auto;align-content:start;gap:4px;padding:10px;
+ background:#fffaf0;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere
+}
+#bagList svg{width:32px;height:32px;background:#f5e4bd;padding:6px;border-radius:12px}
+#bagList b{grid-area:1/2;font-size:13px;font-variant-numeric:tabular-nums}
+#bagList :is(strong,small,button){grid-column:1/-1}
+#bagList small{color:#665533;font-size:13px}
+#bagList small:empty{display:none}
+#menuItems{display:block}
+#menuItems small{display:block;color:#635239;line-height:1.55}
+#menuItems details{border-top:1px solid var(--line)}
+#menuItems summary{cursor:pointer;padding:13px 4px;font:700 16px Bitter,Georgia,serif}
+#menuItems details div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-bottom:10px}
+#hudDialog #menuItems svg{width:19px;height:19px}
+#hudDialog{overscroll-behavior:contain}
+#hudDialog header{position:sticky;top:-10px;background:var(--ivory);z-index:1;border-radius:12px}
+#layoutCards .art{width:100%;overflow:hidden;border-radius:8px}
+#layoutCards img{margin:0;display:block}
+#layoutCards small{font-size:13px}
+#hudDialog #layoutCards button{font-size:16px}
+#islandHud #hudMenu{right:var(--edge)}
+#bagBtn svg,#viewBtn svg{width:22px;height:22px;vertical-align:middle}
+body[data-layout=classic]{--panel-top:calc(var(--top) + 102px)}
+body[data-layout=classic] :is(.btn,.actbtn,.pill){background:var(--ink);color:var(--ivory)}
+body[data-layout=classic]:has(.sheet:not([hidden])) .zoom{visibility:hidden}
+body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 142px)}
+body[data-layout=compass] .dock{width:min(420px,100vw - 106px)}
+body[data-layout=compass] #hudWheel{right:var(--edge)}
+body[data-layout]:has(.sheet:not([hidden])) #nearAction{display:none}
+.dock:not(:focus-within,:hover) .sayform{opacity:.9}
+.dock .sayform input:focus-visible{outline:2px solid #b87625;outline-offset:-3px}
+.dock .sayform input::placeholder{color:#68583e}
+@media(max-width:850px){
+ body[data-layout=compass] .dock{left:12px;transform:none;width:min(440px,100vw - var(--edge) - 84px)}
+ body[data-layout=tabs]{--panel-bottom:calc(var(--bottom) + 120px)}
+ body[data-layout=tabs] .dock .chat{margin-bottom:60px}
+ body[data-layout=tabs] .buildbar{bottom:var(--panel-bottom)}
+ body[data-layout=classic]{--panel-bottom:calc(var(--bottom) + 130px)}
+ #layoutCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:510px){
+ body[data-layout=rail]{--panel-top:calc(var(--top) + 108px)}
+ body[data-layout=classic]{--panel-top:calc(var(--top) + 118px)}
+ body[data-layout=classic] .hud{max-width:calc(100vw - 76px);overflow:auto;pointer-events:auto}
+ body[data-layout=classic] .hud>*{flex-shrink:0}
+ body[data-layout=classic] #bagBtn{left:100px!important;padding:0 10px}
+ body[data-layout=classic] #buildBtn{padding:0 9px;font-size:13px}
+ body[data-layout] .sheet{padding:8px 10px 12px}
+ body[data-layout] .sheet .grid button{padding:5px;font-size:13px}
+ #layoutCards{grid-template-columns:1fr}
+ #hudDialog #layoutCards button{padding:7px 7px 12px}
+ #layoutCards .original{aspect-ratio:3/1}
+
+}
+@media(max-height:500px){
+ body[data-layout] .sheet{gap:6px;padding:6px 12px}
+ body[data-layout] .sheet header{padding-bottom:0}
+ body[data-layout=classic]{--panel-top:60px;--panel-bottom:70px}
+ body[data-layout=classic]:has(.sheet:not([hidden])) :is(.status,.actbtn,.big){visibility:hidden}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sheet:not([hidden]),#hudDialog[open]{animation:unfold .15s ease-out}
+ .dock .sayform{transition:opacity .2s}
+ @keyframes unfold{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}
+}

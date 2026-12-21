@@ -2215,10 +2215,21 @@ $('placeBtn').addEventListener('click', confirmPlacing);
 $('turnBtn').addEventListener('click', () => { if (placing) { placing.yaw += Math.PI / 4; movePlacement(placing.x, placing.y); } });
 
 // ---------------------------------------------------------------- the network
+const pendingPeers = new Map();
 async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
-  const w = new Walker(await loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`), p.x ?? 0, p.y ?? 0, 3.4);
+  const request = loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`);
+  pendingPeers.set(p.id, request);
+  let model;
+  try { model = await request; }
+  catch (error) {
+    if (pendingPeers.get(p.id) === request) removePeer(p.id);
+    throw error;
+  }
+  if (pendingPeers.get(p.id) !== request) return;
+  pendingPeers.delete(p.id);
+  const w = new Walker(model, p.x ?? 0, p.y ?? 0, 3.4);
   w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
@@ -2226,6 +2237,10 @@ async function addPeer(p) {
   return w;
 }
 function removePeer(id) {
+  pendingPeers.delete(id);
+  const key = 'p' + id;
+  edgeEls.get(key)?.remove();
+  edgeEls.delete(key);
   const w = peers.get(id);
   if (w) { scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);

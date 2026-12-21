@@ -82,7 +82,7 @@ function harbor(){
  put('beech_A',-135,-9,15,1.4);put('oak_B',-159,-20,92,1.6);put('Boulder',-139,-8,56,.7)
  put('birch_B',-134,-20,33,1.3)
 }
-function record(){past.push(JSON.stringify(state));if(past.length>36)past.shift();future=[]}
+function record(){past.push(JSON.stringify(state));if(past.length>(past.at(-1).length>1000000?12:36))past.shift();future=[]}
 // The draft lives in the database (island_edits, slot 'draft'): saved a moment after each change.
 // A copy stays in this browser as a backup. Publish copies the draft to 'live', which the game reads.
 const demoRun=new URLSearchParams(location.search).has('demo')
@@ -125,7 +125,7 @@ function map(){
 }
 mini.onclick=e=>{if(!walking){focus((e.offsetX-87)*4,(72-e.offsetY)*4);map()}}
 orbit.addEventListener('end',()=>{map();shadows()})
-const tools=['Explore','Select','Add','Trees','Land','Shapes'],icons=['✥','➤','＋','♠','◒','◇']
+const tools=['Explore','Select','Add','Trees','Land','Paint','Shapes'],icons=['✥','➤','＋','♠','◒','✎','◇']
 function btn(title,fn,active=false,parent=panel){
  let b=document.createElement('button');b.textContent=title;b.onclick=fn;b.classList.toggle('active',active);parent.append(b);return b
 }
@@ -250,6 +250,30 @@ function placeBundle(x,y,type){
  lastBatch=batch.map(o=>o.id);state.objects.push(...batch)
 }
 
+let paintRadius=4,opacity=100,softness=40,pigment=land.colors.Grass,action='Brush'
+const painting=()=>mode==='Paint'||mode==='Land'&&tool==='Paint'
+const brushRadius=()=>painting()?paintRadius:radius
+function paintPanel(){
+ const actions=row()
+ for(const a of ['Brush','Pick','Erase'])btn(a,()=>{action=a;ui()},action===a,actions)
+ const palette=el('div')
+ palette.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:9px 0'
+ for(const [name,hex] of Object.entries(land.colors)){
+  let b=btn(name,()=>{paint=name;pigment=hex;action='Brush';ui()},paint===name&&action==='Brush',palette)
+  b.style.cssText='padding:5px 1px;font-size:12px'
+  const dot=document.createElement('span')
+  dot.style.cssText='display:block;height:19px;border-radius:6px;margin:0 4px 4px;background:'+hex
+  b.prepend(dot)
+ }
+ const label=el('label','Custom color'),pick=el('input','',label)
+ pick.type='color';pick.value=pigment;pick.onchange=()=>{pigment=pick.value;paint='';action='Brush';ui()}
+ if(action!=='Pick')slider('Radius (m)',1,32,1,paintRadius,v=>paintRadius=v,true)
+ if(action==='Brush'){
+  slider('Opacity (%)',5,100,5,opacity,v=>opacity=v,true)
+  slider('Soft edge (%)',0,100,5,softness,v=>softness=v,true)
+ }
+ el('small',action==='Pick'?'Tap the ground to sample its color.':action==='Erase'?'Drag to restore the original ground color.':'Drag to color the ground. Height stays unchanged.')
+}
 function ui(){
  panel.classList.toggle('library',mode==='Add')
  panel.replaceChildren();nav.replaceChildren();panel.hidden=walking||collapsed;$('#panel').hidden=walking;nav.hidden=walking
@@ -312,12 +336,13 @@ function ui(){
   if(mode!=='Add')el('p','Tap the land to place. Use Select to adjust objects. Right-drag to orbit.')
  }
  if(['Select','Add','Trees','Shapes'].includes(mode))check('Snap 1 m / 15°',snap,v=>{snap=v;ui()})
+ if(mode==='Paint')paintPanel()
  if(mode==='Land'){
   options('Brush',['Raise','Lower','Smooth','Flatten','Roughen','Paint','Beach','Hill','Mound','Crater','Cliff','Bay'],tool,v=>{tool=v;ui()})
-  slider('Radius (m)',1,48,1,radius,v=>radius=v,true)
-  if(tool==='Paint')options('Surface',Object.keys(land.colors),paint,v=>paint=v)
+  if(tool!=='Paint')slider('Radius (m)',1,48,1,radius,v=>radius=v,true)
+  if(tool==='Paint')paintPanel()
   else slider('Strength',.1,4,.1,strength,v=>strength=v,true)
-  el('p','Drag to sculpt. Flatten samples the first point. Beach raises the seabed. Lower floods the land.')
+  if(tool!=='Paint')el('p','Drag to sculpt. Flatten samples the first point. Beach raises the seabed. Lower floods the land.')
  }
 }
 function addAt(x,y){
@@ -354,6 +379,12 @@ function point(e,pick=false){
 }
 let drag=null,touches=new Set()
 function stroke(p){
+ if(painting()){
+  drag.coverage??=new Map()
+  land.stroke(drag.last,p,{radius:paintRadius,opacity:opacity/100,softness:softness/100,hex:pigment,preset:paint,erase:action==='Erase'},drag.coverage)
+  drag.last=p
+  return
+ }
  if(mode==='Land')land.brush(p.x,p.y,radius,strength,tool,drag.h,paint)
  else {const startIndex=state.objects.length;addAt(p.x,p.y);if(mode==='Add'&&brush!=='Erase')lastBatch=state.objects.slice(startIndex).map(o=>o.id)}
  drag.last=p;rebuild()
@@ -376,6 +407,9 @@ canvas.addEventListener('pointerdown',e=>{
  touches.add(e.pointerId)
  if(touches.size>1){finish();orbit.enabled=true;return}
  let p=point(e);if(!p)return
+ if(painting()&&action==='Pick'){
+  pigment=land.sample(p.x,p.y);paint='';action='Brush';ui();say('Sampled '+pigment);return
+ }
  orbit.enabled=false;canvas.setPointerCapture(e.pointerId)
  drag={...p,h:height(p.x,p.y),sx:e.clientX,sy:e.clientY,last:p}
  if(mode==='Select'){
@@ -393,20 +427,21 @@ canvas.addEventListener('pointermove',e=>{
   Object.assign($('#box').style,{left:Math.min(drag.sx,e.clientX)+'px',top:Math.min(drag.sy,e.clientY)+'px',width:Math.abs(drag.sx-e.clientX)+'px',height:Math.abs(drag.sy-e.clientY)+'px'});return
  }
  let p=point(e);if(!p)return
- ring.visible=mode==='Land'||(['Trees','Add'].includes(mode)&&brush!=='Single')
- ring.position.set(p.x,p.h+.1,-p.y);ring.scale.setScalar(radius)
+ ring.material.color.set(painting()&&action==='Brush'?pigment:'#fff1a3');ring.visible=painting()||mode==='Land'||(['Trees','Add'].includes(mode)&&brush!=='Single')
+ ring.position.set(p.x,p.h+.1,-p.y);ring.scale.setScalar(brushRadius())
  if(!drag||Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<4)return
  if(mode==='Select'){
   if(!drag.start.length)return
   if(!drag.changed){record();drag.changed=true}
   for(let [o,x,y] of drag.start){let round=snap?Math.round:v=>v;o.x=round(x+p.x-drag.x);o.y=round(y+p.y-drag.y)}
   rebuild()
- }else if(ring.visible&&Math.hypot(p.x-drag.last.x,p.y-drag.last.y)>radius*.22){
+ }else if(ring.visible&&Math.hypot(p.x-drag.last.x,p.y-drag.last.y)>brushRadius()*.18){
   if(!drag.changed){record();drag.changed=true}stroke(p)
  }
 })
 canvas.addEventListener('pointerup',e=>{
  touches.delete(e.pointerId)
+ if(drag&&painting()&&drag.changed){const end=point(e);if(end)stroke(end)}
  if(drag&&!drag.changed&&mode!=='Select'){record();drag.changed=true;stroke(drag)}
  finish()
 },true)
@@ -472,7 +507,7 @@ window.onkeydown=e=>{
  if(ctrl&&['s','z','y','d'].includes(k)){e.preventDefault();if(e.repeat||walking)return
   if(k==='d')duplicate();else if(k==='s')upload();else $(k==='y'||e.shiftKey?'#redo':'#undo').click();return}
  keys.add(k);if(e.repeat)return
- if(k==='i'&&!walking)setMode('Add');if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
+ if(k==='b'&&!walking)setMode('Paint');if(k==='i'&&!walking)setMode('Add');if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
  if((k==='e'||k==='q')&&sel.length)modify(t=>t.rot+=(k==='q'?-15:15))
  else if(k==='e')toggleWalk()
  if(k==='delete')remove()
@@ -494,7 +529,7 @@ function validate(s){
  s.objects=s.objects.filter(keep)
  s.groups=s.groups.map(items=>items.filter(keep)).filter(items=>items.length)
  const obj=o=>o&&typeof o.id==='string'&&[...props,...treeNames,...shapes].includes(o.type)&&[o.x,o.y,o.scale,o.rot,o.lean??0,o.z??0,o.pitch??0].every(Number.isFinite)&&o.scale>0&&o.scale<=2&&(!o.axes||Array.isArray(o.axes)&&o.axes.length===3&&o.axes.every(Number.isFinite))&&(!o.tint||/^#[0-9a-f]{6}$/i.test(o.tint))
- if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))))throw Error('Invalid island')
+ if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))&&(v[2]==null||/^#[0-9a-f]{6}$/i.test(v[2]))))throw Error('Invalid island')
  return s
 }
 harbor()
@@ -533,7 +568,13 @@ if(demo==='editor'||demo==='land'){
    const raised=height(-146,-12)>h&&pass(-146,-12)
    const sea=height(285,115)<-.3
    land.brush(285,115,8,1,'Beach',0)
-   const ok=raised&&sea&&pass(285,115)&&pass(286,115)
+   const point={x:285,y:115},elevation=height(285,115)
+   land.stroke(point,point,{radius:3,opacity:1,softness:.5,hex:'#9555ff',preset:'',erase:false},new Map())
+   const copy=validate(JSON.parse(JSON.stringify(state)))
+   land.restore(copy.land)
+   const colored=land.sample(285,115)==='#9555ff'&&height(285,115)===elevation
+   land.stroke(point,point,{radius:3,erase:true},new Map())
+   const ok=colored&&height(285,115)===elevation&&land.sample(285,115)!=='#9555ff'&&raised&&sea&&pass(285,115)&&pass(286,115)
    console.log('LAND '+JSON.stringify({ok,raised,sea}))
    say(ok?'LAND • Terrain checks passed':'LAND • Check failed')
   }

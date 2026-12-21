@@ -1,4 +1,4 @@
-﻿import * as T from 'three'
+import * as T from 'three'
 // Layout coordinates are east, north, elevation. One metre per sample.
 export function terrain(src,scene){
  const W=769,H=641,N=W*H,idx=(x,y)=>(y+320)*W+x+384
@@ -28,19 +28,50 @@ export function terrain(src,scene){
   const m=new T.Mesh(g,material);m.position.set(x+32,0,-y-32);m.receiveShadow=true
   m.userData={x,y};tiles.push(m);scene.add(m)
  }
- function update(x0=0,y0=0,r=1000){
+ // Optional third value stores a blended sRGB colour. Old two-element edits still work.
+ const scratch=new T.Color()
+ function surface(n,entry=edits[n]){
+  if(entry?.[2] && /^#[0-9a-f]{6}$/i.test(entry[2]))return scratch.set(entry[2])
+  return paint[entry?.[1]]||(original[n]<-.3&&z[n]>-.4?paint.Sand:scratch.fromArray(base,n*3))
+ }
+ function sample(x,y){return '#'+surface(idx(Math.round(x),Math.round(y))).getHexString()}
+ function stroke(from,to,{radius:r,opacity,softness,hex,preset,erase},coverage){
+  const dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy
+  const x0=Math.max(-383,Math.ceil(Math.min(from.x,to.x)-r)),x1=Math.min(383,Math.floor(Math.max(from.x,to.x)+r))
+  const y0=Math.max(-319,Math.ceil(Math.min(from.y,to.y)-r)),y1=Math.min(319,Math.floor(Math.max(from.y,to.y)+r))
+  const target=new T.Color(hex),current=new T.Color()
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const t=len?Math.max(0,Math.min(1,((x-from.x)*dx+(y-from.y)*dy)/len)):0
+   const d=Math.hypot(x-from.x-t*dx,y-from.y-t*dy)/r,n=idx(x,y)
+   if(d>1||z[n]<-.3)continue
+   const f=softness?Math.min(1,(1-d)/softness):1
+   const strength=erase?1:opacity*f*f*(3-2*f)
+   const prev=coverage.get(n)
+   if(strength<.001||prev?.strength>=strength)continue
+   const originalColor=prev?.originalColor||surface(n).clone()
+   coverage.set(n,{strength,originalColor})
+   const h=edits[n]?.[0]??z[n]
+   if(erase){
+    if(h===original[n])delete edits[n]
+    else edits[n]=[h,'']
+   }else if(strength===1&&preset)edits[n]=[h,preset]
+   else edits[n]=[h,preset,'#'+current.copy(originalColor).lerp(target,strength).getHexString()]
+  }
+  update((x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)/2+1,true)
+ }
+ function update(x0=0,y0=0,r=1000,colorOnly=false){
   for(const m of tiles){
    const {x,y}=m.userData
    if(Math.abs(x+32-x0)>33+r||Math.abs(y+32-y0)>33+r)continue
    const g=m.geometry,{position:p,color:c}=g.attributes
    let high=-10
    for(let j=0;j<65;j++)for(let i=0;i<65;i++){
-    let n=idx(x+i,y+64-j),q=j*65+i,h=z[n],col=paint[edits[n]?.[1]]||(original[n]<-.3&&h>-.4?paint.Sand:null)
+    let n=idx(x+i,y+64-j),q=j*65+i,h=z[n],col=surface(n)
     high=Math.max(high,h);p.setY(q,h)
     let f=.95+.09*((Math.imul(n,2654435761)>>>0)/4294967296)
     c.setXYZ(q,f*(col?.r??base[n*3]),f*(col?.g??base[n*3+1]),f*(col?.b??base[n*3+2]))
    }
-   m.visible=high>-.31;p.needsUpdate=c.needsUpdate=true;g.computeBoundingSphere()
+   c.needsUpdate=true;if(!colorOnly){m.visible=high>-.31;p.needsUpdate=true;g.computeBoundingSphere()}
   }
  }
  function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];update()}
@@ -56,10 +87,10 @@ export function terrain(src,scene){
    if(d>1||Math.abs(x)>=383||Math.abs(y)>=319)continue
    const n=idx(x,y),h=z[n],f=1-d*d*(3-2*d),a=power*f,s=(z[n-1]+z[n+1]+z[n-W]+z[n+W])/4
    let next={Raise:h+a,Lower:h-a,Smooth:h+(s-h)*Math.min(a,1),Flatten:h+(level-h)*Math.min(a,1),Roughen:h+a*(Math.random()-.5),Paint:h,Hill:h+a*r*.4,Mound:h+a*r*.17,Crater:h+power*r*(.12*Math.exp(-80*(d-.72)**2)-.35*f),Bay:h-a*r*.6,Cliff:h+(d<.8?power*r*.35:0),Beach:Math.max(h,-8+9*Math.min(1,f*3))}[mode]
-   changes.push([n,[Math.round(Math.min(140,Math.max(-30,next))*100)/100,mode==='Paint'?color:edits[n]?.[1]||'']])
+   changes.push([n,[Math.round(Math.min(140,Math.max(-30,next))*100)/100,...(mode==='Paint'?[color]:edits[n]?.slice(1)||[''])]])
   }
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {height,restore,brush,tiles,colors,N}
+ return {height,restore,brush,stroke,sample,tiles,colors,N}
 }

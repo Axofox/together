@@ -66,7 +66,7 @@ class OnlineWorld extends Emitter {
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
-      .on('broadcast', { event: 'pos' }, ({ payload }) => this.emit('peer', payload))
+      .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
       .on('presence', { event: 'sync' }, () => {
         const here = this.channel.presenceState();

@@ -16,7 +16,9 @@ Warehouse meadow loads a starter layout. Reset island returns to the original tr
 
 No files. The Studio saves your draft to the database (`island_edits`, slot `draft`) a moment after each change; the status at the top says Saving…, Saved or Not saved. A copy also stays in this browser as a backup, and on start the Studio opens whichever is newer. Ctrl+S saves at once.
 
-Publish copies the draft to slot `live` (database function `publish_island`, Studio developers only). Everyone can read `live`; nobody else can write either slot. The game does not draw the live island yet: that is the next step.
+Publish copies the draft to slot `live` (database function `publish_island`, Studio developers only). Everyone can read `live`; nobody else can write either slot. The game draws the live island (`loadLiveIsland` in `net.js`, `STUDIO` in `main.js`): the Studio terrain with your land edits is the ground, its trees replace the layout's trees (with your scale and turn), and its objects are drawn from the same models (`world.js`, shared with the Studio). Tall objects block walking; pebbles, lily pads and fish don't. `?classic` shows the old Blender island. Friends see a new publish when they reload the game.
+
+Not in the game yet: the Dusk lights, season tints and the see-through fade on Studio objects.
 
 ## Verification
 

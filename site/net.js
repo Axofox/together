@@ -222,3 +222,15 @@ class OfflineWorld extends Emitter {
     return b;
   }
 }
+
+// The island published from Island Studio (table island_edits, slot 'live'), or null: none yet, offline, or ?classic.
+export async function loadLiveIsland() {
+  if (/[?&]classic\b/.test(location.search)) return null;
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/island_edits?slot=eq.live&select=state`, { headers: { apikey: SUPABASE_KEY }, signal: ctl.signal });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return rows[0]?.state ?? null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}

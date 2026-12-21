@@ -1890,16 +1890,24 @@ function speak(text) {
   closeSheet();
 }
 // Keep a rolling conversation in memory. Append only new lines for screen readers.
+function scrollChatToBottom() {
+  const box = $('chat');
+  box.scrollTop = box.scrollHeight;
+}
+// The log shrinks when typing ends and changes size when the dock reappears.
+new ResizeObserver(scrollChatToBottom).observe($('chat'));
+$('sayForm').addEventListener('focusin', scrollChatToBottom);
+$('sayForm').addEventListener('focusout', scrollChatToBottom);
+
 function chatLine(name, text, mine = false) {
   const box = $('chat'), row = document.createElement('div'), label = document.createElement('b');
-  const atEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 12;
   label.textContent = name + ': ';
   row.append(label, text);
   if (mine) row.className = 'mine';
   box.hidden = false;
   box.append(row);
   if (box.childElementCount > 40) box.firstElementChild.remove();
-  if (mine || atEnd) box.scrollTop = box.scrollHeight;
+  scrollChatToBottom();
 }
 function closeSheet() {
   $('actSheet').hidden = true;

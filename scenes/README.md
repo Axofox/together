@@ -5,6 +5,7 @@ Blender scripts. Run from the repo root (`pip install --break-system-packages bp
 | Script | Does |
 |---|---|
 | `export_game_assets.py` | Exports the villagers and copies every model in `assets/` into `site/assets/` (glTF JSON). |
+| `../tools/first_house.py` | Home level 1, the teapot cottage: writes `site/assets/buildings/hut.json` (no Blender needed). |
 | `characters_test.py` | Villager lineup render. |
 | `../tools/blender_export_island.py` | Run inside Tina's Blender: exports the island mesh and grown trees as JSON. |
 | `../tools/island_from_blender.py` | Island layout (coast, start spot, scattered trees) from that export. |

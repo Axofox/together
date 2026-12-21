@@ -3701,12 +3701,13 @@ async function roadsTest() {
   const y0 = Math.min(...ys), west = Math.min(...xs), east = Math.max(...xs);
   player.x = west; player.y = y0; player.yS = null; player.place();
   player.walkTo(east - 4, y0);
+  // sample only while walking; on the road = inside the road surface (it may lie flush with the terrain)
   let onRoad = 0, maxGap = 0, above = 0, samples = 0;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 40 && player.target; i++) {
     await run(0.2);
     const s = ROADS.at(player.x, player.y), t = terrainGroundAt(player.x, player.y);
     samples++;
-    if (s > t) { onRoad++; maxGap = Math.max(maxGap, Math.abs(player.obj.position.y - s)); above = Math.max(above, s - t); }
+    if (s > -Infinity) { onRoad++; maxGap = Math.max(maxGap, Math.abs(player.obj.position.y - Math.max(s, t))); above = Math.max(above, s - t); }
   }
   // the biggest roadside boulder: it must block, and walking at it must stop before it
   const rk = ROADS.rocks.reduce((a, b) => (b[2] > a[2] ? b : a));

@@ -38,7 +38,7 @@ test.skip('inside: the villager walks through the door into the tavern', async (
   expect(errors).toEqual([]);
 });
 
-test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
+test('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
   test.setTimeout(600_000);                       // fast-forwards about 150 game seconds
   const { text, errors } = await openGame(page, 'play', 'PLAY');
   const steps = JSON.parse(text.slice('PLAY '.length));
@@ -57,11 +57,35 @@ test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('home: a hut you build is still there after a reload', async ({ page }) => {
+  test.setTimeout(400_000);
+  const live = require('./fixtures-live-island.json');          // on a published Studio island, like the real game
+  const home = async () => {
+    const { text, errors } = await openGame(page, 'reload', 'RELOAD', live);
+    expect(errors).toEqual([]);
+    return JSON.parse(text.slice('RELOAD '.length));
+  };
+  const built = await home();
+  expect(built.saved, 'starts without a hut').toBe(0);
+  expect(built.plots, 'Willow Lane has its plots').toBe(8);
+  expect(built.path, 'you can walk there from the start').toBe(true);
+  const back = await home();                                    // the same browser opens the game again
+  expect(back.saved).toBe(1);
+  expect([back.x, back.y], 'the same place').toEqual([built.x, built.y]);
+  for (const h of [built, back]) {
+    expect(h.drawn, 'the hut stands there, finished').toBe(true);
+    expect(h.mine, 'tap it to manage it').toBe(true);
+    expect(h.solid, 'its walls block').toBe(true);
+    expect(h.gap, 'the ground under it is level').toBeLessThan(0.1);
+    expect(h.free, 'its plot is taken').toBe(7);
+  }
+});
+
 test('upgrades: a home grows from hut to manor on its plot, each step charged once', async ({ page }) => {
   test.setTimeout(400_000);
   const { text, errors } = await openGame(page, 'upgrade', 'UPGRADE');
   const steps = JSON.parse(text.slice('UPGRADE '.length)), at = (what) => steps.find((s) => s.what === what);
-  // start: 240 coins, 69 wood; every upgrade button is tapped twice
+  // right after building: 210 coins, 59 wood; every upgrade button is tapped twice
   expect(at('too early'), 'no upgrade while the hut goes up').toMatchObject({ level: 1, coins: 210, wood: 59 });
   expect(at('hut')).toMatchObject({ level: 1, model: 'hut', coins: 210, wood: 59 });
   expect(at('upgrading'), 'paid, the hut stands in scaffolding').toMatchObject({ level: 1, scaffold: true, coins: 150, wood: 39 });
@@ -131,13 +155,13 @@ test.skip('ground: buildings, props and trees stand on the ground, nothing float
   expect(errors).toEqual([]);
 });
 
-test.skip('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
+test('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   expect(text).toMatch(/^SHOP open true /);
   expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);
   const tools = JSON.parse(text.match(/tools (\[[^\]]*\])/)[1]);
   expect(tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
-  expect(text, 'the coin display shows both tools').toMatch(/hud ".*🪓.*🔨.*"$/);
+  expect(text, 'the bag shows both tools as owned').toMatch(/bag ".*AxeOwned.*HammerOwned/);
   expect(errors).toEqual([]);
 });
 

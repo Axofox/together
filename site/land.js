@@ -60,7 +60,7 @@ export function terrain(src,scene){
   }
   update((x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)/2+1,true)
  }
- const river=makeRiver(scene,height)
+ const river=makeRiver(scene,(x,y)=>heightIn(z,x,y))
  function update(x0=0,y0=0,r=1000,colorOnly=false){
   if(!colorOnly)river.refresh(x0,y0,r)
   for(const m of tiles){
@@ -77,8 +77,24 @@ export function terrain(src,scene){
    c.needsUpdate=true;if(!colorOnly){m.visible=high>-.31;p.needsUpdate=true;g.computeBoundingSphere()}
   }
  }
- function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];update()}
- function height(x,y){
+ function restore(data){edits=data;raw=null;pads=[];z.set(original);for(let n in edits)z[n]=edits[n][0];update()}
+ // Building sites in the game: areas are [x, y, radius], shape(x, y, height) gives the levelled height.
+ // Calling it again with other areas puts the old ones back first. The Studio itself never uses it.
+ let raw=null,pads=[]
+ function level(areas,shape){
+  if(!areas.length&&!pads.length)return
+  raw||=z.slice()
+  const cells=([cx,cy,r],f)=>{
+   for(let y=Math.max(-319,Math.ceil(cy-r));y<=Math.min(319,cy+r);y++)
+   for(let x=Math.max(-383,Math.ceil(cx-r));x<=Math.min(383,cx+r);x++)f(idx(x,y),x,y)
+  }
+  for(const p of pads)cells(p,n=>{z[n]=raw[n]})
+  for(const p of areas)cells(p,(n,x,y)=>{z[n]=shape(x,y,raw[n])})
+  for(const p of [...pads,...areas])update(...p)
+  pads=areas
+ }
+ const height=(x,y)=>heightIn(z,x,y),natural=(x,y)=>heightIn(raw||z,x,y)
+ function heightIn(z,x,y){
   if(Math.abs(x)>=384||Math.abs(y)>=320)return -8
   let a=Math.floor(x),b=Math.floor(y),n=idx(a,b),u=x-a,v=y-b
   return u>v?z[n]*(1-u)+z[n+1]*(u-v)+z[n+W+1]*v:z[n]*(1-v)+z[n+W]*(v-u)+z[n+W+1]*u
@@ -95,5 +111,5 @@ export function terrain(src,scene){
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {river,height,restore,brush,stroke,sample,tiles,colors,N}
+ return {river,height,natural,level,restore,brush,stroke,sample,tiles,colors,N}
 }

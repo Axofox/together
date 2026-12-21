@@ -7,6 +7,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | walking | the villager walks more than 5 m on load |
 | inside | the villager walks through the door to a spot inside the tavern |
 | play loop | chop (stump, carrying wood), deliver (coins up), drink (coins down), build on a plot, remove your hut (coins back) |
+| home | build a hut on Willow Lane on a published Studio island, reload the game: it is still there, yours, solid and on level ground |
+| upgrades | a home goes from hut to cottage to manor on the same plot, each step charged once, refused when wood is short, removing pays half back |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | friends | three simulated friends show up |
 | water | picking flowers never steps into a stream |
@@ -18,7 +20,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | water | feet on the banks, deep water blocks, fish swim |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
 
-Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.
+Paused since 2026-12-20 (village meshes off, island from Blender): inside, water, bridge, long walk, ground. They come back with the new buildings.
 
 The last five cover things that broke before (see the Fix lines in `roadmap.md`).
 

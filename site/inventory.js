@@ -149,6 +149,20 @@ export async function collection(){
    const info=data.materials[key]||{},lit=/Glass|Glow|Fire/.test(key),textured=!!info.image
    let m=materials[key]??=new T.MeshStandardMaterial({map:textures[info.image]||null,color:p.c.length?'#ffffff':info.color||'#ffffff',vertexColors:!!p.c.length,side:T.DoubleSide,flatShading:true,roughness:.78,emissive:lit?0xffab3d:0,emissiveIntensity:lit?1.45:0})
    let child=new T.Mesh(geo(p),m)
+   // R_Dirt stores coverage and rut masks in R and G, not display RGB.
+   if(key==='R_Dirt'){
+    const g=child.geometry, colors=g.attributes.color, pos=g.attributes.position
+    const verge=new T.Color('#8f8f58'),dark=new T.Color('#977049'),light=new T.Color('#b48c60'),rut=new T.Color('#765537'),tone=new T.Color()
+    for(let i=0;i<colors.count;i++){
+     const x=pos.getX(i),z=pos.getZ(i)
+     const variation=.5+.24*Math.sin(x*5+z*2)+.18*Math.cos(z*7-x)
+     tone.copy(dark).lerp(light,variation).lerp(rut,.65*colors.getY(i)).lerp(verge,1-colors.getX(i))
+     colors.setXYZ(i,tone.r,tone.g,tone.b)
+    }
+    painted.detail(child,'stone')
+    const {position,uv}=child.geometry.attributes
+    for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/4,position.getZ(i)/4)
+   }
    if(key.startsWith('T_')&&!lit)painted.detail(child,/Wood/.test(key)?'wood':/Stone/.test(key)?'stone':'plaster')
    if(lit&&type==='Kit lamp post'){
     const marker=new T.Object3D();child.geometry.boundingBox.getCenter(marker.position);marker.userData.bulb=true;group.add(marker)

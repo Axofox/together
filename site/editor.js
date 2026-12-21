@@ -29,7 +29,7 @@ water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
 const loader=new GLTFLoader(),[depot,villager]=await Promise.all(['depot.glb','assets/characters/villager_1.json'].map(async path=>(await loader.loadAsync(window.studioAssets?.[path]||path)).scene))
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
-const key='together.island.studio.2',props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
+const key='together.island.studio.2',props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 const finishes={Plaster:'#fff4dc',Stone:'#a39d94',Timber:'#945732',Terracotta:'#cf6040',Brass:'#dda641',Glass:'#81d6de'}
 let state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]},sel=[],past=[],future=[],walking=false,mode='Explore',tool='Raise',radius=9,strength=1,paint='Grass',choice='Warehouse',species=treeNames[0],shape='Box',snap=false,density=5,boxMode=false,brush='Single',multi=false,dirty=false
@@ -49,15 +49,7 @@ function template(type){
  if(library.has(type)){g=library.model(type,painted);templates.set(type,g);return g}
  if(type==='Warehouse')g=depot
  else if(utilities.includes(type)||type in lights||rocks.slice(2).includes(type))furnish(type,put,block)
- else if(type==='Cottage'){
-  block(4,2.8,3,0,1.4,0,'#ffefd2');block(1,2,.15,0,1,1.5,wood)
-  for(let i of [-1,1]){
-   block(1,.9,.16,i*1.25,1.55,1.5,'#ffcd68')
-   block(4.6,.24,2.45,0,3.38,i*.91,'#b65138').rotation.x=i*.66
-   block(.18,2.8,3.12,i*1.94,1.4,0,wood)
-  }
-  block(3.95,1.2,1.7,0,3,0,'#ffe2ba')
- }else if(type==='Bench'||type==='Fence'){
+ else if(type==='Bench'||type==='Fence'){
   for(let i of [-1,1])block(.14,type==='Bench'?.55:1.35,.2,i*.81,type==='Bench'?.275:.675,0,wood)
   if(type==='Bench')block(2,.14,.56,0,.57,0,trim)
   else for(let h of [.46,1.06])block(2,.16,.12,0,h,.1,trim)
@@ -255,7 +247,7 @@ function preview(name){
 const labelName=n=>n.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
 function inventory(){
  const saved=state.groups.map((_,i)=>'Set '+(i+1))
- const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post'],Utilities:[...utilities,'Bench','Fence','Crate','Barrel'],Buildings:[...catalog.Buildings,'Cottage','Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
+ const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post'],Utilities:[...utilities,'Bench','Fence','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
  const search=el('input');search.type='search';search.placeholder='Search the inventory';search.value=query
  const categories=el('div');categories.className='categories'
  for(let k in all)btn(k,()=>{category=k;query='';inventoryScroll=0;ui()},!query&&category===k,categories)
@@ -484,7 +476,6 @@ function pass(x,y){
   let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale
   if(o.type==='Footbridge'||catalog.Paths.includes(o.type)||catalog['Road kit'].includes(o.type)||catalog.Pond.includes(o.type))return false
   if(o.type==='Warehouse')return Math.abs(u)<3.15&&Math.abs(v)<4.15&&(Math.abs(u)>2.58||v>3.6||v< -3.55&&Math.abs(u)>1)
-  if(o.type==='Cottage')return Math.abs(u)<2.1&&Math.abs(v)<1.6
   if(shapes.includes(o.type))return Math.abs(u)<(o.axes?.[0]||1)*.5&&Math.abs(v)<(o.axes?.[2]||1)*.5
   return Math.hypot(u,v)<(o.type==='Boulder'?1.2:.49)
  })
@@ -500,7 +491,7 @@ function update(dt){
    if(pass(x,-z)&&Math.abs(h-p.y)<.06+dt*4*.82)p.set(x,h,z)
    villager.rotation.y=Math.atan2(dx,dz)
   }
-  for(let o of state.objects)if(o.type==='Warehouse'||o.type==='Cottage'){
+  for(let o of state.objects)if(o.type==='Warehouse'){
    const m=lookup.get(o.id)
    m.visible=!(Math.abs(p.x-o.x)<4*o.scale&&o.y+p.z<4*o.scale&&o.y+p.z> -9*o.scale)
   }
@@ -530,6 +521,10 @@ $('#save').onclick=()=>{
  link.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
 }
 function validate(s){
+ // Retire the test model without invalidating earlier islands or mixed sets.
+ const keep=o=>o?.type!=='Cottage'
+ s.objects=s.objects.filter(keep)
+ s.groups=s.groups.map(items=>items.filter(keep)).filter(items=>items.length)
  const obj=o=>o&&typeof o.id==='string'&&[...props,...treeNames,...shapes].includes(o.type)&&[o.x,o.y,o.scale,o.rot,o.lean??0,o.z??0,o.pitch??0].every(Number.isFinite)&&o.scale>0&&o.scale<=2&&(!o.axes||Array.isArray(o.axes)&&o.axes.length===3&&o.axes.every(Number.isFinite))&&(!o.tint||/^#[0-9a-f]{6}$/i.test(o.tint))
  if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))))throw Error('Invalid island')
  return s

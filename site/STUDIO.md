@@ -1,10 +1,10 @@
-﻿# Together • Island Studio
+# Together • Island Studio
 
 Open Island Studio.html directly in a modern WebGL 2 browser. It contains the original island, tree kit, a villager and the new depot. It makes no network requests. Keep a JSON export of edits before moving the HTML file or clearing storage.
 
 ## Source build
 
-This is a working copy of the Together site from the downloaded main archive. Run python -m http.server 8742 --bind 127.0.0.1 inside site, then visit http://127.0.0.1:8742/?edit for the studio. The plain root runs the original game with its existing network configuration. Only the studio is offline. The editor runs separately from the live game. Its local JSON does not change player saves, the upstream Blender mesh or the server.
+This is a working copy of the Together site from the downloaded main archive. Run python -m http.server 8742 --bind 127.0.0.1 inside site, then visit http://127.0.0.1:8742/?edit for the studio. The plain root runs the original game with its existing network configuration. The hosted studio requires a confirmed Supabase Auth account listed in public.studio_developers. It checks access at login and periodically. Drafts remain local. The standalone HTML is an offline sandbox without server access. The editor runs separately from the live game. Its local JSON does not change player saves, the upstream Blender mesh or the server.
 
 Use the menu at top left to collapse controls. Explore pans by dragging, orbits on right drag, zooms with the wheel and moves via WASD plus R/F. Two fingers orbit and pinch. Click the minimap on wide screens to jump. Whole island frames the coast. Start returns to the freight yard.
 
@@ -18,5 +18,5 @@ Run /?edit&demo=editor and /?edit&demo=land on the source server. The first chec
 
 ## Scope
 
-Standalone creator preview. Walk uses local slope and footprint checks, not the live game navigation mesh. The original island has no roads or lake tiles in its layout. The studio does not update the game road and water systems. Trees use instance tint. Surface and shape colours are previews. No account privileges are granted by the URL. Do not use a query parameter for access control. Live publication, server-enforced player plots and resource payments are separate work.
+Standalone creator preview. Walk uses local slope and footprint checks, not the live game navigation mesh. The original island has no roads or lake tiles in its layout. The studio does not update the game road and water systems. Trees use instance tint. Surface and shape colours are previews. The login gates the hosted interface. Client assets are public. No account privileges are granted by the URL. Do not use a query parameter for access control. Live publication, server-enforced player plots and resource payments are separate work.
 

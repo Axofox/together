@@ -57,6 +57,24 @@ test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('upgrades: a home grows from hut to manor on its plot, each step charged once', async ({ page }) => {
+  test.setTimeout(400_000);
+  const { text, errors } = await openGame(page, 'upgrade', 'UPGRADE');
+  const steps = JSON.parse(text.slice('UPGRADE '.length)), at = (what) => steps.find((s) => s.what === what);
+  // start: 240 coins, 69 wood; every upgrade button is tapped twice
+  expect(at('too early'), 'no upgrade while the hut goes up').toMatchObject({ level: 1, coins: 210, wood: 59 });
+  expect(at('hut')).toMatchObject({ level: 1, model: 'hut', coins: 210, wood: 59 });
+  expect(at('upgrading'), 'paid, the hut stands in scaffolding').toMatchObject({ level: 1, scaffold: true, coins: 150, wood: 39 });
+  expect(at('cottage')).toMatchObject({ level: 2, model: 'home_2', scaffold: false, coins: 150, wood: 39, homes: 1 });
+  expect(at('short of wood').button).toBe('Need 1 more wood');
+  expect(at('refused')).toMatchObject({ level: 2, scaffold: false, coins: 150, wood: 39 });
+  expect(at('manor')).toMatchObject({ level: 3, model: 'home_3', scaffold: false, coins: 0, wood: 0, homes: 1 });
+  expect(at('manor').at, 'same plot').toEqual(at('hut').at);
+  expect(at('top level').button, 'nothing left to buy').toBeNull();
+  expect(at('removed'), 'half of all coins back').toMatchObject({ homes: 0, coins: 120 });
+  expect(errors).toEqual([]);
+});
+
 test('beach: you walk down to the waterline, never into the sea', async ({ page }) => {
   const { text, errors } = await openGame(page, 'sea', 'DEMO');
   const ground = parseFloat(text.match(/ground (-?[\d.]+)/)[1]);

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, HOMES } from './net.js';
 import { studioWorld } from './world.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
@@ -967,6 +967,16 @@ function findCamp() {
 // ---------------------------------------------------------------- build
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
+// a home's model and footprint per level (sizes from style/KIT_V5.md); prices and times are HOMES in net.js
+const HOME_MODEL = {
+  1: { asset: 'hut', fp: HUT_FP },
+  2: { asset: 'home_2', fp: [-2.5, -2, 2.5, 2] },
+  3: { asset: 'home_3', fp: [-3, -2.5, 3, 2.5] },
+};
+function homeSite(b) {                    // while the builders work on an upgrade, the old house still stands
+  const level = b.level > 1 && b.doneAt > Date.now() ? b.level - 1 : b.level, { asset, fp } = HOME_MODEL[level];
+  return Object.assign(makeSite(asset, b.x, b.y, b.yaw, fp, 1.2, 0.02), { id: b.id, homeLevel: level });
+}
 const CAMP = findCamp();
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
@@ -1008,7 +1018,7 @@ const SQUARE = { site: null };
   }
   SITES.push(sq);
   SQUARE.site = sq;
-  for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
+  for (const b of WORLD.buildings) homeSite(b);   // huts players built
 })();
 // ---------------------------------------------------------------- water (water kit v5, style/STYLE.md, Water)
 // Lakes live on grid corners (L.lakeCorners: [i, j], the point i*4, j*4), rivers on cells (L.riverCells: [i, j]);
@@ -1102,7 +1112,7 @@ function placeholderModel(kind, name, P) {
   if (kind === 'buildings') {
     root.userData = { walls: P.walls, footprint: P.footprint, door: P.door, smoke: P.smoke };
     for (const [x1, y1, x2, y2] of JSON.parse(P.walls || '[]')) {   // a clay wall along each wall line, no roof
-      const z0 = Math.min(0, P.min[2]), h = 2.6 - z0;          // down into the ground like the old footing
+      const z0 = Math.min(0, P.min[2]), h = (P.wallHeight || 2.6) - z0;          // down into the ground like the old footing
       const L = Math.hypot(x2 - x1, y2 - y1), wall = clayBox(L + 0.3, h, 0.3);
       wall.position.set((x1 + x2) / 2, z0 + h / 2, -(y1 + y2) / 2);
       wall.rotation.y = Math.atan2(y2 - y1, x2 - x1);
@@ -1614,7 +1624,9 @@ async function placeBuilding(st) {
   const b = { obj: o, fp, roof: o.getObjectByName('roof'), floorY: o.position.y + 0.06 };
   if (data.smoke) { const [sx, sy, sz] = JSON.parse(data.smoke); smokers.push({ obj: o, at: new THREE.Vector3(sx, sz + 0.15, -sy), t: Math.random(), puffs: [] }); }
   buildings.push(b);
+  const lit = campLights.length;
   addGlowLights(o);
+  b.lights = campLights.slice(lit);
   return b;
 }
 async function placeProp(asset, x, y, yaw, onFloorOf = null, blockR = null, atY = null) {
@@ -1953,6 +1965,7 @@ function showHelp() {
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
     `The workshop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared storehouse. Pick a flat spot away from roads, streams and other buildings.`,
+    `Tap your own home to upgrade it: ${[2, 3].map(n => `${HOMES[n].name.toLowerCase()} ${HOMES[n].coins} coins and ${HOMES[n].wood} wood`).join(', ')}.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     'Tap a friend with empty hands to wave hello.',
@@ -2314,14 +2327,51 @@ async function confirmPlacing() {
 // a new hut: level its site, clear the trees, rebuild the ground, raise the building
 async function constructHut(b) {
   if (SITES.some(st => st.id === b.id)) return;
-  const st = makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02);
-  st.id = b.id;
+  const st = homeSite(b);
   buildTerrain();
   clearTreesFor(st);
   instanced.forEach(m => settle(m));
   for (const [id, m] of stumps) { const t = treeById.get(id); if (t) m.position.y = groundAt(t.sl.x, t.sl.y) - 0.03; }
-  buildNav();
   await raiseHut(st, b);
+  buildNav();                             // after the walls are up, so paths go around them
+}
+// upgrades: the old house stays in scaffolding until doneAt, then the next level takes its place on the same plot
+const upgrading = new Map();              // building id -> building
+async function syncHome(b) {              // bring the house on the island in line with its saved level
+  const bb = buildings.find(o => o.id === b.id);
+  if (!bb || bb.swapping || b.level === bb.site.homeLevel) return;            // not up yet: raiseHut asks again
+  if (b.doneAt > Date.now()) {
+    if (!bb.scaffold) bb.obj.add(bb.scaffold = scaffold(bb.fp));
+    upgrading.set(b.id, b);
+    return;
+  }
+  bb.swapping = true;
+  try { await loadGLB(`./assets/buildings/${HOME_MODEL[b.level].asset}.json`); }   // loaded first, so there is never an empty plot
+  catch (e) { bb.swapping = false; console.warn('Home model', e); return; }
+  if (!buildings.includes(bb)) return;                                        // removed in the meantime
+  takeDown(bb);
+  await constructHut(b);
+  if (player && blocked(player.x, player.y, heightAt(player.x, player.y).h)) {  // the bigger walls came up around you
+    [player.x, player.y] = freeSpot(player.x, player.y); player.yS = null; player.place();
+  }
+  const mine = b.owner === WORLD.id, name = HOMES[b.level].name.toLowerCase();
+  toast(mine ? `Your ${name} is finished!` : `A ${name} is finished!`);
+  if (mine) { act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }
+  if (hutOpen === b.id) openHut(buildings.find(o => o.id === b.id));
+}
+function scaffold(fp) {                   // poles, rails above door height and a plank deck, in the building's own metres
+  const [x0, y0, x1, y1] = [fp[0] - 0.75, fp[1] - 0.75, fp[2] + 0.75, fp[3] + 0.75], P = [];
+  const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  for (const x of [x0, x1]) for (const y of [y0, cy, y1]) P.push(paint(at(box(0.12, 3.9, 0.12), x, 1.55, -y), C.wood_dark, 0.05));
+  for (const h of [2.35, 3.3]) {
+    for (const y of [y0, y1]) P.push(paint(at(box(w + 0.4, 0.09, 0.09), cx, h, -y), C.wood_dark, 0.05));
+    for (const x of [x0, x1]) P.push(paint(at(box(0.09, 0.09, d + 0.4), x, h, -cy), C.wood_dark, 0.05));
+  }
+  for (const x of [x0 + 0.25, x1 - 0.25]) P.push(paint(at(box(0.5, 0.07, d + 0.3), x, 2.43, -cy), C.plank, 0.08));
+  P.push(paint(at(box(Math.hypot(w, 2.3), 0.08, 0.08), cx, 1.2, -y1, 0, 0, Math.atan2(2.3, w)), C.wood_dark, 0.05));   // brace at the back
+  const m = new THREE.Mesh(mergeGeometries(P), SEE);
+  m.castShadow = m.receiveShadow = true; m.name = 'scaffold';
+  return m;
 }
 async function raiseHut(st, b) {
   const bb = await placeBuilding(st);
@@ -2331,7 +2381,9 @@ async function raiseHut(st, b) {
     bb.obj.userData.what = 'myhut'; bb.obj.userData.hut = bb;
     bb.obj.userData.spot = siteToIsland(st, 0.6, -3.2);
   }
-  const end = b?.doneAt ?? 0;
+  if (!b) return;
+  if (b.level !== st.homeLevel) return syncHome(b);
+  const end = b.doneAt ?? 0;
   if (end > Date.now()) {
     constructing.push({ obj: bb.obj, start: Date.now(), end });
     bb.obj.scale.y = 0.05;
@@ -2418,6 +2470,7 @@ function hookNetwork() {
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
   WORLD.on('building', (b) => constructHut(b).then(refreshPlots));
+  WORLD.on('upgraded', (b) => { syncHome(b); refreshHud(); });
   WORLD.on('unbuilt', (id) => removeHut(id));
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
@@ -2884,7 +2937,7 @@ async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.p
   workshopObj.userData.what = 'workshop';
   workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
-function closeShop() { shopping = false; $('shopSheet').hidden = true; }
+function closeShop() { shopping = false; hutOpen = null; $('shopSheet').hidden = true; }
 // your bag: what you carry and what you've collected
 function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
 function openBag() {
@@ -2911,7 +2964,7 @@ $('bagClose').addEventListener('click', closeBag);
 function openShop() {
   if (!atForge()) return;
   closeSheet(); closePlaces(); closeBag();
-  shopping = true;
+  shopping = true; hutOpen = null;
   renderStock();
   $('shopSheet').hidden = false;
 }
@@ -2964,37 +3017,79 @@ function renderStock() {
   }));
 }
 $('shopClose').addEventListener('click', closeShop);
-// your own hut: remove it (half the coins back)
+// your own home: upgrade it, or remove it (half the coins back)
+let hutOpen = null;                       // id of the home in the panel
 function openHut(bb) {
-  shopping = false;
-  closeSheet(); closePlaces();
-  $('shopTitle').textContent = 'Your hut';
-  const li = document.createElement('li'), b = document.createElement('button');
-  li.append('Remove this hut? You get 15 coins back.');
-  b.textContent = 'Remove';
-  b.addEventListener('click', async () => {
-    if (b.textContent === 'Remove') { b.textContent = 'Yes, remove'; return; }
-    const coins = await WORLD.removeBuilding(bb.id);
+  closeShop(); closeSheet(); closePlaces(); closeBag();
+  const b = WORLD.buildings.find(o => o.id === bb.id);
+  if (!b) return;
+  hutOpen = b.id;
+  const now = HOMES[bb.site.homeLevel], next = HOMES[b.level + 1], busy = b.doneAt - Date.now();
+  $('shopTitle').textContent = `Your ${now.name.toLowerCase()} · level ${bb.site.homeLevel} of ${Object.keys(HOMES).length}`;
+  const row = (title, text, button) => {
+    const li = document.createElement('li'), info = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
+    info.style.cssText = 'flex:1;min-width:120px';
+    detail.style.cssText = 'display:block;color:#705d48;margin-top:3px';
+    name.textContent = title; detail.textContent = text;
+    info.append(name, detail); li.append(info);
+    if (button) li.append(button);
+    return li;
+  };
+  const rows = [];
+  if (busy > 0) {
+    const s = Math.ceil(busy / 1000);
+    rows.push(row(`${HOMES[b.level].name} under construction`, `Ready in about ${s > 90 ? Math.ceil(s / 60) + ' minutes' : s + ' seconds'}. You can walk away, it finishes by itself.`));
+  } else if (next) {
+    const up = document.createElement('button');
+    const coins = next.coins - WORLD.me.coins, wood = next.wood - WORLD.village.wood;
+    up.textContent = coins > 0 ? `Need ${coins} more coins` : wood > 0 ? `Need ${wood} more wood` : 'Upgrade';
+    up.disabled = coins > 0 || wood > 0;
+    if (up.disabled) up.style.background = '#e3d6c1';
+    up.dataset.upgrade = '';
+    up.addEventListener('click', async () => {
+      up.disabled = true;
+      try {
+        await WORLD.upgrade(b.id, b.level + 1);
+        closeShop();
+        toast(`The builders are on it. Your ${next.name.toLowerCase()} is ready in ${next.buildMs / 60000} min.`);
+      } catch (e) {
+        toast(e.message);
+        if (hutOpen === b.id) openHut(bb);
+      }
+      refreshHud();
+    });
+    rows.push(row(`Upgrade to a ${next.name.toLowerCase()}`, `${next.coins} coins from you, ${next.wood} wood from the storehouse, ${next.buildMs / 60000} min`, up));
+  } else rows.push(row('Top level', 'Your home can\'t get any grander.'));
+  const rm = document.createElement('button');
+  rm.dataset.remove = '';
+  rm.textContent = 'Remove';
+  rm.addEventListener('click', async () => {
+    if (rm.textContent === 'Remove') { rm.textContent = 'Yes, remove'; return; }
+    const coins = await WORLD.removeBuilding(b.id);
     closeShop();
     if (coins == null) return toast('That didn\'t go through. Try again.');
-    removeHut(bb.id);
-    toast('Your hut is gone. +15 coins.');
+    removeHut(b.id);
+    toast(`Your home is gone. +${HOMES[b.level].back} coins.`);
     refreshHud();
   });
-  li.append(b);
-  $('shopList').replaceChildren(li);
+  rows.push(row('Remove this home', `You get ${HOMES[b.level].back} coins back`, rm));
+  $('shopList').replaceChildren(...rows);
   $('shopSheet').hidden = false;
 }
-function removeHut(id) {
-  const i = buildings.findIndex(b => b.id === id);
-  if (i < 0) return;
-  const bb = buildings[i];
-  scene.remove(bb.obj);
-  buildings.splice(i, 1);
+function takeDown(bb) {                   // the model and everything that came with it
+  scene.remove(bb.obj, ...bb.lights);
+  for (const l of bb.lights) campLights.splice(campLights.indexOf(l), 1);
+  buildings.splice(buildings.indexOf(bb), 1);
   for (let k = smokers.length - 1; k >= 0; k--) if (smokers[k].obj === bb.obj) { smokers[k].puffs.forEach(p => scene.remove(p.m)); smokers.splice(k, 1); }
   bb.obj.traverse(n => { const f = floors.indexOf(n); if (f >= 0) floors.splice(f, 1); });
-  removeObstacles(o => o[3] === 'wall:' + id);
-  const si = SITES.findIndex(st => st.id === id); if (si >= 0) SITES.splice(si, 1);
+  removeObstacles(o => o[3] === 'wall:' + bb.id);
+  const si = SITES.findIndex(st => st.id === bb.id); if (si >= 0) SITES.splice(si, 1);
+}
+function removeHut(id) {
+  upgrading.delete(id);
+  const bb = buildings.find(b => b.id === id);
+  if (!bb) return;
+  takeDown(bb);
   buildNav();
   refreshPlots();
 }
@@ -3302,6 +3397,7 @@ function playTick(dt) {
     c.obj.scale.y = 0.05 + 0.95 * (1 - (1 - k) ** 2);
     if (k >= 1) { c.obj.scale.y = 1; constructing.splice(i, 1); toast('A hut is finished!'); }
   }
+  for (const b of upgrading.values()) if (Date.now() >= b.doneAt) { upgrading.delete(b.id); syncHome(b); }
   if (!player || !WORLD.me) return;
   if (task && !player.acting && !player.target && !player.path?.length) {
     const d = Math.hypot(player.x - task.at[0], player.y - task.at[1]);
@@ -3721,6 +3817,7 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=upgrade/.test(location.search)) { upgradeTest(); return; }
   if (/demo=marker/.test(location.search)) {               // test: the step marker over the nearest tree
     goalT = 0; await run(0.2);
     const g = goalCache, y = groundAt(g[0], g[1]);
@@ -4043,9 +4140,38 @@ async function playTest() {
   await run(25);
   const mine = buildings.find(b => b.obj.userData.what === 'myhut');
   const before = buildings.length;
-  if (mine) { openHut(mine); const btn = $('shopList').querySelector('button'); btn.click(); btn.click(); await new Promise(r => setTimeout(r, 300)); }
+  if (mine) { openHut(mine); const btn = $('shopList').querySelector('[data-remove]'); btn.click(); btn.click(); await new Promise(r => setTimeout(r, 300)); }
   say(`remove: mine ${!!mine}, buildings ${before} -> ${buildings.length}, coins ${WORLD.me.coins}`);
   console.log('PLAY ' + JSON.stringify(log));
+}
+async function upgradeTest() {             // a home from the first to the last level, then removed; solo only, it changes coins
+  if (WORLD.online) return;
+  const steps = [], wait = () => new Promise(r => setTimeout(r, 50));
+  let spot = null;                        // straight onto free ground: this test is about upgrades, not plots
+  for (let r = 14; r < 90 && !spot; r += 4) for (let k = 0; k < 24 && !spot; k++) {
+    const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
+    if (!siteProblem(x, y, 0.3)) spot = [x, y];
+  }
+  WORLD.me.coins = 240; WORLD.village.wood = 69;
+  const b = await WORLD.build('hut', ...spot, 0.3);
+  await constructHut(b);
+  const house = () => buildings.find(o => o.id === b.id);
+  const note = (what) => steps.push({ what, level: house()?.site.homeLevel ?? 0, model: house()?.obj.userData.placed ?? null, scaffold: !!house()?.scaffold,
+    coins: WORLD.me.coins, wood: WORLD.village.wood, homes: buildings.filter(o => o.id === b.id).length, at: house() ? [house().obj.position.x, house().obj.position.z] : null });
+  const tapUpgrade = async () => { openHut(house()); const t = $('shopList').querySelector('[data-upgrade]'); t?.click(); t?.click(); await wait(); return t?.textContent; };
+  const finish = async () => { b.doneAt = Date.now() - 1; for (const c of constructing) c.end = b.doneAt; await run(0.5); await wait(); };
+  await tapUpgrade(); note('too early');
+  await finish(); note('hut');
+  await tapUpgrade(); note('upgrading');
+  await finish(); note('cottage');
+  steps.push({ what: 'short of wood', button: await tapUpgrade() }); note('refused');
+  WORLD.village.wood = 40;
+  await tapUpgrade(); await finish(); note('manor');
+  steps.push({ what: 'top level', button: await tapUpgrade() ?? null });
+  const at = house().obj.position;
+  controls.target.copy(at); camera.position.set(at.x + 10, at.y + 8, at.z + 12); controls.update();
+  const rm = $('shopList').querySelector('[data-remove]'); rm.click(); rm.click(); await wait(); note('removed');
+  console.log('UPGRADE ' + JSON.stringify(steps));
 }
 async function friendsTest() {
   const T = tavernB?.obj;                  // near the tavern, or near you while the village is off

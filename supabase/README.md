@@ -11,10 +11,11 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261218135503_remove_building.sql` | `remove_building`: remove your own hut, 15 coins back |
 | `20261221140000_studio_developers.sql` | Island Studio sign-in: who may open the Studio (was made by hand, now recorded) |
 | `20261221141000_island_edits.sql` | Studio edits in the database: `draft` (saved as you work), `live` (after Publish, everyone reads it), `publish_island` |
+| `20261221235000_home_upgrades.sql` | Home levels 1 to 3 on `buildings`, `upgrade_building`, `remove_building` pays back half of all levels. **Not applied to the live database yet** (waiting for Tina's yes) |
 
 ## Changing the database
 1. Write the change as a new file `migrations/<yyyymmddhhmmss>_<name>.sql`.
 2. Apply it with the Supabase `apply_migration` tool, using the same name.
 3. Commit the file in the same pull request as the game change that needs it.
 
-Never change the live database without a migration file. Checked on 2026-12-19: these files match the live database exactly.
+Never change the live database without a migration file. Checked on 2026-12-19: these files match the live database exactly (except files marked not applied above).

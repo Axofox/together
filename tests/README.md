@@ -7,6 +7,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | walking | the villager walks more than 5 m on load |
 | inside | the villager walks through the door to a spot inside the tavern |
 | play loop | chop (stump, carrying wood), deliver (coins up), drink (coins down), build on a plot, remove your hut (coins back) |
+| upgrades | a home goes from hut to cottage to manor on the same plot, each step charged once, refused when wood is short, removing pays half back |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | friends | three simulated friends show up |
 | water | picking flowers never steps into a stream |

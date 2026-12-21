@@ -38,15 +38,13 @@ Build → work → earn → spend → hang out → build more.
 - **Proposal:** A job is a timer at a workplace. You walk there, pick a shift length, your character plays the job animation (or you log off), and you get paid at the end.
 - **Proposal:** Pay is coins per hour of shift. Shift lengths: 15 min, 1 h, 4 h, 8 h.
 
-**Proposal: job ladder by house level**
+**Proposal: job ladder by house level** (3 levels since 2026-12-21; the old five steps are merged)
 
 | House level | Example jobs |
 |---|---|
 | 1 Hut | woodcutter, stone breaker, berry picker, farmhand, water carrier, pig herder, sweeper |
-| 2 Cottage | fisher, miller's helper, baker's helper, tavern server, stable hand, rope maker |
-| 3 Timber house | carpenter, mason, blacksmith, weaver, brewer, cook, guard |
-| 4 Stone house | tailor, jeweller, scribe, merchant, master builder, tavern keeper |
-| 5 Manor | banker, mayor, castle steward, guild master |
+| 2 Cottage | fisher, miller's helper, baker's helper, tavern server, stable hand, rope maker, carpenter, mason, blacksmith, weaver, brewer, cook, guard |
+| 3 Manor | tailor, jeweller, scribe, merchant, master builder, tavern keeper, banker, mayor, castle steward, guild master |
 
 ## Gathering and building
 
@@ -73,7 +71,9 @@ Build → work → earn → spend → hang out → build more.
 ## Houses
 
 - **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
-- **Proposal:** 5 house levels: Hut, Cottage, Timber house, Stone house, Manor. Each upgrade costs coins plus materials.
+- **Decided (2026-12-21):** 3 house levels, the last one a manor. You upgrade on the same plot.
+- **Proposal:** The levels are called Hut, Cottage and Manor. Each upgrade costs coins from you plus wood from the shared storehouse.
+- **Proposal:** During an upgrade the old house stays in scaffolding and you can still go inside. When the time is up, the new house takes its place, also while you are away.
 
 ## Numbers in the game now (Proposal, easy to change)
 
@@ -84,6 +84,9 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - **Deliver to the storehouse:** +5 coins for you, +1 wood in the shared storehouse.
 - **A drink at the tavern:** 2 coins.
 - **Build a hut:** 30 coins from you and 10 wood from the shared storehouse. It goes up in about 20 seconds, on a levelled site, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
+- **Upgrade to a cottage (guess):** 60 coins from you, 20 wood from the storehouse, 1 minute.
+- **Upgrade to a manor (guess):** 150 coins from you, 40 wood from the storehouse, 3 minutes. From nothing to a manor is 240 coins and 70 wood: about 70 trees alone, fewer when friends bring wood too.
+- **Remove your home (guess for levels 2 and 3):** half of all the coins back: 15 for a hut, 45 for a cottage, 120 for a manor.
 
 ## Your villager (Decided, live in the game)
 
@@ -128,7 +131,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 
 ## Workshop, tools, your hut, chat (Decided)
 - The workshop (an open shed across from the storehouse) sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a hut). Bought once, kept forever (database: players.tools, function buy_tool).
-- Tap your own hut to remove it: you get 15 coins back (function remove_building). Friends see it disappear.
+- Tap your own hut to upgrade it (function upgrade_building) or remove it: you get 15 coins back for a hut (function remove_building). Friends see it disappear.
 - Chat: messages show in a small box for 25 s; tap the box to see the last 30 and write. Not saved.
 
 ## Proposal

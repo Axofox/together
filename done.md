@@ -116,3 +116,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 
 ## Island from Blender (2026-12-20)
 - [x] Game shows only the villagers on Tina's Blender island (volcano, lake, river) with her kit trees scattered over the grass; village meshes switched off, code kept
+
+## Building homes again (2026-12-21)
+- [x] Willow Lane is back on the current island: a road kit street with 8 building plots on level ground; huts are saved, drawn after a reload and stand on levelled ground (Studio and Blender island)
+- [x] Play loop and workshop tests back on, new test: a hut is still there after a reload

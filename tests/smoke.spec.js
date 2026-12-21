@@ -38,7 +38,7 @@ test.skip('inside: the villager walks through the door into the tavern', async (
   expect(errors).toEqual([]);
 });
 
-test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
+test('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
   test.setTimeout(600_000);                       // fast-forwards about 150 game seconds
   const { text, errors } = await openGame(page, 'play', 'PLAY');
   const steps = JSON.parse(text.slice('PLAY '.length));
@@ -55,6 +55,30 @@ test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => 
   expect(+after).toBe(+before - 1);
   expect(coins(removed), 'removing gives coins back').toBeGreaterThan(coins(built));
   expect(errors).toEqual([]);
+});
+
+test('home: a hut you build is still there after a reload', async ({ page }) => {
+  test.setTimeout(400_000);
+  const live = require('./fixtures-live-island.json');          // on a published Studio island, like the real game
+  const home = async () => {
+    const { text, errors } = await openGame(page, 'reload', 'RELOAD', live);
+    expect(errors).toEqual([]);
+    return JSON.parse(text.slice('RELOAD '.length));
+  };
+  const built = await home();
+  expect(built.saved, 'starts without a hut').toBe(0);
+  expect(built.plots, 'Willow Lane has its plots').toBe(8);
+  expect(built.path, 'you can walk there from the start').toBe(true);
+  const back = await home();                                    // the same browser opens the game again
+  expect(back.saved).toBe(1);
+  expect([back.x, back.y], 'the same place').toEqual([built.x, built.y]);
+  for (const h of [built, back]) {
+    expect(h.drawn, 'the hut stands there, finished').toBe(true);
+    expect(h.mine, 'tap it to manage it').toBe(true);
+    expect(h.solid, 'its walls block').toBe(true);
+    expect(h.gap, 'the ground under it is level').toBeLessThan(0.1);
+    expect(h.free, 'its plot is taken').toBe(7);
+  }
 });
 
 test('beach: you walk down to the waterline, never into the sea', async ({ page }) => {
@@ -113,7 +137,7 @@ test.skip('ground: buildings, props and trees stand on the ground, nothing float
   expect(errors).toEqual([]);
 });
 
-test.skip('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
+test('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   expect(text).toMatch(/^SHOP open true /);
   expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);

@@ -37,7 +37,7 @@ export async function loadWorld() {
     const [v, c, b] = await withTimeout(Promise.all([
       sb.from('village').select('wood').eq('id', 1).single(),
       sb.from('cut_trees').select('tree,cut_at'),
-      sb.from('buildings').select('id,kind,x,y,yaw,done_at'),
+      sb.from('buildings').select('*'),
     ]), 4000);
     if (v.error || c.error || b.error) throw v.error || c.error || b.error;
     return new OnlineWorld(sb, id, secret, v.data, c.data, b.data);

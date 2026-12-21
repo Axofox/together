@@ -141,8 +141,8 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - The layout lives in `planSites` (`LAYOUT`, square-local metres) so buildings can be moved around later.
 
 ## Willow Lane, the housing district (Decided)
-- New flat land off the coast nearest the village (no trees), joined to the island by a lane.
-- Huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the district; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
+- On the current island (2026-12-21): the first open, level stretch near the start with room for the street and all 8 plots. The game finds it itself, so it can move if that land is reshaped in the Studio; huts already built stay where they are.
+- Huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the street; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
 - "Willow Lane (building plots)" is in Places.
 
 ## Proposal

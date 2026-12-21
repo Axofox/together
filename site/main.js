@@ -254,7 +254,7 @@ if (TERRAIN) {
   }
 }
 function meshHeight(x, y) {
-  if (STUDIO) return STUDIO.height(x, y);
+  if (STUDIO) return STUDIO.land.natural(x, y);                  // before building sites are levelled
   for (const id of MESH_GRID.get(Math.floor(x / MESH_CELL) + ',' + Math.floor(y / MESH_CELL)) || []) {
     const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = TERRAIN.tri[id];
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
@@ -441,6 +441,10 @@ function groundUnder(x, y, r) {
 }
 const DIRT = new THREE.Color('#8f7a55'), DRY_GRASS = new THREE.Color('#a9a862'), LUSH = new THREE.Color('#5f8f3e'), WORN = new THREE.Color('#9c9a63');
 function buildTerrain() {
+  if (STUDIO) {                                              // the Studio terrain is the ground: cut the building sites into it
+    STUDIO.land.level(SITES.map(st => [st.x, st.y, Math.hypot(st.fp[2] - st.fp[0], st.fp[3] - st.fp[1]) / 2 + (st.margin + st.skirt) * 1.42]), (x, y, h) => padAt(x, y, h).h);
+    if (terrainMesh) return;
+  }
   if (terrainMesh) {                                         // rebuilding after a new building site
     scene.remove(terrainMesh);
     terrainMesh.geometry.dispose();
@@ -522,7 +526,8 @@ function buildMeshTerrain() {
   const lava = new Set(TERRAIN.lava || []), LAVA = new THREE.Color('#ff7a2a');
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   TERRAIN.tri.forEach(([p, q, r], t) => {
-    a.set(p[0], p[2], -p[1]); b.set(q[0], q[2], -q[1]); c.set(r[0], r[2], -r[1]);
+    const [hp, hq, hr] = [p, q, r].map(v => (SITES.length ? padAt(...v).h : v[2]));   // building sites are levelled
+    a.set(p[0], hp, -p[1]); b.set(q[0], hq, -q[1]); c.set(r[0], hr, -r[1]);
     const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
     if (n.y < 0) { const s = b.clone(); b.copy(c); c.copy(s); }
     pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
@@ -968,7 +973,35 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
 const CAMP = findCamp();
-DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
+// Willow Lane on Tina's island: the first open, level stretch near the start spot with room for the street and
+// all 8 plots. Looked up in a fixed order, so everyone gets the same street and it only moves when that spot changes.
+// The street lies on the road grid (4 m cells), u points across it and v along it.
+const LANE = [-28, -24, -20, -16, -12, -8, -4, 0, 4, 8, 12, 16, 20, 24, 28];   // street cells, metres along the street
+const PLOT_U = TERRAIN ? 10 : 8.5, PLOT_V = [-21, -7, 7, 21];                  // plots either side of the street
+function findDistrict() {
+  const things = STUDIO ? LIVE.objects.filter(o => !STUDIO.isTree(o)) : [];
+  const clear = (x, y, r) => !things.some(o => Math.hypot(o.x - x, o.y - y) < r)
+    && !(STUDIO && STUDIO.land.river.depth(x, y) > 0.05);
+  const level = (x, y, rx, ry, limit) => {                       // how much the ground varies, or false: too much, or too low
+    let lo = 1e9, hi = -1e9;
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+      const h = naturalAt(x + i * rx, y + j * ry).h;
+      lo = Math.min(lo, h); hi = Math.max(hi, h);
+    }
+    return lo > 1.2 && hi - lo < limit;
+  };
+  for (const limit of [0.6, 1.2, 2]) for (let r = 32; r < 170; r += 4) for (let k = 0; k < 24; k++) for (const [ux, uy] of [[1, 0], [0, 1]]) {
+    const a = k / 24 * Math.PI * 2;
+    const x = Math.floor((CAMP.x + Math.cos(a) * r) / 4) * 4 + 2, y = Math.floor((CAMP.y + Math.sin(a) * r) / 4) * 4 + 2;
+    const at = (u, v) => [x + u * ux - v * uy, y + u * uy + v * ux];
+    const far = ([px, py], d) => Math.hypot(px - CAMP.x, py - CAMP.y) > d;       // the landing and its shops stay free
+    if (LANE.every(v => { const p = at(0, v); return far(p, 20) && level(...p, 2, 2, limit) && clear(...p, 3.5); })
+      && PLOT_V.every(v => [-PLOT_U, PLOT_U].every(u => { const p = at(u, v); return far(p, 24) && level(...p, 3.6, 3.6, limit) && clear(...p, 6); })))
+      return { x, y, ux, uy };
+  }
+  return null;
+}
+DISTRICT = TERRAIN ? findDistrict() : !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
   const cx = coast.reduce((a, p) => a + p[0], 0) / coast.length, cy = coast.reduce((a, p) => a + p[1], 0) / coast.length;
@@ -978,7 +1011,7 @@ DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, 
 hcache.clear();                           // heights near the coast changed
 const STREET = 'Willow Lane';
 const PLOTS = [];                         // marked spots where friends build their huts, along the street
-if (DISTRICT) for (const v of [-21, -7, 7, 21]) for (const u of [-8.5, 8.5]) {
+if (DISTRICT) for (const v of PLOT_V) for (const u of [-PLOT_U, PLOT_U]) {
   const [x, y] = districtXY(u, v), [sx, sy] = districtXY(0, v);
   PLOTS.push({ n: PLOTS.length + 1, x, y, yaw: Math.atan2(sx - x, -(sy - y)) });   // the door faces the street
 }
@@ -1008,8 +1041,13 @@ const SQUARE = { site: null };
   }
   SITES.push(sq);
   SQUARE.site = sq;
-  for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
+for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
+if (DISTRICT && TERRAIN) {                 // the street: road kit tiles, laid by layRoads
+  const cells = LANE.map(v => districtXY(0, v).map(c => Math.floor(c / 4)));
+  if (!/demo=roads/.test(location.search)) L.roadCells = (L.roadCells || []).concat(cells);
+}
+const onStreet = (x, y) => { if (!DISTRICT || !TERRAIN) return false; const [u, v] = districtUV(x, y); return Math.abs(u) < 3 && Math.abs(v) < 31; };
 // ---------------------------------------------------------------- water (water kit v5, style/STYLE.md, Water)
 // Lakes live on grid corners (L.lakeCorners: [i, j], the point i*4, j*4), rivers on cells (L.riverCells: [i, j]);
 // explicit tiles can go in L.waterTiles ({kind, x, y, rot, variant, flip}). Each tile brings its own ground with
@@ -1062,7 +1100,7 @@ if (WATER_PLAN) {
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
 L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4]])   // [x, y, kind, id, Studio scale, Studio turn]           // keep each tree's id (its place in the layout)
-  .filter(([x, y]) => !VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
+  .filter(([x, y]) => (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22) && !onStreet(x, y));  // a clearing for the village, no trees on the street
 buildTrees();
 buildRiverBits();
 buildRocks();
@@ -1781,7 +1819,7 @@ async function buildCamp() {
   await addLanterns();
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
-  for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
+  await raiseSavedHuts();
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
     const [li, gi] = glowFor[name];
@@ -2235,7 +2273,7 @@ function siteProblem(x, y, yaw) {
   let lo = 1e9, hi = -1e9;
   for (const [lx, ly] of [[-3.3, -3], [3.3, -3], [-3.3, 3], [3.3, 3], [0, 0], [0, -3], [0, 3], [-3.3, 0], [3.3, 0]]) {
     const [ix, iy] = siteToIsland(st, lx, ly), n = naturalAt(ix, iy);
-    if (n.sd < 6) return 'Too close to the shore';
+    if (TERRAIN ? n.h < 1 : n.sd < 6) return 'Too close to the shore';   // Tina's island can grow past the old coastline
     if (n.mh > 0.6) return 'Too steep on the mountain';
     lo = Math.min(lo, n.h); hi = Math.max(hi, n.h);
   }
@@ -2257,7 +2295,7 @@ async function startPlacing() {
   g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
   scene.add(g);
   const near = freePlotNear(player.x, player.y);
-  if (!near) { scene.remove(g); return toast('All plots are taken for now.'); }
+  if (!near) { scene.remove(g); return toast(PLOTS.length ? 'All plots are taken for now.' : 'There is no level ground for building plots yet.'); }
   if (Math.hypot(near.x - player.x, near.y - player.y) > 45) { scene.remove(g); return toast(`Huts go on the plots in ${STREET}. Go there from Places, then tap Build.`); }
   placing = { ghost: g, yaw: near.yaw };
   movePlacement(near.x, near.y);
@@ -2267,7 +2305,7 @@ async function startPlacing() {
   $('turnBtn').hidden = true;
   toast('Tap a free plot to pick it.', 2500);
 }
-function plotTaken(p) { return SITES.some(st => st.id && Math.hypot(st.x - p.x, st.y - p.y) < 3); }
+function plotTaken(p) { return SITES.some(st => st.id && Math.hypot(st.x - p.x, st.y - p.y) < 9.5); }   // a hut on it, or an older hut too close (siteProblem)
 function freePlotNear(x, y) {
   let best = null, bd = 1e9;
   for (const p of PLOTS) if (!plotTaken(p)) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
@@ -2316,12 +2354,21 @@ async function constructHut(b) {
   if (SITES.some(st => st.id === b.id)) return;
   const st = makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02);
   st.id = b.id;
-  buildTerrain();
   clearTreesFor(st);
+  reground();
+  await raiseHut(st, b);
+  buildNav();                              // with the new walls
+}
+function reground() {                      // the building sites changed: level the ground again and put everything back on it
+  buildTerrain();
   instanced.forEach(m => settle(m));
   for (const [id, m] of stumps) { const t = treeById.get(id); if (t) m.position.y = groundAt(t.sl.x, t.sl.y) - 0.03; }
-  buildNav();
-  await raiseHut(st, b);
+}
+async function raiseSavedHuts() {          // huts players built earlier (their sites are levelled in the first terrain)
+  for (const st of SITES.filter(s => s.id)) {
+    clearTreesFor(st);
+    await raiseHut(st, WORLD.buildings.find(b => b.id === st.id));
+  }
 }
 async function raiseHut(st, b) {
   const bb = await placeBuilding(st);
@@ -2738,6 +2785,12 @@ function signpost(x, y, yaw, text, w, h, postH) {
   return g;
 }
 function buildDistrict() {
+  if (!DISTRICT) return;
+  if (TERRAIN) {                                                               // the street is road kit tiles (layRoads); the sign stands at the end you arrive at
+    const end = [-31, 31].map(v => districtXY(-2.6, v)).sort((a, b) => Math.hypot(a[0] - CAMP.x, a[1] - CAMP.y) - Math.hypot(b[0] - CAMP.x, b[1] - CAMP.y))[0];
+    signpost(...end, faceToward(CAMP.x - end[0], CAMP.y - end[1]), STREET, 2.0, 0.5, 2.3);
+    return buildPlotMarks();
+  }
   const pts = []; for (let v = -29; v <= 29; v += 2) pts.push(districtXY(0, v));
   ribbon(pts, 3.4, C.path, 0.07);                                              // the street
   const link = []; for (let u = -44; u <= 0; u += 2) link.push(districtXY(u, 0));
@@ -2745,6 +2798,9 @@ function buildDistrict() {
   const [sx, sy] = districtXY(-3, -2.6);
   const toward = districtXY(-10, -2.6);
   signpost(sx, sy, Math.atan2(toward[0] - sx, -(toward[1] - sy)), STREET, 2.0, 0.5, 2.3);   // faces people arriving from the island
+  buildPlotMarks();
+}
+function buildPlotMarks() {
   for (const p of PLOTS) {
     const g = new THREE.Group(), P = [], fp = [HUT_FP[0] - 0.8, HUT_FP[1] - 0.8, HUT_FP[2] + 0.8, HUT_FP[3] + 0.8];
     const corners = [[fp[0], fp[1]], [fp[2], fp[1]], [fp[2], fp[3]], [fp[0], fp[3]]];
@@ -2995,6 +3051,7 @@ function removeHut(id) {
   bb.obj.traverse(n => { const f = floors.indexOf(n); if (f >= 0) floors.splice(f, 1); });
   removeObstacles(o => o[3] === 'wall:' + id);
   const si = SITES.findIndex(st => st.id === id); if (si >= 0) SITES.splice(si, 1);
+  reground();
   buildNav();
   refreshPlots();
 }
@@ -3040,6 +3097,7 @@ function buildPlaces() {
   if (!VILLAGE) {
     if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
     if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
+    if (DISTRICT) addPlace(STREET + ' (building plots)', ...districtXY(-4, 0));
     return;
   }
   const T = tavernB.obj;
@@ -3328,6 +3386,7 @@ async function spawnPeople() {
     console.error("Timber store unavailable", error);
     toast("The storehouse could not load. Reload to try again.");
   }
+  if (!VILLAGE) { buildDistrict(); await raiseSavedHuts(); }
   buildNav();
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
@@ -3721,6 +3780,7 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=reload/.test(location.search)) { reloadTest(); return; }
   if (/demo=marker/.test(location.search)) {               // test: the step marker over the nearest tree
     goalT = 0; await run(0.2);
     const g = goalCache, y = groundAt(g[0], g[1]);
@@ -4000,6 +4060,31 @@ async function run(seconds) {             // fast-forward the game: same tick as
     if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
   }
 }
+async function buildTestHut() {              // walk up the street and build with the real buttons
+  WORLD.village.wood = 12; WORLD.me.coins = 45; WORLD.me.tools = ['hammer'];            // skip a few rounds of chopping
+  const [dx, dy] = districtXY(-3, -14);
+  player.x = dx; player.y = dy; player.yS = null; player.place();                       // huts go on the plots
+  await startPlacing();
+  await confirmPlacing();
+}
+// ?demo=reload builds a hut; ?demo=reload after a reload finds it again. Logs where it is, that it is drawn on level
+// ground, yours, solid, and that its plot is taken.
+async function reloadTest() {
+  const saved = WORLD.buildings.length;
+  if (!saved) await buildTestHut();
+  for (let t = 0; t < 30 && constructing.length; t++) { await run(0.2); await new Promise(res => setTimeout(res, 1000)); }   // 20 s to build
+  const st = SITES.find(s => s.id), bb = buildings.find(b => b.id && b.id === st?.id);
+  if (!bb) { console.log('RELOAD ' + JSON.stringify({ saved, drawn: false, plots: PLOTS.length, why: $('toast').textContent })); return; }
+  const corners = [[0, 0], [st.fp[0], st.fp[1]], [st.fp[2], st.fp[1]], [st.fp[2], st.fp[3]], [st.fp[0], st.fp[3]]].map(([lx, ly]) => groundAt(...siteToIsland(st, lx, ly)));
+  const [wx, wy] = siteToIsland(st, st.fp[0], 0), [ox, oy] = siteToIsland(st, st.fp[0] - 1, 0);
+  const [cx, cy] = siteToIsland(st, 7, -15), h = groundAt(st.x, st.y);
+  camMode = 'free'; controls.target.set(st.x, h + 1.5, -st.y); camera.position.set(cx, h + 9, -cy); controls.update();
+  window.__shot1 = true;
+  console.log('RELOAD ' + JSON.stringify({ saved, drawn: bb.obj.parent === scene && bb.obj.scale.y > 0.99, x: +st.x.toFixed(2), y: +st.y.toFixed(2),
+    mine: bb.obj.userData.what === 'myhut', gap: +Math.max(...corners.map(c => Math.abs(c - st.level))).toFixed(2),
+    solid: blocked(wx, wy, heightAt(wx, wy).h, ox, oy), plots: PLOTS.length, free: PLOTS.filter(p => !plotTaken(p)).length,
+    path: !!findPath(CAMP.x, CAMP.y, ...districtXY(-4, 0)) }));
+}
 async function playTest() {
   const log = [];
   const say = (k) => log.push(`${k}: coins ${WORLD.me.coins}, carrying ${WORLD.me.carrying}, storehouse ${WORLD.village.wood}`);
@@ -4019,20 +4104,20 @@ async function playTest() {
   player.walkTo(...task.at);
   await run(40);
   say('delivered');
-  task = { kind: 'bar', at: barObj.userData.spot, near: 1.6 };
-  player.walkTo(...task.at);
-  await run(25);
-  say('drink');
-  WORLD.village.wood = 12; WORLD.me.coins = 45; WORLD.me.tools = ['hammer'];            // skip a few rounds of chopping for the build test
-  let spot = null;
-  for (let r = 22; r < 70 && !spot; r += 4) for (let k = 0; k < 24 && !spot; k++) {
-    const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
-    if (!siteProblem(x, y, 0.3)) spot = [x, y];
+  if (barObj) {
+    task = { kind: 'bar', at: barObj.userData.spot, near: 1.6 };
+    player.walkTo(...task.at);
+    await run(25);
+  } else {                                                                  // no tavern yet: the workshop sells cider
+    task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 };
+    player.walkTo(...task.at);
+    for (let t = 0; t < 40 && $('shopSheet').hidden; t++) await run(0.5);
+    [...$('shopList').children].find(li => /Cider/.test(li.textContent))?.querySelector('button').click();
+    await run(4);
+    closeShop();
   }
-  { const [dx, dy] = districtXY(-3, -14); player.x = dx; player.y = dy; player.yS = null; player.place(); }   // huts go on the plots
-  await startPlacing();
-  movePlacement(...spot);
-  await confirmPlacing();
+  say('drink');
+  await buildTestHut();
   { const h = SITES[SITES.length - 1], pl = PLOTS.reduce((a, p) => Math.hypot(p.x - h.x, p.y - h.y) < Math.hypot(a.x - h.x, a.y - h.y) ? p : a); say(`built on plot ${pl.n} (${Math.hypot(pl.x - h.x, pl.y - h.y).toFixed(2)} m off), constructing ${constructing.length}`); }
   await run(22);
   say(`after 22 s, constructing ${constructing.length}, huts ${SITES.filter(s => s.id).length}`);

@@ -450,7 +450,7 @@ const keys=new Set()
 function toggleWalk(){
  if(!walking){
   let x=orbit.target.x,y=-orbit.target.z
-  if(height(x,y)<-.12){say('Centre your view on dry ground first.');return}
+  if(height(x,y)<-.12||land.river.depth(x,y)>.16){say('Centre your view on dry ground first.');return}
   for(let o of state.objects)if(o.type==='Warehouse'&&Math.hypot(x-o.x,y-o.y)<6*o.scale){
    const a=o.rot*Math.PI/180,nx=o.x+Math.sin(a)*8*o.scale,ny=o.y-Math.cos(a)*8*o.scale
    if(pass(nx,ny)){x=nx;y=ny}
@@ -467,7 +467,7 @@ canvas.addEventListener('pointerdown',e=>{if(walking)goal=point(e)})
 canvas.addEventListener('pointermove',e=>{if(walking&&e.buttons)goal=point(e)})
 window.addEventListener('pointerup',()=>goal=null)
 function pass(x,y){
- if(height(x,y)<-.12)return false
+ if(height(x,y)<-.12||land.river.depth(x,y)>.16)return false
  return !state.objects.some(o=>{
   if(Math.abs(x-o.x)>12||Math.abs(y-o.y)>12)return false
   let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale

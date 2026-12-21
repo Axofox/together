@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {makeRiver} from './river.js'
 // Layout coordinates are east, north, elevation. One metre per sample.
 export function terrain(src,scene){
  const W=769,H=641,N=W*H,idx=(x,y)=>(y+320)*W+x+384
@@ -59,7 +60,9 @@ export function terrain(src,scene){
   }
   update((x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)/2+1,true)
  }
+ const river=makeRiver(scene,height)
  function update(x0=0,y0=0,r=1000,colorOnly=false){
+  if(!colorOnly)river.refresh(x0,y0,r)
   for(const m of tiles){
    const {x,y}=m.userData
    if(Math.abs(x+32-x0)>33+r||Math.abs(y+32-y0)>33+r)continue
@@ -92,5 +95,5 @@ export function terrain(src,scene){
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {height,restore,brush,stroke,sample,tiles,colors,N}
+ return {river,height,restore,brush,stroke,sample,tiles,colors,N}
 }

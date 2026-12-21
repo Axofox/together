@@ -1204,6 +1204,7 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
+  if (STUDIO && STUDIO.land.river.depth(x,y) > .16) return true;
   if (h.h < (TERRAIN ? SEA_WALK : 0.55)) return true;          // sea (on the Blender island: only where the water covers the sand)
   if (h.h - fromH > 0.9) return true;                           // too steep
   if (WATER && WATER.covers(x, y) && WATER.depthAt(x, y) > 0.1) return true;   // the water kit's rivers and lakes

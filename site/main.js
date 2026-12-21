@@ -1117,6 +1117,18 @@ function placeholderModel(kind, name, P) {
   return g;
 }
 
+// painted textures on the same see-through material as everything else
+function seeTextured(map) {
+  if (!map.userData.see) {
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const m = map.userData.see = SEE.clone();
+    m.map = map;
+    m.onBeforeCompile = SEE.onBeforeCompile;               // clone() leaves these two behind
+    m.customProgramCacheKey = SEE.customProgramCacheKey;
+  }
+  return map.userData.see;
+}
+
 async function loadGLB(path) {
   const ph = path.match(/assets\/(buildings|props)\/([\w-]+)\.json$/);
   if (ph && !glb[path]) {
@@ -1127,7 +1139,7 @@ async function loadGLB(path) {
     glb[path] = loader.loadAsync(path).then(g => {
       g.scene.traverse(o => {
         if (!o.isMesh) return;
-        o.material = /Glow/.test(o.material.name) ? GLOW : (/characters/.test(path) ? MAT : SEE);
+        o.material = /Glow/.test(o.material.name) ? GLOW : (/characters/.test(path) ? MAT : o.material.map ? seeTextured(o.material.map) : SEE);
         o.castShadow = o.receiveShadow = true;
       });
       return g.scene;
@@ -3721,6 +3733,7 @@ function tick(dt) {
 spawnPeople().then(async () => {
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
+  if (/demo=home/.test(location.search)) { homeTest(); return; }
   if (/demo=marker/.test(location.search)) {               // test: the step marker over the nearest tree
     goalT = 0; await run(0.2);
     const g = goalCache, y = groundAt(g[0], g[1]);
@@ -4046,6 +4059,36 @@ async function playTest() {
   if (mine) { openHut(mine); const btn = $('shopList').querySelector('button'); btn.click(); btn.click(); await new Promise(r => setTimeout(r, 300)); }
   say(`remove: mine ${!!mine}, buildings ${before} -> ${buildings.length}, coins ${WORLD.me.coins}`);
   console.log('PLAY ' + JSON.stringify(log));
+}
+// the level 1 home (?demo=home): raise one near you, walk in through the door, roof off, bed and walls block
+async function homeTest() {
+  let spot = null;
+  for (let r = 10; r < 90 && !spot; r += 3) for (let k = 0; k < 24 && !spot; k++) {
+    const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
+    if (!siteProblem(x, y, 2.6) && [storeObj, workshopObj].every(o => !o || Math.hypot(o.position.x - x, -o.position.z - y) > 18)) spot = [x, y];
+  }
+  await constructHut({ id: 'demo-home', kind: 'hut', x: spot[0], y: spot[1], yaw: 2.6, owner: WORLD.id });
+  const home = buildings.find(b => b.id === 'demo-home'), at = (lx, ly) => localToIsland(home.obj, lx, ly);
+  const here = () => islandToLocal(home.obj, player.x, player.y).map(v => +v.toFixed(2));
+  const go = async (lx, ly) => { player.walkTo(...at(lx, ly)); await run(5); return here(); };
+  [player.x, player.y] = at(0.6, -5); player.yS = null; player.place(); await run(0.5);
+  const roofOutside = home.roof.visible;
+  const look = (lx, ly, up, aim) => {                            // a picture from a point in the home's own metres
+    const [cx, cy] = at(lx, ly), c = home.obj.position;
+    camMode = 'free'; controls.target.set(c.x, c.y + aim, c.z); camera.position.set(cx, c.y + up, -cy); controls.update();
+  };
+  look(-5.5, -11, 3.6, 2.9);
+  window.__shot1 = true;
+  if (/hold/.test(location.search)) await new Promise(r => { window.__go = r; });      // time for a picture from outside
+  const inside = await go(0.3, -0.2), feet = +(player.obj.position.y - home.floorY).toFixed(2), roofInside = home.roof.visible;
+  const bed = await go(0.9, 1.0);
+  const out = await go(0.6, -4);
+  let tris = 0;
+  home.obj.traverse(m => { if (m.isMesh && m.material.visible) tris += (m.geometry.index || m.geometry.attributes.position).count / 3; });
+  console.log('HOME ' + JSON.stringify({ inside, feet, bed, out, roofOutside, roofInside, tris, placeholder: !!home.obj.getObjectByName('placeholder') }));
+  await go(0.3, -0.2);
+  look(-1.5, -5.5, 7, 0.6); await run(0.2);
+  window.__shot2 = true;
 }
 async function friendsTest() {
   const T = tavernB?.obj;                  // near the tavern, or near you while the village is off

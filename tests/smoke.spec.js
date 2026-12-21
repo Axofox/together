@@ -162,3 +162,16 @@ test('studio island: the published island is drawn, its land edits are walkable 
   expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('home: the level 1 house has a real model, you walk in and the furniture blocks', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'home', 'HOME');
+  const h = JSON.parse(text.slice('HOME '.length));
+  expect(h.placeholder, 'no clay placeholder').toBe(false);
+  expect(Math.hypot(h.inside[0] - 0.3, h.inside[1] + 0.2), 'through the door into the room').toBeLessThan(0.8);
+  expect(Math.abs(h.feet), 'feet on the floor').toBeLessThan(0.03);
+  expect([h.roofOutside, h.roofInside], 'the roof lifts off while you are inside').toEqual([true, false]);
+  expect(h.bed[1], 'the bed blocks').toBeLessThan(0.7);
+  expect(h.out[1], 'and out again').toBeLessThan(-3);
+  expect(h.tris).toBeLessThan(3500);
+  expect(errors).toEqual([]);
+});

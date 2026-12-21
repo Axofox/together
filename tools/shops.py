@@ -713,7 +713,7 @@ def materials(mode):
         nt = m.node_tree; b = nt.nodes['Principled BSDF']
         b.inputs['Base Color'].default_value = (*tint, 1); b.inputs['Roughness'].default_value = .8
         if name == 'glow':
-            b.inputs['Emission Color'].default_value = (*tint, 1); b.inputs['Emission Strength'].default_value = .4 if clay else 2.2
+            b.inputs['Emission Color'].default_value = (1, .50, .14, 1); b.inputs['Emission Strength'].default_value = .4 if clay else 2.0
         if clay:
             b.inputs['Base Color'].default_value = (.55, .53, .50, 1) if name not in ('dark',) else (.12, .12, .12, 1)
             b.inputs['Emission Strength'].default_value = 0
@@ -849,15 +849,27 @@ def floating(k, gap=.02):
     return [(k.parts[i][1], tuple(round(t, 2) for t in (sum(k.parts[i][2], Vector()) / len(k.parts[i][2])))) for i in range(len(trees)) if i not in seen and k.parts[i][1] != 'endgrain']
 
 
-def stage(clay):
+LAMPS = {'workshop': [((1.0, -2.35, 1.75), 22), ((-1.7, -1.2, 1.9), 14)], 'toolshop': [((-.30, -2.35, 1.65), 22), ((.8, -2.5, 1.7), 14)]}
+
+
+def stage(clay, lamps=()):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 24; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
-    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[0].default_value = (.62, .68, .80, 1); w.node_tree.nodes['Background'].inputs[1].default_value = .75
-    for rot, e, c, ang in (((50, 0, -38), 4.2, (1, .87, .70), 6), ((60, 0, 140), .9, (.75, .83, 1), 20)):
-        l = bpy.data.lights.new('sun', 'SUN'); l.energy, l.color, l.angle = e, c, radians(ang)
-        o = bpy.data.objects.new('sun', l); o.rotation_euler = [radians(a) for a in rot]; sc.collection.objects.link(o)
+    w = bpy.data.worlds.new('Sky'); sc.world = w; w.use_nodes = True
+    nt = w.node_tree; bg = nt.nodes['Background']; bg.inputs[1].default_value = .55
+    # a soft evening sky: warm at the horizon, lavender blue above (STYLE.md, golden)
+    geo, sep, ramp = (nt.nodes.new('ShaderNode' + n) for n in ('TexCoord', 'SeparateXYZ', 'ValToRGB'))
+    nt.links.new(geo.outputs['Generated'], sep.inputs[0]); nt.links.new(sep.outputs[2], ramp.inputs[0]); nt.links.new(ramp.outputs[0], bg.inputs[0])
+    e = ramp.color_ramp.elements
+    e[0].position, e[0].color = 0, (.92, .62, .43, 1); e[1].position, e[1].color = .75, (.27, .39, .60, 1)
+    m = e.new(.22); m.color = (.64, .47, .63, 1)
+    for name, rot, power, c, ang in (('Sun_golden', (62, 0, -48), 5.0, (1, .70, .42), 3), ('Fill_lavender', (50, 0, 125), .7, (.66, .70, 1), 25)):
+        l = bpy.data.lights.new(name, 'SUN'); l.energy, l.color, l.angle = power, c, radians(ang)
+        o = bpy.data.objects.new(name, l); o.rotation_euler = [radians(a) for a in rot]; sc.collection.objects.link(o)
+    for i, (p, power) in enumerate(lamps):                             # warm pools of light by the lamp and the window
+        l = bpy.data.lights.new(f'Lamp_{i}', 'POINT'); l.energy, l.color, l.shadow_soft_size = power, (1, .58, .24), .15
+        o = bpy.data.objects.new(f'Lamp_{i}', l); o.location = p; sc.collection.objects.link(o)
     bpy.ops.mesh.primitive_plane_add(size=200)
     g = bpy.data.materials.new('ground'); g.use_nodes = True
     g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.42, .41, .40, 1) if clay else (.13, .20, .055, 1)
@@ -900,10 +912,14 @@ if __name__ == '__main__':
             bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + '.glb'), export_format='GLB', export_yup=True,
                                       export_image_format='NONE', export_apply=True)
         if a.shots:
-            stage(a.shots == 'clay')
+            stage(a.shots == 'clay', LAMPS[name])
             for v in a.views.split(','):
                 shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (0, 0, 2.3 if name == 'workshop' else 2.6), *VIEWS[v], (a.size, a.size))
         if a.blend:
             for im in bpy.data.images:
                 if im.filepath: im.pack()
+            bpy.context.scene.render.engine = 'BLENDER_EEVEE'             # quick to look around in
+            views = [s for sc in bpy.data.screens for ar in sc.areas for s in ar.spaces if s.type == 'VIEW_3D']
+            for v in views: v.shading.type = 'RENDERED'; v.overlay.show_relationship_lines = False
+            print('3D views set to Rendered:', len(views))
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.out, name + '.blend'), compress=True)

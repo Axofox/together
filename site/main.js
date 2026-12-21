@@ -1790,35 +1790,30 @@ function emote(kind) {
   closeSheet();
 }
 function speak(text) {
-  text = String(text).trim().slice(0, 60);
+  text = String(text).trim();
   if (!text || !player) return;
   say(player, text);
   WORLD.sendAct('say', { text });
   chatLine(player.name || WORLD.me?.name || 'You', text, true);
   closeSheet();
 }
-// chat: the last messages in a small box (not saved); tap it to write
-const chatLog = [];
+// Keep a rolling conversation in memory. Append only new lines for screen readers.
 function chatLine(name, text, mine = false) {
-  chatLog.push({ name, text, mine, at: Date.now() });
-  if (chatLog.length > 40) chatLog.shift();
-  renderChat();
+  const box = $('chat'), row = document.createElement('div'), label = document.createElement('b');
+  const atEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 12;
+  label.textContent = name + ': ';
+  row.append(label, text);
+  if (mine) row.className = 'mine';
+  box.hidden = false;
+  box.append(row);
+  if (box.childElementCount > 40) box.firstElementChild.remove();
+  if (mine || atEnd) box.scrollTop = box.scrollHeight;
 }
-function renderChat() {
-  const box = $('chat'), open = box.classList.contains('open');
-  const now = Date.now(), lines = open ? chatLog.slice(-30) : chatLog.filter(l => now - l.at < 25000).slice(-4);
-  box.hidden = !lines.length && !open;
-  box.replaceChildren(...lines.map(l => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = l.name + ': '; d.append(b, l.text); if (l.mine) d.className = 'mine'; return d; }));
-  if (open) box.scrollTop = box.scrollHeight;
+function closeSheet() {
+  $('actSheet').hidden = true;
+  $('actBtn').setAttribute('aria-expanded', 'false');
+  closeFriends();
 }
-setInterval(renderChat, 5000);
-$('chat').addEventListener('click', () => {
-  const box = $('chat');
-  if (!box.classList.contains('open')) { box.classList.add('open'); renderChat(); }
-  $('actSheet').hidden = false; $('actBtn').setAttribute('aria-expanded', 'true');
-  $('sayIn').focus();
-});
-function closeSheet() { $('actSheet').hidden = true; $('actBtn').setAttribute('aria-expanded', 'false'); closeFriends(); $('chat').classList.remove('open'); renderChat(); }
 $('actBtn').addEventListener('click', () => {
   const open = $('actSheet').hidden;
   closeFriends();
@@ -1828,7 +1823,15 @@ $('actBtn').addEventListener('click', () => {
 });
 $('emotes').querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => emote(b.dataset.act)));
 $('says').querySelectorAll('[data-say]').forEach(b => b.addEventListener('click', () => speak(b.dataset.say)));
-$('sayForm').addEventListener('submit', (e) => { e.preventDefault(); speak($('sayIn').value); $('sayIn').value = ''; });
+$('sayForm').addEventListener('submit', (e) => {  
+  e.preventDefault();
+  const field = $('sayIn');
+  if (player && field.value.trim()) {
+    speak(field.value);
+    field.value = '';
+  }
+  field.focus({ preventScroll: true });
+ });
 $('meBtn').addEventListener('click', editProfile);
 
 // how to play: the rules as they are right now
@@ -1889,7 +1892,7 @@ function say(w, text) {
   if (w.bubble) { w.obj.remove(w.bubble); w.bubble.material.map.dispose(); }
   const c = document.createElement('canvas'), g = c.getContext('2d');
   g.font = '500 40px system-ui, sans-serif';
-  const words = String(text).slice(0, 60).split(' '), lines = [];
+  const words = (String(text).length > 60 ? String(text).slice(0, 59).replace(/[\uD800-\uDBFF]$/, '') + '…' : String(text)).split(' '), lines = [];
   let line = '';
   for (const wd of words) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > 420 && line) { lines.push(line); line = wd; } else line = t; }
   lines.push(line);
@@ -2270,7 +2273,7 @@ function hookNetwork() {
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
-    if (p.act === 'say' && p.text) { say(w, String(p.text).slice(0, 60)); chatLine(w.name || 'friend', String(p.text).slice(0, 60)); }
+    if (p.act === 'say' && p.text) { say(w, String(p.text)); chatLine(w.name || 'friend', String(p.text)); }
     if (p.act === 'watch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', true);
     if (p.act === 'unwatch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', false);
     if (p.act === 'fish') setRod(w, true);
@@ -3261,7 +3264,18 @@ const fingers = new Set();          // pointers that are down right now (by id),
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ color: '#fff4dc', transparent: true, opacity: 0, depthWrite: false }));
 scene.add(marker);
+renderer.domElement.addEventListener('contextmenu', e => {
+  if (!player) return;
+  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  ray.setFromCamera(ndc, camera);
+  if (!ray.intersectObject(player.obj, true).length) return;
+  e.preventDefault();
+  press = null;
+  if ($('actSheet').hidden) $('actBtn').click();
+});
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;
+  if (!$('actSheet').hidden) closeSheet();
   if (e.isPrimary) fingers.clear();                // a fresh first finger: forget anything left over
   fingers.add(e.pointerId);
   press = fingers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
@@ -3317,7 +3331,15 @@ const typing = (e) => {                    // typing a name or a message: the ke
   return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 addEventListener('keydown', e => {
-  if (typing(e)) return;
+  if (typing(e)) {
+    if (e.target === $('sayIn') && e.key === 'Escape' && !e.isComposing) e.target.blur();
+    return;
+  }
+  if (e.key === 'Enter' && player && e.target === document.body && !document.querySelector('.join:not([hidden])')) {
+    e.preventDefault();
+    $('sayIn').focus();
+    return;
+  }
   if (e.code === 'Escape') { playerView(); return; }
   if (e.code === 'KeyM') { eyes ? playerView() : enterEyes(); return; }
   if (/^(Arrow|Key[WASD])/.test(e.code)) { keys.add(e.code); e.preventDefault(); }

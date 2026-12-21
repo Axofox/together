@@ -1,10 +1,5 @@
-﻿import {createClient} from './vendor/supabase.js'
-import {SUPABASE_URL,SUPABASE_KEY} from './net.js'
+import {client} from './studio-client.js'
 
-const client=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{
- storageKey:'together.studio.auth.v1',storage:sessionStorage,
- persistSession:true,autoRefreshToken:true,detectSessionInUrl:false
-}})
 const form=document.querySelector('#studioLogin')
 const msg=form.querySelector('output'),submit=form.querySelector('button')
 let activeId=null,checking=false

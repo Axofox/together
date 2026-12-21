@@ -10,7 +10,13 @@ Use the menu at top left to collapse controls. Explore pans by dragging, orbits 
 
 Press I or choose Inventory. Search or choose a category, select a thumbnail, then tap dry land. Choose Dusk to see the nearest five light sources illuminate their surroundings. Sets place together. Select last selects the newest group. New utility props are decorative. Choose Trees to place, scatter, erase or change the island season. Select by clicking. Drag to move. Q/E rotate, Delete removes and Ctrl+D duplicates. Shift-click or box-select for sets, then Save set and choose it under Inventory → Saved. Edit shape dimensions, orientation, colour and material presets under Select. Use the Land brushes on the terrain, including underwater. Beach creates dry ground. Flatten samples the first point. Undo and redo cover edits. Walk uses WASD or press and hold on the ground. E returns to the studio.
 
-Warehouse meadow loads a starter layout. Reset island returns to the original tree placements on the sampled terrain. Save downloads a version 1 JSON snapshot. Open imports it. Each save has objects, groups, season and sparse land edits indexed by (north + 320) * 769 + east + 384. Each land entry stores [height, surface]. Browser storage is origin-specific and limited. Save a file for large edits.
+Warehouse meadow loads a starter layout. Reset island returns to the original tree placements on the sampled terrain.
+
+## Saving and publishing
+
+No files. The Studio saves your draft to the database (`island_edits`, slot `draft`) a moment after each change; the status at the top says Saving…, Saved or Not saved. A copy also stays in this browser as a backup, and on start the Studio opens whichever is newer. Ctrl+S saves at once.
+
+Publish copies the draft to slot `live` (database function `publish_island`, Studio developers only). Everyone can read `live`; nobody else can write either slot. The game does not draw the live island yet: that is the next step.
 
 ## Verification
 

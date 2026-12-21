@@ -1,9 +1,10 @@
-﻿import {collection,lights,utilities,rocks,sets,furnish} from './inventory.js'
+import {collection,lights,utilities,rocks,sets,furnish} from './inventory.js'
 import {finishIsland} from './materials.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {terrain} from './land.js'
+import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
 let timer
 function say(msg){clearTimeout(timer);note.hidden=false;note.textContent=msg;timer=setTimeout(()=>note.hidden=true,3200)}
@@ -139,8 +140,26 @@ function harbor(){
  put('birch_B',-134,-20,33,1.3)
 }
 function record(){past.push(JSON.stringify(state));if(past.length>36)past.shift();future=[]}
+// The draft lives in the database (island_edits, slot 'draft'): saved a moment after each change.
+// A copy stays in this browser as a backup. Publish copies the draft to 'live', which the game reads.
+const demoRun=new URLSearchParams(location.search).has('demo')
+let cloud='Saved',saveTimer=null,saving=null
+async function upload(){
+ clearTimeout(saveTimer);saveTimer=null
+ if(demoRun)return
+ await saving
+ cloud='Saving…'
+ saving=(async()=>{
+  const {data:{user}}=await client.auth.getUser()
+  const {error}=await client.from('island_edits').upsert({slot:'draft',state,updated_at:new Date().toISOString(),updated_by:user?.id})
+  if(error)throw error
+ })()
+ try{await saving;cloud=saveTimer?'Saving…':'Saved'}catch{cloud='Not saved';say('Could not save the draft. Check your connection; it retries on the next change.')}
+ finally{saving=null}
+}
 function persist(){
- try{localStorage.setItem(key,JSON.stringify(state));dirty=false}catch{dirty=true;say('Storage full. Save your JSON file.')}
+ if(!demoRun)try{localStorage.setItem(key,JSON.stringify(state));localStorage.setItem(key+'.at',Date.now())}catch{}
+ if(!demoRun){dirty=true;cloud='Saving…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>upload().then(()=>dirty=false),1500)}
  $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  map()
 }
@@ -293,7 +312,7 @@ function ui(){
  panel.replaceChildren();nav.replaceChildren();panel.hidden=walking||collapsed;$('#panel').hidden=walking;nav.hidden=walking
  orbit.enabled=!walking;mini.hidden=walking
  $('#walk').textContent=walking?'Edit':'Walk'
- for(let id of ['save','load','undo','redo'])$('#'+id).hidden=walking
+ for(let id of ['save','undo','redo'])$('#'+id).hidden=walking
  if(walking)return
  tools.forEach((v,i)=>{let b=btn(v==='Add'?'Inventory':v,()=>setMode(v),mode===v,nav);b.prepend(el('i',icons[i],document.createDocumentFragment()))})
  let a=selected(),o=a[0]
@@ -304,7 +323,7 @@ function ui(){
   el('p','Drag to pan. Right-drag to orbit. Scroll or pinch to zoom. Click the map to jump.')
   let r=row();btn('Whole island',()=>{focus(0,0,Math.min(695,Math.max(435,435/camera.aspect)));map();shadows();collapsed=true;ui()},false,r);btn('Start',()=>{focus(-146,-12,32);map();shadows()},false,r)
   el('p','WASD moves the camera. R and F change altitude. Walk tests the ground under the centre of your view.')
-  el('small','Local draft • Save exports an island file.')
+  el('small','Saved as you work. Publish puts the island in the game.')
   btn('Warehouse meadow',()=>{if(confirm('Load the starter scene? You can undo this.')){record();harbor();restore();focus(-146,-12,32);shadows()}})
   btn('Reset island',()=>{if(confirm('Restore the original island? You can undo this.')){record();state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]};restore()}})
  }
@@ -508,7 +527,7 @@ window.onkeydown=e=>{
  if(['INPUT','SELECT'].includes(e.target.tagName))return
  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
  if(ctrl&&['s','z','y','d'].includes(k)){e.preventDefault();if(e.repeat||walking)return
-  if(k==='d')duplicate();else $(k==='s'?'#save':k==='y'||e.shiftKey?'#redo':'#undo').click();return}
+  if(k==='d')duplicate();else if(k==='s')upload();else $(k==='y'||e.shiftKey?'#redo':'#undo').click();return}
  keys.add(k);if(e.repeat)return
  if(k==='i'&&!walking)setMode('Add');if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
  if((k==='e'||k==='q')&&sel.length)modify(t=>t.rot+=(k==='q'?-15:15))
@@ -516,9 +535,15 @@ window.onkeydown=e=>{
  if(k==='delete')remove()
 }
 window.onkeyup=e=>keys.delete(e.key.toLowerCase());window.onblur=()=>{keys.clear();goal=null;finish()}
-$('#save').onclick=()=>{
- const link=document.createElement('a');link.download='island_edits.json'
- link.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+$('#save').onclick=async()=>{
+ if(!confirm('Publish this island? Everyone sees it the next time they open the game.'))return
+ const b=$('#save');b.disabled=true
+ try{
+  await upload();if(cloud!=='Saved')throw Error('draft not saved')
+  const {error}=await client.rpc('publish_island');if(error)throw error
+  say('Published • Friends see it when they open the game')
+ }catch{say('Could not publish. Check your connection and try again.')}
+ finally{b.disabled=false}
 }
 function validate(s){
  // Retire the test model without invalidating earlier islands or mixed sets.
@@ -529,11 +554,17 @@ function validate(s){
  if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))))throw Error('Invalid island')
  return s
 }
-$('#load').onclick=()=>$('#file').click()
-$('#file').onchange=async e=>{
- try{let next=validate(JSON.parse(await e.target.files[0].text()));record();state=next;choice='Warehouse';restore();say('Island opened')}catch{say('Choose a valid Island Studio JSON file.')}e.target.value=''
-}
-harbor();try{if(localStorage.getItem(key))state=validate(JSON.parse(localStorage.getItem(key)))}catch{say('Could not restore the last draft.')}
+harbor()
+// start from the newer of the database draft and this browser's backup
+let localDraft=null,localAt=0,cloudDraft=null,cloudAt=0
+try{if(localStorage.getItem(key)){localDraft=validate(JSON.parse(localStorage.getItem(key)));localAt=+localStorage.getItem(key+'.at')||0}}catch{say('Could not restore the last draft.')}
+if(!demoRun)try{
+ const {data,error}=await client.from('island_edits').select('state,updated_at').eq('slot','draft').maybeSingle()
+ if(error)throw error
+ if(data){cloudDraft=validate(data.state);cloudAt=Date.parse(data.updated_at)}
+}catch{cloud='Not saved';say('Could not load the saved draft. Working from this browser for now.')}
+if(cloudDraft&&cloudAt>=localAt)state=cloudDraft
+else if(localDraft){state=localDraft;if(!demoRun)queueMicrotask(upload)}
 focus(-146,-12,32);restore();focus(-146,-12,32);map();shadows()
 say('Island ready • Select a tool below')
 let prev=0
@@ -568,7 +599,7 @@ if(demo==='editor'||demo==='land'){
 renderer.setAnimationLoop(time=>{
  if(night)relight();const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
  const p=walking?villager.position:orbit.target
- $('#status').textContent=(walking?'Walking':dirty?'Unsaved':'Local draft')+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
+ $('#status').textContent=(walking?'Walking':cloud)+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
  painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
 })
 

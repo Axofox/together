@@ -9,6 +9,8 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261218100521_join_island_fix.sql` | Fixes joining (column name clash) |
 | `20261218135254_workshop_tools.sql` | Tools on players, `buy_tool` (axe 8, hammer 12), `my_tools` |
 | `20261218135503_remove_building.sql` | `remove_building`: remove your own hut, 15 coins back |
+| `20261221140000_studio_developers.sql` | Island Studio sign-in: who may open the Studio (was made by hand, now recorded) |
+| `20261221141000_island_edits.sql` | Studio edits in the database: `draft` (saved as you work), `live` (after Publish, everyone reads it), `publish_island` |
 
 ## Changing the database
 1. Write the change as a new file `migrations/<yyyymmddhhmmss>_<name>.sql`.

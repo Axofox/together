@@ -2255,6 +2255,7 @@ async function startPlacing() {
   if (Math.hypot(near.x - player.x, near.y - player.y) > 45) { scene.remove(g); return toast(`Huts go on the plots in ${STREET}. Go there from Places, then tap Build.`); }
   placing = { ghost: g, yaw: near.yaw };
   movePlacement(near.x, near.y);
+  setView('build');
   $('buildbar').hidden = false;
   $('buildBtn').hidden = true;
   $('turnBtn').hidden = true;
@@ -2283,6 +2284,7 @@ function stopPlacing() {
   if (!placing) return;
   scene.remove(placing.ghost);
   placing = null;
+  playerView();
   $('turnBtn').hidden = false;
   $('buildbar').hidden = true;
   $('buildBtn').hidden = false;
@@ -3364,6 +3366,7 @@ function playerView() {
   stopWatching();
   leaveEyes(); lookAt = null; $('lookBar').hidden = true;
   camMode = 'follow';
+  controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
   controls.enablePan = false;
   controls.minDistance = 4;
   controls.maxDistance = 45;
@@ -3424,6 +3427,26 @@ function leaveEyes() {
   $('lookBar').hidden = true;
 }
 function setView(kind) {                     // Behind, Shoulder, Front, Eyes
+  if (!player) return;
+  if (kind === 'build' || kind === 'top') {
+    const target = camMode === 'build' ? controls.target.clone() :
+      placing ? placing.ghost.position.clone() : player.obj.position.clone();
+    const distance = camMode === 'build' ? controls.getDistance() : 18;
+    playerView();
+    camMode = 'build';
+    controls.enablePan = true;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+    controls.minPolarAngle = .001;
+    controls.maxPolarAngle = 1.49;
+    controls.minDistance = 2;
+    controls.maxDistance = 180;
+    controls.target.copy(target);
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(
+      new THREE.Spherical(distance, kind === 'top' ? .001 : Math.PI / 4, 0)));
+    controls.update();
+    toast('Drag to orbit · Right-drag to pan · Scroll to zoom · Esc to return');
+    return;
+  }
   if (kind === 'eyes') return enterEyes();
   playerView();
   const t = headOf(player), y = player.yaw;

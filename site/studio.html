@@ -35,5 +35,22 @@ body.locked{background:#163f39}body.locked>:not(#gate){display:none!important}
 </section>
 <header><button id="panel" title="Toggle controls" aria-label="Toggle controls">☰</button><b>Together</b><small id="status">Mapping the island…</small></header>
 <div id="tools"><button id="undo" title="Undo">↶</button><button id="redo" title="Redo">↷</button><button id="save" class="primary" title="Put this island in the game for everyone">Publish</button><button id="walk">Walk</button></div>
+<style>
+#views{position:fixed;right:18px;top:244px;z-index:3;max-height:calc(100dvh - 340px);overflow:auto;background:#fffaf0;border-radius:16px;padding:5px;box-shadow:0 4px 18px #18352e28}
+#views button{min-height:34px;padding:6px 10px;border-radius:11px}
+#views>button{width:100%}
+#views button[aria-pressed=true]{background:#15584c;color:white}
+#viewOptions{display:grid;grid-template-columns:1fr 1fr;width:164px;gap:4px;padding-top:4px}
+#viewOptions small{grid-column:1/-1;padding:5px;line-height:1.45}
+@media(max-width:760px),(max-height:620px){#views{right:7px;top:100px;max-height:calc(100dvh - 184px)}#viewOptions{width:144px}#views button{font-size:12px;padding:5px}}
+</style>
+<div id="views"><button id="cameraMenu" aria-expanded="false" aria-controls="viewOptions">Camera ▾</button>
+<div id="viewOptions" hidden>
+<button id="panMode" aria-pressed="false">Pan</button><button id="frameView">Focus</button>
+<button data-angle="top">Top</button><button data-angle="angle">Angled</button>
+<button data-angle="low">Low</button><button data-angle="back">Back</button>
+<button data-angle="left" aria-label="Rotate left 45 degrees">↶ 45°</button><button data-angle="right" aria-label="Rotate right 45 degrees">45° ↷</button>
+<small>Space + drag to pan. Right-drag to orbit. Scroll to zoom. C frames your selection.</small>
+</div></div>
 <aside hidden></aside><canvas id="mini" width="174" height="144"></canvas><div hidden id="box"></div><nav></nav><div id="note">Loading the Blender island…</div>
 <script type="module" src="./studio-login.js"></script></html>

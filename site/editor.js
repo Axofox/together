@@ -18,8 +18,8 @@ scene.background=new T.Color('#addfe1');scene.fog=new T.FogExp2('#c4e6de',.00115
 scene.add(new T.HemisphereLight(0xfff8ec,0xb7c7cb,1.65))
 const sun=new T.DirectionalLight(0xffedc4,2.1);sun.position.set(-80,140,75);scene.add(sun,sun.target);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:370});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.06;sun.shadow.bias=-.0002
 const orbit=new OrbitControls(camera,canvas)
-orbit.maxPolarAngle=1.48;orbit.minDistance=3;orbit.maxDistance=810;orbit.screenSpacePanning=false
-orbit.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.ROTATE}
+orbit.maxPolarAngle=1.52;orbit.minDistance=1.2;orbit.maxDistance=810;orbit.screenSpacePanning=false
+orbit.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.ROTATE}
 orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
@@ -144,7 +144,7 @@ function check(title,v,fn){let n=el('input','',el('label',title));n.type='checkb
 function row(){let n=el('div');n.className='row';return n}
 let collapsed=innerWidth<780
 $('#panel').onclick=()=>{collapsed=!collapsed;ui()}
-function setMode(m){brush='Single';placing=false;collapsed=m===mode?!collapsed:false;mode=m;boxMode=false;sel=[];rebuild();ui()}
+function setMode(m){panMode(false);brush='Single';placing=false;collapsed=m===mode?!collapsed:false;mode=m;boxMode=false;sel=[];rebuild();ui()}
 function remove(){if(sel.length)change(()=>{state.objects=state.objects.filter(o=>!sel.includes(o.id));sel=[]})}
 function duplicate(){if(sel.length)change(()=>{let a=selected().map(o=>({...structuredClone(o),id:uid(),x:o.x+2,rot:o.rot+Math.random()*9}));state.objects.push(...a);sel=a.map(o=>o.id)})}
 function modify(fn){if(sel.length)change(()=>selected().forEach(fn),false)}
@@ -277,7 +277,7 @@ function paintPanel(){
 function ui(){
  panel.classList.toggle('library',mode==='Add')
  panel.replaceChildren();nav.replaceChildren();panel.hidden=walking||collapsed;$('#panel').hidden=walking;nav.hidden=walking
- orbit.enabled=!walking;mini.hidden=walking
+ orbit.enabled=!walking;mini.hidden=walking;$('#views').hidden=walking
  $('#walk').textContent=walking?'Edit':'Walk'
  for(let id of ['save','undo','redo'])$('#'+id).hidden=walking
  if(walking)return
@@ -287,7 +287,7 @@ function ui(){
  if(['Add','Explore'].includes(mode))btn(night?'Daylight':'Dusk',dusk,night,panel.querySelector('h2'))
  if(mode==='Explore'){
   el('small',state.objects.length+' objects  ·  1 m terrain grid')
-  el('p','Drag to pan. Right-drag to orbit. Scroll or pinch to zoom. Click the map to jump.')
+  el('p','Use Camera for top, angled and low views. Hold Space and drag to pan in any tool. Right-drag to orbit. Scroll or pinch to zoom.')
   let r=row();btn('Whole island',()=>{focus(0,0,Math.min(695,Math.max(435,435/camera.aspect)));map();shadows();collapsed=true;ui()},false,r);btn('Start',()=>{focus(-146,-12,32);map();shadows()},false,r)
   el('p','WASD moves the camera. R and F change altitude. Walk tests the ground under the centre of your view.')
   el('small','Saved as you work. Publish puts the island in the game.')
@@ -378,6 +378,56 @@ function point(e,pick=false){
  return {x,y:-z,h:y}
 }
 let drag=null,touches=new Set()
+
+let panLocked=false,previousView=null
+const viewOptions=$('#viewOptions'),cameraMenu=$('#cameraMenu')
+function panMode(on){
+ panLocked=on
+ $('#panMode').setAttribute('aria-pressed',String(on))
+ cameraMenu.textContent=on?'Panning ▾':'Camera ▾'
+ canvas.style.cursor=on?'grab':''
+ ring.visible=false
+}
+cameraMenu.onclick=()=>{
+ viewOptions.hidden=!viewOptions.hidden
+ cameraMenu.setAttribute('aria-expanded',String(!viewOptions.hidden))
+}
+$('#panMode').onclick=()=>panMode(!panLocked)
+function viewAngle(kind){
+ if(walking||drag)return
+ const here={pos:camera.position.clone(),target:orbit.target.clone()}
+ if(kind==='back'){
+  if(!previousView)return say('Choose a view first.')
+  camera.position.copy(previousView.pos);orbit.target.copy(previousView.target)
+ }else{
+  const offset=new T.Spherical().setFromVector3(camera.position.clone().sub(orbit.target))
+  if(kind==='focus'){
+   const bounds=new T.Box3()
+   for(const id of sel){
+    const obj=lookup.get(id)
+    if(obj?.bounds)bounds.union(obj.bounds)
+    else if(obj?.isObject3D)bounds.expandByObject(obj)
+   }
+   if(bounds.isEmpty()){
+    orbit.target.y=Math.max(0,height(orbit.target.x,-orbit.target.z))
+    offset.radius=Math.min(18,offset.radius)
+   }else{
+    const sphere=bounds.getBoundingSphere(new T.Sphere())
+    orbit.target.copy(sphere.center)
+    offset.radius=Math.max(3,1.3*sphere.radius/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect))))
+   }
+  }
+  if(kind==='top'){offset.phi=.001;offset.theta=0}
+  if(kind==='angle')offset.phi=Math.PI/4
+  if(kind==='low')offset.phi=1.35
+  if(kind==='left'||kind==='right')offset.theta+=(kind==='left'?-1:1)*Math.PI/4
+  camera.position.copy(orbit.target).add(new T.Vector3().setFromSpherical(offset))
+ }
+ previousView=here;orbit.update();map();shadows()
+}
+$('#frameView').onclick=()=>viewAngle('focus')
+for(const b of viewOptions.querySelectorAll('[data-angle]'))b.onclick=()=>viewAngle(b.dataset.angle)
+
 function stroke(p){
  if(painting()){
   drag.coverage??=new Map()
@@ -403,7 +453,7 @@ function finish(){
  drag=null;ui()
 }
 canvas.addEventListener('pointerdown',e=>{
- if(walking||e.button!==0||mode==='Explore'||mode==='Add'&&!placing)return
+ if(walking||panLocked||keys.has(' ')||e.button!==0||mode==='Explore'||mode==='Add'&&!placing)return
  touches.add(e.pointerId)
  if(touches.size>1){finish();orbit.enabled=true;return}
  let p=point(e);if(!p)return
@@ -423,6 +473,7 @@ canvas.addEventListener('pointerdown',e=>{
 },true)
 canvas.addEventListener('pointermove',e=>{
  if(walking||mode==='Explore'){ring.visible=false;return}
+ if(!drag&&(panLocked||keys.has(' '))){ring.visible=false;return}
  if(drag?.rect){
   Object.assign($('#box').style,{left:Math.min(drag.sx,e.clientX)+'px',top:Math.min(drag.sy,e.clientY)+'px',width:Math.abs(drag.sx-e.clientX)+'px',height:Math.abs(drag.sy-e.clientY)+'px'});return
  }
@@ -448,6 +499,7 @@ canvas.addEventListener('pointerup',e=>{
 canvas.onpointercancel=e=>{touches.delete(e.pointerId);finish()}
 const keys=new Set()
 function toggleWalk(){
+ panMode(false)
  if(!walking){
   let x=orbit.target.x,y=-orbit.target.z
   if(height(x,y)<-.12||land.river.depth(x,y)>.16){say('Centre your view on dry ground first.');return}
@@ -506,6 +558,8 @@ window.onkeydown=e=>{
  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
  if(ctrl&&['s','z','y','d'].includes(k)){e.preventDefault();if(e.repeat||walking)return
   if(k==='d')duplicate();else if(k==='s')upload();else $(k==='y'||e.shiftKey?'#redo':'#undo').click();return}
+ if(!walking&&!ctrl&&!e.altKey&&k==='c'){if(!e.repeat)viewAngle('focus');return}
+ if(!walking&&k===' '&&e.target.tagName!=='BUTTON')e.preventDefault()
  keys.add(k);if(e.repeat)return
  if(k==='b'&&!walking)setMode('Paint');if(k==='i'&&!walking)setMode('Add');if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
  if((k==='e'||k==='q')&&sel.length)modify(t=>t.rot+=(k==='q'?-15:15))

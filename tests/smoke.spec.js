@@ -162,3 +162,15 @@ test('studio island: the published island is drawn, its land edits are walkable 
   expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
+
+test('shops: sell a log at the wood workshop, buy tools at the tool shop', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'shop', 'SHOP');
+  const s = JSON.parse(text.slice('SHOP '.length));
+  expect(s.sold, 'the log is paid for').toMatchObject({ coins: 45, carrying: false });
+  expect(s.sold.saw, 'the steam saw speeds up').toBeGreaterThan(0.5);
+  expect(s.open, 'the counter opens').toBe(true);
+  expect(s.tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
+  expect(s.coins, 'axe 8 and hammer 12 are paid').toBe(25);
+  expect(s.solid, 'you cannot walk through the buildings').toBe(true);
+  expect(errors).toEqual([]);
+});

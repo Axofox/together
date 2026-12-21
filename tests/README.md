@@ -16,6 +16,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | workshop | buying the axe and hammer takes coins and gives the tools |
 | roads | feet on the road surface, roadside boulders block |
 | water | feet on the banks, deep water blocks, fish swim |
+| shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
 
 Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.

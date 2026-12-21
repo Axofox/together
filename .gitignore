@@ -9,3 +9,4 @@ __pycache__/
 # Blender and Godot leftovers
 *.blend1
 .godot/
+assets/textures/

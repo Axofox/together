@@ -7,6 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES } from './net.js';
 import { studioWorld } from './world.js';
+import { loadShop } from './shops.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
@@ -113,7 +114,7 @@ addSurfaceNoise(MAT2);
 const SEE_U = { uPlayer: { value: new THREE.Vector2(-1e4, -1e4) }, uDepth: { value: 0 }, uRadius: { value: 0 }, uNear: { value: 0 } };
 const SEE = MAT.clone();
 addSurfaceNoise(SEE);
-(function addSeeThrough(mat) {
+function addSeeThrough(mat, key = 'see-through') {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, rd) => {
     prev(sh, rd);
@@ -133,8 +134,9 @@ addSurfaceNoise(SEE);
           }
         }`);
   };
-  mat.customProgramCacheKey = () => 'see-through';
-})(SEE);
+  mat.customProgramCacheKey = () => key;
+}
+addSeeThrough(SEE);
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1651,25 +1653,29 @@ function addGlowLights(o) {
 
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
-// South of the landing, across the yard from the existing freight warehouse.
-async function buildTimberStore() {
-  const x = CAMP.x, y = CAMP.y - 8.5, h = groundAt(x, y);
-  const { scene: shop } = await loader.loadAsync('./timber.glb');
-  shop.position.set(x, h, -y);
-  shop.rotation.y = Math.PI;
-  shop.traverse(m => {
-    if (!m.isMesh) return;
-    m.receiveShadow = m.castShadow = true;
-    if (m.material.map) m.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  });
-  shop.userData.what = 'storehouse';
-  shop.userData.spot = [x, y + 4.1];
-  scene.add(shop);
-  storeObj = shop;
-  for (let i = -2; i <= 2; i++) {
-    for (let j = -1.5; j <= 1.5; j++) addObstacle(x + i, y + j, .66, 'timber');
-    if (Math.abs(i) < 2) addObstacle(x + i * .72, y + 2.5, .52, 'timber');
+// The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
+let woodShop = null, toolShop = null;
+async function placeShop(name, x, y, what, blocks) {
+  const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
+  shop.obj.position.set(x, groundAt(x, y), -y);
+  shop.obj.rotation.y = Math.PI;
+  scene.add(shop.obj);
+  const at = shop.hook('serve');
+  shop.obj.userData.what = what;
+  shop.obj.userData.spot = [at.x, -at.z];
+  for (const [x0, y0, x1, y1] of blocks) {                                 // solid parts, in the model's own metres (front at -y)
+    const nx = Math.max(1, Math.round((x1 - x0) / 0.7)), ny = Math.max(1, Math.round((y1 - y0) / 0.7));
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(x - (x0 + (x1 - x0) * i / nx), y - (y0 + (y1 - y0) * j / ny), 0.42, name);
   }
+  return shop;
+}
+async function buildWoodShop() {
+  woodShop = await placeShop('workshop', CAMP.x, CAMP.y - 8.5, 'storehouse', [[-3.5, -1.5, 2.8, 1.7], [-2.6, -2.7, -0.9, -2.2]]);
+  storeObj = woodShop.obj;
+}
+async function buildToolShop() {
+  toolShop = await placeShop('toolshop', CAMP.x + 8.5, CAMP.y - 8.5, 'workshop', [[-2.3, -1.6, 2.8, 1.6]]);
+  workshopObj = toolShop.obj;
 }
 
 function visitStore() {
@@ -1682,7 +1688,8 @@ let delivering = false, drop = null;
 const coinShape = new THREE.CylinderGeometry(.115, .115, .035, 16);
 const coinMetal = new THREE.MeshStandardMaterial({ color: 0xffc344, metalness: .36, roughness: .32, emissive: 0x693500 });
 function startDrop(origin) {
-  const bed = storeObj.localToWorld(new THREE.Vector3(0, .72 + .13, 2.45));
+  const bed = woodShop.hook('drop').add(new THREE.Vector3(0, .13, 0));                 // on the rollers
+  woodShop.kick();                                                         // the steam saw speeds up
   const log = LOG.clone();
   log.castShadow = true;
   log.position.copy(origin);
@@ -1738,9 +1745,9 @@ function updateDrop(dt) {
 
 async function buildCamp() {
   if (!VILLAGE) {
-    await Promise.all([buildTimberStore(), buildForge().catch(error => {
-      console.error('Workshop could not load', error);
-      toast('Workshop unavailable. Reload to try again.');
+    await Promise.all([buildWoodShop(), buildToolShop().catch(error => {
+      console.error('Tool shop could not load', error);
+      toast('Tool shop unavailable. Reload to try again.');
     })]);
     return;
   }
@@ -1808,7 +1815,7 @@ function refreshHud() {
   if (!me) return;
   $('coins').textContent = `${me.coins} coins${me.tools?.includes('axe') ? ' 🪓' : ''}${me.tools?.includes('hammer') ? ' 🔨' : ''}`;
   $('carry').textContent = me.carrying === 'wood' ? 'carrying wood' : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
-  $('wood').textContent = `storehouse ${WORLD.village.wood} wood`;
+  $('wood').textContent = `wood workshop ${WORLD.village.wood} wood`;
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
@@ -1943,10 +1950,10 @@ function showHelp() {
     'Tap the ground to walk. Your villager finds the way around trees, walls and water.',
     'One finger turns the camera, pinch or + and − to zoom. ⟲ brings you back, Island shows everything.',
     `Tap a tree to chop it. You carry the log until you deliver it. Trees regrow after ${R.regrowMs / 60000} minutes.`,
-    `Tap the storehouse to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
+    `Tap the wood workshop to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
-    `The workshop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast), hammer ${R.tools.hammer.price} coins (you need it to build).`,
-    `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared storehouse. Pick a flat spot away from roads, streams and other buildings.`,
+    `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast), hammer ${R.tools.hammer.price} coins (you need it to build).`,
+    `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared wood workshop. Pick a flat spot away from roads, streams and other buildings.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     'Tap a friend with empty hands to wave hello.',
@@ -2104,7 +2111,7 @@ function onTapThing(ray, groundHit) {
     const sl = h.object.userData.slots[h.instanceId];
     if (!sl || sl.hidden) return false;
     const id = sl.item[3];
-    if (WORLD.me.carrying) { toast('Your hands are full. Take the wood to the storehouse first.'); return true; }
+    if (WORLD.me.carrying) { toast('Your hands are full. Take the wood to the wood workshop first.'); return true; }
     const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
     task = { kind: 'chop', tree: id, at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
     player.walkTo(...task.at);
@@ -2115,7 +2122,7 @@ function onTapThing(ray, groundHit) {
   if (!o) return false;
   if (o.userData.what === 'myhut') { openHut(o.userData.hut); return true; }
   if (o === storeObj) {
-    if (!WORLD.me.carrying) toast(`Timber & Co. · Bring a log for ${RULES.pay} coins.`);
+    if (!WORLD.me.carrying) toast(`Wood workshop · Bring a log for ${RULES.pay} coins.`);
     else visitStore();
     return true;
   }
@@ -2151,7 +2158,7 @@ async function doTask(tk) {
   if (tk.look) player.yaw = Math.atan2(tk.look[0] - player.x, -(tk.look[1] - player.y));
   if (tk.kind === 'waystone') return openPlaces();
   if (tk.kind === 'workshop') {
-    if (!atForge()) return toast('Walk closer to the counter.');
+    if (!atCounter()) return toast('Walk closer to the counter.');
     player.yaw = Math.atan2(workshopObj.position.x - player.x, workshopObj.position.z + player.y);
     return openShop();
   }
@@ -2189,7 +2196,7 @@ async function doTask(tk) {
       cutTree(tk.tree);
       setCarrying(player, true);
       WORLD.sendAct('carry', { tree: tk.tree });
-      toast('Got wood! Take it to the storehouse.');
+      toast('Got wood! Take it to the wood workshop.');
       refreshHud();
       stepDone('chop');
     });
@@ -2246,7 +2253,7 @@ const GHOST_OK = new THREE.MeshBasicMaterial({ color: '#9fe07a', transparent: tr
 const GHOST_NO = new THREE.MeshBasicMaterial({ color: '#e0796a', transparent: true, opacity: 0.45, depthWrite: false });
 async function startPlacing() {
   if (placing || !player) return;
-  if (!WORLD.me.tools?.includes('hammer')) { toast(`You need a hammer to build. Buy one at the workshop (${RULES.tools.hammer.price} coins).`); return; }
+  if (!WORLD.me.tools?.includes('hammer')) { toast(`You need a hammer to build. Buy one at the tool shop (${RULES.tools.hammer.price} coins).`); return; }
   const g = await loadGLB('./assets/buildings/hut.json');
   g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
   scene.add(g);
@@ -2434,7 +2441,7 @@ function separate() {                // villagers gently push apart instead of w
 // ---------------------------------------------------------------- first steps: a short checklist for new players
 const STEPS = [
   { id: 'chop', text: 'Tap a tree to chop it.' },
-  { id: 'deliver', text: 'Tap Timber & Co. to deliver your log for 5 coins.' },
+  { id: 'deliver', text: 'Tap the wood workshop to deliver your log for 5 coins.' },
   ...(VILLAGE ? [{ id: 'drink', text: 'Treat yourself: tap the tavern bar for a drink.' }] : []),
   { id: 'pick', text: 'Pick a flower in a meadow.' },
   { id: 'friend', text: 'Give your flowers to a friend, or tap one to wave hello.' },
@@ -2513,7 +2520,7 @@ $('stepsGo').addEventListener('click', () => {
   if (st?.id === 'friend' && !nearestFriend()) return invite();
   if (storeObj && WORLD.me.carrying === 'wood' && (st?.id === 'deliver' || st?.id === 'chop')) return visitStore();
   const g = stepGoal();
-  if (g) goTo(g[0], g[1]); else if (WORLD.me.carrying) toast('Take your wood to the storehouse first.');
+  if (g) goTo(g[0], g[1]); else if (WORLD.me.carrying) toast('Take your wood to the wood workshop first.');
 });
 $('stepsHide').addEventListener('click', (e) => { e.stopPropagation(); $('steps').classList.add('mini'); });
 $('steps').addEventListener('click', () => { if ($('steps').classList.contains('mini')) $('steps').classList.remove('mini'); });
@@ -2781,88 +2788,8 @@ function refreshPlots() { for (const p of PLOTS) { const g = plotMarks.get(p.n);
 // ---------------------------------------------------------------- workshop: an open shed where you buy tools
 let workshopObj = null;
 
-let pressRig = null, shopping = false, buying = false;
-async function buildForge() {
-  const x = CAMP.x + 8.5, y = CAMP.y - 8.5;
-  const { scene: shop } = await loader.loadAsync('./workshop.glb');
-  shop.position.set(x, groundAt(x, y), -y);
-  shop.rotation.y = Math.PI;
-  shop.userData.what = 'workshop';
-  shop.userData.spot = [x + 1.35, y + 3.6];
-  shop.traverse(m => {
-    if (!m.isMesh) return;
-    m.castShadow = m.receiveShadow = true;
-    if (m.material.map) m.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  });
-  const ram = new THREE.Group();
-  ram.position.set(0, 1.96, 1.98);
-  function piece(w, h, z, offset, color) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, z),
-      new THREE.MeshStandardMaterial({ color, metalness: .42, roughness: .42 }));
-    mesh.position.y = offset;
-    mesh.castShadow = true;
-    ram.add(mesh);
-  }
-  piece(.17, 1.4, .17, .85, 0x997257);
-  piece(.5, .32, .41, .16, 0x354153);
-  piece(.53, .075, .43, .22, 0xf2a438);
-  shop.add(ram);
-  const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.034),
-    new THREE.MeshBasicMaterial({ color: 0xffb633 }), 20);
-  sparks.visible = false;
-  sparks.frustumCulled = false;
-  shop.add(sparks);
-  pressRig = { ram, sparks, speed: 0, phase: 'idle', age: 0, bursts: [], transform: new THREE.Object3D() };
-  for (let i = -2.4; i < 2.5; i += .96)
-    for (let j = -1.65; j < 1.8; j += .82) addObstacle(x + i, y + j, .59, 'forge');
-  addObstacle(x, y + 2, .5, 'forge');
-  scene.add(shop);
-  workshopObj = shop;
-}
-function strikeForge() {
-  if (!pressRig) return;
-  pressRig.phase = 'fall';
-  pressRig.speed = 0;
-  pressRig.ram.position.y = 1.96;
-}
-function updateForge(dt) {
-  const r = pressRig;
-  if (!r || (r.phase === 'idle' && !r.sparks.visible)) return;
-  const p = r.ram.position;
-  // Substep the guided hammer to keep contact stable at low frame rates.
-  for (let time = dt; time > 0; time -= 1 / 120) {
-    const h = Math.min(time, 1 / 120);
-    if (r.phase === 'lift') {
-      p.y = Math.min(1.96, p.y + h * 1.55);
-      if (p.y >= 1.96) r.phase = 'idle';
-    } else if (r.phase === 'fall') {
-      r.speed -= 9.81 * h;
-      p.y += r.speed * h;
-      if (p.y <= 1.1) {
-        p.y = 1.1;
-        if (r.speed < -2) {
-          r.age = 0;
-          r.sparks.visible = true;
-          r.bursts = Array.from({ length: r.sparks.count }, () =>
-            new THREE.Vector3(Math.random() * 4 - 2, 1 + Math.random() * 2.6, .35 + Math.random() * 1.6));
-        }
-        r.speed *= -.24;
-        if (r.speed < .28) r.phase = 'lift';
-      }
-    }
-  }
-  if (!r.sparks.visible) return;
-  const t = r.age += dt, o = r.transform;
-  r.bursts.forEach((v, i) => {
-    o.position.set(v.x * t, 1.13 + v.y * t - 4.905 * t * t, 2.2 + v.z * t);
-    o.scale.setScalar(Math.max(0, 1 - t / .63));
-    o.updateMatrix();
-    r.sparks.setMatrixAt(i, o.matrix);
-  });
-  r.sparks.instanceMatrix.needsUpdate = true;
-  if (t >= .63) r.sparks.visible = false;
-}
-function atForge() {
+let shopping = false, buying = false;
+function atCounter() {
   if (!workshopObj || !player) return false;
   const [x,y] = workshopObj.userData.spot;
   return Math.hypot(player.x - x, player.y - y) <= 3.1;
@@ -2886,8 +2813,8 @@ function openBag() {
   const me = WORLD.me, rows = [];
   const row = (text, btn, fn) => { const li = document.createElement('li'); li.append(text); if (btn) { const b = document.createElement('button'); b.textContent = btn; b.addEventListener('click', fn); li.append(b); } rows.push(li); };
   const tools = (me.tools || []).map(t => RULES.tools[t]?.name).filter(Boolean);
-  row(`🪓 Tools: ${tools.length ? tools.join(', ') : 'none yet (the workshop sells them)'}`);
-  row(`🪵 ${me.carrying === 'wood' ? 'A log of wood (take it to the storehouse)' : 'No wood'}`);
+  row(`🪓 Tools: ${tools.length ? tools.join(', ') : 'none yet (the tool shop sells them)'}`);
+  row(`🪵 ${me.carrying === 'wood' ? 'A log of wood (take it to the wood workshop)' : 'No wood'}`);
   row(`💐 ${bouquet ? `${bouquet} flower${bouquet > 1 ? 's' : ''} (tap a friend to give them)` : 'No flowers'}`);
   const fish = fishLog.bag || [];
   if (!fish.length) row('🐟 No fish yet (try the fishing platform)');
@@ -2903,15 +2830,15 @@ function openBag() {
 $('bagBtn').addEventListener('click', () => ($('bagSheet').hidden ? openBag() : closeBag()));
 $('bagClose').addEventListener('click', closeBag);
 function openShop() {
-  if (!atForge()) return;
+  if (!atCounter()) return;
   closeSheet(); closePlaces(); closeBag();
   shopping = true;
   renderStock();
   $('shopSheet').hidden = false;
 }
 function renderStock() {
-  $('shopTitle').textContent = `Cinder & Cog   ·   ${WORLD.me.coins} coins`;
-  const stock = { ...RULES.tools, drink: { price: RULES.drink, name: 'Cider', what: 'Enjoy a drink at the forge' } };
+  $('shopTitle').textContent = `Tool shop   ·   ${WORLD.me.coins} coins`;
+  const stock = { ...RULES.tools, drink: { price: RULES.drink, name: 'Cider', what: 'Enjoy a drink at the counter' } };
   $('shopList').replaceChildren(...Object.entries(stock).map(([id, t]) => {
     const row = document.createElement('li'), info = document.createElement('span');
     info.style.cssText = 'flex:1;min-width:120px';
@@ -2928,7 +2855,7 @@ function renderStock() {
     if (button.disabled) button.style.background = '#e3d6c1';
     if (short > 0 && !owned) name.textContent += ` · ${t.price} coins`;
     button.addEventListener('click', async () => {
-      if (!shopping || buying || !atForge() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
+      if (!shopping || buying || !atCounter() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
       buying = true;
       renderStock();
       try {
@@ -2940,7 +2867,7 @@ function renderStock() {
           WORLD.sendAct('drink');
           toast('Cheers! Enjoy your cider.');
         } else {
-          strikeForge();
+          toolShop?.kick();                                                // the clockwork sign whirls
           act(player, 'cheer', 1.2);
           holdTool(player, id, 2);
           toast(`${t.name} added to your bag. ${t.what}.`);
@@ -3032,16 +2959,16 @@ function addPlace(name, x, y, opts = {}) {
 }
 function buildPlaces() {
   if (!VILLAGE) {
-    if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
-    if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
+    if (storeObj) addPlace('Wood workshop', ...storeObj.userData.spot, { stone: false });
+    if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
     return;
   }
   const T = tavernB.obj;
   addPlace('Village square', ...siteToIsland(SQUARE.site, 0, -10));   // at the edge, clear of the big tree's roots
   addPlace('Tavern', ...localToIsland(T, -1.2, -7));
   addPlace(STREET + ' (building plots)', ...districtXY(-4, 0));
-  if (storeObj) addPlace('Storehouse', ...storeObj.userData.spot, { stone: false });
-  if (workshopObj) addPlace('Workshop', ...workshopObj.userData.spot, { stone: false });
+  if (storeObj) addPlace('Wood workshop', ...storeObj.userData.spot, { stone: false });
+  if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
   for (const b of bridges) addPlace('Bridge', ...freeSpot(b.x + Math.cos(b.rot * Math.PI / 180) * 7.5, b.y + Math.sin(b.rot * Math.PI / 180) * 7.5));
   for (const f of fishingSpots) addPlace('Fishing spot', f.sp.x - Math.cos(f.a) * 2.5, f.sp.y - Math.sin(f.a) * 2.5);
   for (const sp of L.spots || []) {
@@ -3142,7 +3069,7 @@ function openPlaces() {
     const walk = document.createElement('button'); walk.textContent = 'Walk';
     walk.addEventListener('click', () => {
       closePlaces();
-      if (pl.name === 'Workshop' && workshopObj) {
+      if (pl.name === 'Tool shop' && workshopObj) {
         task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 };
         playerView();
         player.walkTo(...task.at);
@@ -3195,7 +3122,7 @@ function setRod(w, on) {
 }
 function startFishing(f) {
   if (!f) return;
-  if (WORLD.me.carrying) return toast('Put the wood in the storehouse first, then come fishing.');
+  if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
   stopFishing();
   player.yaw = Math.atan2(Math.cos(f.a), -Math.sin(f.a));
   setRod(player, true);
@@ -3320,7 +3247,7 @@ async function spawnPeople() {
   try { await buildCamp(); } catch (error) {
     if (VILLAGE) throw error;
     console.error("Timber store unavailable", error);
-    toast("The storehouse could not load. Reload to try again.");
+    toast("The wood workshop could not load. Reload to try again.");
   }
   buildNav();
   const T = tavernB?.obj;
@@ -3658,8 +3585,8 @@ function tick(dt) {
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);
-  updateForge(dt);
-  if (shopping && !atForge()) closeShop();
+  woodShop?.update(dt); toolShop?.update(dt);
+  if (shopping && !atCounter()) closeShop();
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));
@@ -3706,21 +3633,32 @@ spawnPeople().then(async () => {
     console.log('MARKER at height ' + g[2].toFixed(1)); window.__shot1 = true;
     return;
   }
-  if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: walk to the workshop, buy an axe and a hammer, chat
-    WORLD.me.coins = 40; refreshHud();
+  if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop
+    WORLD.me.coins = 40; WORLD.me.carrying = 'wood'; setCarrying(player, 'wood'); refreshHud();
+    visitStore();
+    for (let t = 0; t < 40 && WORLD.me.carrying; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
+    await run(0.1);
+    const sold = { coins: WORLD.me.coins, carrying: !!WORLD.me.carrying, saw: +woodShop.speed.toFixed(2) };
+    await run(3);
     task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 }; player.walkTo(...task.at);
     for (let t = 0; t < 40 && $('shopSheet').hidden; t++) await run(0.5);
     const open = !$('shopSheet').hidden;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       $('shopList').querySelectorAll('button')[i].click();
-      await run(2);
+      await new Promise(r => setTimeout(r, 100));
+      await run(1);
     }
-    await new Promise(r => setTimeout(r, 300));
-    console.log('SHOP open ' + open + ' coins ' + WORLD.me.coins + ' tools ' + JSON.stringify(WORLD.me.tools) + ' hud "' + $('coins').textContent + '"');
-    console.log('FORGE',pressRig?.phase,pressRig?.ram.position.y,pressRig?.sparks.visible);
+    const solid = [storeObj, workshopObj].every(o => blocked(o.position.x, -o.position.z, groundAt(o.position.x, -o.position.z)));
+    console.log('SHOP ' + JSON.stringify({ sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
+    closeShop();
     camMode = 'free';
-    const c = workshopObj.position;
-    controls.target.set(c.x, c.y + 1.2, c.z); camera.position.copy(c).add(new THREE.Vector3(...[Math.sin(workshopObj.rotation.y) * 9, 4.5, Math.cos(workshopObj.rotation.y) * 9])); controls.update();
+    window.__look = (which, yaw, up, dist, h = 2) => {                       // for screenshots
+      const o = which === 'both' ? null : which === 'wood' ? storeObj : workshopObj;
+      const c = o ? o.position.clone() : storeObj.position.clone().add(workshopObj.position).multiplyScalar(0.5);
+      controls.target.set(c.x, c.y + h, c.z);
+      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, -Math.cos(yaw) * dist)); controls.update();
+    };
+    window.__look('both', 0, 4, 15);
     window.__shot1 = true;
     return;
   }

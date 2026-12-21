@@ -14,6 +14,9 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
 | workshop | buying the axe and hammer takes coins and gives the tools |
+| roads | feet on the road surface, roadside boulders block |
+| water | feet on the banks, deep water blocks, fish swim |
+| studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
 
 Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.
 

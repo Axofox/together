@@ -4,14 +4,16 @@
 const { test, expect } = require('@playwright/test');
 
 // Opens the game in a test mode and waits for the line that starts with `prefix`.
-async function openGame(page, mode, prefix) {
+async function openGame(page, mode, prefix, live = null) {
   const errors = [];
   page.on('pageerror', (e) => errors.push('page error: ' + e.message));
   page.on('console', (c) => {
     // "Failed to load resource" is the blocked Supabase call (expected in solo mode)
     if (c.type() === 'error' && !/Failed to load resource/.test(c.text())) errors.push('console error: ' + c.text());
   });
-  await page.route(/supabase\.co/, (r) => r.abort());
+  // live: a published Island Studio island to serve instead of the real one (all other Supabase calls stay blocked)
+  await page.route(/supabase\.co/, (r) => (live && /island_edits/.test(r.request().url())
+    ? r.fulfill({ json: [{ state: live }] }) : r.abort()));
   await page.setViewportSize({ width: 360, height: 240 });   // small canvas: much faster without a GPU
   const line = page.waitForEvent('console', { predicate: (c) => c.text().startsWith(prefix), timeout: 0 });
   await page.goto('/index.html?demo' + (mode ? '=' + mode : ''));
@@ -143,5 +145,20 @@ test('water: feet on the banks, deep water blocks, fish swim', async ({ page }) 
   expect(w.inWater, 'every fish stays in the water').toBe(w.fish);
   expect(w.moved, 'the fish swim').toBeGreaterThan(w.fish * 0.5);
   expect(w.seam, 'no steps between tiles').toBeLessThan(0.03);
+  expect(errors).toEqual([]);
+});
+
+test('studio island: the published island is drawn, its land edits are walkable ground', async ({ page }) => {
+  const live = require('./fixtures-live-island.json');
+  const studio = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('STUDIO '), timeout: 0 });
+  const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
+  const s = JSON.parse((await studio).text().slice('STUDIO '.length));
+  expect(s.trees, 'trees come from the Studio').toBe(2);
+  expect(s.objects, 'every non-tree object is drawn').toBe(5);
+  expect(s.blocking, 'tall things block, the pebble does not').toBe(4);
+  const t = JSON.parse(text.slice('STUDIOTEST '.length));
+  expect(t.platform, 'the raised land edit is the ground').toBeCloseTo(9, 1);
+  expect(t.warehouseBlocks, 'the warehouse blocks walking').toBe(true);
+  expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });

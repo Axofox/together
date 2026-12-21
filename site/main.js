@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, RULES } from './net.js';
+import { loadWorld, loadLiveIsland, RULES } from './net.js';
+import { studioWorld } from './world.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
@@ -228,6 +229,15 @@ const VILLAGE = false;
 const SEA_Y = -0.3, SEA_WALK = -0.12;
 const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 const TREE_KIT = L.treeKit ? await (await fetch('./' + L.treeKit)).json() : null;
+// Island Studio: once Tina publishes, the Studio's island is the island (site/STUDIO.md): its terrain with the
+// land edits, its trees and its objects. Without a published island the Blender export is drawn as before.
+const LIVE = await loadLiveIsland();
+const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json()).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
+if (STUDIO) {
+  STUDIO.land.restore(LIVE.land || {});
+  STUDIO.water.visible = false;                                  // the game draws its own sea
+  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot]);
+}
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
 if (TERRAIN) {
   const V = TERRAIN.verts, T = TERRAIN.tris;
@@ -243,6 +253,7 @@ if (TERRAIN) {
   }
 }
 function meshHeight(x, y) {
+  if (STUDIO) return STUDIO.height(x, y);
   for (const id of MESH_GRID.get(Math.floor(x / MESH_CELL) + ',' + Math.floor(y / MESH_CELL)) || []) {
     const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = TERRAIN.tri[id];
     const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
@@ -370,6 +381,7 @@ function inMeadow(x, y) {
   });
 }
 let terrainMesh = null;
+const groundMeshes = () => (STUDIO ? STUDIO.land.tiles : [terrainMesh]);   // what a tap on the ground hits
 let TERRAIN_HOLE = { mat: MAT, depth: null };   // the terrain hides itself under water tiles (site/water.js, terrainHole)
 // Exact ground: the height of the terrain triangle you actually see, found through
 // a 4 m grid of triangles. Everything that stands on the ground uses this.
@@ -393,6 +405,7 @@ function groundAt(x, y) {
   return ROADS ? Math.max(g, ROADS.at(x, y)) : g;
 }
 function terrainGroundAt(x, y) {
+  if (STUDIO) return STUDIO.height(x, y);                         // the Studio terrain is the ground
   const z = -y;
   for (const id of tgrid.get(Math.floor(x / TCELL) + ',' + Math.floor(y / TCELL)) || []) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris3[id];
@@ -526,6 +539,7 @@ function buildMeshTerrain() {
   if (TERRAIN_HOLE.depth) mesh.customDepthMaterial = TERRAIN_HOLE.depth;   // water kit tiles bring their own ground
   mesh.receiveShadow = true; mesh.castShadow = true;
   scene.add(mesh);
+  if (STUDIO) mesh.visible = false;                              // the Studio terrain is drawn instead
   terrainMesh = mesh;
   return { x0, x1, y0, y1 };
 }
@@ -790,7 +804,7 @@ function kitTreeGeom(T) {                     // a tree from the Blender kit: tr
 }
 function buildTrees() {
   if (TREE_KIT) {
-    const place = ([x, y]) => { const s = rr(0.9, 1.15); return { x, y, scale: [s, s * rr(0.95, 1.1), s], rotY: rr(0, 6.28), shade: rr(0.92, 1.06), foot: 0.2 }; };
+    const place = ([x, y, , , sc, rot]) => { const s = sc ?? rr(0.9, 1.15); return { x, y, scale: [s, s * (sc ? 1 : rr(0.95, 1.1)), s], rotY: rot != null ? rot * Math.PI / 180 : rr(0, 6.28), shade: sc ? 1 : rr(0.92, 1.06), foot: 0.2 }; };
     for (const [name, T] of Object.entries(TREE_KIT.trees)) {
       const items = L.trees.filter(t => t[2] === name);
       if (items.length) treeMeshes.push(instance(kitTreeGeom(T), items, place));
@@ -1046,7 +1060,7 @@ if (WATER_PLAN) {
 }
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
-L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i])           // keep each tree's id (its place in the layout)
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4]])   // [x, y, kind, id, Studio scale, Studio turn]           // keep each tree's id (its place in the layout)
   .filter(([x, y]) => !VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
 buildTrees();
 buildRiverBits();
@@ -1146,6 +1160,25 @@ function removeObstacles(test) {          // e.g. trees cleared for a new buildi
   for (const [k, list] of grid) grid.set(k, list.filter(o => !test(o)));
 }
 L.trees.forEach(([x, y, , id]) => addObstacle(x, y, 0.8, 'tree:' + id));
+if (STUDIO) {                                                     // objects placed in the Studio
+  const things = new THREE.Group(), box = new THREE.Box3();
+  things.name = 'studio objects';
+  let blocking = 0;
+  for (const o of LIVE.objects) {
+    if (STUDIO.isTree(o)) continue;
+    const m = STUDIO.template(o.type).clone();
+    if (o.tint) m.traverse(p => { if (p.isMesh) p.material = STUDIO.mat(o.tint); });
+    STUDIO.position(m, o);
+    m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
+    things.add(m);
+    box.setFromObject(m);
+    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble)/.test(o.type)) continue;   // low and small things don't block walking
+    blocking++;
+    for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
+  }
+  scene.add(things);
+  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
+}
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
 for (const sp of L.spots || []) {
   if (sp.kind === 'lookout rock') addObstacle(sp.x, sp.y, 4.2);
@@ -3233,7 +3266,7 @@ addEventListener('pointerup', e => {
   if (moved > 8 || !quick) return;
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects([terrainMesh, ...floors], false)[0];
+  const hit = ray.intersectObjects([...groundMeshes(), ...floors], false)[0];
   if (placing) { if (hit) movePlacement(hit.point.x, -hit.point.z); return; }
   if (onTapThing(ray, hit)) { hint.style.opacity = 0; return; }
   if (!hit) return;
@@ -3539,6 +3572,7 @@ spawnPeople().then(async () => {
     return;
   }
   if (/demo=roads/.test(location.search)) { roadsTest(); return; }
+  if (/demo=studio/.test(location.search)) { studioTest(); return; }
   if (/demo=water/.test(location.search)) { waterTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
@@ -3572,7 +3606,7 @@ spawnPeople().then(async () => {
 // ground at each corner is from the floor.
 function terrainY(x, y) {
   down.set(tmpV.set(x, 300, -y), DOWN);
-  const hit = down.intersectObject(terrainMesh, false)[0];
+  const hit = down.intersectObjects(groundMeshes(), false)[0];
   return hit ? hit.point.y : null;
 }
 function groundReport() {
@@ -3691,6 +3725,17 @@ async function friendsTest() {
 }
 
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };
+
+// ---------------------------------------------------------------- Studio island test (?demo=studio, with a published island)
+// The raised land edit must be the ground, the warehouse must block, and the villager must still walk.
+async function studioTest() {
+  const platform = groundAt(-120, -10);
+  const warehouseBlocks = blocked(-150, -6, heightAt(-150, -6).h);
+  const x0 = player.x, y0 = player.y;
+  player.walkTo(x0, y0 - 8);
+  await run(4);
+  console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), warehouseBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
+}
 
 // ---------------------------------------------------------------- road test (?demo=roads)
 // Walks along the test road and into a roadside boulder: feet must stay on the road surface, the boulder must block.

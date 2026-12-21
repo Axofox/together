@@ -1649,8 +1649,94 @@ function addGlowLights(o) {
 }
 
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
+
+// South of the landing, across the yard from the existing freight warehouse.
+async function buildTimberStore() {
+  const x = CAMP.x, y = CAMP.y - 8.5, h = groundAt(x, y);
+  const { scene: shop } = await loader.loadAsync('./timber.glb');
+  shop.position.set(x, h, -y);
+  shop.rotation.y = Math.PI;
+  shop.traverse(m => {
+    if (!m.isMesh) return;
+    m.receiveShadow = m.castShadow = true;
+    if (m.material.map) m.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  });
+  shop.userData.what = 'storehouse';
+  shop.userData.spot = [x, y + 4.1];
+  scene.add(shop);
+  storeObj = shop;
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -1.5; j <= 1.5; j++) addObstacle(x + i, y + j, .66, 'timber');
+    if (Math.abs(i) < 2) addObstacle(x + i * .72, y + 2.5, .52, 'timber');
+  }
+}
+
+function visitStore() {
+  const at = storeObj.userData.spot;
+  task = { kind: 'storehouse', at, near: .85, look: [storeObj.position.x, -storeObj.position.z] };
+  player.walkTo(...at);
+}
+
+let delivering = false, drop = null;
+const coinShape = new THREE.CylinderGeometry(.115, .115, .035, 16);
+const coinMetal = new THREE.MeshStandardMaterial({ color: 0xffc344, metalness: .36, roughness: .32, emissive: 0x693500 });
+function startDrop(origin) {
+  const bed = storeObj.localToWorld(new THREE.Vector3(0, .72 + .13, 2.45));
+  const log = LOG.clone();
+  log.castShadow = true;
+  log.position.copy(origin);
+  log.rotation.y = Math.PI / 2;
+  scene.add(log);
+  // Solve the launch speed for contact with the tray at t = 0.62 seconds.
+  const flight = .62, gravity = 9.81;
+  const vy = (bed.y - origin.y) / flight + gravity * flight / 2;
+  drop = { log, bed, origin, vy, gravity, flight, age: 0, coins: [] };
+}
+function updateDrop(dt) {
+  const d = drop;
+  if (!d) return;
+  const { log, bed, origin, flight, gravity, coins } = d;
+  d.age += dt;
+  const t = Math.min(flight, d.age);
+  if (d.age <= flight) {
+    log.position.lerpVectors(origin, bed, t / flight);
+    log.position.y = origin.y + d.vy * t - gravity * t * t / 2;
+    log.rotation.x = Math.PI * 2 * t / flight;
+    return;
+  }
+  if (!coins.length) {
+    log.position.copy(bed);
+    for (let i = 0; i < RULES.pay; i++) {
+      const coin = new THREE.Mesh(coinShape, coinMetal);
+      scene.add(coin);
+      coins.push(coin);
+    }
+  }
+  // Inelastic rebounds against the top of the receiving bed.
+  let elapsed = d.age - flight, speed = (gravity * flight - d.vy) * .32;
+  while (speed > .1 && elapsed > 2 * speed / gravity) {
+    elapsed -= 2 * speed / gravity;
+    speed *= .32;
+  }
+  log.position.y = bed.y + (speed > .1 ? speed * elapsed - gravity * elapsed ** 2 / 2 : 0);
+  log.rotation.x = 0;
+  log.scale.setScalar(THREE.MathUtils.clamp((1.8 - d.age) * 3, 0, 1));
+  coins.forEach((coin, i) => {
+    const u = Math.max(0, d.age - flight - i * .065);
+    coin.position.copy(bed);
+    coin.position.x += (i - (coins.length - 1) / 2) * u * .64;
+    coin.position.y += .25 + 4.6 * u - gravity * u * u / 2;
+    coin.rotation.set(Math.PI / 2, u * 9, 0, 'YXZ');
+    coin.scale.setScalar(THREE.MathUtils.clamp((.88 - u) * 5, 0, 1));
+  });
+  if (d.age >= 1.85) {
+    scene.remove(log, ...coins);
+    drop = null;
+  }
+}
+
 async function buildCamp() {
-  if (!VILLAGE) return;                    // village meshes are off (see VILLAGE)
+  if (!VILLAGE) return buildTimberStore();
   const [tSite, hSite] = SITES;
   const yaw = tSite.yaw;
   tavernB = await placeBuilding(tSite);
@@ -2013,6 +2099,11 @@ function onTapThing(ray, groundHit) {
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
   if (o.userData.what === 'myhut') { openHut(o.userData.hut); return true; }
+  if (o === storeObj) {
+    if (!WORLD.me.carrying) toast(`Timber & Co. · Bring a log for ${RULES.pay} coins.`);
+    else visitStore();
+    return true;
+  }
   task = { kind: o.userData.what, at: o.userData.spot, near: 1.6 };
   player.walkTo(...task.at);
   return true;
@@ -2086,12 +2177,19 @@ async function doTask(tk) {
   }
   if (tk.kind === 'storehouse') {
     if (WORLD.me.carrying !== 'wood') return toast('Nothing to deliver yet. Tap a tree to chop it.');
-    const coins = await WORLD.deliver();
+    if (delivering || drop) return;
+    delivering = true;
+    let coins;
+    try { coins = await WORLD.deliver(); }
+    catch (error) { console.warn('Delivery failed', error); }
+    finally { delivering = false; }
     if (coins == null) return toast('That didn\'t go through. Try again.');
+    const origin = player.log.getWorldPosition(new THREE.Vector3());
+    if (!VILLAGE) startDrop(origin);
     setCarrying(player, false);
     act(player, 'cheer', 1.2);
     WORLD.sendAct('cheer');
-    toast(`+${RULES.pay} coins. The storehouse has ${WORLD.village.wood} wood.`);
+    toast(`Log delivered · +${RULES.pay} coins · Balance ${coins}`);
     refreshHud();
     stepDone('deliver');
   }
@@ -2315,8 +2413,8 @@ function separate() {                // villagers gently push apart instead of w
 // ---------------------------------------------------------------- first steps: a short checklist for new players
 const STEPS = [
   { id: 'chop', text: 'Tap a tree to chop it.' },
-  { id: 'deliver', text: 'Carry the wood to the storehouse and tap it. You earn coins.' },
-  { id: 'drink', text: 'Treat yourself: tap the tavern bar for a drink.' },
+  { id: 'deliver', text: 'Tap Timber & Co. to deliver your log for 5 coins.' },
+  ...(VILLAGE ? [{ id: 'drink', text: 'Treat yourself: tap the tavern bar for a drink.' }] : []),
   { id: 'pick', text: 'Pick a flower in a meadow.' },
   { id: 'friend', text: 'Give your flowers to a friend, or tap one to wave hello.' },
 ];
@@ -2335,7 +2433,7 @@ function stepDone(id) {
   if (!currentStep()) {
     stepsDone.off = true; stepStore.set(stepsDone);
     setTimeout(() => toast(`First steps done! Save up ${RULES.hutCoins} coins to build your own hut.`), 2600);
-  } else if (was && was.id === id) setTimeout(() => toast('Step done ✓ ' + currentStep().text), 2600);
+  } else if (was && was.id === id) setTimeout(() => { if (currentStep()) toast('Step done ✓ ' + currentStep().text); }, 2600);
   showSteps();
 }
 function showSteps() {
@@ -2392,6 +2490,7 @@ function goTo(x, y) {                        // walk up to a place, stopping a l
 $('stepsGo').addEventListener('click', () => {
   const st = currentStep();
   if (st?.id === 'friend' && !nearestFriend()) return invite();
+  if (storeObj && WORLD.me.carrying === 'wood' && (st?.id === 'deliver' || st?.id === 'chop')) return visitStore();
   const g = stepGoal();
   if (g) goTo(g[0], g[1]); else if (WORLD.me.carrying) toast('Take your wood to the storehouse first.');
 });
@@ -3067,7 +3166,11 @@ function playTick(dt) {
 // ---------------------------------------------------------------- player, villagers, camera
 let player = null;
 async function spawnPeople() {
-  await buildCamp();
+  try { await buildCamp(); } catch (error) {
+    if (VILLAGE) throw error;
+    console.error("Timber store unavailable", error);
+    toast("The storehouse could not load. Reload to try again.");
+  }
   buildNav();
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
@@ -3382,6 +3485,7 @@ function tick(dt) {
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
+  updateDrop(dt);
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));

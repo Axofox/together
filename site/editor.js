@@ -1,4 +1,5 @@
-﻿import {finishIsland} from './materials.js'
+﻿import {lights,utilities,rocks,sets,furnish} from './inventory.js'
+import {finishIsland} from './materials.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -28,7 +29,7 @@ water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
 const loader=new GLTFLoader(),[depot,villager]=await Promise.all(['depot.glb','assets/characters/villager_1.json'].map(async path=>(await loader.loadAsync(window.studioAssets?.[path]||path)).scene))
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
-const key='together.island.studio.2',props=['Boulder','Pebble','Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
+const key='together.island.studio.2',props=[...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Cottage','Warehouse'],shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 const finishes={Plaster:'#fff4dc',Stone:'#a39d94',Timber:'#945732',Terracotta:'#cf6040',Brass:'#dda641',Glass:'#81d6de'}
 let state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]},sel=[],past=[],future=[],walking=false,mode='Explore',tool='Raise',radius=9,strength=1,paint='Grass',choice='Warehouse',species=treeNames[0],shape='Box',snap=false,density=5,boxMode=false,brush='Single',multi=false,dirty=false
@@ -46,6 +47,7 @@ function template(type){
  function block(w,h,d,x,y,z,c){return put(new T.BoxGeometry(w,h,d),c,x,y,z)}
  const wood='#a96639',trim='#e1a865',iron='#384552'
  if(type==='Warehouse')g=depot
+ else if(utilities.includes(type)||type in lights||rocks.slice(2).includes(type))furnish(type,put,block)
  else if(type==='Cottage'){
   block(4,2.8,3,0,1.4,0,'#ffefd2');block(1,2,.15,0,1,1.5,wood)
   for(let i of [-1,1]){
@@ -80,7 +82,7 @@ function template(type){
   else geo=new T.BoxGeometry()
   geo.computeBoundingBox();put(geo,wood,0,-geo.boundingBox.min.y)
  }
- if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh)painted.detail(m,type==='Boulder'||type==='Pebble'?'stone':props.includes(type)?'wood':'plaster')})
+ if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh&&!m.userData.bulb)painted.detail(m,rocks.includes(type)?'stone':props.includes(type)?'wood':'plaster')})
  templates.set(type,g);return g
 }
 for(const [name,{pos,cols}] of Object.entries(kit)){
@@ -122,7 +124,7 @@ function rebuild(){
    lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
   })
  }
- group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
+ sources=[];group.updateMatrixWorld(true);group.traverse(o=>{if(o.userData.bulb)sources.push(o.getWorldPosition(new T.Vector3()))});relight();group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
  if(!walking)for(let id of sel){
   let m=lookup.get(id);if(!m)continue
   let h=new T.Box3Helper(m.bounds||new T.Box3().setFromObject(m),0xffed72);scene.add(h);outlines.push(h)
@@ -153,7 +155,7 @@ function persist(){
  $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  map()
 }
-function restore(){sel=[];land.restore(state.land);rebuild();persist();ui()}
+function restore(){placing=false;lastBatch=[];brush='Single';sel=[];land.restore(state.land);rebuild();persist();ui()}
 function historyStep(a,b){if(!a.length||walking)return;b.push(JSON.stringify(state));state=JSON.parse(a.pop());restore()}
 function change(fn,refresh=true){record();fn();rebuild();persist();if(refresh)ui()}
 function selected(){return state.objects.filter(o=>sel.includes(o.id))}
@@ -191,19 +193,123 @@ function check(title,v,fn){let n=el('input','',el('label',title));n.type='checkb
 function row(){let n=el('div');n.className='row';return n}
 let collapsed=innerWidth<780
 $('#panel').onclick=()=>{collapsed=!collapsed;ui()}
-function setMode(m){collapsed=m===mode?!collapsed:false;mode=m;boxMode=false;sel=[];rebuild();ui()}
+function setMode(m){brush='Single';placing=false;collapsed=m===mode?!collapsed:false;mode=m;boxMode=false;sel=[];rebuild();ui()}
 function remove(){if(sel.length)change(()=>{state.objects=state.objects.filter(o=>!sel.includes(o.id));sel=[]})}
 function duplicate(){if(sel.length)change(()=>{let a=selected().map(o=>({...structuredClone(o),id:uid(),x:o.x+2,rot:o.rot+Math.random()*9}));state.objects.push(...a);sel=a.map(o=>o.id)})}
 function modify(fn){if(sel.length)change(()=>selected().forEach(fn),false)}
+
+let category='Featured',query='',inventoryScroll=0,night=false,placing=false
+const libraryStyle=el('style','',document.head)
+libraryStyle.textContent=`
+aside.library{width:min(348px,92vw);padding:14px;max-height:calc(100dvh - 186px);overflow:auto}
+.library h2{display:flex;align-items:center;justify-content:space-between}
+.library h2 button{font:600 12px system-ui;min-height:30px;padding:6px 11px}
+.library input[type=search]{width:100%;background:#efeede;padding:10px 12px}
+.categories{display:flex;flex-wrap:wrap;gap:4px;margin:9px 0}
+.categories button{font:600 12px system-ui;padding:5px 9px;min-height:27px;border-radius:20px}
+.shelf{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:clamp(125px,36vh,460px);overflow:auto;padding-right:2px}
+.shelf button{font-size:12px;padding:5px 1px 7px;background:#eeeede;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.shelf button:hover{background:#e2ebcd}.shelf button.active{background:#d4e5cf;color:#174e3d;box-shadow:inset 0 0 0 2px #28745b}
+.shelf img{width:100%;height:72px;object-fit:contain;display:block;margin-bottom:3px}
+.library small{margin:8px 0}.library label{margin:6px 0}
+@media(max-width:760px){aside.library{max-height:calc(100dvh - 145px);width:min(320px,91vw)}.shelf{max-height:30vh}.shelf img{height:56px}}
+`
+const lamps=Array.from({length:5},()=>{let light=new T.PointLight(0xffac47,0,8,2);scene.add(light);return light})
+let sources=[]
+function relight(){
+ const target=walking?villager.position:orbit.target
+ sources.sort((a,b)=>a.distanceToSquared(target)-b.distanceToSquared(target))
+ lamps.forEach((lamp,i)=>{let src=sources[i];lamp.intensity=night&&src?16:0;if(src)lamp.position.copy(src)})
+}
+function dusk(){
+ night=!night;scene.children.find(o=>o.isHemisphereLight).intensity=night?.29:1.65
+ sun.intensity=night?.34:2.1;sun.color.set(night?0x9caaff:0xffedc4)
+ scene.background.set(night?'#263856':'#addfe1');scene.fog.color.set(night?'#293954':'#c4e6de');relight();ui()
+}
+const thumbs=new Map(),catalogScene=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.01,5000)
+const fill=new T.DirectionalLight(0xffefcf,2.4);fill.position.set(-4,7,5)
+catalogScene.background=new T.Color('#eeeede');catalogScene.add(new T.HemisphereLight(0xffffff,0xdfd5c1,1.8),fill)
+const miniatureTree=new T.MeshStandardMaterial({vertexColors:true,flatShading:true})
+function parts(name){
+ if(Object.hasOwn(sets,name))return sets[name]
+ if(name.startsWith('Set '))return state.groups[Number(name.slice(4))-1]||[]
+ return [{type:name,x:0,y:0,scale:1,rot:0}]
+}
+function preview(name){
+ const items=parts(name),cache=name.startsWith('Set ')?JSON.stringify(items):name
+ if(thumbs.has(cache))return thumbs.get(cache)
+ const model=new T.Group()
+ for(let item of items){
+  const child=isTree(item)?new T.Mesh(instances.get(item.type),miniatureTree):template(item.type).clone()
+  position(child,item);child.position.y=item.z||0;child.updateMatrix();model.add(child)
+ }
+ catalogScene.add(model)
+ const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3()),extent=box.getSize(new T.Vector3())
+ const span=Math.max(.35,extent.x*.85+extent.z*.54,extent.y*.9+extent.z*.36+extent.x*.22)*.55
+ lens.position.copy(center).add(new T.Vector3(5,3.8,8).normalize().multiplyScalar(2+span*3));lens.lookAt(center)
+ Object.assign(lens,{left:-span,right:span,top:span,bottom:-span});lens.updateProjectionMatrix()
+ const img=document.createElement('canvas');img.width=img.height=144
+ const size=144/renderer.getPixelRatio(),vp=renderer.getViewport(new T.Vector4()),need=renderer.shadowMap.needsUpdate
+ renderer.setScissorTest(true);renderer.setScissor(0,0,size,size);renderer.setViewport(0,0,size,size)
+ renderer.render(catalogScene,lens)
+ img.getContext('2d').drawImage(canvas,0,canvas.height-144,144,144,0,0,144,144)
+ renderer.setScissorTest(false);renderer.setViewport(vp);renderer.shadowMap.needsUpdate=need
+ model.removeFromParent();let url=img.toDataURL();thumbs.set(cache,url);return url
+}
+const labelName=n=>n.replace('_',' ').replace(/^./,c=>c.toUpperCase())
+function inventory(){
+ const saved=state.groups.map((_,i)=>'Set '+(i+1))
+ const all={Featured:['Lantern post','oak_A','Rock cluster','Well','Handcart','Forest nook','Planter','Warehouse','Picnic table'],Trees:treeNames,Rocks:rocks,Lighting:Object.keys(lights),Utilities:[...utilities,'Bench','Fence','Crate','Barrel'],Buildings:['Cottage','Warehouse'],Sets:Object.keys(sets),Saved:saved}
+ const search=el('input');search.type='search';search.placeholder='Search the inventory';search.value=query
+ const categories=el('div');categories.className='categories'
+ for(let k in all)btn(k,()=>{category=k;query='';inventoryScroll=0;ui()},!query&&category===k,categories)
+ const info=el('small'),shelf=el('div');shelf.className='shelf'
+ function list(){
+  shelf.replaceChildren()
+  const items=query?[...new Set(Object.values(all).flat())].filter(k=>labelName(k).toLowerCase().includes(query.toLowerCase())):all[category]
+  info.textContent=items.length?items.length+' items · '+(placing?'Placing '+labelName(choice):'Choose an item, then tap the land'):category==='Saved'&&!query?'Multi-select objects and choose Save set.':'No matches. Try a different name.'
+  for(let name of items){
+   const b=btn(labelName(name),()=>{
+    choice=name;placing=true;lastBatch=[];brush='Single';inventoryScroll=shelf.scrollTop
+    if(innerWidth<760)collapsed=true
+    ui();say(labelName(name)+' • Tap to place · Esc to finish')
+   },placing&&name===choice,shelf)
+   let img=new Image();img.alt='';b.prepend(img)
+   if(thumbs.has(name))img.src=thumbs.get(name)
+   else requestAnimationFrame(()=>{if(img.isConnected)img.src=preview(name)})
+  }
+  shelf.scrollTop=inventoryScroll
+ }
+ search.oninput=()=>{query=search.value;inventoryScroll=0;list()}
+ shelf.onscroll=()=>{if(shelf.isConnected)inventoryScroll=shelf.scrollTop}
+ list()
+ if(placing){
+  const r=row()
+  btn('Done',()=>{placing=false;brush='Single';ui()},false,r)
+  btn('Select last',()=>{if(!lastBatch.length)return;setMode('Select');sel=lastBatch.slice();collapsed=false;rebuild();ui()},false,r)
+ }
+}
+let lastBatch=[]
+function placeBundle(x,y,type){
+ const items=parts(type)
+ if(!items.length)return
+ const ax=items.reduce((sum,o)=>sum+o.x,0)/items.length,ay=items.reduce((sum,o)=>sum+o.y,0)/items.length
+ const batch=items.map(o=>({...structuredClone(o),id:uid(),x:x+o.x-ax,y:y+o.y-ay}))
+ if(batch.some(o=>height(o.x,o.y)<-.12)){say('Place the whole set on dry land.');return}
+ lastBatch=batch.map(o=>o.id);state.objects.push(...batch)
+}
+
 function ui(){
+ panel.classList.toggle('library',mode==='Add')
  panel.replaceChildren();nav.replaceChildren();panel.hidden=walking||collapsed;$('#panel').hidden=walking;nav.hidden=walking
  orbit.enabled=!walking;mini.hidden=walking
  $('#walk').textContent=walking?'Edit':'Walk'
  for(let id of ['save','load','undo','redo'])$('#'+id).hidden=walking
  if(walking)return
- tools.forEach((v,i)=>{let b=btn(v,()=>setMode(v),mode===v,nav);b.prepend(el('i',icons[i],document.createDocumentFragment()))})
+ tools.forEach((v,i)=>{let b=btn(v==='Add'?'Inventory':v,()=>setMode(v),mode===v,nav);b.prepend(el('i',icons[i],document.createDocumentFragment()))})
  let a=selected(),o=a[0]
- ring.visible=false;el('h2',mode==='Select'&&o?(a.length===1?o.type.replace('_',' '):a.length+' selected'):mode==='Explore'?'Island studio':mode)
+ ring.visible=false;el('h2',mode==='Select'&&o?(a.length===1?o.type.replace('_',' '):a.length+' selected'):mode==='Explore'?'Island studio':mode==='Add'?'Inventory':mode)
+ if(['Add','Explore'].includes(mode))btn(night?'Daylight':'Dusk',dusk,night,panel.querySelector('h2'))
  if(mode==='Explore'){
   el('small',state.objects.length+' objects  ·  1 m terrain grid')
   el('p','Drag to pan. Right-drag to orbit. Scroll or pinch to zoom. Click the map to jump.')
@@ -235,24 +341,24 @@ function ui(){
    }
    let color=el('input','',el('label','Tint'));color.type='color';color.value=o.tint||'#ffffff';color.onchange=()=>modify(t=>t.tint=color.value)
    let r2=row();btn('Randomise',()=>modify(t=>{t.rot=Math.random()*360;t.scale=.75+Math.random()*.6}),false,r2)
-   btn('Save set',()=>change(()=>{state.groups.push(structuredClone(a));say('Saved under Add')}),false,r2)
+   btn('Save set',()=>change(()=>{state.groups.push(structuredClone(a));say('Saved to Inventory → Saved')}),false,r2)
   }
  }
  if(mode==='Add'||mode==='Trees'||mode==='Shapes'){
-  if(mode==='Add')options('Object',[...props,...state.groups.map((_,i)=>'Set '+(i+1))],choice,v=>choice=v)
+  if(mode==='Add')inventory()
   if(mode==='Trees'){
    options('Species',[...treeNames,'Mixed'],species,v=>species=v)
    options('Season',Object.keys(seasonColors),state.season,v=>change(()=>state.season=v))
   }
   if(mode==='Shapes')options('Shape',shapes,shape,v=>shape=v)
-  if(mode!=='Shapes'){
+  if(mode==='Trees'||mode==='Add'&&placing&&parts(choice).length===1&&!choice.startsWith('Set ')){
    options('Brush',['Single','Scatter','Erase'],brush,v=>{brush=v;ui()})
    if(brush!=='Single'){
     slider('Radius (m)',2,32,1,radius,v=>radius=v,true)
     if(brush==='Scatter')slider('Density',1,20,1,density,v=>density=v,true)
    }
   }
-  el('p','Tap the land to place. Use Select to adjust objects. Right-drag to orbit.')
+  if(mode!=='Add')el('p','Tap the land to place. Use Select to adjust objects. Right-drag to orbit.')
  }
  if(['Select','Add','Trees','Shapes'].includes(mode))check('Snap 1 m / 15°',snap,v=>{snap=v;ui()})
  if(mode==='Land'){
@@ -273,6 +379,7 @@ function addAt(x,y){
  for(let i=0;i<(single?1:density);i++){
   const d=single?0:Math.sqrt(Math.random())*radius,t=Math.random()*6.28,px=x+Math.sin(t)*d,py=y+Math.cos(t)*d
   if(height(px,py)<-.12)continue
+  if(mode==='Add'&&(Object.hasOwn(sets,type)||type.startsWith('Set '))){placeBundle(px,py,type);continue}
   if(type.startsWith('Set ')){
    let set=state.groups[+type.slice(4)-1];if(!set)continue
    for(let o of set)state.objects.push({...structuredClone(o),id:uid(),x:px+o.x-set[0].x,y:py+o.y-set[0].y})
@@ -297,7 +404,7 @@ function point(e,pick=false){
 let drag=null,touches=new Set()
 function stroke(p){
  if(mode==='Land')land.brush(p.x,p.y,radius,strength,tool,drag.h,paint)
- else addAt(p.x,p.y)
+ else {const startIndex=state.objects.length;addAt(p.x,p.y);if(mode==='Add'&&brush!=='Erase')lastBatch=state.objects.slice(startIndex).map(o=>o.id)}
  drag.last=p;rebuild()
 }
 function finish(){
@@ -314,7 +421,7 @@ function finish(){
  drag=null;ui()
 }
 canvas.addEventListener('pointerdown',e=>{
- if(walking||e.button!==0||mode==='Explore')return
+ if(walking||e.button!==0||mode==='Explore'||mode==='Add'&&!placing)return
  touches.add(e.pointerId)
  if(touches.size>1){finish();orbit.enabled=true;return}
  let p=point(e);if(!p)return
@@ -378,6 +485,7 @@ function pass(x,y){
  return !state.objects.some(o=>{
   if(Math.abs(x-o.x)>12||Math.abs(y-o.y)>12)return false
   let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale
+  if(o.type==='Footbridge')return false
   if(o.type==='Warehouse')return Math.abs(u)<3.15&&Math.abs(v)<4.15&&(Math.abs(u)>2.58||v>3.6||v< -3.55&&Math.abs(u)>1)
   if(o.type==='Cottage')return Math.abs(u)<2.1&&Math.abs(v)<1.6
   if(shapes.includes(o.type))return Math.abs(u)<(o.axes?.[0]||1)*.5&&Math.abs(v)<(o.axes?.[2]||1)*.5
@@ -414,7 +522,7 @@ window.onkeydown=e=>{
  if(ctrl&&['s','z','y','d'].includes(k)){e.preventDefault();if(e.repeat||walking)return
   if(k==='d')duplicate();else $(k==='s'?'#save':k==='y'||e.shiftKey?'#redo':'#undo').click();return}
  keys.add(k);if(e.repeat)return
- if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
+ if(k==='i'&&!walking)setMode('Add');if(k==='escape'){if(walking)toggleWalk();else setMode('Explore')}
  if((k==='e'||k==='q')&&sel.length)modify(t=>t.rot+=(k==='q'?-15:15))
  else if(k==='e')toggleWalk()
  if(k==='delete')remove()
@@ -466,7 +574,7 @@ if(demo==='editor'||demo==='land'){
  }finally{state=JSON.parse(before);past=previousPast;future=previousFuture;mode='Explore';land.restore(state.land);rebuild();ui()}
 }
 renderer.setAnimationLoop(time=>{
- const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
+ if(night)relight();const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':dirty?'Unsaved':'Local draft')+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
  painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)

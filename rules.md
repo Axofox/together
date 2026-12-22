@@ -5,9 +5,8 @@ A cosy life sim for 1 to 10 friends in the browser. No big agenda: you work, ear
 **Decided** = Tina said it. **Proposal** = an idea or a number to confirm or drop, also when it is already in the game.
 
 1. [The rules in the game now](#the-rules-in-the-game-now)
-2. [Next: fishing](#next-fishing)
-3. [The bigger plan, partly built](#the-bigger-plan-partly-built)
-4. [Proposals and open questions](#proposals-and-open-questions)
+2. [The bigger plan, partly built](#the-bigger-plan-partly-built)
+3. [Proposals and open questions](#proposals-and-open-questions)
 
 The numbers live in `RULES` in `site/net.js` and in the database functions (`supabase/migrations/`). Change both, then this page.
 
@@ -17,7 +16,7 @@ The numbers live in `RULES` in `site/net.js` and in the database functions (`sup
 
 ## The loop
 
-Chop trees or grow a garden → earn coins → build and upgrade your home → unlock robots → earn more. Chopping makes you tired: sleep, or have a drink. In between: flowers, chat and friends.
+Chop trees, grow a garden or go fishing → earn coins → build and upgrade your home → unlock robots → earn more. Chopping makes you tired: sleep, or have a drink. In between: flowers, chat and friends.
 
 - **Start:** 20 coins, empty hands.
 - **First steps (Decided):** chop, deliver, drink, pick a flower, give it to a friend (or wave).
@@ -86,6 +85,23 @@ Bought once, kept forever.
 |---|---|---|
 | Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
 | Hammer | 12 | needed to build a home |
+
+## Fishing (Gill & Gear)
+
+- **Decided (Tina, 2026-12-22):** a fishing hut on the lake with two fishing spots, one person per spot. Catching a fish takes 10 seconds, every time. You can sell fish.
+- **Proposal:** the tavern buys them, the prices, and that 12 fish fit in your bag. A tap on the tavern sells everything, harvest too.
+
+| Fish | Bites | Sells for |
+|---|---|---|
+| Perch | 32 of 100 | 1 |
+| Trout | 30 of 100 | 2 |
+| Carp | 22 of 100 | 2 |
+| Pike | 13 of 100 | 4 |
+| Golden fish | 3 of 100 | 12 |
+
+- A full bag is worth about 27 coins. Estimate, with the walk to the tavern: 7 to 8 coins a minute, about the same as chopping pines. Size doesn't change the price.
+- Fishing costs no stamina, so it is something to do while you are too tired to chop. **Proposal:** casting a line costs 1 stamina (not built).
+- Walk off before the ten seconds are over and the same fish bites next time.
 
 ## Homes
 
@@ -173,16 +189,6 @@ One of each per player. They don't get used up and can't be sold back at the sto
 - Estimate for a player who never pauses, 30 minutes a day: first home after 7 minutes, Pip on day 1, Lug on day 2, the Manor on day 5. With four friends the Manor takes about 6 days.
 - Before 2026-12-22 everything was bought by day 3, and four friends earned about half as much each as one player alone.
 - Fast crops pay more per minute but need you there. Slow crops pay more per visit.
-
----
-
-# Next: fishing
-
-The hut is in the game, pay and stamina for fishing are not.
-
-- **Decided (Tina, 2026-12-22):** there is a fishing hut on the lake with two fishing spots. Catching a fish takes 10 seconds, every time (`RULES.fishing`). Built: Gill & Gear. One person per spot. Fish go into your bag and have no use yet.
-- **Proposal:** casting a line costs 1 stamina.
-- **Proposal:** fish are worth coins: perch 2, trout 3, carp 4, pike 7, golden fish 25. These numbers were made for 15 to 30 seconds per fish. With 10 seconds they need to be lower, or fishing pays more than chopping.
 
 ---
 
@@ -278,7 +284,7 @@ These worked in the old village and are switched off while the island comes from
 - A friendship meter: gifts, drinks together and building together raise it.
 - Districts with a name sign, so friends find each other's homes; a beach district later.
 - More tools: pickaxe (stones), saw (planks), fishing rod upgrade.
-- Sell fish at the tavern, or cook them at the hearth.
+- Cook fish at the hearth.
 
 ## Open questions
 

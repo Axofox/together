@@ -6,20 +6,9 @@ import * as THREE from 'three';
 import { RULES } from './net.js';
 import { kitShape } from './waterlife.js';
 
-// look: which of the water kit's fish, w: how often it bites, cm: smallest and biggest
-export const FISH = [
-  { name: 'perch', look: 3, cm: [14, 30], w: 32 },
-  { name: 'trout', look: 2, cm: [22, 45], w: 30 },
-  { name: 'carp', look: 0, cm: [30, 70], w: 22 },
-  { name: 'pike', look: 3, cm: [45, 95], w: 13, slim: 0.72 },
-  { name: 'golden fish', look: 0, cm: [10, 18], w: 3, tint: '#ffd23e', glow: '#8a5200' },
-];
-export function pickFish(rnd = Math.random) {
-  let r = rnd() * FISH.reduce((a, f) => a + f.w, 0), i = 0;
-  while (i < FISH.length - 1 && (r -= FISH[i].w) >= 0) i++;
-  const [a, b] = FISH[i].cm;
-  return { fish: i, size: Math.round(a + rnd() * (b - a)) };
-}
+// How the kinds in RULES.fishing look. look: which of the water kit's fish
+const LOOKS = { perch: { look: 3 }, trout: { look: 2 }, carp: { look: 0 }, pike: { look: 3, slim: 0.72 }, 'golden fish': { look: 0, tint: '#ffd23e', glow: '#8a5200' } };
+export const FISH = RULES.fishing.kinds.map(k => ({ ...k, ...LOOKS[k.name] }));
 
 const T = RULES.fishing.seconds, SHOW = 1.8;                 // SHOW: how long you hold it up afterwards
 const AT = { swing: 0.07 * T, land: 0.17 * T, nibbles: [0.34 * T, 0.47 * T], bite: 0.60 * T, leap: 0.87 * T };

@@ -19,13 +19,14 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222170000_fair_prices.sql` | Fairness and prices: pay per kind of tree (`tree_wood`, `tree_pay`, `my_log`), oaks need an axe, trees grow back faster with more players (`regrow_at`), new home prices and `paid`, Pip needs home level 2 and sows your seeds (`seeds` on gardens), Lug needs level 3 and costs 300. Test: `tests/prices.sql` |
 | `20261222180000_planting.sql` | Planting: a cut tree stays a stump (`regrow_at` empty) until someone plants (`plant_tree`, 50 seconds, `wood`, `planted_by`), the last 10 are protected, tree seeds (`buy_tree_seeds`, `seeds_open` on village), `forest` counts what is left. Trees can only be cut on a published Studio island. Test: `tests/planting.sql` |
 | `20261222190000_stamina.sql` | Stamina: `stamina`, `stamina_at` and `rest` on players, `rest` (sit, sleep, get up), `chop_tree` costs stamina, `buy_drink` sells cider and kettle brew. Test: `tests/stamina.sql` |
-| `20261222200000_roomier_landing.sql` | The plots of the shops and the stone paths after the landing was rearranged (`_shop_plots`), so the count of trees left fits. **Not applied yet**: waits for Tina |
+| `20261222200000_roomier_landing.sql` | The plots of the shops and the stone paths after the landing was rearranged (`_shop_plots`), so the count of trees left fits. Test: `tests/planting.sql` |
 | `20261222210000_fish.sql` | Fish: `fish`, `line` and `line_at` on players, `fish_kinds` (chances and prices), `cast_line`, `land_fish` ten seconds later, `release_fish`, `sell_fish`, `my_fish`. Test: `tests/fish.sql` |
+| `20261222220000_unique_names.sql` | No two players share a name (`_name_key`, index `one_player_per_name`), `name_free` for the name form; players who already shared one get a number. **Not applied yet**: waits for Tina. Test: `tests/names.sql` |
 | `20261222230000_garden_thieves.sql` | Picking in a friend's garden (`garden_steal`) and telling the owner who it was (`garden_thefts`, private table). **Not applied yet**: waits for Tina. Test: `tests/thieves.sql` |
 
 ## Island accounts
 
-Registered island names are case-insensitive. Guest names are unreserved. A player can register an existing guest on the same browser to preserve online inventory and ownership. Solo saves stay on their original device. Accounts are separate from Studio developer access.
+Registered island names are case-insensitive. Guest names are unique too, across guests and accounts (`one_player_per_name`). A player can register an existing guest on the same browser to preserve online inventory and ownership. Solo saves stay on their original device. Accounts are separate from Studio developer access.
 
 The picker sends credentials only to the island_account RPC. Passwords are never stored in the browser by the game. The tab keeps a random token in session storage. Login and logout rotate the credential used by the game RPCs. Signing in on another device ends the previous session. Five wrong attempts pause login for a minute. There is no email or password recovery.
 

@@ -148,4 +148,5 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Planting trees (2026-12-22): stumps stay, everyone sees how many trees are left, the last 10 are protected, seeds from the greenhouse, a tree grows in 50 seconds
 - [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
+- [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)

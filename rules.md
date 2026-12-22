@@ -106,7 +106,8 @@ Bought once, kept forever.
 ## Homes
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
-- **Proposal:** the names; one home per player, upgraded on the same plot.
+- **Decided (Tina, 2026-12-22):** one home per player, upgraded on the same plot. To build somewhere else, take the old one down first.
+- **Proposal:** the names.
 
 | Level | Home | Coins | Village wood | What you get |
 |---|---|---|---|---|
@@ -173,7 +174,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 ## Your villager (Decided)
 
-- Pick a name and a villager, change both at any time. Guests are remembered in the browser. An account restores your villager on another device.
+- Pick a name and a villager, change both at any time. **Decided (Tina, 2026-12-22):** no two players share a name; capitals and extra spaces make no difference. Guests are remembered in the browser. An account restores your villager on another device.
 - Your bag shows tools, wood, seeds, harvest and flowers.
 
 ## Getting around

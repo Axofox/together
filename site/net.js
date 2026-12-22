@@ -272,9 +272,10 @@ class OnlineWorld extends World {
     if(!this.account){store.set('name', name); store.set('look', look);}
     const rested = await this.sb.rpc('rest', { p_id: this.id, p_secret: this.secret, p_kind: null });     // before joining: the time you were away counts as rest
     const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: x, p_y: y });
-    if (error) throw new Error(error.message);
+    if (error) throw Object.assign(new Error(error.message), { taken: error.code === '23505' });
     // Guests remain compatible with pre-account databases.
     this.me = { ...data[0], look };
+    if (!this.account) store.set('name', this.me.name);      // you may have kept another name: no two players share one
     this.setStamina(rested.error ? null : rested.data ?? RULES.stamina.full, null);     // an error: this database has no stamina yet. No answer: you are new here
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
@@ -340,11 +341,15 @@ class OnlineWorld extends World {
     this.forest = data ?? countTrees(this);                                   // no data: a database from before planting
     if (this.forest) this.emit('forest', this.forest);
   }
+  async nameTaken(name) {            // no two players share a name; a database without that rule has no such function
+    const { data } = await this.sb.rpc('name_free', { p_id: this.id, p_name: name });
+    return data === false;
+  }
   async rename(name, look) {        // change your name or villager; friends see it right away
-    if(!this.account){store.set('name', name); store.set('look', look);}
     const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: this.me.x, p_y: this.me.y });
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
+    if(!this.account){store.set('name', this.me.name); store.set('look', look);}
     await this.channel?.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x: this.me.x, y: this.me.y });
     return this.me;
   }
@@ -550,6 +555,7 @@ class OfflineWorld extends World {
   }
   savedName() { return store.get('name'); }
   savedLook() { return store.get('look',1); }
+  async nameTaken() { return false; }
   persist() {
     store.set('solo', { wood: this.village.wood, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, me: this.me });
   }

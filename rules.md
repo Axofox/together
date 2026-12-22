@@ -5,7 +5,7 @@ A cosy life sim for 1 to 10 friends in the browser. No big agenda: you work, ear
 **Decided** = Tina said it. **Proposal** = an idea or a number to confirm or drop, also when it is already in the game.
 
 1. [The rules in the game now](#the-rules-in-the-game-now)
-2. [Next: stamina, drinks, sleep and fishing](#next-stamina-drinks-sleep-and-fishing)
+2. [Next: fishing](#next-fishing)
 3. [The bigger plan, partly built](#the-bigger-plan-partly-built)
 4. [Proposals and open questions](#proposals-and-open-questions)
 
@@ -17,7 +17,7 @@ The numbers live in `RULES` in `site/net.js` and in the database functions (`sup
 
 ## The loop
 
-Chop trees or grow a garden → earn coins → build and upgrade your home → unlock robots → earn more. In between: drinks, flowers, chat and friends.
+Chop trees or grow a garden → earn coins → build and upgrade your home → unlock robots → earn more. Chopping makes you tired: sleep, or have a drink. In between: flowers, chat and friends.
 
 - **Start:** 20 coins, empty hands.
 - **First steps (Decided):** chop, deliver, drink, pick a flower, give it to a friend (or wave).
@@ -57,6 +57,26 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - **Proposal:** the seed prices. Planting only works where a stump is, so the island never gets more trees than Tina put there.
 - **Proposal:** for 5 minutes after it has grown only the planter may cut it, then it is free for everyone. A planted tree doesn't open up the protected ones.
 - **Proposal:** with no coins and no seeds, the gardener gives you a pine seed for free, so nobody is ever stuck.
+## Stamina
+
+- **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
+- **Proposal:** all numbers below, and that sitting down helps too, so nobody without coins or a home gets stuck.
+
+| What | Stamina | Price |
+|---|---|---|
+| Full | 100, about 33 logs | |
+| Chop a pine, apple or birch | costs 3 | |
+| Chop an oak | costs 4 | |
+| Cider | gives 20 | 2 coins |
+| Hot kettle brew | gives 60 | 5 coins |
+| Sleep at home | from empty to full in 60, 50, 40, 30 or 20 seconds (level 1 to 5) | free |
+| Sit down, anywhere | from empty to full in 3 minutes | free |
+| Away from the game | the same as sitting down | free |
+
+- Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
+- Walking, building, gardening and chatting cost nothing.
+- Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
+- The ring beside your coins shows your stamina. It turns red when you are tired.
 
 ## Tools (tool shop)
 
@@ -122,8 +142,8 @@ One of each per player. They don't get used up and can't be sold back at the sto
 ## Tavern (Kettle & Keg)
 
 - **Decided:** a bar where you spend money on drinks.
-- A cider costs 2 coins, at the tavern or the tool shop. It is only for fun until stamina arrives.
-- The first tap sells your harvest, the next one buys a drink.
+- Cider and hot kettle brew, prices under [Stamina](#stamina). The tool shop sells cider too.
+- The first tap sells your harvest, the next one opens the bar.
 
 ## Friends
 
@@ -156,27 +176,12 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 ---
 
-# Next: stamina, drinks, sleep and fishing
+# Next: fishing
 
-Not in the game yet.
+The hut is in the game, pay and stamina for fishing are not.
 
-- **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
 - **Decided (Tina, 2026-12-22):** there is a fishing hut on the lake with two fishing spots. Catching a fish takes 10 seconds, every time (`RULES.fishing`). Built: Gill & Gear. One person per spot. Fish go into your bag and have no use yet.
-
-**Proposal: the numbers**
-
-| What | Stamina | Price |
-|---|---|---|
-| Full | 100, about 30 logs | |
-| Chop a pine, apple or birch | costs 3 | |
-| Chop an oak | costs 4 | |
-| Cast a fishing line | costs 1 | |
-| Cider | gives 20 | 2 coins |
-| Hot kettle drink | gives 60 | 5 coins |
-| Sleep at home | fills up in 60 seconds (Hut) to 20 (Manor) | free |
-| Rest on a bench | fills up in 90 seconds | free |
-
-- **Proposal:** below 20 you walk slowly, at 0 you can't chop. Nothing is ever lost. Walking, chatting and gardening cost nothing, and time away from the game counts as sleep.
+- **Proposal:** casting a line costs 1 stamina.
 - **Proposal:** fish are worth coins: perch 2, trout 3, carp 4, pike 7, golden fish 25. These numbers were made for 15 to 30 seconds per fish. With 10 seconds they need to be lower, or fishing pays more than chopping.
 
 ---

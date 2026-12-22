@@ -9,7 +9,14 @@ import { createClient } from './vendor/supabase.js';
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
 // wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe.
-export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+  // Stamina, 0 to 100. Same numbers as chop_cost, buy_drink and _stamina_now in the database. Below `tired` you walk slowly, without enough left you can't chop.
+  // chop: what a tree costs you. sit: seconds from empty to full while you sit down or are away. sleep: the same in your own bed, by home level.
+  stamina: { full: 100, tired: 20, slow: 0.55, chop: { pine: 3, apple: 3, birch: 3, oak: 4 }, sit: 180, sleep: [60, 50, 40, 30, 20] },
+  drinks: {
+    cider: { name: 'Cider', price: 2, gives: 20, what: 'Cold and fizzy, from the island apples' },
+    kettle: { name: 'Hot kettle brew', price: 5, gives: 60, what: 'Spiced and steaming, wakes up tired arms' },
+  },
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
@@ -114,6 +121,26 @@ class Emitter {
   emit(e, ...a) { (this.h[e] || []).forEach(f => f(...a)); }
 }
 
+// ---------------------------------------------------------------- stamina, the same for both worlds
+// me.stamina is what you had at me.staminaAt; resting (me.rest: 'sit' or 'sleep') adds to it with time, so nothing has to run in the background.
+// me.stamina is null on a database without stamina: then nobody ever gets tired.
+export const chopCost = (wood) => RULES.stamina.chop[wood] ?? RULES.stamina.chop.pine;
+class World extends Emitter {
+  sleepLevel() {                      // the home you can sleep in: while the builders are busy it is the level before. 0: no bed yet
+    const b = this.buildings.find(o => o.owner === this.id && o.kind === 'home');
+    return b ? b.level - (b.doneAt > Date.now() ? 1 : 0) : 0;
+  }
+  fillSeconds(rest = this.me.rest) { return rest === 'sit' ? RULES.stamina.sit : rest === 'sleep' && this.sleepLevel() ? RULES.stamina.sleep[this.sleepLevel() - 1] : Infinity; }
+  get stamina() {
+    const { me } = this;
+    if (me?.stamina == null) return null;
+    return Math.min(RULES.stamina.full, me.stamina + (Date.now() - me.staminaAt) / 1000 * RULES.stamina.full / this.fillSeconds());
+  }
+  setStamina(value, rest = this.me.rest ?? null) { Object.assign(this.me, { stamina: value == null ? null : Math.max(0, Math.min(RULES.stamina.full, value)), staminaAt: Date.now(), rest }); }
+  get tired() { return this.stamina != null && this.stamina < RULES.stamina.tired; }
+  canChop(wood) { return this.stamina == null || this.stamina >= chopCost(wood); }
+}
+
 // ---------------------------------------------------------------- shared shape
 // world: { online, village: {wood}, cut: Map(tree -> {at, wood, by}: see treeState; wood and by: what was planted, by whom), forest: {left, free, growing, stumps, open}, buildings: [{id, owner, kind, level, x, y, yaw, doneAt}] }
 export async function loadWorld() {
@@ -127,6 +154,7 @@ export async function loadWorld() {
   if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
+  if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
     const [v, c, b, g] = await withTimeout(Promise.all([
@@ -145,7 +173,7 @@ export async function loadWorld() {
 // ---------------------------------------------------------------- online
 // a growing tree is never further away than its growing time, also when this clock runs behind
 const toCut = (r) => ({ at: r.regrow_at ? (r.planted_by ? Math.min(Date.parse(r.regrow_at), Date.now() + RULES.trees.growMs) : Date.parse(r.regrow_at)) : null, wood: r.wood ?? null, by: r.planted_by ?? null });
-class OnlineWorld extends Emitter {
+class OnlineWorld extends World {
   constructor(sb, id, secret, village, cut, buildings, gardens = null) {
     super();
     Object.assign(this, { sb, id, secret, online: true });
@@ -212,10 +240,12 @@ class OnlineWorld extends Emitter {
   }
   async join(name, look, x, y) {
     if(!this.account){store.set('name', name); store.set('look', look);}
+    const rested = await this.sb.rpc('rest', { p_id: this.id, p_secret: this.secret, p_kind: null });     // before joining: the time you were away counts as rest
     const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: x, p_y: y });
     if (error) throw new Error(error.message);
     // Guests remain compatible with pre-account databases.
     this.me = { ...data[0], look };
+    this.setStamina(rested.error ? null : rested.data ?? RULES.stamina.full, null);     // an error: this database has no stamina yet. No answer: you are new here
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     if (this.me.carrying) this.me.log = (await this.sb.rpc('my_log', { p_id: this.id, p_secret: this.secret })).data;
@@ -303,7 +333,10 @@ class OnlineWorld extends Emitter {
   }
   async chop(tree, wood) {              // wood: what kind of tree it is; the database looks that up itself
     const { data, error } = await this.sb.rpc('chop_tree', { p_id: this.id, p_secret: this.secret, p_tree: tree });
-    if (!error && data) { this.me.carrying = 'wood'; this.me.log = wood; this.cut.set(tree, { ...this.cut.get(tree), at: null, by: null }); this.countForest(); }
+    if (!error && data) {
+      this.me.carrying = 'wood'; this.me.log = wood; this.cut.set(tree, { ...this.cut.get(tree), at: null, by: null }); this.countForest();
+      if (this.stamina != null) this.setStamina(this.stamina - chopCost(wood), null);
+    } else await this.rest(null);                                             // maybe too tired: ask how much stamina is left
     return !error && data;
   }
   async buyTreeSeeds(wood, n = 1) {
@@ -339,10 +372,18 @@ class OnlineWorld extends Emitter {
     this.me.coins = data; this.me.robots = [...(this.me.robots || []), robot];
     this.retrack(this.me.x, this.me.y);
   }
-  async drink() {
-    const { data, error } = await this.sb.rpc('buy_drink', { p_id: this.id, p_secret: this.secret });
+  // sit down ('sit'), go to bed ('sleep') or get up (null)
+  async rest(kind) {
+    if (this.stamina == null) return;
+    this.setStamina(this.stamina, kind);
+    const at = this.me.staminaAt, { data, error } = await this.sb.rpc('rest', { p_id: this.id, p_secret: this.secret, p_kind: kind });
+    if (!error && data != null && this.me.staminaAt === at) this.setStamina(data, kind);       // unless something else happened meanwhile
+  }
+  async drink(kind = 'cider') {
+    const { data, error } = await this.sb.rpc('buy_drink', { p_id: this.id, p_secret: this.secret, ...(kind === 'cider' ? {} : { p_drink: kind }) });
     if (error || data == null) return null;
     this.me.coins = data;
+    if (this.stamina != null) this.setStamina(this.stamina + RULES.drinks[kind].gives);
     return data;
   }
   async build(kind, x, y, yaw) {
@@ -429,7 +470,7 @@ class OnlineWorld extends Emitter {
 }
 
 // ---------------------------------------------------------------- offline (solo, saved in this browser)
-class OfflineWorld extends Emitter {
+class OfflineWorld extends World {
   constructor(id, secret, why) {
     super();
     Object.assign(this, { id, secret, online: false, why });
@@ -451,6 +492,8 @@ class OfflineWorld extends Emitter {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {} };
+    this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
+    await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
     this.emit('count', 1);
@@ -466,11 +509,18 @@ class OfflineWorld extends Emitter {
   retrack() {}
   sendAct() {}
   saveChat() {}
-  savePos(x, y) { if (this.me) { this.me.x = x; this.me.y = y; this.persist(); } }
+  savePos(x, y) { if (this.me) { Object.assign(this.me, { x, y, seen: Date.now() }); this.setStamina(this.stamina); this.persist(); } }
+  async rest(kind) {                 // the time you were away counts as rest, as in the database
+    const now = Date.now(), away = (now - (this.me.seen ?? now)) / 1000;
+    this.setStamina(this.stamina + (away > 60 && !this.me.rest ? away * RULES.stamina.full / RULES.stamina.sit : 0), kind);
+    this.me.seen = now; this.persist();
+  }
   async chop(tree, wood) {
     const c = this.cut.get(tree), own = treeOwner(c);
     if (this.me.carrying || treeState(c) !== 'tree' || (wood === 'oak' && !this.me.tools.includes('axe'))) return false;
     if (!own && this.forest?.free <= RULES.trees.keep) return false;
+    if (!this.canChop(wood)) return false;
+    this.setStamina(this.stamina - chopCost(wood), null);
     this.cut.set(tree, { ...c, at: null, by: null }); this.me.carrying = 'wood'; this.me.log = wood; this.countForest(); this.persist();
     return true;
   }
@@ -518,9 +568,10 @@ class OfflineWorld extends Emitter {
     this.pay({ coins: RULES.robots[robot].price, wood: 0 });
     this.me.robots = [...this.me.robots, robot]; this.persist();
   }
-  async drink() {
-    if (this.me.coins < RULES.drink) return null;
-    this.me.coins -= RULES.drink; this.persist();
+  async drink(kind = 'cider') {
+    const { price, gives } = RULES.drinks[kind];
+    if (this.me.coins < price) return null;
+    this.me.coins -= price; this.setStamina(this.stamina + gives); this.persist();
     return this.me.coins;
   }
   async build(kind, x, y, yaw) {
@@ -623,7 +674,7 @@ class OfflineWorld extends Emitter {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=stamina and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false;
     // the robots ask for a home: one out at sea, never drawn
@@ -631,6 +682,7 @@ class TrialWorld extends OfflineWorld {
   }
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {} };
+    this.setStamina(RULES.stamina.full, null);
     this.emit('count', 1);
     return this.me;
   }

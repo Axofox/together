@@ -136,8 +136,9 @@ function shoreMap(heightAt, level, [x0, y0, x1, y1], step) {
 
 // heightAt(x, y): the ground in layout metres. box: [x0, y0, x1, y1] around the island.
 export function makeSea({ heightAt, level, box, step = 1, size = 4600 }) {
+  const uShore = { value: shoreMap(heightAt, level, box, step) };
   const mat = waterMaterial('sea', {
-    uniforms: { uShore: { value: shoreMap(heightAt, level, box, step) }, uBox: { value: new THREE.Vector4(...box) }, uLevel: { value: level } },
+    uniforms: { uShore, uBox: { value: new THREE.Vector4(...box) }, uLevel: { value: level } },
     pars: 'uniform sampler2D uShore; uniform vec4 uBox; uniform float uLevel;',
     body: `
       vec2 at = vec2(vP.x, -vP.z), uv = (at - uBox.xy) / (uBox.zw - uBox.xy);
@@ -165,5 +166,6 @@ export function makeSea({ heightAt, level, box, step = 1, size = 4600 }) {
   sea.name = 'sea'; sea.receiveShadow = true;
   sea.renderOrder = -1;                                              // before smoke and other see-through things, or it paints over them
   sea.position.y = level;
+  sea.userData.newShore = () => { uShore.value.dispose(); uShore.value = shoreMap(heightAt, level, box, step); };   // the Studio changed the coast
   return sea;
 }

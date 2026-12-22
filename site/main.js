@@ -3604,10 +3604,12 @@ spawnPeople().then(async () => {
     if (STUDIO) { player.x = -74; player.y = -28; }                          // beside the lake
     let jump = 0, last = null, flies = 0, mist = 0;
     setMood('auto');
+    SKY.minutes = () => 0;
+    for (let i = 0; i < 6; i++) SKY.update(0.6, 60);                         // let the change to midnight finish first
     for (let m = 0; m <= 48 * 4; m++) {
       SKY.minutes = () => m / 4;
-      await run(0.6);
-      if (m > 12 && last !== null) jump = Math.max(jump, Math.abs(sun.intensity - last));
+      SKY.update(0.6, 60); AIR.update(0.6, player.x, player.y, SKY.state.flies, SKY.state.mist, scene.fog.color);   // only light and air: much faster than run()
+      if ( last !== null) jump = Math.max(jump, Math.abs(sun.intensity - last));
       last = sun.intensity;
       if (day[day.length - 1] !== moodName) day.push(moodName);
       if (moodName === 'dusk') flies = Math.max(flies, AIR.flies.filter(f => f.on).length);

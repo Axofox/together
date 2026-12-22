@@ -640,9 +640,10 @@ if(cloudDraft&&(mirrorRun||cloudAt>=localAt))state=cloudDraft
 else if(localDraft){state=localDraft;if(!demoRun)queueMicrotask(upload)}
 focus(-146,-12,32);restore();focus(-146,-12,32);map();shadows()
 const drawn=[scenery.draw()]
-if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>client.from(t).select('*'))).then(([b,g])=>{
+if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>client.from(t).select('*'))).then(async([b,g])=>{
  if(b.error||g.error)throw b.error||g.error
- return scenery.drawHomes(b.data.map(toBuilding),g.data.map(toGarden))
+ const owners=[...new Set([...b.data,...g.data].map(r=>r.owner))],who=owners.length?await client.from('players').select('id,name').in('id',owners):{}   // for the name signs; without it they say A friend
+ return scenery.drawHomes(b.data.map(toBuilding),g.data.map(toGarden),new Map((who.data||[]).map(p=>[p.id,p.name])))
 }).catch(e=>{console.warn('Homes',e);say('Could not load the homes of friends. Reload to try again.')}))
 if(mirrorRun)Promise.all(drawn).then(()=>{
  rebuild()   // first: it finds out what the game leaves out

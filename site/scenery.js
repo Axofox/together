@@ -9,8 +9,9 @@ import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM } from './farm.js';
-import { solidParts, scaffold } from './homes.js';
-import { GARDEN, loadGarden } from './garden.js';
+import { solidParts, scaffold, HOME_SIGN } from './homes.js';
+import { loadNameSign } from './namesign.js';
+import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, bushPlaces, bushShade, siteToIsland, islandToSite } from './plots.js';
 
 // camp: the start spot. trees: the models of site/trees.js, for the lantern tree and the bushes. changed(): something new is drawn, or the ground moved.
@@ -82,21 +83,29 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
       ...SHOPS.map(s => part(s.name, async () => { const shop = await loadShop(s.model, tools); arrival.add(put(shop.obj, s, base, s.name)); alive.push(shop); }))]);
   }
   // rows: buildings and gardens as the game reads them (toBuilding, toGarden in site/net.js)
-  function drawHomes(buildings, gardens) {
-    const jobs = [];
+  // names: player id -> name, for the signs
+  function drawHomes(buildings, gardens, names = new Map()) {
+    const jobs = [], whose = (row, what) => (names.has(row.owner) ? `${names.get(row.owner)}’s ${what}` : `A friend's ${what}`);
+    const addSign = (row, st, at, what) => jobs.push(part('a name sign', async () => {
+      const h = homes.find(o => o.st === st);
+      if (!h) return;
+      const sign = await loadNameSign(homeTools), [x, y] = siteToIsland(st, ...at);
+      sign.set(names.get(row.owner) ?? 'A friend', what.toUpperCase());
+      all.add(put(sign.obj, { x, y, yaw: st.yaw }, st.level, whose(row, what + ' sign'))); h.objects.push(sign.obj); alive.push(sign);
+    }));
     const add = (st, name, solid, load) => {
       if (height(st.x, st.y) < 0.2) return;                              // saved on an older island: the game leaves it out too
       const h = { st, name, solid, reach: LEVEL_REACH.home, objects: [] };
       homes.push(h);
       jobs.push(part(name, async () => { for (const o of await load()) { all.add(put(o, st, h.st.level, name)); h.objects.push(o); } }));
     };
-    for (const b of buildings) if (b.kind === 'home') add(homePlot(b), 'A friend\'s home', solidParts(b.level), async () => {
+    for (const b of buildings) if (b.kind === 'home') { const st = homePlot(b); add(st, whose(b, 'home'), solidParts(b.level), async () => {
       const rising = b.doneAt > Date.now(), at = rising ? b.level - 1 : b.level, out = [];
       if (at) { const m = await loadShop('home' + at, homeTools); alive.push(m); out.push(m.obj); }
       if (rising) out.push(scaffold(b.level));
       return out;
-    });
-    for (const g of gardens) add({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN, margin: 1.6 }, 'A friend\'s garden', null, async () => { const m = await loadGarden(g, tools); m.set(g); alive.push(m); return [m.obj]; });
+    }); addSign(b, st, HOME_SIGN, 'home'); }
+    for (const g of gardens) { const st = { x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN, margin: 1.6 }; add(st, whose(g, 'garden'), null, async () => { const m = await loadGarden(g, tools); m.set(g); alive.push(m); return [m.obj]; }); addSign(g, st, GARDEN_SIGN, 'garden'); }
     level();
     return Promise.all(jobs);
   }

@@ -4,12 +4,26 @@
 import * as THREE from 'three';
 
 const DIR = './assets/';
-// which kinds of the island (and of the Studio) are drawn with a new model, and how big
-export const NEW_TREES = {
-  oak_A: ['oak', 0.86], oak_B: ['oak', 0.95], oak_C: ['oak', 0.80], oak_D: ['oak', 1.06],
-  oak_A_young: ['oak', 0.62], oak_B_young: ['oak', 0.66], oak_C_young: ['oak', 0.58], oak_D_young: ['oak', 0.70],
-  oak_A_sapling: ['oak', 0.34], oak_B_sapling: ['oak', 0.36], oak_C_sapling: ['oak', 0.32], oak_D_sapling: ['oak', 0.38],
+// Each species: its leaf atlas and bark, how strongly the bark is tinted, how mossy it gets, and the leaf tint low and high in the crown.
+const SPECIES = {
+  oak: { leaves: 'oak', bark: 'bark', wood: [1.72, 1.60, 1.36], moss: 1, deep: [0.72, 1.02, 0.80], sunny: [1.50, 1.48, 0.85] },
+  birch: { leaves: 'birch', bark: 'birch', wood: [1.26, 1.18, 1.05], moss: 0.35, deep: [0.80, 1.00, 0.80], sunny: [1.30, 1.26, 0.80] },
+  apple: { leaves: 'apple', bark: 'bark', wood: [1.60, 1.56, 1.45], moss: 1, deep: [0.85, 1.02, 0.85], sunny: [1.45, 1.50, 1.05] },
+  pine: { leaves: 'pine', bark: 'bark', wood: [1.75, 1.42, 1.14], moss: 0.6, deep: [1.20, 1.25, 1.10], sunny: [2.10, 1.85, 1.15] },
 };
+SPECIES.oak2 = SPECIES.oak;
+// the kinds of the island and of the Studio: which model draws them, and how big
+const KINDS = {
+  oak_A: ['oak', 0.86], oak_B: ['oak2', 0.95], oak_C: ['oak', 0.80], oak_D: ['oak2', 1.06],
+  beech_A: ['apple', 1.00], beech_B: ['oak2', 0.88], beech_C: ['apple', 1.15],
+  birch_A: ['birch', 1.00], birch_B: ['birch', 0.90], birch_C: ['birch', 0.80],
+  pine_A: ['pine', 1.00], pine_B: ['pine', 1.12], pine_C: ['pine', 0.74], pine_D: ['pine', 0.88],
+};
+const AGE = { young: 0.66, sapling: 0.36 };
+export function treeModel(kind) {              // 'oak_A_young' -> ['oak', 0.57]; an unknown kind is drawn as an oak
+  const [, base, age] = kind.match(/^(\w+?_[A-Z])(?:_(\w+))?$/) ?? [], [model, size] = KINDS[base] ?? KINDS.oak_A;
+  return [model, size * (AGE[age] ?? 1)];
+}
 const wind = { value: 0 };
 
 // The crown leans with slow gusts that travel over the island, and every twig trembles a little.
@@ -58,45 +72,61 @@ export async function loadTrees({ loader, renderer, prepare }) {
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const [barkMap, barkNormal, barkOrm, leafMap, model] = await Promise.all([
-    tex('shops/bark_color.webp', true), tex('shops/bark_normal.webp'), tex('shops/bark_orm.webp'), tex('trees/leaves_oak.webp', true), loader.loadAsync(DIR + 'trees/oak.glb')]);
-  for (const t of [barkMap, barkNormal, barkOrm]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-
-  const bark = new THREE.MeshStandardMaterial({ name: 'bark', map: barkMap, normalMap: barkNormal, roughnessMap: barkOrm, vertexColors: true, roughness: 1, metalness: 0 });
-  bark.normalScale.set(1.2, -1.2);
-  prepare(bark);
-  hook(bark, 'tree-bark', (sh) => {
-    NUMBERS(sh); moving(sh, false);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float moss = smoothstep(0.18, 0.62, vNum.g + (0.12 - diffuseColor.g) * 1.6);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.27, 0.05) * (0.45 + 2.6 * diffuseColor.g), moss * 0.85);
-      diffuseColor.rgb *= vec3(1.72, 1.60, 1.36) * mix(vec3(0.42, 0.34, 0.32), vec3(1.0), vNum.r);`);
+  const once = new Map(), shared = (key, make) => { if (!once.has(key)) once.set(key, make()); return once.get(key); };   // species share their maps
+  const barkMaps = (name) => shared('bark ' + name, async () => {
+    const maps = await Promise.all([tex(`shops/${name}_color.webp`, true), tex(`shops/${name}_normal.webp`), tex(`shops/${name}_orm.webp`)]);
+    for (const t of maps) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return maps;
   });
-
-  const leaf = new THREE.MeshStandardMaterial({ name: 'leaf', map: leafMap, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
-  prepare(leaf);
-  hook(leaf, 'tree-leaf', (sh) => {
-    NUMBERS(sh); moving(sh, true);
+  const cut = cutWood(prepare), trees = {};
+  await Promise.all(Object.entries(SPECIES).map(async ([name, look]) => {
+    const [[map, normalMap, roughnessMap], leafMap, model] = await Promise.all([
+      barkMaps(look.bark), shared('leaf ' + look.leaves, () => tex(`trees/leaves_${look.leaves}.webp`, true)), loader.loadAsync(`${DIR}trees/${name}.glb`)]);
+    const bark = shared('bark of ' + look.leaves, () => barkMaterial(look, { map, normalMap, roughnessMap }, prepare));
+    const leaf = shared('leaf of ' + look.leaves, () => leafMaterial(look, leafMap, prepare));
+    const part = (n) => model.scene.getObjectByName(`${name}_${n}`).geometry;
+    trees[name] = {
+      geometry: join(part('bark'), part('leaf')), materials: [bark, leaf], sheds: name !== 'pine', foot: look.leaves === 'oak' ? 1.0 : 0.6,
+      stump: { geometry: join(part('stump'), part('cut')), materials: [bark, cut] },
+    };
+  }));
+  return trees;
+}
+const vec = (v) => ({ value: new THREE.Vector3(...v) });
+function barkMaterial(look, maps, prepare) {
+  const m = new THREE.MeshStandardMaterial({ name: 'bark', ...maps, vertexColors: true, roughness: 1, metalness: 0 });
+  m.normalScale.set(1.2, -1.2);
+  prepare(m);
+  hook(m, 'tree-bark', (sh) => {
+    NUMBERS(sh); moving(sh, false);
+    Object.assign(sh.uniforms, { uWood: vec(look.wood), uMoss: { value: look.moss } });
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uWood; uniform float uMoss;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float moss = smoothstep(0.18, 0.62, vNum.g + (0.12 - diffuseColor.g) * 1.6) * uMoss;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.27, 0.05) * (0.45 + 2.6 * min(diffuseColor.g, 0.35)), moss * 0.85);
+        diffuseColor.rgb *= uWood * mix(vec3(0.42, 0.34, 0.32), vec3(1.0), vNum.r);`);
+  });
+  return m;
+}
+function leafMaterial(look, map, prepare) {
+  const m = new THREE.MeshStandardMaterial({ name: 'leaf', map, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
+  prepare(m);
+  hook(m, 'tree-leaf', (sh) => {
+    NUMBERS(sh); moving(sh, true);
+    Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uDeep, uSunny;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 px = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * 1024.0;
         diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(px.x, px.y)));                       // far away the small gaps would eat the crown
-        vec3 deep = vec3(0.72, 1.02, 0.80), sunny = vec3(1.50, 1.48, 0.85);
-        diffuseColor.rgb *= mix(deep, sunny, smoothstep(0.10, 0.95, vNum.g)) * (0.90 + 0.20 * vNum.b) * vTree;
+        diffuseColor.rgb *= mix(uDeep, uSunny, smoothstep(0.10, 0.95, vNum.g)) * (0.90 + 0.20 * vNum.b) * vTree;
         diffuseColor.rgb *= mix(vec3(0.30, 0.40, 0.36), vec3(1.0), vNum.r);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * 0.22 * vNum.r;                 // light that shines through the leaves`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');   // both sides of a twig are lit as part of the round crown
   });
-  const part = (name) => model.scene.getObjectByName(name).geometry;
-  return {
-    names: Object.keys(NEW_TREES),
-    size: (name) => NEW_TREES[name][1],
-    geometry: join(part('oak_bark'), part('oak_leaf')),
-    materials: [bark, leaf],
-    stump: { geometry: join(part('oak_stump'), part('oak_cut')), materials: [bark, cutWood(prepare)] },
-
-  };
+  return m;
 }
 function cutWood(prepare) {                   // the fresh cut: pale wood, the number in green is the ring
   const m = new THREE.MeshStandardMaterial({ name: 'cut', vertexColors: true, roughness: 0.85 });

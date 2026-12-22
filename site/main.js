@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, regrowTime, crateRoom, shedOf } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
@@ -19,7 +19,7 @@ import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel }
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { createFishing, pickFish, FISH } from './fishing.js';
 import { createAir } from './air.js';
-import { loadTrees, treeModel, treeWood, fallingLeaves } from './trees.js';
+import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
 import { letPigeons } from './pigeons.js';
@@ -1951,7 +1951,7 @@ let task = null;               // what the player walks off to do: {kind, at: [x
 let placing = null;            // build mode: {ghost, x, y, yaw, why}
 const peers = new Map();       // other players: id -> Walker
 const falling = [];            // trees being felled: {slot, mesh, t}
-const stumps = new Map();      // tree id -> stump mesh
+const stumps = new Map();      // tree id -> { pool, sl }: the stump and its place in the batch
 const $ = (id) => document.getElementById(id);
 
 function toast(text, ms = 3200) {
@@ -1968,6 +1968,7 @@ function refreshHud() {
   $('coins').textContent = `${me.coins} coins`;
   $('carry').textContent = me.carrying === 'wood' ? `carrying ${me.log || 'wood'}` : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
   $('wood').textContent = `wood workshop ${WORLD.village.wood} wood`;
+  $('trees').textContent = WORLD.forest ? `${WORLD.forest.left} trees left` : '';
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
@@ -2098,7 +2099,9 @@ function showHelp() {
   const items = [
     'Tap the ground to walk. Your villager finds the way around trees, walls and water.',
     'One finger turns the camera, pinch or + and − to zoom. ⟲ brings you back, Island shows everything.',
-    `Tap a tree to chop it. You carry the log until you deliver it. Trees regrow after ${R.regrowMs / 60000} minutes, faster when more friends are on the island.`,
+    `Tap a tree to chop it. You carry the log until you deliver it. Only a stump stays: a tree doesn't grow back by itself.`,
+    `The number beside the wood shows how many trees are left, the same for everyone. The last ${R.trees.keep} are protected. Once it gets that far, the greenhouse sells tree seeds: ${Object.entries(R.trees.seeds).map(([w, c]) => `${w} ${c}`).join(', ')} coins.`,
+    `Tap a stump to plant a seed. The tree grows for ${R.trees.growMs / 1000} seconds, and for ${R.trees.ownMs / 60000} minutes after that only you can cut it.`,
     `Tap the wood workshop to deliver: ${LOG_PRICES} coins for you and +1 wood for everyone. With a log in your hands you walk, teleport waits.`,
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
@@ -2202,40 +2205,117 @@ function act(w, kind, dur, done) {
   }
 }
 
-// trees: felling, stumps, regrowing
+// Trees: felling, stumps, planting. WORLD.cut knows what became of each tree (treeState in site/net.js), this draws it.
+// Stumps and planted trees come in batches that fill up as needed: a bare island has 200 stumps.
 const STUMP = paint(at(new THREE.CylinderGeometry(0.2, 0.25, 0.35, 6), 0, 0.17, 0), C.trunk, 0.06, C.plank, 0.9);
+const TREES = RULES.trees, stumpPools = new Map(), plantPools = new Map(), stumpMeshes = [];
+function makePool(geometry, materials) {
+  const mesh = new THREE.InstancedMesh(geometry, materials, L.trees.length);
+  mesh.count = 0; mesh.userData.slots = []; mesh.castShadow = mesh.receiveShadow = true;
+  mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+  scene.add(mesh); instanced.push(mesh);
+  return mesh;
+}
+function takeSlot(mesh, sl) {
+  const slots = mesh.userData.slots, free = slots.findIndex(s => s.free), i = free < 0 ? slots.length : free;
+  slots[i] = sl; mesh.count = slots.length;
+  mesh.setColorAt(i, new THREE.Color(...(sl.shade ?? [1, 1, 1]))); mesh.instanceColor.needsUpdate = true;
+  settle(mesh, s => s === sl);
+  return i;
+}
+function showStump(id, t) {
+  const own = t.mesh.userData.stump, key = own ?? STUMP;
+  if (!stumpPools.has(key)) { const m = own ? makePool(own.geometry, own.materials) : makePool(STUMP, MAT); stumpPools.set(key, m); stumpMeshes.push(m); }
+  const mesh = stumpPools.get(key), size = t.sl.scale[0], sl = { x: t.sl.x, y: t.sl.y, scale: [size, size, size], rotY: t.sl.rotY, foot: 0.3, item: t.sl.item };
+  takeSlot(mesh, sl);
+  stumps.set(id, { mesh, sl });
+}
+function dropStump(id) {
+  const s = stumps.get(id);
+  if (!s) return;
+  stumps.delete(id);
+  s.sl.hidden = s.sl.free = true; settle(s.mesh, sl => sl === s.sl);
+}
 function cutTree(id, animated = true) {
   const t = treeById.get(id);
-  if (!t || t.sl.hidden) return;
-  if (animated) falling.push({ ...t, k: 0 });
+  if (!t || t.cleared || stumps.has(id)) return;
+  if (animated && !t.sl.hidden) falling.push({ ...t, k: 0 });
   else { t.sl.hidden = true; settle(t.mesh, sl => sl === t.sl); }
-  if (!stumps.has(id)) {
-    const own = t.mesh.userData.stump, m = own ? new THREE.Mesh(own.geometry, own.materials) : new THREE.Mesh(STUMP, MAT);
-    m.rotation.y = t.sl.rotY;
-    m.position.set(t.sl.x, groundAt(t.sl.x, t.sl.y) - 0.03, -t.sl.y);
-    m.scale.setScalar(t.sl.scale[0]);
-    m.castShadow = m.receiveShadow = true;
-    scene.add(m);
-    stumps.set(id, m);
-  }
+  showStump(id, t);
 }
-function regrowTrees() {
-  for (const [id, m] of stumps) {
-    const at = WORLD.cut.get(id);
-    if (at > Date.now()) continue;
-    const t = treeById.get(id);
-    if (t?.cleared) continue;
-    scene.remove(m); stumps.delete(id);
-    if (t) { t.sl.hidden = false; t.sl.grow = 0.2; falling.push({ ...t, k: 0, grow: true }); }
+// a tree of another kind was planted here: it gets a place in the batch of that kind
+function changeKind(t, wood) {
+  if (!NEW || treeWood(t.sl.item[2]) === wood) return;
+  const old = t.sl, kind = PLANTED[wood], [model, size] = treeModel(kind), T = NEW[model];
+  old.hidden = true; if (t.planted) old.free = true;
+  settle(t.mesh, sl => sl === old);
+  if (!plantPools.has(wood)) { const m = makePool(T.geometry, T.materials); m.userData.stump = T.stump; plantPools.set(wood, m); treeMeshes.push(m); }
+  const s = size * rr(0.92, 1.06), light = rr(0.94, 1.08);
+  t.mesh = plantPools.get(wood); t.planted = true;
+  t.sl = { x: old.x, y: old.y, scale: [s, s * rr(0.95, 1.06), s], rotY: rr(0, 6.28), shade: [light, light, light], foot: T.foot, hidden: true, item: [old.x, old.y, kind, old.item[3]] };
+  t.i = takeSlot(t.mesh, t.sl);
+  if (T.sheds) shedding.push(t.sl);
+}
+// A seedling comes up out of a small heap of earth and grows evenly until it is a tree. How far it is follows from the time, so friends see the same.
+const growing = new Map(), EARTH = paint(new THREE.SphereGeometry(0.55, 9, 5, 0, 6.3, 0, 1.4).scale(1, 0.32, 1), new THREE.Color('#6b4a2f'), 0.08);
+const sizeAt = (c) => 0.05 + 0.95 * Math.min(1, Math.max(0, 1 - (c.at - Date.now()) / TREES.growMs));
+function growTree(id, t) {
+  if (growing.has(id)) return;
+  dropStump(id);
+  const heap = new THREE.Mesh(EARTH, MAT);
+  heap.position.set(t.sl.x, groundAt(t.sl.x, t.sl.y) - 0.04, -t.sl.y); heap.receiveShadow = true;
+  scene.add(heap);
+  t.sl.hidden = false; growing.set(id, { t, heap });
+  growTrees();
+}
+function growTrees() {
+  const touched = new Map();
+  for (const [id, { t, heap }] of growing) {
+    const c = WORLD.cut.get(id), done = t.cleared || treeState(c) !== 'growing';
+    t.sl.grow = done ? 1 : sizeAt(c);
+    heap.scale.setScalar(Math.max(0.01, Math.min(1, (1 - t.sl.grow) * 4)));                       // the heap sinks in at the end
+    if (!touched.has(t.mesh)) touched.set(t.mesh, new Set());
+    touched.get(t.mesh).add(t.sl);
+    if (!done) continue;
+    growing.delete(id); scene.remove(heap);
+    WORLD.countForest();
+    if (c?.by === WORLD.id && !t.cleared && player) toast(`Your ${treeWood(t.sl.item[2])} has grown. You can cut it now.`);
   }
+  for (const [mesh, slots] of touched) settle(mesh, sl => slots.has(sl));
+}
+// what became of this tree: news from the network, your own axe or seed, or the state when you arrive
+function showTree(id, animated = true) {
+  const t = treeById.get(id), c = WORLD.cut.get(id), state = treeState(c);
+  if (!t || t.cleared) return;
+  if (c?.wood) changeKind(t, c.wood);
+  if (state === 'stump') return cutTree(id, animated);
+  if (state === 'growing') return growTree(id, t);
+  dropStump(id);
+  if (!t.sl.hidden) return;
+  t.sl.hidden = false; t.sl.grow = animated ? 0.2 : 1;
+  if (animated) falling.push({ ...t, k: 0, grow: true }); else settle(t.mesh, sl => sl === t.sl);
+}
+function regrowTrees() {                 // trees cut before planting came: they still grow back by themselves
+  for (const id of [...stumps.keys()]) if (treeState(WORLD.cut.get(id)) === 'tree') showTree(id);
+}
+const treePlots = new Set();             // plots whose trees made room
+function treesBack(st) {                 // the building is gone: its trees stand again, as everyone who opens the island now sees them
+  treePlots.delete(st);
+  for (const [id, t] of treeById) {
+    if (!t.cleared || [...treePlots].some(p => clearsTree(p, t.sl.x, t.sl.y))) continue;
+    t.cleared = false; addObstacle(t.sl.x, t.sl.y, 0.8, 'tree:' + id);
+    showTree(id, false);
+  }
+  WORLD.countForest();
 }
 function clearTreesFor(st) {             // building sites: trees on them are cleared (rules: trees don't block building)
+  treePlots.add(st);
   for (const [id, t] of treeById) {
-    if (clearsTree(st, t.sl.x, t.sl.y)) {
-      t.sl.hidden = true; t.cleared = true;
-      removeObstacles(o => o[3] === 'tree:' + id);
-    }
+    if (!clearsTree(st, t.sl.x, t.sl.y)) continue;
+    t.sl.hidden = true; t.cleared = true; dropStump(id);
+    removeObstacles(o => o[3] === 'tree:' + id);
   }
+  if (player) WORLD.countForest();
   treeMeshes.forEach(m => settle(m));
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
@@ -2257,7 +2337,35 @@ function goMeet(friend) {                                   // hand over your bo
   player.walkTo(friend.x, friend.y);
 }
 const needsAxe = (sl) => treeWood(sl.item[2]) === 'oak' && !WORLD.me.tools?.includes('axe');
+// why this tree can't be cut now, or null (an oak's axe is needsAxe)
+function whyNot(sl) {
+  const c = WORLD.cut.get(sl.item[3]), owner = treeOwner(c);
+  if (treeState(c) === 'growing') return `This ${treeWood(sl.item[2])} is still growing. Ready in ${waitText(c.at - Date.now())}.`;
+  if (owner && owner !== WORLD.id) return `${peers.get(owner)?.name || 'A friend'} planted this tree and cuts it first. It is free for everyone in ${waitText(c.at + TREES.ownMs - Date.now())}.`;
+  if (!owner && WORLD.forest?.free <= TREES.keep) return `The last ${TREES.keep} trees are protected. Get tree seeds at the greenhouse and plant your own.`;
+  return null;
+}
+const mySeeds = () => Object.keys(TREES.seeds).filter(w => WORLD.me.shed?.['tree_' + w]);
+let lastSeed = null;                     // the kind you planted last: the pill beside the coins offers it again
+const nextSeed = () => { const have = mySeeds(); return have.includes(lastSeed) ? lastSeed : have[0]; };
+function goPlant(id, wood = null) {
+  const { sl } = stumps.get(id), have = mySeeds();
+  if (WORLD.me.carrying) return toast('Your hands are full. Take the wood to the wood workshop first.');
+  if (!have.length) return toast(WORLD.forest?.open ? 'A new tree can grow here. The greenhouse sells tree seeds.' : `A stump. Once only ${TREES.keep} trees are left, the greenhouse sells seeds to plant here.`, 5000);
+  if (!wood && have.length > 1) return showSheet('Plant a tree', have.map(w => sheetRow('tree_' + w, `${treeName(w)} · you have ${WORLD.me.shed['tree_' + w]}`, `Pays ${RULES.wood[w]} coins.${w === 'oak' ? ' Needs an axe.' : ''}`, sheetButton('Plant', () => { closeShop(); if (stumps.has(id)) goPlant(id, w); }))));
+  const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
+  task = { kind: 'plant', tree: id, wood: wood ?? have[0], at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
+  player.walkTo(...task.at);
+}
+const treeName = (w) => w[0].toUpperCase() + w.slice(1);
+function nearestStump(x, y, reach) {
+  let best = null;
+  for (const [id, { sl }] of stumps) { const d = Math.hypot(sl.x - x, sl.y - y); if (d < reach) { reach = d; best = { id, d }; } }
+  return best;
+}
 function goChop(sl) {
+  const why = whyNot(sl);
+  if (why) return toast(why, 5000);
   if (needsAxe(sl)) return toast(`Oak is hard wood. You need an axe: ${RULES.tools.axe.price} coins at the tool shop.`);
   const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
   task = { kind: 'chop', tree: sl.item[3], wood: treeWood(sl.item[2]), at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
@@ -2280,16 +2388,18 @@ function nextAction() {
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
     if (sl.hidden || cleared || stumps.has(id) || needsAxe(sl)) continue;
-    const d = far(sl.x, sl.y);
-    if (d < best) { best = d; tree = sl; }
+    if (far(sl.x, sl.y) >= best || whyNot(sl)) continue;
+    best = far(sl.x, sl.y); tree = sl;
   }
+  const seed = nextSeed(), stump = seed && nearestStump(player.x, player.y, best);
+  if (stump) return { text: `Plant ${/^[ao]/.test(seed) ? 'an' : 'a'} ${seed}`, run: () => { if (stumps.has(stump.id)) goPlant(stump.id, seed); } };
   return tree && { text: 'Chop this tree', run: () => goChop(tree) };
 }
 
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, fishHut?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, fishHut?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2297,7 +2407,12 @@ function onTapThing(ray, groundHit) {
     return true;
   }
   const bloom = FLOWERS?.tapped(ray.ray), h = bloom && !(hits[0]?.distance < bloom.distance) ? bloom : hits[0];
-  if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
+  if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) {                        // a stump is small: with seeds in your bag a tap beside it counts
+    const stump = groundHit && mySeeds().length && nearestStump(groundHit.point.x, -groundHit.point.z, 0.9);
+    if (stump) goPlant(stump.id);
+    return !!stump;
+  }
+  if (stumpMeshes.includes(h.object)) { goPlant(h.object.userData.slots[h.instanceId].item[3]); return true; }
   if (flowerMeshes.includes(h.object)) {
     const sl = h.object.userData.slots[h.batchId];
     if (!sl || sl.hidden || sl.kind === 'grass') return false;
@@ -2396,13 +2511,25 @@ async function doTask(tk) {
     if (axe) holdTool(player, 'axe', secs);
     act(player, 'chop', secs, async () => {
       const ok = await WORLD.chop(tk.tree, tk.wood);
-      if (!ok) { toast('Someone was quicker, or this tree is still regrowing.'); return refreshHud(); }
+      if (!ok) { WORLD.countForest(); toast('Someone was quicker, or only the protected trees are left.'); return refreshHud(); }
       cutTree(tk.tree);
       setCarrying(player, true);
       WORLD.sendAct('carry', { tree: tk.tree });
       toast(`Got ${tk.wood || 'wood'}! Worth ${payOf(WORLD.me)} coins at the wood workshop.`);
       refreshHud();
     });
+  }
+  if (tk.kind === 'plant') {
+    if (!stumps.has(tk.tree)) return toast('Someone planted here first.');
+    act(player, 'bow', 1.2, async () => {
+      try { await WORLD.plantTree(tk.tree, tk.wood); } catch (e) { return toast(e.message); }
+      lastSeed = tk.wood;
+      showTree(tk.tree);
+      toast(`Planted. Your ${tk.wood} needs ${TREES.growMs / 1000} seconds to grow.`);
+      refreshHud();
+    });
+    WORLD.sendAct('plant');
+    return;
   }
   if (tk.kind === 'storehouse') {
     if (WORLD.me.carrying !== 'wood') return toast('Nothing to deliver yet. Tap a tree to chop it.');
@@ -2623,6 +2750,7 @@ function removeHome(id) {
   h.model?.remove(); h.frame?.removeFromParent();
   removeObstacles(o => o[3] === 'home:' + id);
   if (STUDIO) levelPlot(h.st);
+  treesBack(h.st);
   buildNav();
 }
 $('buildBtn').addEventListener('click', openBuild);
@@ -2667,6 +2795,7 @@ function removeGarden(id) {
   removeObstacles(o => o[3] === 'garden:' + id);
   if (h.g.owner === WORLD.id) { const i = PLACES.findIndex(p => p.name === 'My garden'); if (i >= 0) PLACES.splice(i, 1); }
   if (STUDIO) levelPlot(h.st);
+  treesBack(h.st);
   buildNav();
 }
 function gardenNews(g) {                    // a row from the network, or your own change
@@ -2826,7 +2955,12 @@ function openGreenhouse() {
   if (!WORLD.gardens) return toast('The greenhouse opens soon.');
   const buy = (item, n, said) => (e) => gardenDo(e, () => WORLD.buySeeds(item, n), () => { greenhouse.kick(); toast(said); openGreenhouse(); });
   const scroll = $('shopSheet').hidden ? 0 : $('shopList').scrollTop, top = $('shopSheet').hidden ? 0 : $('shopSheet').scrollTop;
-  const rows = [];
+  const rows = [], forest = WORLD.forest;
+  if (forest?.open) for (const [w, price] of Object.entries(TREES.seeds)) {
+    const have = me.shed['tree_' + w], gift = w === 'pine' && !me.coins && !mySeeds().length && !me.carrying, plant = (n) => (e) => gardenDo(e, () => WORLD.buyTreeSeeds(w, n), () => { greenhouse.kick(); toast(`${n} ${w} seed${n > 1 ? 's' : ''}. Tap a stump to plant.`); openGreenhouse(); });
+    rows.push(sheetRow('tree_' + w, `${treeName(w)} seeds${have ? ` · you have ${have}` : ''}`, `Plant one where a stump is. A tree after ${waitText(TREES.growMs)}, its log pays ${coins(RULES.wood[w])}.${w === 'oak' ? ' Needs an axe.' : ''}`,
+      sheetButton(gift ? 'Take 1 · free' : `Buy 1 · ${coins(price)}`, plant(1), me.coins < price && !gift), sheetButton(`Buy 5 · ${coins(price * 5)}`, plant(5), me.coins < price * 5)));
+  }
   if (me.shed.plot) rows.push(sheetRow('garden', 'Your garden plot', `Paid and ready. The fence takes ${G.wood} village wood.`, sheetButton('Choose a place', () => { closeShop(); startPlacing('garden'); })));
   else if (!myGarden()) rows.push(sheetRow('garden', 'Garden plot', 'Six vegetable beds and three fruit beds. Put it where you like.', sheetButton(`Buy · ${coins(G.coins)}`, buy('plot', 1, 'The plot is yours. Choose a place for it.'), me.coins < G.coins)));
   for (const [crop, c] of Object.entries(CROPS)) {
@@ -2835,6 +2969,7 @@ function openGreenhouse() {
       sheetButton(`Buy 1 · ${coins(c.seed)}`, buy(crop, 1, `${c.name}: 1 ${c.fruit ? 'plant' : 'seed'} bought.`), me.coins < c.seed),
       sheetButton(`Buy ${many} · ${coins(c.seed * many)}`, buy(crop, many, `${c.name}: ${many} ${c.fruit ? 'plants' : 'seeds'} bought.`), me.coins < c.seed * many)));
   }
+  if (forest && !forest.open) rows.push(sheetRow('tree_oak', 'Tree seeds', `On sale once only ${TREES.keep} trees are left on the island. Now there are ${forest.left}.`));
   showSheet(`Sprout & Sprocket   ·   ${coins(me.coins)}`, rows);
   $('shopList').scrollTop = scroll; $('shopSheet').scrollTop = top;                 // stay where you were after buying
 }
@@ -2937,6 +3072,7 @@ function hookNetwork() {
     if (p.act === 'fish') showFishing(w, p.spot, p);
     if (p.act === 'stopfish') fishing.stop(w);
     if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
+    if (p.act === 'plant') act(w, 'bow', 1.2);
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
     if (p.act === 'give') {
       act(w, 'bow', 1.0); setBouquet(w, 0);
@@ -2948,7 +3084,14 @@ function hookNetwork() {
       }
     }
   });
-  WORLD.on('tree', (id) => cutTree(id));
+  WORLD.standing = () => [...treeById].filter(([, t]) => !t.cleared).map(([id]) => id);
+  let open = WORLD.forest?.open;
+  WORLD.on('forest', (f) => {
+    if (f.open && open === false) toast(`Only ${f.left} trees are left! They are protected now. The greenhouse sells tree seeds.`, 8000);
+    open = f.open; refreshHud();
+  });
+  WORLD.countForest();
+  WORLD.on('tree', (id) => showTree(id));
   WORLD.on('village', () => refreshHud());
   WORLD.on('building', (b) => raiseHome(b));
   WORLD.on('upgraded', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showHome(h); } });
@@ -2959,7 +3102,7 @@ function hookNetwork() {
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
 
-let sendT = 0, saveT = 0, regrowT = 0, lastSent = '';
+let sendT = 0, saveT = 0, regrowT = 0, growT = 0, lastSent = '';
 function separate() {                // villagers gently push apart instead of walking through each other
   const ws = walkers.filter(w => w.obj.parent === scene);
   for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
@@ -3287,6 +3430,10 @@ function openBag() {
     rows[rows.length-1].querySelector('svg').replaceWith(img);
   }
   for(const [item,n] of Object.entries(shedOf(me,myGarden()?.g)||{})){
+    if(item.startsWith('tree_')){
+      slot('tree',treeName(item.slice(5))+' seeds',n,'Tap a stump to plant');
+      continue;
+    }
     slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':'Plant them in your garden');
     const img=document.createElement('img');img.src=`./assets/shops/${item==='plot'?'garden':'crop_'+item}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
@@ -3667,6 +3814,7 @@ function playTick(dt) {
     const tk = task; task = null;
     if (d < tk.near + 1.5) doTask(tk); else toast('Couldn\'t get there. Try another spot.');
   }
+  if (growing.size && (growT += dt) > 0.1) { growT = 0; growTrees(); }
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
@@ -3694,7 +3842,7 @@ async function spawnPeople() {
   if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
-  for (const [tree, at] of WORLD.cut) if (at > Date.now()) cutTree(tree, false);
+  for (const tree of WORLD.cut.keys()) showTree(tree, false);
   // start on clear ground in front of the tavern door (new players), or at the island's start spot
   let [sx, sy] = T ? localToIsland(T, -1.2, -7) : near(0, 0);
   if (T) for (const d of [-7, -9, -5.5, -11]) {
@@ -4090,6 +4238,7 @@ function tick(dt) {
 spawnPeople().finally(endLoading).then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
+  if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
@@ -4243,7 +4392,7 @@ spawnPeople().finally(endLoading).then(async () => {
     const models = treeMeshes.map(m => (m.geometry.index || m.geometry.attributes.position).count / 3);
     player.x = oak.x + 1.9; player.y = oak.y - 1.6; player.place();
     const look = (far, up) => { camMode = 'free'; const y = groundAt(oak.x, oak.y); controls.target.set(oak.x, y + up, -oak.y); camera.position.set(oak.x + far * 0.55, y + up + far * 0.22, -oak.y + far * 0.8); controls.update(); };
-    window.__oak = { oak, id, look, run, setMood, step: () => { player.x += 1.6; player.place(); }, cut: () => { WORLD.cut.set(id, Date.now() + RULES.regrowMs); cutTree(id); } };
+    window.__oak = { oak, id, look, run, setMood, step: () => { player.x += 1.6; player.place(); }, cut: () => { WORLD.cut.set(id, { at: null, wood: null, by: null }); cutTree(id); } };
     look(13, 3.6); await run(0.3);
     if (/hold/.test(location.search)) { window.__shot1 = true; return; }      // tools take pictures from here
     WORLD.me.tools = [];
@@ -4253,9 +4402,9 @@ spawnPeople().finally(endLoading).then(async () => {
     await run(6);
     const stump = stumps.has(id), hidden = oak.hidden;
     const [x0, pay] = [player.x, payOf(WORLD.me)]; teleport(player.x + 40, player.y, 'nowhere'); await new Promise(r => setTimeout(r, 400));
-    const stayed = player.x === x0, wait = Math.round((WORLD.cut.get(id) - Date.now()) / 60000);
-    WORLD.cut.set(id, 0); await run(9);
-    console.log('OAK ' + JSON.stringify({ kinds: treeMeshes.length, trees: treeById.size, planted: L.trees.length, triangles: Math.max(...models), chopped: hidden && stump, carrying: WORLD.me.carrying, log: WORLD.me.log, refused, pay, stayed, wait, friends: [1, 4, 10, 50].map(n => regrowTime(n) / 60000), regrown: !oak.hidden && !stumps.has(id) && (oak.grow ?? 1) >= 1 }));
+    const stayed = player.x === x0, left = WORLD.forest.left;
+    await run(9); const waits = oak.hidden && stumps.has(id);          // a stump stays a stump
+    console.log('OAK ' + JSON.stringify({ kinds: treeMeshes.length, trees: treeById.size, planted: L.trees.length, triangles: Math.max(...models), chopped: hidden && stump, carrying: WORLD.me.carrying, log: WORLD.me.log, refused, pay, stayed, left, waits }));
     return;
   }
   if (/demo=lantern/.test(location.search)) {              // test: walk to the giant lantern tree, look at it by day and by night
@@ -4532,8 +4681,9 @@ async function gardenTest(test) {
     visitGreenhouse();
     for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
     log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, blocks: blocked(GREENHOUSE.x, GREENHOUSE.y, groundAt(GREENHOUSE.x, GREENHOUSE.y)) };
-    $('shopList').querySelectorAll('button')[0].click(); await wait(50);                          // the plot
-    $('shopList').querySelectorAll('button')[2].click(); await wait(50);                          // six carrot seeds
+    const press = (row, k) => [...$('shopList').children].find(li => li.querySelector('strong').textContent.startsWith(row)).querySelectorAll('button')[k].click();
+    press('Garden plot', 0); await wait(50);
+    press('Carrots', 1); await wait(50);                                                          // six seeds
     await WORLD.buySeeds('apple'); closeShop();
     log.bought = { coins: WORLD.me.coins, shed: { ...WORLD.me.shed } };
   } else for (const [crop, n] of Object.entries({ plot: 1, carrot: 6, burger: 2, beet: 1, cabbage: 1, tomato: 1, corn: 1, pumpkin: 1, strawberry: 1, apple: 1, grape: 1 })) await WORLD.buySeeds(crop, n);
@@ -4582,6 +4732,37 @@ async function gardenTest(test) {
   const before = WORLD.me.coins; await WORLD.removeGarden(); removeGarden(h.g.id);
   log.gone = { back: WORLD.me.coins - before, gardens: gardens.size, free: !blocked(h.st.x, h.st.y, groundAt(h.st.x, h.st.y)) };
   console.log('GARDEN ' + JSON.stringify(log));
+}
+// ?demo=plant: only 12 trees are left, full pockets; plant and watch.
+// ?demo=planttest: cut down to the last 10, buy seeds, plant, let it grow, cut it; logs what happened.
+async function plantTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {};
+  const near = [...treeById].filter(([, t]) => !t.cleared).sort(([, a], [, b]) => Math.hypot(a.sl.x - player.x, a.sl.y - player.y) - Math.hypot(b.sl.x - player.x, b.sl.y - player.y)).map(([id]) => id);
+  log.start = WORLD.forest.left;
+  for (const id of near.slice(2, 2 + near.length - 12)) { WORLD.cut.set(id, { at: null, wood: null, by: null }); showTree(id, false); }     // the two nearest stay
+  WORLD.me.coins = 200; WORLD.me.tools = ['axe', 'hammer']; await WORLD.countForest(); refreshHud();
+  if (!test) return toast('12 trees are left. Cut two, then get tree seeds at the greenhouse and plant them on the stumps. Nothing is saved.', 9000);
+  const jump = (sl) => { player.x = sl.x + 1.6; player.y = sl.y; player.yS = null; player.path = []; player.target = null; player.place(); };
+  const chop = async (id) => { const { sl } = treeById.get(id); jump(sl); goChop(sl); await run(4); const got = WORLD.me.log; if (got) await WORLD.deliver(); setCarrying(player, false); return got; };
+  log.closed = await WORLD.buyTreeSeeds('pine').then(() => 'sold', e => e.message);
+  log.cut = [!!await chop(near[0]), !!await chop(near[1])]; log.forest = { ...WORLD.forest }; log.hud = $('trees').textContent;
+  log.last = await chop(near[near.length - 1]);                                                    // protected
+  openGreenhouse(); log.rows = $('shopList').children[0].textContent;
+  $('shopList').querySelectorAll('button')[1].click(); await wait(50); closeShop();                    // five pine seeds
+  await WORLD.buyTreeSeeds('oak', 1); await WORLD.buyTreeSeeds('birch', 1);
+  const id = near.find(i => stumps.has(i) && treeWood(treeById.get(i).sl.item[2]) === 'birch') ?? near[0];
+  window.__plant = { id, treeById, WORLD, run, growTrees, showTree, stumps, near, jump, openGreenhouse, openBag, look: (far, up, at = 2) => { const { sl } = treeById.get(id), y = groundAt(sl.x, sl.y); camMode = 'free'; controls.minDistance = 0.5; controls.target.set(sl.x, y + at, -sl.y); camera.position.set(sl.x + far * 0.5, y + up, -sl.y + far * 0.85); controls.update(); } };
+  jump(stumps.get(id).sl); goPlant(id, 'pine'); await run(3);
+  const size = () => +(treeById.get(id).sl.grow ?? 1).toFixed(2), later = async (ms) => { WORLD.cut.get(id).at -= ms; await run(0.3); return size(); };
+  log.planted = { kind: treeById.get(id).sl.item[2], stump: stumps.has(id), seeds: { ...WORLD.me.shed }, growing: WORLD.forest.growing };
+  if (/hold/.test(location.search)) { window.__shot1 = true; return; }                            // tools take pictures from here
+  log.sizes = [size(), await later(15000), await later(15000)]; log.early = await chop(id);
+  log.sizes.push(await later(25000)); log.grown = { ...WORLD.forest };
+  WORLD.cut.get(id).by = 'a-friend'; log.friends = await chop(id); WORLD.cut.get(id).by = WORLD.id;
+  log.mine = await chop(id); log.again = stumps.has(id); log.after = { ...WORLD.forest };
+  WORLD.me.coins = 0; WORLD.me.shed = {}; await WORLD.buyTreeSeeds('pine'); log.gift = { ...WORLD.me.shed };
+  renderer.render(scene, camera);
+  console.log('PLANT ' + JSON.stringify(log));
 }
 // ?demo=robots: the robot store with full pockets. ?demo=robotstest: buy all three, chop and deliver with Lug; logs what happened.
 async function robotTest(test) {

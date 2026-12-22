@@ -306,7 +306,7 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   const { text, errors } = await openGame(page, 'gardentest', 'GARDEN ', require('./fixtures-live-island.json'));
   const g = JSON.parse(text.slice('GARDEN '.length));
   expect(g.noPlot).toBe('Buy a garden plot at the greenhouse first');
-  expect(g.shop, 'you walk to the greenhouse and its counter opens').toEqual({ open: true, title: 'Sprout & Sprocket   ·   500 coins', rows: 11, blocks: true });
+  expect(g.shop, 'you walk to the greenhouse and its counter opens; this island has few trees, so it sells four tree seeds too').toEqual({ open: true, title: 'Sprout & Sprocket   ·   500 coins', rows: 15, blocks: true });
   expect(g.bought, 'plot 20, six carrot seeds 6, apple tree 20').toEqual({ coins: 454, shed: { plot: 1, carrot: 6, apple: 1 } });
   expect(g.spot, 'a good spot is found near you').toEqual({ why: null });
   expect(g.reach, 'nine beds and the crate can be reached').toBe(10);
@@ -355,7 +355,7 @@ test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for tw
   expect(errors).toEqual([]);
 });
 
-test('trees: every kind is drawn, chopping leaves a stump, the tree grows back', async ({ page }) => {
+test('trees: every kind is drawn, chopping leaves a stump that stays', async ({ page }) => {
   const { text, errors } = await openGame(page, 'oak', 'OAK');
   const o = JSON.parse(text.slice('OAK '.length));
   expect(o.kinds, 'two oaks, birch, apple tree, pine').toBe(5);
@@ -364,9 +364,31 @@ test('trees: every kind is drawn, chopping leaves a stump, the tree grows back',
   expect(o.chopped, 'the tree is gone and a stump stays').toBe(true);
   expect(o, 'an oak needs an axe and pays 8').toMatchObject({ carrying: 'wood', log: 'oak', refused: true, pay: 8 });
   expect(o.stayed, 'no teleport with a log').toBe(true);
-  expect(o.wait, 'alone a tree needs 20 minutes').toBe(20);
-  expect(o.friends, 'minutes with 1, 4, 10 and 50 players').toEqual([20, 5, 2, 2]);
-  expect(o.regrown, 'the tree is back, the stump is gone').toBe(true);
+  expect(o.left, 'everyone sees one tree less').toBeGreaterThan(100);
+  expect(o.waits, 'nothing grows back by itself').toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('planting: the last 10 trees are protected, a seed on a stump grows slowly into a tree', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'planttest', 'PLANT');
+  const p = JSON.parse(text.slice('PLANT '.length));
+  expect(p.closed, 'no seeds while there is wood').toMatch(/only 10 trees/);
+  expect(p.cut).toEqual([true, true]);
+  expect(p.forest).toMatchObject({ left: 10, free: 10, growing: 0, open: true });
+  expect(p.hud).toBe('10 trees left');
+  expect(p.last, 'the last 10 stay').toBeNull();
+  expect(p.planted, 'a pine where a birch stood').toEqual({ kind: 'pine_A', stump: false, seeds: { tree_pine: 4, tree_oak: 1, tree_birch: 1 }, growing: 1 });
+  expect(p.sizes[0], 'it starts small').toBeLessThan(0.35);
+  expect(p.sizes, 'and only gets bigger').toEqual([...p.sizes].sort((a, b) => a - b));
+  expect(p.sizes[2]).toBeLessThan(1);
+  expect(p.early, 'not before it has grown').toBeNull();
+  expect(p.sizes[3]).toBe(1);
+  expect(p.grown).toMatchObject({ left: 11, free: 10, growing: 0 });
+  expect(p.friends, 'the planter goes first').toBeNull();
+  expect(p.mine).toBe('pine');
+  expect(p.again, 'and a stump again').toBe(true);
+  expect(p.after).toMatchObject({ left: 10, growing: 0 });
+  expect(p.gift, 'empty pockets get a seed').toEqual({ tree_pine: 1 });
   expect(errors).toEqual([]);
 });
 

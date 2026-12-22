@@ -8,8 +8,11 @@ import { createClient } from './vendor/supabase.js';
 
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
-// wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe. regrowMs: with one player on the island, see regrowTime.
-export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, startCoins: 20, regrowMs: 20 * 60 * 1000, regrowLeast: 2 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+// wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe.
+export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+  // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
+  // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
+  trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
   fishing: { seconds: 10 },                    // from the cast to the fish in your hands (Tina, 2026-12-22); caught fish go into your bag
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
   // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
@@ -42,8 +45,16 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, 
       apple: { name: 'Clockwork apples', seed: 20, pay: 8, minutes: 20, fruit: true, what: 'Wind the stalk before you bite' },
       grape: { name: 'Glow grapes', seed: 30, pay: 14, minutes: 40, fruit: true, what: 'They climb a copper pipe and shine at night' },
     } } };
-// more friends on the island, faster trees: everybody still finds one nearby (tree_regrow in the database)
-export const regrowTime = (players) => Math.max(RULES.regrowLeast, RULES.regrowMs / Math.max(1, players));
+// What stands where tree `c` (WORLD.cut) was cut: 'stump', 'growing' or 'tree'. at: when it is a tree again, null: a stump until someone plants
+export const treeState = (c, now = Date.now()) => (!c || (c.at != null && c.at <= now) ? 'tree' : c.by ? 'growing' : 'stump');
+// The same count as forest() in the database. world.standing (set by site/main.js): the numbers of all trees that did not make room for a building
+function countTrees(world) {
+  if (!world.standing) return null;
+  const all = world.standing().map(tree => world.cut.get(tree)), n = (state) => all.filter(c => treeState(c) === state).length, left = n('tree');
+  return { left, free: left - all.filter(c => treeState(c) === 'tree' && treeOwner(c)).length, growing: n('growing'), stumps: n('stump'), open: false };
+}
+// whoever planted a tree cuts it first. Returns the planter while that lasts
+export const treeOwner = (c, now = Date.now()) => (c?.by && c.at + RULES.trees.ownMs > now ? c.by : null);
 export const payOf = (me) => (RULES.wood[me.log] ?? RULES.wood.pine) * logsOf(me);         // coins for the log in your hands
 export const logsOf = (me) => (me.robots?.includes('lug') ? RULES.robots.lug.logs : 1);     // logs in one delivery
 export const VEG_BEDS = 6;                          // beds 0 to 5 are for vegetables, 6 to 8 for fruit
@@ -104,7 +115,7 @@ class Emitter {
 }
 
 // ---------------------------------------------------------------- shared shape
-// world: { online, village: {wood}, cut: Map(tree -> ms when it has grown back), buildings: [{id, owner, kind, level, x, y, yaw, doneAt}] }
+// world: { online, village: {wood}, cut: Map(tree -> {at, wood, by}: see treeState; wood and by: what was planted, by whom), forest: {left, free, growing, stumps, open}, buildings: [{id, owner, kind, level, x, y, yaw, doneAt}] }
 export async function loadWorld() {
   const id = store.get('id') || rid(8), secret = store.get('secret') || rid(16);
   store.set('id', id); store.set('secret', secret);
@@ -113,6 +124,7 @@ export async function loadWorld() {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // everything grows 20 times faster
     return new TrialWorld(id, secret, 'trying out gardens');
   }
+  if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   try {
@@ -131,13 +143,14 @@ export async function loadWorld() {
 }
 
 // ---------------------------------------------------------------- online
-const grownAt = (r) => (r.regrow_at ? Date.parse(r.regrow_at) : Date.parse(r.cut_at) + RULES.regrowMs);      // no regrow_at: a database before 2026-12-22
+// a growing tree is never further away than its growing time, also when this clock runs behind
+const toCut = (r) => ({ at: r.regrow_at ? (r.planted_by ? Math.min(Date.parse(r.regrow_at), Date.now() + RULES.trees.growMs) : Date.parse(r.regrow_at)) : null, wood: r.wood ?? null, by: r.planted_by ?? null });
 class OnlineWorld extends Emitter {
   constructor(sb, id, secret, village, cut, buildings, gardens = null) {
     super();
     Object.assign(this, { sb, id, secret, online: true });
     this.village = { wood: village.wood };
-    this.cut = new Map(cut.map(r => [r.tree, grownAt(r)]));
+    this.cut = new Map(cut.map(r => [r.tree, toCut(r)]));
     this.buildings = buildings.map(toBuilding);
     this.gardens = gardens && gardens.map(toGarden);
     this.me = null;
@@ -225,7 +238,10 @@ class OnlineWorld extends Emitter {
         this.emit('count', this.here);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cut_trees' }, ({ new: r }) => {
-        if (r && r.tree != null) { this.cut.set(r.tree, grownAt(r)); this.emit('tree', r.tree); }
+        if (r?.tree == null) return;
+        const c = toCut(r), old = this.cut.get(r.tree);
+        if (c.by && treeState(old) !== 'tree') c.at = old.by ? old.at : Date.now() + RULES.trees.growMs;       // just planted: count from now, whatever this clock says
+        this.cut.set(r.tree, c); this.emit('tree', r.tree); this.countForest();
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'village' }, ({ new: r }) => {
         this.village.wood = r.wood; this.emit('village', this.village);
@@ -251,7 +267,16 @@ class OnlineWorld extends Emitter {
       });
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
     await this.channel.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x, y });
+    await this.countForest(0);
     return this.me;
+  }
+  // How many trees are left: the database counts, so everyone sees the same number. Several changes at once are one question.
+  async countForest(wait = 300) {
+    clearTimeout(this.counting);
+    if (wait) { this.counting = setTimeout(() => this.countForest(0), wait); return; }
+    const { data } = await this.sb.rpc('forest');
+    this.forest = data ?? countTrees(this);                                   // no data: a database from before planting
+    if (this.forest) this.emit('forest', this.forest);
   }
   async rename(name, look) {        // change your name or villager; friends see it right away
     if(!this.account){store.set('name', name); store.set('look', look);}
@@ -278,8 +303,17 @@ class OnlineWorld extends Emitter {
   }
   async chop(tree, wood) {              // wood: what kind of tree it is; the database looks that up itself
     const { data, error } = await this.sb.rpc('chop_tree', { p_id: this.id, p_secret: this.secret, p_tree: tree });
-    if (!error && data) { this.me.carrying = 'wood'; this.me.log = wood; this.cut.set(tree, Date.now() + regrowTime(this.here)); }
+    if (!error && data) { this.me.carrying = 'wood'; this.me.log = wood; this.cut.set(tree, { ...this.cut.get(tree), at: null, by: null }); this.countForest(); }
     return !error && data;
+  }
+  async buyTreeSeeds(wood, n = 1) {
+    this.me.shed = await this.gardenCall('buy_tree_seeds', { p_wood: wood, p_n: n });
+    this.me.coins = Math.max(0, this.me.coins - n * RULES.trees.seeds[wood]);                             // with empty pockets the seed was a gift
+  }
+  async plantTree(tree, wood) {
+    await this.gardenCall('plant_tree', { p_tree: tree, p_wood: wood });
+    this.me.shed = take(this.me.shed, 'tree_' + wood);
+    this.cut.set(tree, { at: Date.now() + RULES.trees.growMs, wood, by: this.id }); this.countForest();
   }
   async deliver() {
     const { data, error } = await this.sb.rpc('deliver', { p_id: this.id, p_secret: this.secret });
@@ -401,7 +435,8 @@ class OfflineWorld extends Emitter {
     Object.assign(this, { id, secret, online: false, why });
     const s = store.get('solo', {});
     this.village = { wood: s.wood ?? 0 };
-    this.cut = new Map(s.cut || []);
+    this.cut = new Map((s.cut || []).map(([tree, c]) => [tree, typeof c === 'number' ? { at: c, wood: null, by: null } : c]));     // a number: saved before planting
+    this.seedsOpen = !!s.seedsOpen;
     this.buildings = s.buildings || [];
     this.gardens = s.gardens || [];
     this.me = null;
@@ -410,7 +445,7 @@ class OfflineWorld extends Emitter {
   savedName() { return store.get('name'); }
   savedLook() { return store.get('look',1); }
   persist() {
-    store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, gardens: this.gardens, me: this.me });
+    store.set('solo', { wood: this.village.wood, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
@@ -433,9 +468,30 @@ class OfflineWorld extends Emitter {
   saveChat() {}
   savePos(x, y) { if (this.me) { this.me.x = x; this.me.y = y; this.persist(); } }
   async chop(tree, wood) {
-    if (this.me.carrying || this.cut.get(tree) > Date.now() || (wood === 'oak' && !this.me.tools.includes('axe'))) return false;
-    this.cut.set(tree, Date.now() + regrowTime(1)); this.me.carrying = 'wood'; this.me.log = wood; this.persist();
+    const c = this.cut.get(tree), own = treeOwner(c);
+    if (this.me.carrying || treeState(c) !== 'tree' || (wood === 'oak' && !this.me.tools.includes('axe'))) return false;
+    if (!own && this.forest?.free <= RULES.trees.keep) return false;
+    this.cut.set(tree, { ...c, at: null, by: null }); this.me.carrying = 'wood'; this.me.log = wood; this.countForest(); this.persist();
     return true;
+  }
+  async countForest() {
+    const f = countTrees(this);
+    if (!f) return;
+    if (f.free <= RULES.trees.keep) this.seedsOpen = true;
+    this.forest = { ...f, open: this.seedsOpen };
+    this.emit('forest', this.forest);
+  }
+  async buyTreeSeeds(wood, n = 1) {
+    if (!this.seedsOpen) throw new Error(`Tree seeds come when only ${RULES.trees.keep} trees are left`);
+    const gift = wood === 'pine' && n === 1 && !this.me.coins && !this.me.carrying && !Object.keys(this.me.shed).some(k => k.startsWith('tree_'));
+    if (!gift) this.pay({ coins: n * RULES.trees.seeds[wood], wood: 0 });
+    this.me.shed = put(this.me.shed, 'tree_' + wood, n); this.persist();
+  }
+  async plantTree(tree, wood) {
+    if (treeState(this.cut.get(tree)) !== 'stump') throw new Error('Something grows here already');
+    if (!this.me.shed['tree_' + wood]) throw new Error('You have no seeds left. The greenhouse sells them.');
+    this.me.shed = take(this.me.shed, 'tree_' + wood);
+    this.cut.set(tree, { at: Date.now() + RULES.trees.growMs, wood, by: this.id }); this.countForest(); this.persist();
   }
   async deliver() {
     if (this.me.carrying !== 'wood') return null;
@@ -567,9 +623,9 @@ class OfflineWorld extends Emitter {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
-  constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = [];
+  constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false;
     // the robots ask for a home: one out at sea, never drawn
     this.buildings = /demo=(garden|robots)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }

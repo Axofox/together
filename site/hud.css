@@ -1,26 +1,26 @@
-/* Each layout uses the same game actions and bottom chat. */
+/* Each layout uses the same game actions and the same chat. */
 body[data-layout] {--ink:#103c36;--paper:#fff1d2;--brass:#e9b55b;--top:calc(14px + env(safe-area-inset-top));--bottom:calc(12px + env(safe-area-inset-bottom) + var(--badge,0px))}
 body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#actBtn,#buildBtn){display:none}
 #islandHud [hidden],#nearAction[hidden],body:has(.join:not([hidden])) #islandHud,[data-layout=classic] :is(#hudBar,#hudWheel),[data-layout=quiet] #shortcuts{display:none}
-#islandHud button{font:650 14px/1.2 "Nunito Sans",system-ui;cursor:pointer;border:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;color:inherit;background:transparent;padding:0 12px}
+#islandHud button{font:650 13px/1.2 "Nunito Sans",system-ui;cursor:pointer;border:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;color:inherit;background:transparent;padding:0 12px}
 #islandHud button:disabled{opacity:.52;cursor:default}
 #islandHud button:focus-visible{outline:3px solid #feac31;outline-offset:-3px}
-#islandHud svg{width:24px;height:24px;flex-shrink:0}
+#islandHud svg{width:21px;height:21px;flex-shrink:0}
 #hudBar,#islandHud #hudMenu,#islandHud #hudWheel,#shortcuts{position:fixed;z-index:3}
 #hudBar{top:var(--top);left:var(--left);color:var(--paper)}
 #islandHud :is(#resources,#hudWheel,#hudMenu){box-shadow:0 3px 10px #24160942,inset 0 1px #fff3;border:1.5px solid var(--brass);border-radius:24px;background:#123b36f5;color:var(--paper)}
-#islandHud #hudMenu{right:var(--edge);top:var(--top);width:46px;border-radius:15px}
+#islandHud #hudMenu{right:var(--edge);top:var(--top);width:40px;min-height:40px;padding:0;border-radius:13px}
 #islandHud #resources{font-variant-numeric:tabular-nums;gap:5px}
 #resources svg:nth-of-type(2){margin-left:7px}
 #shortcuts{display:flex}
 #islandHud #hudWheel{display:none}
-body[data-layout] .dock #nearAction{display:flex;align-items:center;min-height:44px;margin:0 auto 8px;padding:0 18px;border:1.5px solid var(--brass);border-radius:24px;background:var(--paper);color:var(--ink);font:650 14px/1.2 var(--ui);white-space:nowrap;cursor:pointer;box-shadow:0 3px 10px #24160942}
+body[data-layout] .dock #nearAction{display:flex;align-items:center;min-height:38px;margin:0 auto 8px;padding:0 16px;border:1.5px solid var(--brass);border-radius:24px;background:var(--paper);color:var(--ink);font:650 13px/1.2 var(--ui);white-space:nowrap;cursor:pointer;box-shadow:0 3px 10px #24160942}
 [data-layout=rail] #hudBar{left:50%;transform:translateX(-50%);background:linear-gradient(#1b5148,#0c302f);border:2px solid var(--brass);padding:3px 10px;display:flex;align-items:center;border-radius:32px;box-shadow:0 4px 10px #20150c50}
 [data-layout=rail] #shortcuts{position:static;border-left:1px solid #f6c26d70;padding-left:6px}
 [data-layout=rail] #islandHud #resources{background:none;border:none;box-shadow:none;padding-right:17px}
 [data-layout=rail] #shortcuts svg{color:#ffcb79}
 #shortcuts button{border-radius:22px}
-[data-layout=tabs] #hudBar{right:calc(var(--edge) + 58px);left:auto}
+[data-layout=tabs] #hudBar{right:calc(var(--edge) + 50px);left:auto}
 [data-layout=tabs] #islandHud #resources,[data-layout=tabs] #shortcuts button{background:var(--paper);color:var(--ink);box-shadow:0 3px 8px #2b1d1b40}
 [data-layout=tabs] #shortcuts{left:0;top:42%;transform:translateY(-50%);flex-direction:column;gap:6px}
 [data-layout=tabs] #shortcuts button{border-radius:0 24px 24px 0;border:1px solid #bb8745;justify-content:start;padding:0 22px 0 calc(12px + env(safe-area-inset-left))}
@@ -33,31 +33,29 @@ body[data-layout=compass]{
  --chat-bottom:var(--bottom);
 }
 body[data-layout=compass] .dock{
- left:calc(var(--row-left) + 62px);bottom:var(--chat-bottom);
- width:calc(var(--row-width) - 62px);transform:none;
+ left:calc(var(--row-left) + 52px);bottom:var(--chat-bottom);
+ width:calc(var(--row-width) - 52px);transform:none;
 }
 [data-layout=compass] #islandHud #hudWheel{
  display:flex;left:var(--row-left);bottom:var(--chat-bottom);
- box-sizing:border-box;width:52px;height:52px;padding:0;border:2px solid var(--brass);border-radius:50%
+ box-sizing:border-box;width:44px;height:44px;padding:0;border:2px solid var(--brass);border-radius:50%
 }
-[data-layout=compass] #hudWheel svg{width:33px;height:33px}
-[data-layout=compass] #shortcuts{display:none;left:max(var(--edge),var(--row-left) - 140px);bottom:calc(var(--chat-bottom) + 62px);border:3px solid #ac7233;background:#79512c;border-radius:50%;overflow:hidden;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 5px 16px #21180566}
+[data-layout=compass] #hudWheel svg{width:28px;height:28px}
+[data-layout=compass] #shortcuts{display:none;left:max(var(--edge),var(--row-left) - 112px);bottom:calc(var(--chat-bottom) + 52px);border:3px solid #ac7233;background:#79512c;border-radius:50%;overflow:hidden;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 5px 16px #21180566}
 [data-layout=compass] .wheelOpen #shortcuts{display:grid}
-[data-layout=compass] #shortcuts button{width:92px;height:92px;border-radius:0;background:var(--paper);color:#163d34;flex-direction:column;gap:2px;font-size:12px}
-[data-layout=compass] #shortcuts button:nth-child(-n+2){padding-top:16px}
-[data-layout=compass] #shortcuts button:nth-child(n+3){padding-bottom:16px}
+[data-layout=compass] #shortcuts button{width:78px;height:78px;border-radius:0;background:var(--paper);color:#163d34;flex-direction:column;gap:2px;font-size:12px}
+[data-layout=compass] #shortcuts button:nth-child(-n+2){padding-top:13px}
+[data-layout=compass] #shortcuts button:nth-child(n+3){padding-bottom:13px}
 [data-layout=compass] #shortcuts:after{content:'';position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:var(--ink);border:4px solid var(--brass);width:18px;height:18px;border-radius:50%;pointer-events:none}
 [data-layout=belt] #shortcuts,[data-layout=belt] #islandHud :is(#resources,#hudMenu){background:linear-gradient(#814626,#472412);border:2px solid #392112;outline:1px dashed #e2a861;outline-offset:-5px;border-radius:15px;box-shadow:0 4px 10px #25120865}
-[data-layout=belt] #shortcuts{bottom:var(--bottom);left:50%;transform:translateX(-50%);padding:9px;gap:7px}
-[data-layout=belt] #shortcuts button{width:56px;height:48px;color:#ffda8b;background:#482311;border-radius:10px;border:1px solid #aa6b37;box-shadow:inset 0 2px 6px #24140e}
-[data-layout=belt] #shortcuts svg{width:29px;height:29px}
+[data-layout=belt] #shortcuts{bottom:var(--bottom);left:calc(50% + 26px);transform:translateX(-50%);padding:7px;gap:6px}
+[data-layout=belt] #shortcuts button{width:48px;height:42px;color:#ffda8b;background:#482311;border-radius:10px;border:1px solid #aa6b37;box-shadow:inset 0 2px 6px #24140e}
+[data-layout=belt] #shortcuts svg{width:25px;height:25px}
 [data-layout=belt] #shortcuts span{display:none}
-body[data-layout=belt] .dock{bottom:calc(var(--bottom) + 75px)}
 body[data-layout]:not([data-layout=classic],[data-layout=compass]) .dock{width:min(420px,94vw)}
 body[data-layout]:not([data-layout=classic]) .sayform{background:#123b36e8;border:1px solid var(--brass);padding:3px}
 body[data-layout=belt] .sayform{background:#502a19}
 body[data-layout]:not([data-layout=classic]) .sayform button{background:#f4c572;border-radius:24px}
-body[data-layout]:not([data-layout=classic]) .chat{margin-bottom:6px}
 body[data-layout] .join{z-index:10}
 body[data-layout]:not([data-layout=classic]) .buildbar{z-index:6}
 body[data-layout]:not([data-layout=classic]) .hint{display:none}
@@ -85,16 +83,16 @@ body[data-layout]:not([data-layout=classic]) .hint{display:none}
  [data-layout=rail] #shortcuts span,[data-layout=tabs] #shortcuts span,[data-layout=tabs] #shortcuts button:before{display:none}
  [data-layout=rail] #hudBar{left:var(--left);transform:none;padding:2px}
  [data-layout=rail] #shortcuts button{padding:0 10px}
- [data-layout=tabs] #shortcuts{left:50%;top:auto;bottom:calc(var(--bottom) + 58px);flex-direction:row;transform:translateX(-50%)}
- [data-layout=tabs] #shortcuts button{border-radius:12px;padding:0 14px}
+ [data-layout=tabs] #shortcuts{left:calc(50% + 26px);top:auto;bottom:calc(var(--bottom) + 3px);flex-direction:row;transform:translateX(-50%)}
+ [data-layout=tabs] #shortcuts button{border-radius:12px;padding:0 12px}
 }
 @media(max-width:510px){
- /* Phones: the shortcuts sit above the chat, in reach of your thumb. */
+ /* Phones: the shortcuts sit beside the chat button, in reach of your thumb. */
  [data-layout=rail] #hudBar{padding:0;border:none;background:none;box-shadow:none}
  [data-layout=rail] #islandHud #resources,[data-layout=rail] #shortcuts{background:linear-gradient(#1b5148,#0c302f);border:1.5px solid var(--brass);border-radius:24px;box-shadow:0 3px 10px #24160942}
  [data-layout=rail] #islandHud #resources{padding:0 12px}
- [data-layout=rail] #shortcuts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 58px);padding:0 6px}
- [data-layout=rail] #shortcuts button{padding:0 18px}
+ [data-layout=rail] #shortcuts{position:fixed;left:calc(50% + 26px);transform:translateX(-50%);bottom:calc(var(--bottom) + 2px);padding:0 6px}
+ [data-layout=rail] #shortcuts button{padding:0 15px}
  #hudDialog{padding:10px}
  #layoutCards{gap:6px}
 
@@ -102,13 +100,13 @@ body[data-layout]:not([data-layout=classic]) .hint{display:none}
 }
 
 .dock .sayform, .dock .sayform input, .dock .sayform button {border-radius:999px}
-.dock .sayform input {padding-inline:16px;box-sizing:border-box;height:44px}
+.dock .sayform input {padding-inline:16px;box-sizing:border-box;height:36px}
 @font-face{font-family:Bitter;src:url("./bitter.woff2") format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Nunito Sans";src:url("./nunito-sans.woff2") format("woff2");font-weight:200 1000;font-display:swap}
 body[data-layout]{
  --ui:"Nunito Sans",system-ui,sans-serif;
- --panel-top:calc(var(--top) + 62px);
- --panel-bottom:calc(var(--bottom) + 62px);
+ --panel-top:calc(var(--top) + 54px);
+ --panel-bottom:calc(var(--bottom) + 54px);
  --edge:max(12px,env(safe-area-inset-right));
  --left:max(12px,env(safe-area-inset-left));
  --ivory:#fff8e8;
@@ -169,20 +167,15 @@ body[data-layout] #bagList li{
 body[data-layout=classic]{--panel-top:calc(var(--top) + 102px)}
 body[data-layout=classic] :is(.btn,.actbtn,.pill){background:var(--ink);color:var(--ivory)}
 body[data-layout=classic]:has(.sheet:not([hidden])) .zoom{visibility:hidden}
-body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 142px)}
+body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 66px)}
 body[data-layout]:has(:is(.sheet,.modebar):not([hidden])) #nearAction{display:none}
 .dock:not(:focus-within,:hover) .sayform{opacity:.9}
 .dock .sayform input:focus-visible{outline:2px solid #b87625;outline-offset:-3px}
 .dock .sayform input::placeholder{color:#68583e}
 @media(max-width:850px){
- body[data-layout=tabs]{--panel-bottom:calc(var(--bottom) + 120px)}
- body[data-layout=tabs] .dock .chat{margin-bottom:60px}
- body[data-layout=classic]{--panel-bottom:calc(var(--bottom) + 130px)}
  #layoutCards{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:510px){
- body[data-layout=rail]{--panel-bottom:calc(var(--bottom) + 114px)}
- body[data-layout=rail] .dock .chat{margin-bottom:60px}
  body[data-layout=rail]:has(.buildbar:not([hidden])) #shortcuts{display:none}
  body[data-layout=classic]{--panel-top:calc(var(--top) + 118px)}
  body[data-layout=classic] .hud{max-width:calc(100vw - 76px);overflow:auto;pointer-events:auto}
@@ -197,12 +190,12 @@ body[data-layout]:has(:is(.sheet,.modebar):not([hidden])) #nearAction{display:no
 
 }
 @media(max-height:410px){
- [data-layout=compass] #shortcuts button{width:clamp(64px,calc(50dvh - 100px),92px);height:clamp(64px,calc(50dvh - 100px),92px)}
+ [data-layout=compass] #shortcuts button{width:clamp(60px,calc(50dvh - 100px),78px);height:clamp(60px,calc(50dvh - 100px),78px)}
 }
 @media(max-height:500px){
  body[data-layout] .sheet{gap:6px;padding:6px 12px}
  body[data-layout] .sheet header{padding-bottom:0}
- body[data-layout=classic]{--panel-top:calc(var(--top) + 80px);--panel-bottom:calc(var(--bottom) + 62px)}
+ body[data-layout=classic]{--panel-top:calc(var(--top) + 80px)}
  body[data-layout=classic]:has(.sheet:not([hidden])) :is(.status,.actbtn,.big){visibility:hidden}
 }
 /* ---- Keep the parts out of each other's way ---- */
@@ -214,13 +207,11 @@ body[data-layout] .sheet[data-side=bottom]{top:auto;bottom:var(--panel-bottom)}
  display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none
 }
 #notices>*{position:static;margin:0;box-sizing:border-box;max-width:min(100%,420px)}
-#islandHud #notices .modebar{pointer-events:auto;min-height:44px;padding:8px 16px;background:#2e2a28e0;color:#f6efe2;border-radius:24px;font-size:13px}
+#islandHud #notices .modebar{pointer-events:auto;min-height:38px;padding:6px 14px;background:#2e2a28e0;color:#f6efe2;border-radius:24px;font-size:13px}
 /* A panel is open: the chat log gives its place to the notices. The compass wheel needs that place too. */
 body:has(.sheet:not([hidden])) :is(.dock .chat,.modebar),
 body[data-layout=compass]:has(.wheelOpen) .dock :is(.chat,#nearAction){display:none}
 body:has(.sheet:not([hidden],[data-side=bottom])) #notices{top:auto;bottom:calc(var(--panel-bottom) + 4px)}
-/* Styles with shortcuts right above the chat row: leave their strip free when there is no chat log. */
-.dock:has(.chat[hidden]) #nearAction{margin-bottom:var(--strip,8px)}
 /* Building: the build bar takes the place of the chat. */
 body[data-layout] .buildbar{bottom:var(--bottom)}
 body[data-layout=compass] .buildbar{bottom:var(--chat-bottom)}
@@ -229,95 +220,103 @@ body:has(.buildbar:not([hidden])) #islandHud #hudWheel,
 body[data-layout=belt]:has(.buildbar:not([hidden])) #shortcuts{display:none}
 /* Typing on a phone: sit on top of the keyboard. */
 body.typing[data-layout] .dock{bottom:calc(var(--keyboard) + 8px)}
-body.typing .dock .chat{max-height:clamp(0px,100dvh - var(--keyboard) - 150px,30vh)}
 /* Original */
 body[data-layout=classic] :is(.hud,.status,#actBtn){left:var(--left)}
 body[data-layout=classic] :is(.zoom,.big){right:var(--edge)}
-body[data-layout=classic] #bagBtn{left:calc(var(--left) + 98px)}
-body[data-layout=classic] .hud button{min-width:44px;min-height:44px}
+body[data-layout=classic] #bagBtn{left:calc(var(--left) + 90px)}
 body[data-layout=classic] .status #online{position:relative}
 body[data-layout=classic] .status #online:after{content:'';position:absolute;inset:-9px 0}
 @media(max-width:850px){
- body[data-layout=tabs]{--strip:62px}
  body[data-layout=tabs]:has(.buildbar:not([hidden])) #shortcuts{display:none}
  body[data-layout=classic]:has(.buildbar:not([hidden])) .zoom{display:none}
- body[data-layout=classic] .dock .chat{margin-right:62px}
 }
-@media(max-width:510px){body[data-layout=rail]{--strip:62px}}
-/* ---- Chat: fold it away to a round button (#chatShow), and make room for Netlify's badge (--badge, hud.js) ---- */
-.dock{pointer-events:none}
-.dock>*{pointer-events:auto}
+/* ---- Chat: one row at the bottom. Closed: a round button (#chatShow) beside your tools, new messages show for a moment
+   and fade. Open: the message row takes the place of the tools, with the history above it. --badge: Netlify's button (hud.js) ---- */
+.dock{pointer-events:none;display:flex;flex-direction:column}
+.dock>*{pointer-events:auto;flex-shrink:0}
 .dock .sayform input{text-overflow:ellipsis}
-body[data-layout] .dock #chatHide{flex:0 0 44px;height:44px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#ffe7bf;cursor:pointer}
+body[data-layout] .dock .chat{
+ order:-1;box-sizing:border-box;margin:0 0 6px;padding:10px 14px;background:#302921e6;
+ max-height:min(46dvh,340px,100dvh - var(--panel-top) - var(--bottom) - 104px)
+}
+body[data-layout].typing .dock .chat{max-height:clamp(0px,100dvh - var(--keyboard) - 150px,30vh)}
+.chat time{float:right;margin-left:10px;color:#cdbf9f;font-size:12px;line-height:1.7}
+.chat:empty:before{content:'Quiet so far. New messages will show here.';color:#e6d9be}
+body[data-layout] .dock #chatHide{flex:0 0 36px;height:36px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#ffe7bf;cursor:pointer}
 #chatHide svg{width:22px;height:22px}
-#islandHud #chatShow{display:none;position:fixed;z-index:3;left:var(--left);bottom:var(--bottom);width:52px;height:52px;padding:0;border:2px solid var(--brass);border-radius:50%;background:#123b36f5;color:var(--paper);box-shadow:0 3px 10px #24160942}
+#islandHud #chatShow{display:none;position:fixed;z-index:3;left:calc(50% - 210px);bottom:var(--bottom);width:44px;height:44px;padding:0;border:2px solid var(--brass);border-radius:50%;background:#123b36f5;color:var(--paper);box-shadow:0 3px 10px #24160942}
 #chatNew{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;display:grid;place-items:center;border-radius:11px;background:#f4c572;color:#2e2a28;font-size:12px}
 #chatNew:empty{display:none}
 body[data-chat=closed] #islandHud #chatShow{display:grid;place-items:center}
-body[data-chat=closed] .dock :is(.chat,.sayform){display:none}
-body[data-chat=closed][data-layout] .dock #nearAction{margin-bottom:var(--row,60px)}
-body[data-layout=compass] #islandHud #chatShow{left:calc(var(--row-left) + 62px)}
-body[data-layout=belt] #islandHud #chatShow{bottom:calc(var(--bottom) + 75px)}
-body[data-layout=belt][data-chat=closed]{--row:8px}
-body[data-layout=belt] #islandHud #chatShow{background:linear-gradient(#814626,#472412)}
-body[data-layout=classic] #islandHud #chatShow{left:calc(50% - 220px)}
+body[data-chat=closed] .dock .sayform,body[data-chat=open] .dock #nearAction{display:none}
+body[data-chat=closed] .dock .chat{cursor:pointer;overflow:hidden;width:fit-content;max-width:100%;margin-inline:auto;max-height:min(24dvh,150px)}
+body[data-chat=closed] .chat:not(.fresh),body[data-chat=closed] .chat>:is(.old,:nth-last-child(n+4)),body[data-chat=closed] .chat time{display:none}
+/* --row: how high the tools are. The next thing to do and new messages sit above them, or beside the button where the row is free. */
+body[data-chat=closed][data-layout] .dock{padding-bottom:var(--row,46px)}
+body[data-chat=closed][data-layout] .dock #nearAction{margin-bottom:var(--beside,-43px);max-width:calc(100% - 108px)}
+body[data-layout=compass][data-chat=closed] .dock #nearAction{max-width:calc(100% - 52px);margin-left:max(52px,50% - 126px)}
+body[data-layout=compass] #islandHud #chatShow{left:calc(var(--row-left) + 52px)}
+body[data-layout=quiet] #islandHud #chatShow{left:max(var(--left),50% - 210px)}
+body[data-layout=belt]{--row:68px;--beside:0px}
+body[data-layout=belt] #islandHud #chatShow{left:calc(50% - 142px);bottom:calc(var(--bottom) + 8px);background:linear-gradient(#814626,#472412)}
+body[data-layout=belt][data-chat=open] #shortcuts{display:none}
+body[data-layout=classic] #islandHud #chatShow{left:max(var(--left),50% - 220px)}
 body[data-layout=classic] :is(#actBtn,#bagBtn){bottom:var(--bottom)}
-body[data-layout=classic] .big{bottom:calc(var(--bottom) + 62px)}
-body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 122px)}
+body[data-layout=classic] .big{bottom:calc(var(--bottom) + 52px)}
+body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 104px)}
 body:has(.buildbar:not([hidden])) #islandHud #chatShow{display:none!important}
 @media(max-width:950px){
- body[data-layout=classic] :is(#actBtn,#bagBtn){bottom:calc(var(--bottom) + 60px)}
+ body[data-layout=classic]{--row:52px;--beside:0px}
  body[data-layout=classic] #islandHud #chatShow{left:var(--left)}
- body[data-layout=classic]{--row:122px}
+ body[data-layout=classic] #actBtn{left:calc(var(--left) + 52px)}
+ body[data-layout=classic] #bagBtn{left:calc(var(--left) + 142px)}
+ body[data-layout=classic] .dock .chat{margin-right:62px}
+ body[data-layout=classic][data-chat=open] :is(#actBtn,#bagBtn,.big){display:none}
 }
 @media(max-width:850px){
- body[data-layout=tabs][data-chat=closed]{--panel-bottom:calc(var(--bottom) + 62px)}
- body[data-layout=tabs][data-chat=closed] #shortcuts{bottom:calc(var(--bottom) + 4px)}
- body[data-layout=tabs][data-chat=closed] #shortcuts button{padding:0 11px}
+ body[data-layout=tabs]{--row:52px;--beside:0px}
+ body[data-layout=tabs] #islandHud #chatShow{left:calc(50% - 134px)}
+ body[data-layout=tabs][data-chat=open] #shortcuts{display:none}
 }
 @media(max-width:510px){
- /* The shortcuts drop into the empty row beside the chat button. */
- body[data-layout=rail][data-chat=closed]{--panel-bottom:calc(var(--bottom) + 62px)}
- body[data-layout=rail][data-chat=closed] #shortcuts{bottom:calc(var(--bottom) + 3px)}
- body[data-layout=rail][data-chat=closed] #shortcuts button{padding:0 14px}
-}
-@media(max-height:500px) and (min-width:600px){
- body[data-layout=belt] #islandHud #chatShow{bottom:calc(var(--bottom) + 8px)}
- body[data-layout=belt][data-chat=closed]{--row:60px}
+ body[data-layout=rail]{--row:52px;--beside:0px}
+ body[data-layout=rail] #islandHud #chatShow{left:calc(50% - 140px)}
+ body[data-layout=classic] .big{bottom:var(--bottom)}
+ body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 52px)}
+ body[data-layout=rail][data-chat=open] #shortcuts{display:none}
 }
 @media(max-height:500px){
  /* Low screens: notices go beside the panel, so the panel gets the full height. */
  body[data-layout] .sheet{max-height:calc(100dvh - var(--panel-top) - var(--panel-bottom))}
  body:has(.sheet:not([hidden])) #notices{top:var(--panel-top)!important;bottom:auto!important;left:var(--free-left);right:var(--free-right)}
  #notices{flex-direction:row;justify-content:center;align-items:start}
- .dock .chat{max-height:40px}
  [data-layout=compass] #shortcuts{left:max(var(--row-left),var(--left) + 128px)}
- body[data-layout=classic] .zoom{grid-template-columns:repeat(2,46px)}
+ body[data-layout=classic] .zoom{grid-template-columns:repeat(2,42px)}
  body[data-layout=classic] #notices{right:calc(var(--edge) + 104px)}
  body[data-layout=classic]:has(.toast.on,.modebar:not([hidden])) .dock .chat{display:none}
 }
-@media(max-width:950px){body[data-layout=classic]{--strip:70px}}
-@media(max-height:500px) and (min-width:800px){
- body[data-layout=classic]{--strip:8px}
- body[data-layout=classic] .dock{width:370px}
- body[data-layout=classic] .dock .chat{margin:0 0 6px}
-}
-@media(max-height:500px) and (min-width:600px){
- /* Belt and tabs share one row with the chat. */
- body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 75px)}
- body[data-layout=belt] .dock{left:var(--left);bottom:calc(var(--bottom) + 8px);transform:none;max-width:calc(100vw - var(--left) - var(--edge) - 286px)}
- body[data-layout=belt] #shortcuts{left:auto;right:var(--edge);transform:none}
-}
-@media(max-height:500px) and (min-width:600px) and (max-width:850px){
- body[data-layout=tabs]{--panel-bottom:calc(var(--bottom) + 62px);--strip:8px}
- body[data-layout=tabs] .dock{left:var(--left);transform:none;max-width:calc(100vw - var(--left) - var(--edge) - 246px)}
- body[data-layout=tabs] .dock .chat{margin-bottom:6px}
- body[data-layout=tabs] #shortcuts{left:auto;right:var(--edge);bottom:calc(var(--bottom) + 4px);transform:none}
-}
+/* ---- Slim buttons, full thumb area: the invisible edge brings every tap area to 44px or more ---- */
+:is(#hudMenu,#resources,#hudWheel,#chatShow,#nearAction,#chatHide,.modebar),#shortcuts button,.sayform button,.buildbar button,[data-layout=classic] :is(.zoom,.hud) button,.actbtn,.big{touch-action:manipulation}
+#shortcuts button,#resources,#nearAction,.sayform button,.modebar,.buildbar .row button{position:relative}
+:is(#hudMenu,#resources,#hudWheel,#nearAction,.modebar):after,.sayform button:after,.buildbar .row button:after,[data-layout]:not([data-layout=compass]) #shortcuts button:after{content:'';position:absolute;inset:-4px -2px}
+.dock #chatHide:after{inset:-4px}
+#hudDialog #chooseHud{min-height:44px}
+body[data-layout] .dock .sayform button[type=submit]{height:36px;padding:0 14px;font-size:13px}
+body[data-layout] .buildbar{padding:9px 10px}
+body[data-layout] .buildbar .row button{height:38px;font-size:14px}
+body[data-layout] .buildbar p{font-size:13px}
+body[data-layout=classic] .hud button{min-width:38px;min-height:38px;height:38px;position:relative;font-size:13px}
+body[data-layout=classic] .hud button:after{content:'';position:absolute;inset:-3px}
+body[data-layout=classic] .zoom .btn{width:42px;height:42px;font-size:20px}
+body[data-layout=classic] :is(.actbtn,.big){height:42px;padding:0 14px;font-size:14px}
 /* ---- Movement: in 0.2s, out 0.15s, only opacity and scale ---- */
 :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button,.actbtn,.big{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(prefers-reduced-motion:no-preference){
  .dock .sayform{transition:opacity .2s}
+ .dock .chat{transition:opacity .15s ease-in,display .15s allow-discrete}
+ .dock .chat.faded{transition-duration:.6s}
+ body[data-chat=closed] .dock .chat:not(.fresh){opacity:0}
+ @starting-style{.dock .chat{opacity:0}}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button,.actbtn,.big{transition:scale .1s ease-out}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button:active:not(:disabled),.actbtn:active,.big:active{scale:.94}
  [data-layout=compass] #shortcuts button:active{scale:none}

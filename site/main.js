@@ -1932,10 +1932,11 @@ function speak(text) {
   if (!text || !player) return;
   say(player, text);
   WORLD.sendAct('say', { text });
+  WORLD.saveChat(text);
   chatLine(player.name || WORLD.me?.name || 'You', text, true);
   closeSheet();
 }
-// Keep a rolling conversation in memory. Append only new lines for screen readers.
+// The log holds what was said since your last login and everything new. Append only new lines for screen readers.
 function scrollChatToBottom() {
   const box = $('chat');
   box.scrollTop = box.scrollHeight;
@@ -1945,17 +1946,31 @@ new ResizeObserver(scrollChatToBottom).observe($('chat'));
 $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
-function chatLine(name, text, mine = false) {
-  const box = $('chat'), row = document.createElement('div'), label = document.createElement('b');
+const CHAT_ROWS = 200;
+function chatTime(at) {
+  const t = new Date(at), clock = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return t.toDateString() === new Date().toDateString() ? clock : `${t.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${clock}`;
+}
+function chatRow(name, text, mine, at = Date.now()) {
+  const row = document.createElement('div'), label = document.createElement('b'), when = document.createElement('time');
   label.textContent = name + ': ';
-  row.append(label, text);
-  if (mine) row.className = 'mine';
-  box.hidden = false;
-  box.append(row);
-  if (box.childElementCount > 40) box.firstElementChild.remove();
+  when.textContent = chatTime(at);
+  row.append(when, label, text);
+  if (mine) row.classList.add('mine');
+  return row;
+}
+function chatHistory(messages) {
+  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); return row; });
+  $('chat').prepend(...rows);
+  scrollChatToBottom();
+}
+function chatLine(name, text, mine = false) {
+  const box = $('chat');
+  box.append(chatRow(name, text, mine));
+  if (box.childElementCount > CHAT_ROWS) box.firstElementChild.remove();
   scrollChatToBottom();
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
-  if (!mine && !box.getClientRects().length) toast(`${name}: ${text}`);
+  if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2926,11 +2941,12 @@ function edgeArrow(key, pos3, label, onTap) {
   if (behind || Math.abs(x) > 0.92 || Math.abs(y) > 0.78) { x *= k; y *= k; }
   el.hidden = false;
   const room = hudClear();                   // stay clear of the buttons and the chat
-  const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left, room.right);
+  const text = el.querySelector('span');
+  if (text.textContent !== label) { text.textContent = label; el.half = el.offsetWidth / 2; }
+  const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left + el.half, room.right - el.half);
   const py = THREE.MathUtils.clamp((1 - y) / 2 * innerHeight, room.top, room.bottom);
   el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
-  el.querySelector('span').textContent = label;
 }
 function pointersUpdate(dt) {
   if (!player) return;
@@ -3616,6 +3632,7 @@ async function spawnPeople() {
     clearPanels,
     context: nextAction
   });
+  chatHistory(me.chat ?? []);
   refreshHud();
   playerView();
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);

@@ -302,16 +302,16 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
     const clashes = await page.evaluate(async () => {
       const $ = (id) => document.getElementById(id), found = [];
       const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button, #chatShow, .netlify';
-      $('chat').hidden = false;
-      $('chat').textContent = 'Mia: Meet at the wood workshop?';
+      $('chat').innerHTML = '<div><b>Mia: </b>Meet at the wood workshop?</div>';
       const netlify = document.createElement('iframe');      // the size and place of Netlify's own button on the live site
       netlify.className = 'netlify';
       netlify.style = 'position:fixed;right:0;bottom:0;width:201px;height:64px;border:0';
       document.body.append(netlify);
       for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
         document.body.dataset.layout = layout;
-        for (const state of ['bag', 'watching', 'folded', 'building']) {
-          if ((state === 'folded') === (document.body.dataset.chat === 'open')) $(state === 'folded' ? 'chatHide' : 'chatShow').click();
+        for (const state of ['bag', 'watching', 'chat', 'building']) {
+          if ((state === 'chat') !== (document.body.dataset.chat === 'open')) $(state === 'chat' ? 'chatShow' : 'chatHide').click();
+          $('chat').classList.toggle('fresh', state === 'watching');   // a new message, not faded yet
           $('buildbar').hidden = state !== 'building';
           $('buildBtn').hidden = state === 'building';
           $('watchBar').hidden = state !== 'watching';
@@ -320,7 +320,7 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
           $('toast').textContent = 'Mia gave you 3 flowers!';
           $('toast').classList.add('on');
           await new Promise((r) => setTimeout(r, 60));
-          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
+          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast, .chat').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
           const shown = [...document.querySelectorAll(parts)].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && getComputedStyle(e).visibility !== 'hidden');
           shown.forEach(([a, p], i) => shown.slice(i + 1).forEach(([b, q]) => {
             if (a.contains(b) || b.contains(a)) return;
@@ -338,5 +338,23 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
     });
     expect(clashes).toEqual([]);
   }
+  expect(errors).toEqual([]);
+});
+
+test('Chat: a message fades by itself, the history stays one tap away', async ({ page }) => {
+  const { errors } = await openGame(page, '', 'DEMO');
+  const chat = page.locator('#chat');
+  await expect(chat).toBeHidden();
+  await page.evaluate(() => {
+    document.getElementById('sayIn').value = 'Anybody there?';
+    document.getElementById('sayForm').requestSubmit();
+  });
+  await expect(chat).toBeVisible();
+  await expect(chat).toBeHidden({ timeout: 20000 });
+  await page.evaluate(() => document.getElementById('chatShow').click());
+  await expect(chat).toContainText('Anybody there?');
+  await expect(page.locator('#sayIn')).toBeVisible();
+  await page.evaluate(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await expect(chat).toBeHidden();
   expect(errors).toEqual([]);
 });

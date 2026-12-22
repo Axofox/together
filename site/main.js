@@ -2079,7 +2079,7 @@ async function editProfile() {
     if (v.look !== oldLook) player.swapModel(await villager(v.look));
     $('meName').textContent = WORLD.me.name;
     lastSent = '';
-    toast(`You're ${WORLD.me.name} now.`);
+    toast(WORLD.me.name === v.name ? `You're ${WORLD.me.name} now.` : `That name was just taken. You're still ${WORLD.me.name}.`);
   } catch (e) { toast(e.message); }
 }
 

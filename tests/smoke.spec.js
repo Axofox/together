@@ -77,6 +77,19 @@ test('names: a taken name is refused in the form, also when someone else was fas
   await name.fill('Fern'); await go.click();
   await expect.poll(() => joined, { timeout: 30_000 }).toEqual(['Moss', 'Fern']);
   await expect(page.locator('#join')).toBeHidden();
+
+  // changing your name later goes through the same check; your own name is no problem
+  await page.evaluate(async () => {
+    const { profileForm } = await import('./islanders.js');
+    window.changed = null;
+    profileForm({ online: true, first: false, name: 'Fern', look: 1, taken: async (n) => n === 'Axo' }).then((v) => { window.changed = v; });
+  });
+  await expect(error).toBeEmpty();
+  await name.fill('Axo'); await go.click();
+  await expect(error).toContainText('That name is taken');
+  expect(await page.evaluate(() => window.changed)).toBeNull();
+  await name.fill('Ivy'); await go.click();
+  await expect.poll(() => page.evaluate(() => window.changed?.name)).toBe('Ivy');
 });
 
 test.skip('inside: the villager walks through the door into the tavern', async ({ page }) => {

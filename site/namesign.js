@@ -36,6 +36,7 @@ function draw(c, name, what) {
 
 // Returns { obj, set(name, what), update(dt), remove() }.
 export async function loadNameSign(tools) {
+  if (!font && ![...document.fonts].some(f => /Bitter/.test(f.family))) document.fonts.add(new FontFace('Bitter', 'url(./bitter.woff2)', { weight: '100 900' }));      // the Studio's page has no such font
   font ??= Promise.all(['800 40px Bitter', '700 40px Bitter'].map(f => document.fonts.load(f))).catch(() => {});
   const [obj] = await Promise.all([loadPiece('namesign', tools), font]);
   const c = document.createElement('canvas'); c.width = PX; c.height = PY;

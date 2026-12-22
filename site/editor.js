@@ -6,6 +6,11 @@ import {studioWorld,seasonColors,shapes,street,paving} from './world.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {loadTrees,treeModel} from './trees.js'
 import {setShopLight,easeShopLight} from './shops.js'
+import {createSky} from './sky.js'
+import {makeSea} from './waterlook.js'
+import {createScenery} from './scenery.js'
+import {oldPath,snapshot} from './plots.js'
+import {toBuilding,toGarden,loadLiveIsland} from './net.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
 let timer
@@ -17,9 +22,11 @@ const canvas=renderer.domElement;document.body.append(canvas)
 renderer.setPixelRatio(Math.max(1,Math.min(2,Math.max(1.4,devicePixelRatio),Math.sqrt(5100000/(innerWidth*innerHeight)))))
 function size(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 size();window.onresize=size
-scene.background=new T.Color('#addfe1');scene.fog=new T.FogExp2('#c4e6de',.00115)
-scene.add(new T.HemisphereLight(0xfff8ec,0xb7c7cb,1.65))
-const sun=new T.DirectionalLight(0xffedc4,2.1);sun.position.set(-80,140,75);scene.add(sun,sun.target);renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,far:370});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.06;sun.shadow.bias=-.0002
+const sun=new T.DirectionalLight(),hemi=new T.HemisphereLight(),fillLight=new T.DirectionalLight()
+scene.add(sun,sun.target,hemi,fillLight,fillLight.target)
+const sky=createSky({scene,renderer,camera,sun,fill:fillLight,hemi})       // the game's light and air (sky.js)
+sky.set('day')
+renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-58,right:58,top:58,bottom:-58,near:20,far:1100});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.05;sun.shadow.bias=-.0004
 const orbit=new OrbitControls(camera,canvas)
 orbit.maxPolarAngle=1.52;orbit.minDistance=1.2;orbit.maxDistance=810;orbit.screenSpacePanning=false
 orbit.mouseButtons={LEFT:T.MOUSE.PAN,MIDDLE:T.MOUSE.PAN,RIGHT:T.MOUSE.ROTATE}
@@ -27,6 +34,13 @@ orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
 const {library,catalog,treeNames,land,height,water,depot,props,mat,template,instances,position,treeMat,painted}=await studioWorld(scene,renderer,L,get)
+land.bare(oldPath({x:L.start[0],y:L.start[1]}))
+// the game's sea; the old flat one stays, unseen, to catch taps on open water
+water.visible=false
+const sea=makeSea({heightAt:height,level:water.position.y,box:[-384,-320,384,320]})
+scene.add(sea);sky.sea=sea
+let shoreTimer
+function newShore(){clearTimeout(shoreTimer);shoreTimer=setTimeout(sea.userData.newShore,400)}
 // the same tree models as the game (trees.js); if they can't load, the old ones from the collection stay
 const treeModels=await loadTrees({loader:new GLTFLoader(),renderer,prepare:()=>{}}).catch(e=>{console.warn('New trees could not load',e);return null})
 const treeMaterial=type=>treeModels?treeModels[treeModel(type)[0]].materials:treeMat
@@ -34,6 +48,11 @@ if(treeModels)for(const type of treeNames){
  const [model,size]=treeModel(type),g=treeModels[model].geometry.clone().scale(size,size,size)
  g.computeBoundingBox();instances.set(type,g)
 }
+// what the game itself builds: shops, stone paths, homes of friends
+const scenery=createScenery({scene,renderer,land,camp:{x:L.start[0],y:L.start[1]},trees:treeModels,changed:()=>redraw()})
+let redrawing=false
+function redraw(){if(!redrawing){redrawing=true;requestAnimationFrame(()=>{redrawing=false;rebuild()})}}
+function setLand(){land.restore(state.land);scenery.level();newShore()}
 const villager=await makeVillager(1) // Pip
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
@@ -42,23 +61,28 @@ const finishes={Plaster:'#fff4dc',Stone:'#a39d94',Timber:'#945732',Terracotta:'#
 let state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]},sel=[],past=[],future=[],walking=false,mode='Explore',tool='Raise',radius=9,strength=1,paint='Grass',choice='Warehouse',species=treeNames[0],shape='Box',snap=false,density=5,boxMode=false,brush='Single',multi=false,dirty=false
 const isTree=o=>treeNames.includes(o.type),uid=()=>crypto.randomUUID?.()||String(Math.random())
 const group=new T.Group();scene.add(group)
-const lookup=new Map()
+const lookup=new Map(),hidden=new Map()   // hidden: objects the game leaves out, and what stands there instead
 let outlines=[]
 const dummy=new T.Object3D()
 function shadows(){
  let p=walking?villager.position:orbit.target
- sun.target.position.copy(p);sun.position.set(-80,140,75).add(p);renderer.shadowMap.needsUpdate=true
+ sun.target.position.copy(p);sun.position.copy(sky.offset).add(p);renderer.shadowMap.needsUpdate=true
 }
 function rebuild(){
  for(let m of group.children)if(m.isInstancedMesh)m.dispose()
- group.clear();lookup.clear()
+ group.clear();lookup.clear();hidden.clear()
  for(let m of outlines){m.removeFromParent();m.geometry.dispose();m.material.dispose()}outlines=[]
  const trees=new Map()
  for(const o of state.objects){
-  if(isTree(o)){if(!trees.has(o.type))trees.set(o.type,[]);trees.get(o.type).push(o);continue}
+  if(isTree(o)){
+   const what=scenery.covers(o,null);if(what){hidden.set(o.id,what);if(!sel.includes(o.id))continue}
+   if(!trees.has(o.type))trees.set(o.type,[]);trees.get(o.type).push(o);continue
+  }
   const m=template(o.type).clone();m.userData.id=o.id
   if(o.tint)m.traverse(p=>{if(p.isMesh)p.material=mat(o.tint)})
-  position(m,o);group.add(m);lookup.set(o.id,m)
+  position(m,o)
+  const what=scenery.covers(o,m);if(what){hidden.set(o.id,what);if(!sel.includes(o.id))continue}
+  group.add(m);lookup.set(o.id,m)
  }
  for(let [type,items] of trees){
   let m=new T.InstancedMesh(instances.get(type),treeMaterial(type),items.length);m.userData.items=items;group.add(m)
@@ -67,35 +91,18 @@ function rebuild(){
    lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
   })
  }
+ scenery.growBushes(state.objects.filter(o=>!hidden.has(o.id)).map(o=>[o,isTree(o)?null:lookup.get(o.id)]))
  sources=[];group.updateMatrixWorld(true);group.traverse(o=>{if(o.userData.bulb)sources.push(Object.assign(o.getWorldPosition(new T.Vector3()),{blue:o.userData.blue}))});relight();group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
  if(!walking)for(let id of sel){
   let m=lookup.get(id);if(!m)continue
   let h=new T.Box3Helper(m.bounds||new T.Box3().setFromObject(m),0xffed72);scene.add(h);outlines.push(h)
  }
 }
-function harbor(){
- state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]}
- land.restore(state.land)
- let level=height(-150,-6)
- land.brush(-150,-6,11,4,'Flatten',level)
- const put=(type,x,y,rot=0,scale=1)=>state.objects.push({type,x,y,rot,scale,id:uid()})
- put('Warehouse',-150,-6)
- for(let i=0;i<32;i++){
-  const x=-150+i*.8,y=-14-Math.sin(i*.18)*2
-  land.brush(x,y,1.8,1,'Paint',0,'Path')
- }
- for(let i=0;i<6;i++)land.brush(-150,-10-i,2,1,'Paint',0,'Path')
- for(let i=0;i<5;i++)put('Fence',-143+i*2,-10+.1*i,3)
- put('Bench',-141,-11.2);put('Barrel',-145,-9);put('Barrel',-144,-8.6);put('Crate',-145,-7.7)
- put('oak_C',-140,-7,120,1.5);put('birch_A',-157,-9,65,1.3);put('pine_B',-158,-4,52,1.35)
- put('Boulder',-157,-11,28);put('Pebble',-156,-12)
- put('beech_A',-135,-9,15,1.4);put('oak_B',-159,-20,92,1.6);put('Boulder',-139,-8,56,.7)
- put('birch_B',-134,-20,33,1.3)
-}
 function record(){past.push(JSON.stringify(state));if(past.length>(past.at(-1).length>1000000?12:36))past.shift();future=[]}
 // The draft lives in the database (island_edits, slot 'draft'): saved a moment after each change.
 // A copy stays in this browser as a backup. Publish copies the draft to 'live', which the game reads.
 const demoRun=new URLSearchParams(location.search).has('demo')
+const mirrorRun=new URLSearchParams(location.search).get('demo')==='mirror'   // test: the published island, to compare with the game
 let cloud='Saved',saveTimer=null,saving=null
 async function upload(){
  clearTimeout(saveTimer);saveTimer=null
@@ -116,9 +123,16 @@ function persist(){
  $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  map()
 }
-function restore(){placing=false;lastBatch=[];brush='Single';sel=[];land.restore(state.land);rebuild();persist();ui()}
+function restore(){placing=false;lastBatch=[];brush='Single';sel=[];setLand();rebuild();persist();ui()}
 function historyStep(a,b){if(!a.length||walking)return;b.push(JSON.stringify(state));state=JSON.parse(a.pop());restore()}
-function change(fn,refresh=true){record();fn();rebuild();persist();if(refresh)ui()}
+// the game would not show it here: say so and leave everything as it was
+const taken=name=>say(name+(name==='The stone paths'?' run':' stands')+' here in the game. Pick another spot.')
+function change(fn,refresh=true){
+ record();fn();rebuild()
+ const what=sel.map(id=>hidden.get(id)).find(Boolean)
+ if(what){const keep=sel;state=JSON.parse(past.pop());setLand();sel=keep.filter(id=>state.objects.some(o=>o.id===id));rebuild();ui();taken(what);return}
+ persist();if(refresh)ui()
+}
 function selected(){return state.objects.filter(o=>sel.includes(o.id))}
 function focus(x,y,dist=46){
  orbit.target.set(x,Math.max(0,height(x,y)),-y);camera.position.copy(orbit.target).add(new T.Vector3(.36,.65,.82).multiplyScalar(dist));orbit.update()
@@ -130,7 +144,7 @@ function map(){
   if(h<-.3)continue
   ctx.fillStyle=h<.6?'#f6d990':h<12?'#9ebc65':h<32?'#619267':'#886c50';ctx.fillRect(x,y,1,1)
  }
- ctx.fillStyle='#255c41';for(let o of state.objects)ctx.fillRect(87+o.x/4,72-o.y/4,1.5,1.5)
+ ctx.fillStyle='#255c41';for(let o of state.objects)if(!hidden.has(o.id))ctx.fillRect(87+o.x/4,72-o.y/4,1.5,1.5)
  ctx.beginPath();ctx.arc(87+orbit.target.x/4,72+orbit.target.z/4,4,0,7);ctx.fillStyle='white';ctx.fill();ctx.stroke()
 }
 mini.onclick=e=>{if(!walking){focus((e.offsetX-87)*4,(72-e.offsetY)*4);map()}}
@@ -184,12 +198,10 @@ function relight(){
  sources.sort((a,b)=>a.distanceToSquared(target)-b.distanceToSquared(target))
  lamps.forEach((lamp,i)=>{let src=sources[i];lamp.intensity=night&&src?16:0;if(src){lamp.position.copy(src);lamp.color.set(src.blue?0x61ffeb:0xffac47)}})
 }
-function shopLamps(){setShopLight(night?'night':'day');easeShopLight(9)}
+function shopLamps(){setShopLight(night?'dusk':'day');easeShopLight(9)}
 shopLamps()
 function dusk(){
- night=!night;shopLamps();scene.children.find(o=>o.isHemisphereLight).intensity=night?.29:1.65
- sun.intensity=night?.34:2.1;sun.color.set(night?0x9caaff:0xffedc4)
- scene.background.set(night?'#263856':'#addfe1');scene.fog.color.set(night?'#293954':'#c4e6de');relight();ui()
+ night=!night;shopLamps();sky.set(night?'dusk':'day',true);shadows();relight();ui()
 }
 const thumbs=new Map(),catalogScene=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.01,5000)
 const fill=new T.DirectionalLight(0xffefcf,2.4);fill.position.set(-4,7,5)
@@ -301,12 +313,12 @@ function ui(){
  ring.visible=false;el('h2',mode==='Select'&&o?(a.length===1?o.type.replace('_',' '):a.length+' selected'):mode==='Explore'?'Island studio':mode==='Add'?'Inventory':mode)
  if(['Add','Explore'].includes(mode))btn(night?'Daylight':'Dusk',dusk,night,panel.querySelector('h2'))
  if(mode==='Explore'){
-  el('small',state.objects.length+' objects  ·  1 m terrain grid')
+  el('small',(state.objects.length-hidden.size)+' objects  ·  1 m terrain grid')
   el('p','Use Camera for top, angled and low views. Hold Space and drag to pan in any tool. Right-drag to orbit. Scroll or pinch to zoom.')
   let r=row();btn('Whole island',()=>{focus(0,0,Math.min(695,Math.max(435,435/camera.aspect)));map();shadows();collapsed=true;ui()},false,r);btn('Start',()=>{focus(-146,-12,32);map();shadows()},false,r)
   el('p','WASD moves the camera. R and F change altitude. Walk tests the ground under the centre of your view.')
+  el('p','The shops, stone paths, lantern tree and the homes of friends stand where they stand in the game. They stay in place here.')
   el('small','Saved as you work. Publish puts the island in the game.')
-  btn('Warehouse meadow',()=>{if(confirm('Load the starter scene? You can undo this.')){record();harbor();restore();focus(-146,-12,32);shadows()}})
   btn('Reset island',()=>{if(confirm('Restore the original island? You can undo this.')){record();state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]};restore()}})
  }
  if(mode==='Select'){
@@ -382,7 +394,9 @@ ring.rotation.x=-Math.PI/2;ring.renderOrder=10;ring.visible=false;scene.add(ring
 function point(e,pick=false){
  ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera)
  if(pick){
-  const hit=ray.intersectObject(group)[0];if(!hit)return
+  const hit=ray.intersectObject(group)[0],fixed=scenery.pick(ray,hit?.distance)
+  if(fixed){say(fixed+(fixed==='The stone paths'?' belong to the game and stay':' belongs to the game and stays')+' in place here.');return}
+  if(!hit)return
   let m=hit.object;while(m.parent&&m.parent!==group)m=m.parent
   return m.userData.items?.[hit.instanceId]?.id||m.userData.id
  }
@@ -450,8 +464,16 @@ function stroke(p){
   drag.last=p
   return
  }
- if(mode==='Land')land.brush(p.x,p.y,radius,strength,tool,drag.h,paint)
- else {const startIndex=state.objects.length;addAt(p.x,p.y);if(mode==='Add'&&brush!=='Erase')lastBatch=state.objects.slice(startIndex).map(o=>o.id)}
+ if(mode==='Land'){
+  land.brush(p.x,p.y,radius,strength,tool,drag.h,paint)
+  if(scenery.near(p.x,p.y,radius))scenery.level()
+  newShore()
+ }else{
+  const before=new Set(state.objects.map(o=>o.id));addAt(p.x,p.y);rebuild()
+  const lost=state.objects.filter(o=>!before.has(o.id)&&hidden.has(o.id))
+  if(lost.length){const what=hidden.get(lost[0].id);state.objects=state.objects.filter(o=>!lost.includes(o));if(brush==='Single')taken(what)}
+  if(mode==='Add'&&brush!=='Erase')lastBatch=state.objects.filter(o=>!before.has(o.id)).map(o=>o.id)
+ }
  drag.last=p;rebuild()
 }
 function finish(){
@@ -459,12 +481,15 @@ function finish(){
  if(drag.rect){
   const r=$('#box').getBoundingClientRect();sel=[]
   for(let o of state.objects){
+   if(hidden.has(o.id))continue
    let p=new T.Vector3(o.x,height(o.x,o.y),-o.y).project(camera),x=(p.x+1)*innerWidth/2,y=(1-p.y)*innerHeight/2
    if(p.z<1&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)sel.push(o.id)
   }
   $('#box').hidden=true;boxMode=false;rebuild()
  }
- if(drag.changed)persist()
+ const what=mode==='Select'&&drag.changed&&drag.start?.map(([o])=>hidden.get(o.id)).find(Boolean)
+ if(what){for(const [o,x,y] of drag.start){o.x=x;o.y=y}past.pop();rebuild();taken(what)}
+ else if(drag.changed)persist()
  drag=null;ui()
 }
 canvas.addEventListener('pointerdown',e=>{
@@ -518,7 +543,7 @@ function toggleWalk(){
  if(!walking){
   let x=orbit.target.x,y=-orbit.target.z
   if(height(x,y)<-.12||land.river.depth(x,y)>.16){say('Centre your view on dry ground first.');return}
-  for(let o of state.objects)if(o.type==='Warehouse'&&Math.hypot(x-o.x,y-o.y)<6*o.scale){
+  for(let o of state.objects)if(o.type==='Warehouse'&&!hidden.has(o.id)&&Math.hypot(x-o.x,y-o.y)<6*o.scale){
    const a=o.rot*Math.PI/180,nx=o.x+Math.sin(a)*8*o.scale,ny=o.y-Math.cos(a)*8*o.scale
    if(pass(nx,ny)){x=nx;y=ny}
   }
@@ -534,8 +559,9 @@ canvas.addEventListener('pointerdown',e=>{if(walking)goal=point(e)})
 canvas.addEventListener('pointermove',e=>{if(walking&&e.buttons)goal=point(e)})
 window.addEventListener('pointerup',()=>goal=null)
 function pass(x,y){
- if(height(x,y)<-.12||land.river.depth(x,y)>.16)return false
+ if(height(x,y)<-.12||land.river.depth(x,y)>.16||scenery.blocks(x,y))return false
  return !state.objects.some(o=>{
+  if(hidden.has(o.id))return false
   if(Math.abs(x-o.x)>12||Math.abs(y-o.y)>12)return false
   let a=o.rot*Math.PI/180,u=((x-o.x)*Math.cos(a)+(y-o.y)*Math.sin(a))/o.scale,v=(-(x-o.x)*Math.sin(a)+(y-o.y)*Math.cos(a))/o.scale
   if(o.type==='Footbridge'||catalog.Paths.includes(o.type)||catalog['Road kit'].includes(o.type)||catalog.Pond.includes(o.type))return false
@@ -555,7 +581,7 @@ function update(dt){
    if(pass(x,-z)&&Math.abs(h-p.y)<.06+dt*4*.82)p.set(x,h,z)
    villager.rotation.y=Math.atan2(dx,dz)
   }
-  for(let o of state.objects)if(o.type==='Warehouse'){
+  for(let o of state.objects)if(o.type==='Warehouse'&&lookup.has(o.id)){
    const m=lookup.get(o.id)
    m.visible=!(Math.abs(p.x-o.x)<4*o.scale&&o.y+p.z<4*o.scale&&o.y+p.z> -9*o.scale)
   }
@@ -601,7 +627,6 @@ function validate(s){
  if(s.version!==1||!Object.hasOwn(seasonColors,s.season)||!s.objects.every(obj)||!s.groups.every(a=>a.length&&a.every(obj))||!Object.entries(s.land).every(([i,v])=>Number.isInteger(+i)&&+i>=0&&+i<land.N&&Number.isFinite(v[0])&&(!v[1]||Object.hasOwn(land.colors,v[1]))&&(v[2]==null||/^#[0-9a-f]{6}$/i.test(v[2]))))throw Error('Invalid island')
  return s
 }
-harbor()
 // start from the newer of the database draft and this browser's backup
 let localDraft=null,localAt=0,cloudDraft=null,cloudAt=0
 try{if(localStorage.getItem(key)){localDraft=validate(JSON.parse(localStorage.getItem(key)));localAt=+localStorage.getItem(key+'.at')||0}}catch{say('Could not restore the last draft.')}
@@ -610,9 +635,21 @@ if(!demoRun)try{
  if(error)throw error
  if(data){cloudDraft=validate(data.state);cloudAt=Date.parse(data.updated_at)}
 }catch{cloud='Not saved';say('Could not load the saved draft. Working from this browser for now.')}
-if(cloudDraft&&cloudAt>=localAt)state=cloudDraft
+if(mirrorRun)cloudDraft=validate(await loadLiveIsland())
+if(cloudDraft&&(mirrorRun||cloudAt>=localAt))state=cloudDraft
 else if(localDraft){state=localDraft;if(!demoRun)queueMicrotask(upload)}
 focus(-146,-12,32);restore();focus(-146,-12,32);map();shadows()
+const drawn=[scenery.draw()]
+if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>client.from(t).select('*'))).then(async([b,g])=>{
+ if(b.error||g.error)throw b.error||g.error
+ const owners=[...new Set([...b.data,...g.data].map(r=>r.owner))],who=owners.length?await client.from('players').select('id,name').in('id',owners):{}   // for the name signs; without it they say A friend
+ return scenery.drawHomes(b.data.map(toBuilding),g.data.map(toGarden),new Map((who.data||[]).map(p=>[p.id,p.name])))
+}).catch(e=>{console.warn('Homes',e);say('Could not load the homes of friends. Reload to try again.')}))
+if(mirrorRun)Promise.all(drawn).then(()=>{
+ rebuild()   // first: it finds out what the game leaves out
+ const shown=state.objects.filter(o=>!hidden.has(o.id)),spots=list=>list.map(o=>[o.x,o.y])
+ console.log('MIRROR '+JSON.stringify({...snapshot({x:L.start[0],y:L.start[1]},height,spots(shown.filter(o=>!isTree(o))),spots(shown.filter(isTree)),scenery.bushes()),scenery:scenery.group.getObjectsByProperty('visible',true).filter(o=>o.userData.label).map(o=>o.userData.label)}))
+})
 say('Island ready • Select a tool below')
 let prev=0
 const demo=new URLSearchParams(location.search).get('demo')
@@ -647,10 +684,11 @@ if(demo==='editor'||demo==='land'){
    console.log('LAND '+JSON.stringify({ok,raised,sea}))
    say(ok?'LAND • Terrain checks passed':'LAND • Check failed')
   }
- }finally{state=JSON.parse(before);past=previousPast;future=previousFuture;mode='Explore';land.restore(state.land);rebuild();ui()}
+ }finally{state=JSON.parse(before);past=previousPast;future=previousFuture;mode='Explore';setLand();rebuild();ui()}
 }
 renderer.setAnimationLoop(time=>{
  if(night)relight();const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
+ scenery.update(dt,camera.position);sky.update(dt,walking?9:orbit.getDistance())
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':cloud)+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
  land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)

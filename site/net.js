@@ -54,6 +54,8 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
   garden: { coins: 20, wood: 5, crate: 18, crateVeg: 12, crateFruit: 6, robot: { name: 'Pip', price: 150, home: 2 },
     // seed: coins per bed at the greenhouse, pay: coins at the tavern, minutes: until ripe. Fruit stays and grows again, vegetables are sown anew.
+    // thieves take only part of a crop: this many ripe beds of a kind stay with the owner, more for what sells for more ([pay from, beds that stay], the first that fits). Same as _beds_left.
+    leave: [[20, 3], [10, 2], [0, 1]],
     crops: {
       carrot: { name: 'Carrots', seed: 1, pay: 3, minutes: 3, what: 'Plain, honest and quick' },
       beet: { name: 'Gear beets', seed: 2, pay: 5, minutes: 6, what: 'Every root wears a brass cog' },
@@ -99,6 +101,10 @@ export function pickFish(rnd = Math.random) {
 }
 export const gardenRefund = (g) => Math.floor(RULES.garden.coins / 2) + (g.robotAt ? Math.floor(RULES.garden.robot.price / 2) : 0);
 export const ripeAt = (bed) => bed.at + RULES.garden.crops[bed.crop].minutes * 60000;
+// A friend's garden: how many ripe beds of this crop always stay with the owner, and whether there is one more to take
+export const bedsLeft = (crop) => RULES.garden.leave.find(([pay]) => RULES.garden.crops[crop].pay >= pay)[1];
+export const canSteal = (g, crop, now = Date.now()) => g.beds.filter(b => b?.crop === crop && ripeAt(b) <= now).length > bedsLeft(crop);
+export const stealLimit = (crop) => (bedsLeft(crop) > 1 ? `The last ${bedsLeft(crop)} ripe beds of this stay with the owner` : 'The last ripe bed of this stays with the owner');
 const put = (basket, crop, n = 1) => ({ ...basket, [crop]: (basket[crop] || 0) + n });
 const take = (shed, item, n = 1) => { const { [item]: had = 0, ...rest } = shed; return had > n ? { ...rest, [item]: had - n } : rest; };
 export const seedText = (n, crop) => `${n} ${RULES.garden.crops[crop].fruit ? 'plant' : 'seed'}${n > 1 ? 's' : ''}`;
@@ -805,6 +811,7 @@ class OfflineWorld extends World {
     const g = tend(row), bed = g.beds[i];
     if (!bed) throw new Error('Nothing grows here');
     if (ripeAt(bed) > Date.now()) throw new Error('Not ripe yet');
+    if (!canSteal(g, bed.crop)) throw new Error(stealLimit(bed.crop));
     if (thief === this.id) this.me.basket = put(this.me.basket, bed.crop);
     if (row.owner === this.id) this.stolen.push({ id: ++this.stolenId, name: this.nameOf(thief), crop: bed.crop, at: Date.now() });
     const next = isFruit(bed.crop) ? { ...bed, at: Date.now(), n: bed.n + 1 } : null;

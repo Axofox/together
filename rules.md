@@ -73,7 +73,18 @@ Build → work → earn → spend → hang out → build more.
 ## Houses
 
 - **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
-- **Proposal:** 5 house levels: Hut, Cottage, Timber house, Stone house, Manor. Each upgrade costs coins plus materials.
+- **Decided (Tina, 2026-12-22):** 5 house levels, poorest to richest. You invest coins and materials to reach level 5.
+- **Proposal:** the names and the price of each step (`RULES.homes` in `site/net.js`, `home_costs` in the database). A log you deliver brings 5 coins and 1 village wood, so level 5 is about 160 logs of work in total.
+
+| Level | Home | Coins | Village wood | What you get |
+|---|---|---|---|---|
+| 1 | Hut | 30 | 10 | one room of old boards, patched roof |
+| 2 | Cottage | 60 | 15 | stone corners, tiled roof, brick chimney |
+| 3 | Timber house | 120 | 25 | a second floor, a water tank |
+| 4 | Stone house | 220 | 40 | a stone wing with a steam engine, a porch |
+| 5 | Manor | 400 | 60 | an observatory, a winter garden, a golden teapot |
+
+- **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you put in.
 
 ## Numbers in the game now (Proposal, easy to change)
 
@@ -83,7 +94,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - **Chop a tree:** you carry 1 wood (hands full until you deliver). The tree leaves a stump and regrows after 20 minutes.
 - **Deliver to the storehouse:** +5 coins for you, +1 wood in the shared storehouse.
 - **A drink at the tavern:** 2 coins.
-- **Build a hut:** 30 coins from you and 10 wood from the shared storehouse. It goes up in about 20 seconds, on a levelled site, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
+- **Build a home:** the first level costs 30 coins from you and 10 village wood (the other levels: Houses, above). Every level takes about 20 seconds, on a levelled plot of 10 x 6 m, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
 
 ## Your villager (Decided, live in the game)
 
@@ -127,8 +138,8 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - Sell fish at the tavern for a coin or two, or cook them at the hearth.
 
 ## Workshop, tools, your hut, chat (Decided)
-- Bring logs to the wood workshop to get coins. The tool shop beside it sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a hut). Bought once, kept forever (database: players.tools, function buy_tool).
-- Tap your own hut to remove it: you get 15 coins back (function remove_building). Friends see it disappear.
+- Bring logs to the wood workshop to get coins. The tool shop beside it sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a home). Bought once, kept forever (database: players.tools, function buy_tool).
+- Tap your own home to see its level, upgrade it (function upgrade_home) or take it down for half the coins back (function remove_building). Friends see it change.
 - Chat: messages show in a small box for 25 s; tap the box to see the last 30 and write. Not saved.
 
 ## Proposal
@@ -142,7 +153,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 
 ## Willow Lane, the housing district (Decided)
 - New flat land off the coast nearest the village (no trees), joined to the island by a lane.
-- Huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the district; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
+- Out of use while the village is off (2026-12-20): homes stand anywhere there is room. Before: huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the district; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
 - "Willow Lane (building plots)" is in Places.
 
 ## Proposal

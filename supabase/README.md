@@ -11,6 +11,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261218135503_remove_building.sql` | `remove_building`: remove your own hut, 15 coins back |
 | `20261221140000_studio_developers.sql` | Island Studio sign-in: who may open the Studio (was made by hand, now recorded) |
 | `20261221141000_island_edits.sql` | Studio edits in the database: `draft` (saved as you work), `live` (after Publish, everyone reads it), `publish_island` |
+| `20261222010000_homes_five_levels.sql` | Homes with five levels: `level` on buildings, one home per player, `home_costs`, `upgrade_home`, half the coins back. Tested on a local Postgres. **Not on the live database yet: apply it when the pull request is merged** |
 
 ## Changing the database
 1. Write the change as a new file `migrations/<yyyymmddhhmmss>_<name>.sql`.

@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund } from './net.js';
+import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { studioWorld } from './world.js';
 import { loadShop, loadCoin, setShopLight } from './shops.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
@@ -968,7 +969,7 @@ function findCamp() {
 
 // ---------------------------------------------------------------- build
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
-const HUT_FP = [-2.1, -1.8, 2.1, 1.8];
+const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
@@ -1010,7 +1011,6 @@ const SQUARE = { site: null };
   }
   SITES.push(sq);
   SQUARE.site = sq;
-  for (const b of WORLD.buildings) makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02).id = b.id;   // huts players built
 })();
 // ---------------------------------------------------------------- water (water kit v5, style/STYLE.md, Water)
 // Lakes live on grid corners (L.lakeCorners: [i, j], the point i*4, j*4), rivers on cells (L.riverCells: [i, j]);
@@ -1790,7 +1790,6 @@ async function buildCamp() {
   await addLanterns();
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
-  for (const st of SITES.filter(st => st.id)) { clearTreesFor(st); await raiseHut(st, WORLD.buildings.find(b => b.id === st.id)); }
   const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
     const [li, gi] = glowFor[name];
@@ -1806,7 +1805,6 @@ async function buildCamp() {
 let task = null;               // what the player walks off to do: {kind, at: [x, y], tree?}
 let placing = null;            // build mode: {ghost, x, y, yaw, why}
 const peers = new Map();       // other players: id -> Walker
-const constructing = [];       // buildings going up: {obj, start, end, label}
 const falling = [];            // trees being felled: {slot, mesh, t}
 const stumps = new Map();      // tree id -> stump mesh
 const $ = (id) => document.getElementById(id);
@@ -1965,7 +1963,8 @@ function showHelp() {
     `Tap the wood workshop to deliver: +${R.pay} coins for you and +1 wood for everyone.`,
     `Tap the tavern bar for a drink: ${R.drink} coins.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast), hammer ${R.tools.hammer.price} coins (you need it to build).`,
-    `Build a hut: ${R.hutCoins} coins and ${R.hutWood} wood from the shared wood workshop. Pick a flat spot away from roads, streams and other buildings.`,
+    `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level.`,
+    `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     'Tap a friend with empty hands to wave hello.',
@@ -2100,7 +2099,7 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...buildings.filter(b => b.obj.userData.what === 'myhut').map(b => b.obj)].filter(Boolean), true);
+  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true);
   const h = hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
@@ -2132,7 +2131,7 @@ function onTapThing(ray, groundHit) {
   let o = h.object;
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
-  if (o.userData.what === 'myhut') { openHut(o.userData.hut); return true; }
+  if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
   if (o === storeObj) {
     if (!WORLD.me.carrying) toast(`Wood workshop · Bring a log for ${RULES.pay} coins.`);
     else visitStore();
@@ -2238,53 +2237,68 @@ async function doTask(tk) {
 }
 
 // ---------------------------------------------------------------- building
+// Your home stands on one plot that has room for all five levels (site/homes.js). Friends' homes come from the
+// same list. On the Studio island the ground under the plot is levelled; on the old island you need a flat place.
+const homes = new Map();                 // building id -> { b, st, model, frame, shown }
+const myHome = () => [...homes.values()].find(h => h.b.owner === WORLD.id);
+const homeTools = { loader, renderer, light: false, prepare: (m) => addSeeThrough(m, 'shop-see-through') };
+const plotGrid = () => {
+  const out = [];
+  for (let i = 0; i <= 5; i++) for (let j = 0; j <= 4; j++) out.push([PLOT[0] + (PLOT[2] - PLOT[0]) * i / 5, PLOT[1] + (PLOT[3] - PLOT[1]) * j / 4]);
+  return out;
+};
 function siteProblem(x, y, yaw) {
-  const st = { x, y, yaw, fp: HUT_FP, margin: 1.2 };
+  const st = { x, y, yaw };
   let lo = 1e9, hi = -1e9;
-  for (const [lx, ly] of [[-3.3, -3], [3.3, -3], [-3.3, 3], [3.3, 3], [0, 0], [0, -3], [0, 3], [-3.3, 0], [3.3, 0]]) {
-    const [ix, iy] = siteToIsland(st, lx, ly), n = naturalAt(ix, iy);
-    if (n.sd < 6) return 'Too close to the shore';
-    if (n.mh > 0.6) return 'Too steep on the mountain';
+  for (const [lx, ly] of plotGrid()) {
+    const p = siteToIsland(st, lx, ly), n = naturalAt(...p);
+    if (n.h < 0.5 || (!STUDIO && n.sd < 3)) return 'Too close to the shore';
+    if (STUDIO && STUDIO.land.river.depth(...p) > 0.02) return 'Too close to the water';
+    if (WATER && WATER.covers(...p)) return 'Too close to the water';
+    if (ROADS && ROADS.at(...p) > n.h) return 'Too close to the road';
     lo = Math.min(lo, n.h); hi = Math.max(hi, n.h);
   }
-  if (hi - lo > 2.2) return 'Too steep here';
-  for (const o of SITES) {
-    const r1 = Math.hypot(o.fp[2] - o.fp[0], o.fp[3] - o.fp[1]) / 2 + o.margin, r2 = 2.8 + 1.2;
-    if (Math.hypot(o.x - x, o.y - y) < r1 + r2 + 1.5) return 'Too close to another building';
+  if (hi - lo > (STUDIO ? 2.2 : 0.7)) return 'Too steep here';
+  for (const h of homes.values()) if (Math.hypot(h.st.x - x, h.st.y - y) < APART) return 'Too close to another home';
+  if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
+  for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
+    for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
+      if (!String(tag).startsWith('tree:') && outside(...islandToSite(st, ox, oy)) < r + 0.3) return 'Something is in the way';
+    }
   }
-  if (L.roads.some(rd => rd.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 7.5))) return 'Too close to the road';
-  if (L.streams.some(st2 => st2.some(([px, py]) => Math.hypot(px - x, py - y) < 7))) return 'Too close to the stream';
+  if (L.roads.some(rd => rd.pts.some(([px, py]) => outside(...islandToSite(st, px, py)) < 2.5))) return 'Too close to the road';
+  if (L.streams.some(s2 => s2.some(([px, py]) => outside(...islandToSite(st, px, py)) < 3))) return 'Too close to the stream';
   return null;
 }
 const GHOST_OK = new THREE.MeshBasicMaterial({ color: '#9fe07a', transparent: true, opacity: 0.45, depthWrite: false });
 const GHOST_NO = new THREE.MeshBasicMaterial({ color: '#e0796a', transparent: true, opacity: 0.45, depthWrite: false });
 async function startPlacing() {
   if (placing || !player) return;
+  if (myHome()) return openHome(myHome());
   if (!WORLD.me.tools?.includes('hammer')) { toast(`You need a hammer to build. Buy one at the tool shop (${RULES.tools.hammer.price} coins).`); return; }
-  const g = await loadGLB('./assets/buildings/hut.json');
-  g.traverse(m => { if (m.isMesh) { m.material = GHOST_OK; m.castShadow = false; } });
-  scene.add(g);
   const near = freePlotNear(player.x, player.y);
-  if (!near) { scene.remove(g); return toast('All plots are taken for now.'); }
-  if (Math.hypot(near.x - player.x, near.y - player.y) > 45) { scene.remove(g); return toast(`Huts go on the plots in ${STREET}. Go there from Places, then tap Build.`); }
-  placing = { ghost: g, yaw: near.yaw };
-  movePlacement(near.x, near.y);
+  if (!near) return toast('No room for a home around here. Try a flat place further on.');
+  const { scene: g } = await loader.loadAsync('./assets/shops/home1.glb');
+  if (placing) return;
+  g.add(plotOutline());
+  g.traverse(m => { if (m.isMesh) m.castShadow = false; });
+  scene.add(g);
+  placing = { ghost: g, yaw: Math.atan2(player.x - near[0], near[1] - player.y) };          // the door looks at you
+  movePlacement(...near);
   setView('build');
   $('buildbar').hidden = false;
   $('buildBtn').hidden = true;
-  $('turnBtn').hidden = true;
-  toast('Tap a free plot to pick it.', 2500);
+  toast('Tap where your home should stand.', 2500);
 }
-function plotTaken(p) { return SITES.some(st => st.id && Math.hypot(st.x - p.x, st.y - p.y) < 3); }
 function freePlotNear(x, y) {
-  let best = null, bd = 1e9;
-  for (const p of PLOTS) if (!plotTaken(p)) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
-  return best;
+  for (let r = 11; r <= 45; r += 3) for (let k = 0; k < 16; k++) {
+    const a = player.yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, px = x + Math.sin(a) * r, py = y - Math.cos(a) * r;   // in front of you first
+    if (!siteProblem(px, py, Math.atan2(x - px, py - y))) return [px, py];
+  }
+  return null;
 }
 function movePlacement(x, y) {
   if (!placing) return;
-  const p = freePlotNear(x, y);                  // huts snap onto the nearest free plot, facing the street
-  if (p) { x = p.x; y = p.y; placing.yaw = p.yaw; placing.plot = p.n; }
   Object.assign(placing, { x, y });
   placing.why = siteProblem(x, y, placing.yaw);
   const g = placing.ghost;
@@ -2299,51 +2313,98 @@ function stopPlacing() {
   scene.remove(placing.ghost);
   placing = null;
   playerView();
-  $('turnBtn').hidden = false;
   $('buildbar').hidden = true;
   $('buildBtn').hidden = false;
 }
 async function confirmPlacing() {
-  if (!placing) return;
+  if (!placing || placing.busy) return;
   if (placing.why) return toast(placing.why);
   const { x, y, yaw } = placing;
+  placing.busy = true;
   try {
-    const b = await WORLD.build('hut', x, y, yaw);
+    const b = await WORLD.build('home', x, y, yaw);
+    player.yaw = Math.atan2(x - player.x, player.y - y);                    // turn round and watch it go up
     stopPlacing();
-    await constructHut(b);
-    refreshPlots();
+    await raiseHome(b);
+    holdTool(player, 'hammer', 3);
     WORLD.sendAct('cheer');
-    toast('Building your hut. It takes about 20 seconds.');
+    toast(`Building your home. It takes about ${RULES.buildMs / 1000} seconds.`);
     refreshHud();
   } catch (e) {
+    if (placing) placing.busy = false;
     toast(e.message);
   }
 }
-// a new hut: level its site, clear the trees, rebuild the ground, raise the building
-async function constructHut(b) {
-  if (SITES.some(st => st.id === b.id)) return;
-  const st = makeSite(b.kind, b.x, b.y, b.yaw, HUT_FP, 1.2, 0.02);
-  st.id = b.id;
-  buildTerrain();
+// a home appears: level its plot, clear the trees, then show the house
+async function raiseHome(b) {
+  if (homes.has(b.id) || b.kind !== 'home') return;
+  const st = { x: b.x, y: b.y, yaw: b.yaw, fp: PLOT, margin: 0.5 };
+  if (naturalAt(b.x, b.y).h < 0.2) return;                                // saved on an older island: it would stand in the sea
+  const hs = plotGrid().map(p => naturalAt(...siteToIsland(st, ...p)).h);
+  st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
+  const h = { b, st, model: null, frame: null, shown: 0 };
+  homes.set(b.id, h);
+  if (STUDIO) levelPlot(st, st.level);
   clearTreesFor(st);
-  instanced.forEach(m => settle(m));
-  for (const [id, m] of stumps) { const t = treeById.get(id); if (t) m.position.y = groundAt(t.sl.x, t.sl.y) - 0.03; }
-  buildNav();
-  await raiseHut(st, b);
+  await showHome(h);
 }
-async function raiseHut(st, b) {
-  const bb = await placeBuilding(st);
-  bb.obj.userData.what = null;
-  bb.id = st.id; bb.site = st;
-  if (b && (b.owner === WORLD.id || (!WORLD.online && b.owner == null))) {      // your own hut: tap it to manage
-    bb.obj.userData.what = 'myhut'; bb.obj.userData.hut = bb;
-    bb.obj.userData.spot = siteToIsland(st, 0.6, -3.2);
+function levelPlot(st, level) {           // flat a step beyond the plot, then graded back to the natural slope
+  const cx = st.x, cy = st.y;
+  STUDIO.land.level(cx, cy, 14, (x, y, ground) => {
+    let out = ground;
+    for (const { st: s } of homes.values()) {
+      const t = smooth01(1 - (outside(...islandToSite(s, x, y)) - 1.5) / 4);
+      if (t > 0) out += (s.level - out) * t;
+    }
+    return out;
+  });
+  hcache.clear();
+  instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < 16));
+}
+const building = (h) => h.b.doneAt > Date.now();
+async function showHome(h) {              // the old house stays inside the scaffold until the new one is ready
+  const { b, st } = h, level = building(h) ? b.level - 1 : b.level;
+  h.shown = b.level + (building(h) ? 0 : 0.5);
+  const now = h.shown;
+  const model = level ? await loadShop('home' + level, homeTools) : null;
+  if (homes.get(b.id) !== h || h.shown !== now) return model?.remove();   // gone or changed while loading
+  h.model?.remove(); h.frame?.removeFromParent();
+  h.model = model;
+  h.frame = building(h) ? scaffold(b.level) : null;
+  for (const o of [model?.obj, h.frame]) if (o) {
+    o.position.set(st.x, st.level, -st.y); o.rotation.y = st.yaw;
+    o.userData.what = 'home'; o.userData.home = h;
+    scene.add(o);
   }
-  const end = b?.doneAt ?? 0;
-  if (end > Date.now()) {
-    constructing.push({ obj: bb.obj, start: Date.now(), end });
-    bb.obj.scale.y = 0.05;
+  const tag = 'home:' + b.id;
+  removeObstacles(o => o[3] === tag);
+  for (const [lx, ly, r] of solidParts(b.level)) addObstacle(...siteToIsland(st, lx, ly), r, tag);   // the next level's walls count from the start
+  buildNav();
+}
+function updateHomes(dt) {
+  for (const h of homes.values()) {
+    if (h.shown === h.b.level && !building(h)) {
+      h.shown = -1;                                                       // once: showHome sets it again
+      h.pop = 1;
+      showHome(h).then(() => { if (h.b.owner === WORLD.id) { act(player, 'cheer', 1.2); toast(`Your ${RULES.homes[h.b.level - 1].name.toLowerCase()} is finished!`); } });
+    }
+    const o = h.model?.obj;
+    if (!o) continue;
+    if (h.pop && !h.frame) {                                              // it settles with a little bounce
+      h.pop = Math.max(0, h.pop - dt * 1.6);
+      const u = 1 - h.pop; o.scale.set(1, 1 + 0.12 * Math.sin(u * Math.PI * 3) * (1 - u), 1);
+    }
+    if (Math.hypot(h.st.x - player.x, h.st.y - player.y) < 70) h.model.update(dt);
   }
+}
+function removeHome(id) {
+  const h = homes.get(id);
+  if (!h) return;
+  homes.delete(id);
+  h.model?.remove(); h.frame?.removeFromParent();
+  removeObstacles(o => o[3] === 'home:' + id);
+  if (STUDIO) levelPlot(h.st);
+  buildNav();
 }
 $('buildBtn').addEventListener('click', startPlacing);
 $('cancelBtn').addEventListener('click', stopPlacing);
@@ -2425,8 +2486,9 @@ function hookNetwork() {
   });
   WORLD.on('tree', (id) => cutTree(id));
   WORLD.on('village', () => refreshHud());
-  WORLD.on('building', (b) => constructHut(b).then(refreshPlots));
-  WORLD.on('unbuilt', (id) => removeHut(id));
+  WORLD.on('building', (b) => raiseHome(b));
+  WORLD.on('upgraded', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showHome(h); } });
+  WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
@@ -2682,7 +2744,6 @@ function buildDistrict() {
     scene.add(g);
     plotMarks.set(p.n, g);
   }
-  refreshPlots();
 }
 async function addLanterns() {                // warm lights along the places people meet and walk at night
   const spots = [];
@@ -2701,7 +2762,6 @@ async function addLanterns() {                // warm lights along the places pe
   }
   for (const l of campLights.splice(before)) scene.remove(l);   // glowing glass only: real lights are costly on phones
 }
-function refreshPlots() { for (const p of PLOTS) { const g = plotMarks.get(p.n); if (g) g.visible = !plotTaken(p); } }
 
 // ---------------------------------------------------------------- workshop: an open shed where you buy tools
 let workshopObj = null;
@@ -2822,39 +2882,52 @@ function renderStock() {
   }));
 }
 $('shopClose').addEventListener('click', closeShop);
-// your own hut: remove it (half the coins back)
-function openHut(bb) {
+// a home's sheet: what it is, what the next level looks like and costs, and taking it down
+function openHome(h) {
   shopping = false;
   clearPanels();
-  $('shopTitle').textContent = 'Your hut';
-  const li = document.createElement('li'), b = document.createElement('button');
-  li.append('Remove this hut? You get 15 coins back.');
-  b.textContent = 'Remove';
-  b.addEventListener('click', async () => {
-    if (b.textContent === 'Remove') { b.textContent = 'Yes, remove'; return; }
-    const coins = await WORLD.removeBuilding(bb.id);
+  const { b } = h, now = RULES.homes[b.level - 1], next = RULES.homes[b.level], mine = b.owner === WORLD.id;
+  const row = (level, title, text, ...buttons) => {
+    const li = document.createElement('li'), info = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
+    if (level) { const img = document.createElement('img'); img.src = `./assets/shops/home${level}.webp`; img.alt = ''; img.width = img.height = 72; img.style.borderRadius = '10px'; li.append(img); }
+    info.style.cssText = 'flex:1;min-width:120px'; detail.style.cssText = 'display:block;color:#705d48;margin-top:3px';
+    name.textContent = title; detail.textContent = text;
+    info.append(name, detail); li.append(info, ...buttons);
+    return li;
+  };
+  const button = (label, onClick) => { const e = document.createElement('button'); e.textContent = label; e.addEventListener('click', () => onClick(e)); return e; };
+  const who = mine ? 'Your home' : `${peers.get(b.owner)?.name || 'A friend'}'s home`;
+  $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
+  const rows = [row(b.level, now.name, building(h) ? 'The builders are busy. Come back in a moment.' : now.what)];
+  if (mine && next) {
+    const coins = next.coins - WORLD.me.coins, wood = next.wood - WORLD.village.wood;
+    const up = button('Upgrade', async (e) => {
+      e.disabled = true;
+      try {
+        await WORLD.upgradeHome(b.id);
+        closeShop();
+        await showHome(h);
+        holdTool(player, 'hammer', 3);
+        WORLD.sendAct('cheer');
+        toast(`The builders start on your ${next.name.toLowerCase()}. It takes about ${RULES.buildMs / 1000} seconds.`);
+        refreshHud();
+      } catch (err) { e.disabled = false; toast(err.message); }
+    });
+    up.disabled = building(h) || coins > 0 || wood > 0;
+    const need = [coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`].filter(Boolean).join(' and ');
+    rows.push(row(b.level + 1, `Next: ${next.name}`, `${next.what}. Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}`, up));
+  }
+  if (mine) rows.push(row(0, 'Move away', `Take this home down. You get ${homeRefund(b.level)} coins back.`, button('Take down', async (e) => {
+    if (e.textContent === 'Take down') { e.textContent = 'Yes, take it down'; return; }
+    const before = WORLD.me.coins, coins = await WORLD.removeBuilding(b.id);
     closeShop();
     if (coins == null) return toast('That didn\'t go through. Try again.');
-    removeHut(bb.id);
-    toast('Your hut is gone. +15 coins.');
+    removeHome(b.id);
+    toast(`Your home is gone. +${coins - before} coins.`);
     refreshHud();
-  });
-  li.append(b);
-  $('shopList').replaceChildren(li);
+  })));
+  $('shopList').replaceChildren(...rows);
   $('shopSheet').hidden = false;
-}
-function removeHut(id) {
-  const i = buildings.findIndex(b => b.id === id);
-  if (i < 0) return;
-  const bb = buildings[i];
-  scene.remove(bb.obj);
-  buildings.splice(i, 1);
-  for (let k = smokers.length - 1; k >= 0; k--) if (smokers[k].obj === bb.obj) { smokers[k].puffs.forEach(p => scene.remove(p.m)); smokers.splice(k, 1); }
-  bb.obj.traverse(n => { const f = floors.indexOf(n); if (f >= 0) floors.splice(f, 1); });
-  removeObstacles(o => o[3] === 'wall:' + id);
-  const si = SITES.findIndex(st => st.id === id); if (si >= 0) SITES.splice(si, 1);
-  buildNav();
-  refreshPlots();
 }
 function holdTool(w, kind, secs) {            // show the tool in your hand for a while
   if (!w.held) { w.held = {}; }
@@ -3154,11 +3227,6 @@ function playTick(dt) {
     if (!f.grow && f.sl.grow <= 0) { f.sl.hidden = true; f.sl.grow = 1; }
     settle(f.mesh, sl => sl === f.sl);
     if (f.grow ? f.sl.grow >= 1 : f.sl.hidden) falling.splice(i, 1);
-  }
-  for (let i = constructing.length - 1; i >= 0; i--) {   // huts going up
-    const c = constructing[i], k = Math.min(1, (Date.now() - c.start) / Math.max(1, c.end - c.start));
-    c.obj.scale.y = 0.05 + 0.95 * (1 - (1 - k) ** 2);
-    if (k >= 1) { c.obj.scale.y = 1; constructing.splice(i, 1); toast('A hut is finished!'); }
   }
   if (!player || !WORLD.me) return;
   if (task && !player.acting && !player.target && !player.path?.length) {
@@ -3537,6 +3605,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   woodShop?.update(dt); toolShop?.update(dt);
+  if (player) updateHomes(dt);
   if (shopping && !atCounter()) closeShop();
   if (player) {
     last.copy(player.obj.position);
@@ -3574,6 +3643,8 @@ function tick(dt) {
 }
 
 spawnPeople().then(async () => {
+  for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
+  if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop
@@ -3656,7 +3727,7 @@ spawnPeople().then(async () => {
     const [x, y] = districtXY(-6, 0), h = groundAt(x, y);
     const [cx, cy] = districtXY(-38, 26);
     camMode = 'free'; controls.target.set(x, h, -y); camera.position.set(cx, h + 30, -cy); controls.update();
-    console.log('DISTRICT plots ' + PLOTS.length + ' free ' + PLOTS.filter(p => !plotTaken(p)).length + ' ground ' + h.toFixed(2));
+    console.log('DISTRICT plots ' + PLOTS.length + ' ground ' + h.toFixed(2));
     window.__shot1 = true;
     return;
   }
@@ -3885,29 +3956,51 @@ async function playTest() {
   player.walkTo(...task.at);
   await run(25);
   say('drink');
-  WORLD.village.wood = 12; WORLD.me.coins = 45; WORLD.me.tools = ['hammer'];            // skip a few rounds of chopping for the build test
-  let spot = null;
-  for (let r = 22; r < 70 && !spot; r += 4) for (let k = 0; k < 24 && !spot; k++) {
-    const x = player.x + Math.cos(k / 24 * 6.283) * r, y = player.y + Math.sin(k / 24 * 6.283) * r;
-    if (!siteProblem(x, y, 0.3)) spot = [x, y];
-  }
-  { const [dx, dy] = districtXY(-3, -14); player.x = dx; player.y = dy; player.yS = null; player.place(); }   // huts go on the plots
-  await startPlacing();
-  movePlacement(...spot);
-  await confirmPlacing();
-  { const h = SITES[SITES.length - 1], pl = PLOTS.reduce((a, p) => Math.hypot(p.x - h.x, p.y - h.y) < Math.hypot(a.x - h.x, a.y - h.y) ? p : a); say(`built on plot ${pl.n} (${Math.hypot(pl.x - h.x, pl.y - h.y).toFixed(2)} m off), constructing ${constructing.length}`); }
-  await run(22);
-  say(`after 22 s, constructing ${constructing.length}, huts ${SITES.filter(s => s.id).length}`);
-  const st = SITES[SITES.length - 1], [cx, cy] = siteToIsland(st, 0, 0);
-  controls.target.set(cx, st.level + 1.2, -cy);
-  camera.position.set(cx + 14, st.level + 11, -cy + 16);
-  controls.update();
-  await run(25);
-  const mine = buildings.find(b => b.obj.userData.what === 'myhut');
-  const before = buildings.length;
-  if (mine) { openHut(mine); const btn = $('shopList').querySelector('button'); btn.click(); btn.click(); await new Promise(r => setTimeout(r, 300)); }
-  say(`remove: mine ${!!mine}, buildings ${before} -> ${buildings.length}, coins ${WORLD.me.coins}`);
   console.log('PLAY ' + JSON.stringify(log));
+}
+// ?demo=homes: all five levels side by side. ?demo=home: build, upgrade to the top, take down, and log what happened.
+async function homesTest(show) {
+  if (show) {
+    const at = freeRow(5);
+    for (let i = 0; i < 5; i++) await raiseHome({ id: 'show' + i, owner: 'show', kind: 'home', level: i + 1, ...at[i], doneAt: 0 });
+    console.log('HOMES ' + JSON.stringify(at.map(p => [+p.x.toFixed(1), +p.y.toFixed(1)])));
+    window.__mood = setMood;
+    window.__home = (i, turn, up, dist, h = 2.5) => {                       // for screenshots
+      const { st } = homes.get('show' + (i - 1)), a = st.yaw + turn;
+      camMode = 'free'; controls.target.set(st.x, st.level + h, -st.y);
+      camera.position.set(st.x + Math.sin(a) * dist, st.level + h + up, -st.y + Math.cos(a) * dist); controls.update();
+    };
+    player.x = at[2].x + Math.sin(at[2].yaw) * 9; player.y = at[2].y - Math.cos(at[2].yaw) * 9; player.yS = null; player.place(); player.yaw = at[2].yaw + Math.PI; playerView();
+    return;
+  }
+  const log = [], wait = (ms) => new Promise(r => setTimeout(r, ms)), pause = async () => { for (let i = 0; i < 100 && [...homes.values()].some(h => !h.model && !h.frame); i++) await wait(50); };
+  RULES.buildMs = 300;
+  await startPlacing();
+  const spot = placing && { why: placing.why };
+  await confirmPlacing();
+  for (let level = 1; level <= 5; level++) {
+    await wait(350); await run(0.2);
+    for (let i = 0; i < 200 && myHome().shown !== level + 0.5 || !myHome().model || myHome().frame; i++) await wait(50);
+    await run(1);
+    const h = myHome(), solid = blocked(h.st.x, h.st.y, h.st.level), door = siteToIsland(h.st, -1, -2.9), free = !blocked(...door, groundAt(...door));
+    openHome(h);
+    const buttons = [...$('shopList').querySelectorAll('button')];
+    log.push({ level: h.b.level, coins: WORLD.me.coins, wood: WORLD.village.wood, solid, free, gap: +(groundAt(h.st.x, h.st.y) - h.st.level).toFixed(2) });
+    if (level < 5) buttons[0].click(); else { buttons[0].click(); buttons[0].click(); }
+    await pause();
+  }
+  await wait(200);
+  console.log('HOME ' + JSON.stringify({ spot, log, after: { homes: homes.size, coins: WORLD.me.coins } }));
+}
+function freeRow(n) {                      // a row of n free plots
+  for (let r = 14; r < 200; r += 6) for (let k = 0; k < 24; k++) {
+    const a = k / 24 * Math.PI * 2, x = CAMP.x + Math.cos(a) * r, y = CAMP.y + Math.sin(a) * r;
+    for (let d = 0; d < 6; d++) {
+      const dir = d / 6 * Math.PI * 2, row = Array.from({ length: n }, (_, i) => ({ x: x + Math.cos(dir) * i * 13.2, y: y + Math.sin(dir) * i * 13.2, yaw: dir }));
+      if (row.every(p => !siteProblem(p.x, p.y, p.yaw))) return row;
+    }
+  }
+  throw new Error('no room for a row of homes');
 }
 async function friendsTest() {
   const T = tavernB?.obj;                  // near the tavern, or near you while the village is off

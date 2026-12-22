@@ -106,7 +106,7 @@
   <button class="btn wide" id="placesBtn" aria-controls="placeSheet" aria-expanded="false">Places</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
-<div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">storehouse 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
+<div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">wood workshop 0 wood</span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
 <section class="dock" aria-label="Island chat">
   <div id="chat" class="chat" role="log" aria-label="Recent messages" hidden></div>
   <form class="sayform" id="sayForm"><label for="sayIn" class="vh">Say something</label><input id="sayIn" placeholder="Message the island…" autocomplete="off"><button type="submit">Send</button></form>
@@ -115,7 +115,7 @@
 <div class="zoom"><button class="btn" id="viewBtn" aria-controls="viewSheet" aria-label="Camera views" title="Camera views">🎥</button><button class="btn" id="zoomPick" aria-label="Zoom: normal" title="Quick zoom: near, normal, far" style="font-size:12px">Mid</button><button class="btn" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button class="btn" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></div>
 <button class="big" id="buildBtn" aria-label="Build a hut">Build a hut</button>
 <div class="buildbar" id="buildbar" hidden>
-  <p>Hut: 30 coins + 10 wood from the storehouse. <span id="buildWhy"></span></p>
+  <p>Hut: 30 coins + 10 wood from the wood workshop. <span id="buildWhy"></span></p>
   <div class="row"><button id="turnBtn">Turn</button><button id="cancelBtn">Cancel</button><button id="placeBtn">Build here</button></div>
 </div>
 <div class="join" id="join" hidden>
@@ -145,7 +145,7 @@
   <ul id="placeList"></ul>
 </div>
 <div class="sheet friends" id="shopSheet" hidden>
-  <b id="shopTitle" style="font:600 15px system-ui, sans-serif">Workshop</b>
+  <b id="shopTitle" style="font:600 15px system-ui, sans-serif">Tool shop</b>
   <ul id="shopList"></ul>
   <button class="share" id="shopClose">Close</button>
 </div>
@@ -171,7 +171,7 @@
   </div>
   <strong>Quick phrases</strong>
   <div class="grid says" id="says">
-    <button data-say="On my way!">On my way!</button><button data-say="Meet at the storehouse?">Storehouse?</button><button data-say="Wait for me!">Wait for me!</button>
+    <button data-say="On my way!">On my way!</button><button data-say="Meet at the wood workshop?">Wood workshop?</button><button data-say="Wait for me!">Wait for me!</button>
     <button data-say="Hi!">Hi!</button><button data-say="Follow me">Follow me</button><button data-say="Drinks at the tavern?">Drinks?</button>
     <button data-say="Help me build">Help me build</button><button data-say="Thanks!">Thanks!</button><button data-say="Good night">Good night</button>
   </div>

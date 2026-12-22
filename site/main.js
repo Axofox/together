@@ -4586,10 +4586,10 @@ const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
 const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const passed = clock.getDelta(), dt = Math.min(passed, 0.05);
   tick(dt);
   controls.update();
-  slideView(dt);
+  slideView(passed);             // real time: a slow phone slides just as fast
   renderer.render(scene, camera);
 });
 // fireflies and mist (site/air.js): they need to know where the trees and the water are

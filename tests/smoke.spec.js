@@ -622,9 +622,9 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   });
   expect(typed.picture, 'the picture keeps its size, so nothing jumps').toEqual([0, 700]);
   expect(typed.chat[0], 'the chat leaves room for the island').toBeGreaterThan(150);
-  const you = await page.evaluate(() => window.__screen());
-  expect(you, 'your villager stands in the free part').toBeGreaterThan(20);
-  expect(you, 'your villager stands in the free part').toBeLessThan(typed.chat[0]);
+  const you = () => page.evaluate(() => window.__screen());
+  await expect.poll(you, 'your villager slides into the free part').toBeLessThan(typed.chat[0]);
+  expect(await you(), 'your villager stays on the screen').toBeGreaterThan(20);
   expect(typed.form[1], 'the message field is above the keyboard').toBeLessThan(369);
   expect(typed.onTop, 'nothing lies on the message field').toBe(true);
   // sending: the keyboard stays, nothing moves, the field is empty and your message carries a tick

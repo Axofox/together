@@ -20,7 +20,15 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
-  fishing: { seconds: 10 },                    // from the cast to the fish in your hands (Tina, 2026-12-22); caught fish go into your bag
+  // seconds: from the cast to the fish in your hands (Tina, 2026-12-22). bag: so many fish fit in. The same numbers as fish_kinds() and cast_line in the database.
+  // cm: smallest and biggest, w: how often it bites, pay: coins at the tavern
+  fishing: { seconds: 10, bag: 12, kinds: [
+    { name: 'perch', cm: [14, 30], w: 32, pay: 1 },
+    { name: 'trout', cm: [22, 45], w: 30, pay: 2 },
+    { name: 'carp', cm: [30, 70], w: 22, pay: 2 },
+    { name: 'pike', cm: [45, 95], w: 13, pay: 4 },
+    { name: 'golden fish', cm: [10, 18], w: 3, pay: 12 },
+  ] },
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
   // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
   // Robots ask for a home level: the numbers are `home` below, checked in garden_robot and buy_robot.
@@ -67,6 +75,15 @@ export const logsOf = (me) => (me.robots?.includes('lug') ? RULES.robots.lug.log
 export const VEG_BEDS = 6;                          // beds 0 to 5 are for vegetables, 6 to 8 for fruit
 export const countOf = (basket) => Object.values(basket || {}).reduce((sum, n) => sum + n, 0);
 export const worthOf = (basket) => Object.entries(basket || {}).reduce((sum, [crop, n]) => sum + n * (RULES.garden.crops[crop]?.pay || 0), 0);
+export const fishPay = (name) => RULES.fishing.kinds.find(k => k.name === name)?.pay || 0;
+export const fishWorth = (fish) => (fish || []).reduce((sum, f) => sum + fishPay(f.name), 0);
+export function pickFish(rnd = Math.random) {
+  const { kinds } = RULES.fishing;
+  let r = rnd() * kinds.reduce((a, f) => a + f.w, 0), i = 0;
+  while (i < kinds.length - 1 && (r -= kinds[i].w) >= 0) i++;
+  const { name, cm: [a, b] } = kinds[i];
+  return { name, size: Math.round(a + rnd() * (b - a)) };
+}
 export const gardenRefund = (g) => Math.floor(RULES.garden.coins / 2) + (g.robotAt ? Math.floor(RULES.garden.robot.price / 2) : 0);
 export const ripeAt = (bed) => bed.at + RULES.garden.crops[bed.crop].minutes * 60000;
 const put = (basket, crop, n = 1) => ({ ...basket, [crop]: (basket[crop] || 0) + n });
@@ -252,6 +269,7 @@ class OnlineWorld extends World {
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
+    this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
@@ -460,6 +478,25 @@ class OnlineWorld extends World {
     this.me.coins = coins; this.me.basket = {};
     return coins;
   }
+  // ---- fishing: the database picks the fish at the cast and hands it over ten seconds later
+  async fishCall(name, args = {}) {
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) throw new Error(error.code === 'PGRST202' ? 'Fishing opens again soon.' : 'That didn\'t go through. Try again.');
+    return data;
+  }
+  castLine() { return this.fishCall('cast_line'); }
+  async landFish() {
+    const fish = await this.fishCall('land_fish');
+    if (fish) this.me.fish = fish;
+    return !!fish;
+  }
+  async releaseFish(i) { this.me.fish = await this.fishCall('release_fish', { p_at: i }) ?? this.me.fish; }
+  async sellFish() {
+    const coins = await this.fishCall('sell_fish');
+    if (coins == null) return null;
+    this.me.coins = coins; this.me.fish = [];
+    return coins;
+  }
   async removeGarden() {
     const id = this.gardens.find(g => g.owner === this.id)?.id;
     this.me.coins = await this.gardenCall('garden_remove');
@@ -491,7 +528,8 @@ class OfflineWorld extends World {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {} };
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {},
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null };                      // the bag in 'fish': caught before the tavern bought fish
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
@@ -666,6 +704,23 @@ class OfflineWorld extends World {
     this.me.coins += worth; this.me.basket = {}; this.persist();
     return this.me.coins;
   }
+  // ---- fishing: the same rules as the database functions
+  async castLine() {
+    if (this.me.carrying || this.me.fish.length >= RULES.fishing.bag) return null;
+    this.me.line ??= pickFish(); this.persist();                              // walk off and it is still on the hook next time
+    return this.me.line;
+  }
+  async landFish() {
+    if (!this.me.line) return false;
+    this.me.fish = [...this.me.fish, this.me.line]; this.me.line = null; this.persist();
+    return true;
+  }
+  async releaseFish(i) { this.me.fish = this.me.fish.filter((_, k) => k !== i); this.persist(); }
+  async sellFish() {
+    if (!this.me.fish.length) return null;
+    this.me.coins += fishWorth(this.me.fish); this.me.fish = []; this.persist();
+    return this.me.coins;
+  }
   async removeGarden() {
     const g = await this.emptyCrate();
     for (const [crop, n] of Object.entries(g.seeds ?? {})) this.me.shed = put(this.me.shed, crop, n);
@@ -681,7 +736,7 @@ class TrialWorld extends OfflineWorld {
     this.buildings = /demo=(garden|robots)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {} };
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null };
     this.setStamina(RULES.stamina.full, null);
     this.emit('count', 1);
     return this.me;

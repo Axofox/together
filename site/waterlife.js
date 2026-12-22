@@ -18,6 +18,15 @@ function starTexture() {                      // a soft four-pointed star
   return t;
 }
 
+// the water kit's models: x east, y north, z up, in millimetres
+export function kitShape(p, c) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v, i) => (i % 3 === 1 ? p[i + 1] : i % 3 === 2 ? -p[i - 1] : v) / 1000), 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c.map(v => v / 255), 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 export function waterLife({ scene, kit, sun, surfaces, lake = null, keepOff = [] }) {
   const group = new THREE.Group(); group.name = 'water life';
   scene.add(group);
@@ -80,14 +89,7 @@ export function waterLife({ scene, kit, sun, surfaces, lake = null, keepOff = []
     }
   }
 
-  // the water kit's models: x east, y north, z up, in millimetres
-  const geo = (p, c) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p.map((v, i) => (i % 3 === 1 ? p[i + 1] : i % 3 === 2 ? -p[i - 1] : v) / 1000), 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(c.map(v => v / 255), 3));
-    g.computeVertexNormals();
-    return g;
-  };
+  const geo = kitShape;
   const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 
   // ---- lily pads: small groups near the shore, a pink or cream blossom here and there

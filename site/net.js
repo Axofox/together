@@ -13,6 +13,7 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, 
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
+  fishing: { seconds: 10 },                    // from the cast to the fish in your hands (Tina, 2026-12-22); caught fish go into your bag
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
   // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
   // Robots ask for a home level: the numbers are `home` below, checked in garden_robot and buy_robot.
@@ -124,6 +125,7 @@ export async function loadWorld() {
     return new TrialWorld(id, secret, 'trying out gardens');
   }
   if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
+  if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -621,7 +623,7 @@ class OfflineWorld extends Emitter {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots and ?demo=plant: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false;
     // the robots ask for a home: one out at sea, never drawn

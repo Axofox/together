@@ -154,11 +154,11 @@ test('studio island: the published island is drawn, its land edits are walkable 
   const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
   const s = JSON.parse((await studio).text().slice('STUDIO '.length));
   expect(s.trees, 'trees come from the Studio').toBe(2);
-  expect(s.objects, 'every non-tree object is drawn').toBe(5);
-  expect(s.blocking, 'tall things block, the pebble does not').toBe(4);
+  expect(s.objects, 'every non-tree object is drawn, but the warehouse on the tavern plot').toBe(6);
+  expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(4);
   const t = JSON.parse(text.slice('STUDIOTEST '.length));
   expect(t.platform, 'the raised land edit is the ground').toBeCloseTo(9, 1);
-  expect(t.warehouseBlocks, 'the warehouse blocks walking').toBe(true);
+  expect(t.tavernBlocks, 'the tavern blocks walking').toBe(true);
   expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });

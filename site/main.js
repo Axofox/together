@@ -942,6 +942,8 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
+// The tavern's plot in its own metres (front at -y). It stands where the Studio's warehouse was; what is on the plot makes room.
+const TAVERN = { x: CAMP.x - 4.7, y: CAMP.y + 9.9, yaw: 0, fp: [-5.6, -6.2, 8.2, 2.6], margin: 0 };
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1144,9 +1146,11 @@ if (STUDIO) {                                                     // objects pla
     if (o.tint) m.traverse(p => { if (p.isMesh) p.material = STUDIO.mat(o.tint); });
     STUDIO.position(m, o);
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
-    things.add(m);
     box.setFromObject(m);
-    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble)/.test(o.type)) continue;   // low and small things don't block walking
+    const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    if (!VILLAGE && outside(...islandToSite(TAVERN, o.x, o.y), TAVERN.fp) < wide) continue;   // it stands on the tavern's plot
+    things.add(m);
+    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate)/.test(o.type)) continue;   // low and small things don't block walking
     blocking++;
     for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
   }
@@ -1634,17 +1638,17 @@ let tavernB = null, hutB = null, barObj = null, storeObj = null;
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
 let woodShop = null, toolShop = null, tavern = null;
 moodHooks.push(setShopLight);
-async function placeShop(name, x, y, what, blocks) {
+async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
   const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
   shop.obj.position.set(x, groundAt(x, y), -y);
-  shop.obj.rotation.y = Math.PI;
+  shop.obj.rotation.y = yaw;
   scene.add(shop.obj);
   const at = shop.hook('serve');
   shop.obj.userData.what = what;
   shop.obj.userData.spot = [at.x, -at.z];
   for (const [x0, y0, x1, y1] of blocks) {                                 // solid parts, in the model's own metres (front at -y)
     const nx = Math.max(1, Math.round((x1 - x0) / 0.7)), ny = Math.max(1, Math.round((y1 - y0) / 0.7));
-    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(x - (x0 + (x1 - x0) * i / nx), y - (y0 + (y1 - y0) * j / ny), 0.42, name);
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland({ x, y, yaw }, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.42, name);
   }
   return shop;
 }
@@ -1658,8 +1662,7 @@ async function buildToolShop() {
   toolShop = await placeShop('toolshop', CAMP.x + 11, CAMP.y - 8.5, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]]);
   workshopObj = toolShop.obj;
 }
-// Kettle & Keg, the tavern, closes the row on the east side. Its plot in its own metres (front at -y), turned like the shops.
-const TAVERN = { x: CAMP.x + 24, y: CAMP.y - 11, yaw: Math.PI, fp: [-5.6, -6.2, 8.2, 2.6], margin: 0 };
+// Kettle & Keg, the tavern, looks over the landing. Its plot is TAVERN, next to CAMP.
 async function buildTavern() {
   if (STUDIO) {                                                           // flat ground, flush with the terrace
     TAVERN.level = groundAt(...siteToIsland(TAVERN, 3.2, -4));
@@ -1669,7 +1672,7 @@ async function buildTavern() {
   tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', [
     [-3.9, -2.1, 0.9, 2.1], [1.4, -1.6, 5.1, 1.5], [6.4, -0.5, 7.5, 0.6],                      // house, tap room, kettle
     [4.15, -5.2, 5.4, -4.1], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.13, -2.72, 2.13, -2.72], [4.57, -2.72, 4.57, -2.72],   // table, bench, kegs, stools
-    [1.4, -5.75, 1.4, -5.75], [6.15, -5.75, 6.15, -5.75]]);                                   // lantern posts
+    [1.4, -5.75, 1.4, -5.75], [6.15, -5.75, 6.15, -5.75]], TAVERN.yaw);                                   // lantern posts
   barObj = tavern.obj;
 }
 
@@ -2180,7 +2183,7 @@ async function doTask(tk) {
     refreshHud();
   }
   if (tk.kind === 'bar') {
-    player.yaw = Math.atan2(barObj.position.x - player.x, barObj.position.z + player.y);
+    if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }   // to the open bar
     const coins = await WORLD.drink();
     if (coins == null) return toast(`A drink costs ${RULES.drink} coins. Chop and deliver some wood first.`);
     act(player, 'drink', 3.2);
@@ -3656,7 +3659,7 @@ spawnPeople().then(async () => {
     window.__mood = setMood;                                               // for screenshots
     window.__look = (yaw, up, dist, h = 2.4, dx = 0) => {
       controls.target.set(barObj.position.x + dx, barObj.position.y + h, barObj.position.z);
-      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, -Math.cos(yaw) * dist)); controls.update();
+      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, Math.cos(yaw) * dist)); controls.update();
     };
     return;
   }
@@ -4003,14 +4006,14 @@ async function friendsTest() {
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };
 
 // ---------------------------------------------------------------- Studio island test (?demo=studio, with a published island)
-// The raised land edit must be the ground, the warehouse must block, and the villager must still walk.
+// The raised land edit must be the ground, the tavern must block, and the villager must still walk.
 async function studioTest() {
   const platform = groundAt(-120, -10);
-  const warehouseBlocks = blocked(-150, -6, heightAt(-150, -6).h);
+  const inside = siteToIsland(TAVERN, 0, 0), tavernBlocks = blocked(...inside, heightAt(...inside).h);
   const x0 = player.x, y0 = player.y;
   player.walkTo(x0, y0 - 8);
   await run(4);
-  console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), warehouseBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
+  console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), tavernBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
 }
 
 // ---------------------------------------------------------------- road test (?demo=roads)

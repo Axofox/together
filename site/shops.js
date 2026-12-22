@@ -140,6 +140,8 @@ async function readModel(name, { loader, renderer, prepare }) {
   setShopLight(mood);
   return obj;
 }
+// A single kit part (rail fence, gate): the Studio's inventory and the game share it.
+export const loadPiece = (name, tools) => loadModel(name, tools);
 // One gold coin, 32 cm across.
 export async function loadCoin(tools) {
   const coin = (await loadModel('coin', tools)).getObjectByName('gold_coin');

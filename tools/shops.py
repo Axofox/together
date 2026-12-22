@@ -27,7 +27,10 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
+    'sign': ('sign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
 }
+PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
 SIZE = {'wood': 2, 'paint': 2, 'stone': 2, 'roof': 2, 'plaster': 2}              # metres per texture, 1 for the rest
 
 
@@ -35,7 +38,9 @@ def metres(mat): return SIZE.get(MATS[mat][0], 1.0)
 
 
 # how the macro map is used, the same numbers as in site/shops.js: shade colour in deep corners, dirt colour and strength
-SHADE, DIRT, DIRT_AMOUNT = (.30, .23, .24), (.105, .075, .045), .62
+# DUST settles on everything that faces up
+SHADE, DIRT, DIRT_AMOUNT = (.30, .23, .24), (.105, .075, .045), .68
+DUST, DUST_AMOUNT = (.43, .35, .24), .30
 
 
 def T(x=0, y=0, z=0, rx=0, ry=0, rz=0):
@@ -211,6 +216,82 @@ class Kit:
         for a in (0, pi / 2): self.box((r * 1.65, th * .5, r * .13), M @ T(0, th / 2, 0) @ T(ry=a), 'brass', 0)
         self.lathe([(r * .18, -.03), (r * .18, th + .03)], X, 'brass', 8)
 
+    # ---- plants: single leaves, each uv.y grows from root to tip so the wind can bend them
+    def tuft(self, x, y, z=0, size=.42, n=7, kind='grass'):
+        """A clump of grass blades, or of broad leaves, sometimes with a few flowers."""
+        r = self.rnd
+        sets = {}
+        turn = r.uniform(0, 6)
+        n += 0 if kind == 'broad' else 3
+        for i in range(n):
+            a = turn + 2 * pi * i / n + r.uniform(-.35, .35); L = size * r.uniform(.65, 1.15)
+            d = Vector((cos(a), sin(a), 0)); side = Vector((-d.y, d.x, 0)); foot = Vector((x, y, z - .05)) + d * .04
+            wide = kind == 'broad'
+            lean = r.uniform(.55, .95) if wide else r.uniform(.18, .55)
+            w = L * (.23 if wide else .088) + (0 if wide else .008)
+            mid, tip = foot + d * L * lean * .42 + Vector((0, 0, L * .66)), foot + d * L * lean + Vector((0, 0, L * (.80 if wide else .98)))
+            v, f, u = sets.setdefault('sprout' if r.random() < (.35 if wide else .55) else 'leaf', ([], [], []))
+            b = len(v)
+            if wide:                                          # stem, then two folded halves
+                low = foot + (mid - foot) * .45; up = Vector((0, 0, w * .30))
+                v += [foot, low, mid - side * w + up, mid, mid + side * w + up, tip]
+                f += [(b, b + 2, b + 1), (b, b + 1, b + 4), (b + 1, b + 2, b + 3), (b + 1, b + 3, b + 4), (b + 2, b + 5, b + 3), (b + 3, b + 5, b + 4)]
+                h = (0, .2, .6, .6, .6, 1)
+                u += [[(.5, h[t - b]) for t in q] for q in f[-6:]]
+            else:
+                v += [foot - side * w * .8, foot + side * w * .8, mid + side * w * .75, mid - side * w * .75, tip]
+                f += [(b, b + 1, b + 2, b + 3), (b + 3, b + 2, b + 4)]
+                h = (0, 0, .45, .45, 1)
+                u += [[(.5, h[t - b]) for t in q] for q in f[-2:]]
+        for mat, (v, f, u) in sets.items(): self.add(mat, v, f, u)
+
+    def flower(self, x, y, z, h, r=.075):
+        """A stem and five petals round a golden middle."""
+        q = self.rnd; top = Vector((x + q.uniform(-.06, .06), y + q.uniform(-.06, .06), z + h)); w = .010
+        self.add('leaf', [Vector((x - w, y, z - .05)), Vector((x + w, y, z - .05)), top + Vector((w, 0, .025)), top + Vector((-w, 0, .025))], [(0, 1, 2, 3)], [[(.5, 0), (.5, 0), (.5, .8), (.5, .8)]])
+        tilt = T(rx=q.uniform(.3, .8), rz=q.uniform(-.8, .8)); v, f = [Vector((0, 0, 0))], []
+        for i in range(5):
+            a = 2 * pi * i / 5
+            v += [Vector((r * .8 * cos(a - .42), r * .8 * sin(a - .42), .02)), Vector((r * 1.15 * cos(a), r * 1.15 * sin(a), .012)), Vector((r * .8 * cos(a + .42), r * .8 * sin(a + .42), .02))]
+            f += [(0, 1 + i * 3, 2 + i * 3, 3 + i * 3)]
+        self.add('petal', v, f, [[(.5, .8)] * 4] * 5, Matrix.Translation(top) @ tilt)
+        self.lathe([(r * .36, 0), (r * .22, .025), (.0005, .032)], Matrix.Translation(top) @ tilt, 'gold', 5, False)
+
+    def ivy(self, pts, out, step=.10, size=.15, spread=.13):
+        """A stem climbing over a wall through pts; leaves on both sides, hanging a little, away from the wall."""
+        r = self.rnd; out = Vector(out).normalized(); pts = [Vector(p) for p in pts]
+        sets = {'leaf': ([], [], []), 'sprout': ([], [], [])}
+        total = sum((b - a).length for a, b in zip(pts, pts[1:])); run = 0
+        for a, b in zip(pts, pts[1:]):
+            d = b - a; q = d.to_track_quat('Z', 'Y').to_matrix().to_4x4(); q.translation = a
+            self.cyl(.016, d.length + .01, q, 'timber', 4, .012)
+            n = max(1, round(d.length / step)); across = d.normalized().cross(out)
+            for i in range(n):
+                for sgn in (-1, 1):
+                    k = 1 - .45 * (run + d.length * i / n) / total                 # smaller and sparser to the tip
+                    if r.random() > .62 + .3 * k: continue
+                    c = a + d * ((i + r.random()) / n) + across * sgn * r.uniform(.02, spread) * k + out * r.uniform(.012, .075)
+                    s = size * r.uniform(.7, 1.2) * (.55 + .45 * k)
+                    down = (Vector((0, 0, -1)) + across * sgn * r.uniform(.1, .8) + out * r.uniform(.15, .55)).normalized()
+                    w = down.cross(out).normalized() * s * .46; lift = out * s * .10
+                    v, f, u = sets['sprout' if r.random() < .30 + .35 * (1 - k) else 'leaf']; o = len(v)
+                    v += [c, c + down * s * .32 + w + lift * .2, c + down * s * .45 + lift, c + down * s * .32 - w + lift * .2, c + down * s]
+                    f += [(o, o + 2, o + 1), (o, o + 3, o + 2), (o + 1, o + 2, o + 4), (o + 2, o + 3, o + 4)]
+                    h = (0, .3, .3, .3, .6); u += [[(.5, h[t - o]) for t in g] for g in f[-4:]]
+            run += d.length
+        stem = len(self.parts) - 1
+        for mat, (v, f, u) in sets.items():
+            if f: self.add(mat, v, f, u)
+
+    def signboard(self, M, w, h, row):
+        """A company's name on a framed board (tools/shop_signs.py), facing -y."""
+        self.box((w + .06, .07, h + .06), M @ T(0, .05, 0), 'timber', .02)
+        x, z = w / 2, h / 2
+        self.add('sign', [(-x, .008, -z), (x, .008, -z), (x, .008, z), (-x, .008, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
+        for s in (-1, 1):
+            self.box((w + .20, .13, .09), M @ T(0, .02, s * (z + .025)), 'timber', .025)
+            self.box((.09, .12, h), M @ T(s * (x + .025), .022, 0), 'timber', .025)
+
     # ---- masonry
     def plinth(self, x0, y0, x1, y1, h, out=.12):
         """Mortared field stone, corners and top edge worn round."""
@@ -351,7 +432,7 @@ class Swoop:
         return d - s / k * h if d > .001 else 0, self.z(d) + (h / k if d > .001 else h * 1.35)
 
 
-def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.045, caps=True):
+def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.075, caps=True):
     """Roof from a to b along local x; slopes fall along +y and -y."""
     nd, nx = 7, 8
     ds = [R.S * (i / nd) ** 1.12 for i in range(nd + 1)]
@@ -481,15 +562,22 @@ def workshop():
     k.hook('drop', (tx, y0 - .64, .76))
     k.door(front, door, base, 1.0, 1.92)
     k.lamp(front, door - .98, 2.12)
-    # the sign stands on its own post, away from the wall
+    # the company's name stands on the roof over the hatch, on three posts, as timber yards do
+    k.signboard(T(tx + .10, y0 - .52, 3.72, rx=-.06), 3.5, .60, 0)
+    for dx in (-1.45, 0, 1.45):
+        k.box((.10, .10, 1.10), T(tx + .10 + dx, y0 - .42, 3.36), ch=.02)
+        k.beam((tx + .10 + dx, y0 - .40, 3.72), (tx + .10 + dx, y0 + .42, 3.50), .07, .07, out=(1, 0, 0))
+    # a small sign hangs on its own post, away from the wall
     sx, sy = x0 - .55, y0 - .95
     k.plumb = 0
     k.box((.17, .17, 2.45), T(sx, sy, 1.12), ch=.035); k.block((.42, .42, .22), T(sx, sy, .06))
     k.box((1.12, .12, .12), T(sx + .42, sy, 2.18), ch=.025); k.beam((sx + .03, sy, 1.78), (sx + .42, sy, 2.14), .09, .09)
-    for s in (-1, 1): k.plain((.03, .03, .20), T(sx + .56 + s * .27, sy, 2.04), 'iron')
+    k.moving('board', (sx + .56, sy, 2.12))
     k.box((.78, .08, .60), T(sx + .56, sy, 1.66), 'paint', .03)
     for dx, dz in ((-.14, -.10), (.14, -.10), (0, .14)):
         for o in (0, pi): k.lathe([(.135, 0), (.135, .07), (.11, .085), (.0005, .085)], T(sx + .56 + dx, sy, 1.65 + dz, rz=o) @ T(rx=pi / 2), 'endgrain', 9, False)
+    for s in (-1, 1): k.plain((.03, .03, .24), T(sx + .56 + s * .27, sy, 2.05), 'iron')
+    k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
     k.plumb = None
     k.window(back, -1.25, 1.30, .90, .95); k.window(back, 1.25, 1.30, .90, .95)
     k.window(left, 0, 1.30, 1.0, .95)
@@ -502,10 +590,12 @@ def workshop():
     hx = x0 - 1.08
     for s in (-1, 1): k.plain((.16, .035, .30), T(hx, s * .06, rz - .22), 'iron')
     k.cyl(.12, .10, T(hx, .05, rz - .26, rx=pi / 2), 'brass', 9)
-    k.cyl(.024, .80, T(hx, 0, rz - 1.13), 'rope', 5)
+    k.moving('swing', (hx, 0, rz - .24))
+    k.cyl(.024, .88, T(hx, 0, rz - 1.13), 'rope', 5)
     for s in (-1, 1): k.pipe([(hx, 0, rz - 1.11), (hx, s * .42, rz - 1.47)], .022, 'rope', 5)
     for s in (-1, 1): k.lathe([(.15, -.03), (.19, -.03), (.19, .03), (.15, .03)], T(hx, s * .42, rz - 1.63, rx=pi / 2), 'rope', 8, False)
     k.log((hx, -.75, rz - 1.63), (hx, .75, rz - 1.63), .165)
+    k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
     k.plumb = None
     # a low stack of logs against the back half of the left wall
     for y in (.02, 1.70): k.box((.13, .13, .80), T(x0 - .52, y, .32), ch=.03)
@@ -547,7 +637,30 @@ def workshop():
     k.chimney(.55, .85, 3.5, 5.75)
     swoop_roof(k, R, x0 - .50, x1 + .42, Matrix())
     k.hook('serve', (tx, y0 - 1.9, 0)); k.hook('door', (door + mid, y0, 0))
+    k.hook('lamp', (door + mid - .98, y0 - .33, 2.03)); k.hook('light', (tx + .5, y0 - 1.5, 2.55))
+    vane(k, x1 - .55, 0, R.z(0) + .16)
+    # green things: ivy on the corner post and the lean-to, clumps where nobody walks
+    k.ivy([(x1 + .08, y0 - .14, .30), (x1 + .08, y0 - .135, 1.0), (x1 + .01, y0 - .135, 1.7), (x1 + .07, y0 - .135, 2.35)], (0, -1, 0), .085)
+    k.ivy([(x0 - .16, 1.62, .10), (x0 - .13, 1.55, .95), (x0 - .13, 1.72, 1.8), (x0 - .13, 1.45, 2.6)], (-1, 0, 0), .085)
+    k.ivy([(-2.2, y1 + .17, .05), (-2.25, y1 + .14, .9), (-2.6, y1 + .14, 1.7), (-2.45, y1 + .14, 2.4)], (0, 1, 0), .085, spread=.18)
+    for x, y, z_, n, kind in ((-3.62, -2.30, .46, 7, 'broad'), (-3.95, -2.55, .34, 7, 'grass'), (-4.12, -3.10, .30, 6, 'grass'), (-2.95, -2.38, .34, 6, 'grass'), (-.92, -2.34, .40, 7, 'grass'), (1.72, -2.32, .50, 8, 'broad'),
+                             (2.02, -2.12, .36, 7, 'grass'), (4.28, -1.75, .42, 7, 'grass'), (4.32, .55, .46, 7, 'broad'), (4.30, 1.72, .36, 7, 'grass'), (3.62, 2.98, .38, 6, 'grass'), (1.95, 2.30, .50, 7, 'broad'),
+                             (-.6, 2.25, .36, 7, 'grass'), (-1.65, 2.28, .46, 7, 'broad'), (-3.62, 2.22, .42, 8, 'grass'), (-3.74, -.55, .38, 7, 'grass'), (-4.42, 1.05, .30, 6, 'grass')): k.tuft(x, y, 0, z_, n, kind)
+    for x, y, h in ((-3.72, -2.48, .40), (-3.50, -2.52, .32), (1.86, -2.42, .40), (2.10, -2.28, .30), (4.40, -1.60, .36), (-1.45, 2.42, .38), (-3.90, 2.30, .36)): k.flower(x, y, 0, h)
     return k
+
+
+def vane(k, x, y, z):
+    """A weathervane on the ridge: a copper arrow with a little saw blade, turning with the wind."""
+    k.lathe([(.09, -.10), (.07, .06), (.028, .10), (.022, .62)], T(x, y, z), 'iron', 7)
+    k.moving('vane', (x, y, z + .62))
+    k.lathe([(.05, 0), (.06, .05), (.0005, .10)], T(x, y, z + .60), 'brass', 7)
+    k.plain((.95, .028, .034), T(x, y, z + .66), 'copper')
+    k.prism([(.44, .55), (.72, .66), (.44, .77)], .03, T(x, y - .015, z), 'copper')
+    k.prism([(-.62, .52), (-.36, .60), (-.36, .72), (-.62, .80), (-.52, .66)], .03, T(x, y - .015, z), 'copper')
+    blade(k, T(x, y, z + .90), .17)
+    k.plain((.03, .03, .22), T(x, y, z + .76), 'iron')
+    k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
 
 
 def blade(k, M, r):
@@ -608,14 +721,20 @@ def toolshop():
             if side == 'back': k.window(W, 0, top + .55, .78, .92)
     # front: door left, shop window right with an empty sill to trade over and a little tiled awning
     k.door(front, -1.42, base, 1.06, 2.06)
-    k.window(front, 1.02, 1.24, 1.62, 1.12, 3, 2)
-    k.box((1.98, .44, .11), front @ T(1.02, -.28, 1.17), 'boards', .035)
-    for s in (-1, 1): k.beam(front @ Vector((1.02 + s * .72, -.03, .72)), front @ Vector((1.02 + s * .72, -.42, 1.11)), .12, .12, out=(1, 0, 0))
-    awning(k, front, 1.02, 2.70, 2.10, .66)
+    display(k, front, 1.02, 1.10, 1.70, 1.22)
+    awning(k, front, 1.02, 2.76, 2.30, .84)
     k.lamp(front, -.36, 2.18)
     k.window(left, 0, 1.22, 1.0, 1.0, 2, 2, True)
+    k.box((1.24, .26, .24), left @ T(0, -.27, 1.00), 'boards', .03)                         # flower box under the sill
+    for s in (-1, 1): k.box((.08, .24, .10), left @ T(s * .42, -.18, .84), ch=.02)
+    for i in range(5):
+        q = left @ Vector((-.46 + i * .23, -.30, 1.10)); k.tuft(q.x, q.y, q.z, .24, 5, 'broad' if i % 2 else 'grass')
+    for i in range(4):
+        q = left @ Vector((-.36 + i * .24, -.32, 1.10)); k.flower(q.x, q.y, q.z, .24 + .05 * (i % 2), .07)
     k.window(back, 0, 1.22, 1.0, 1.0, 2, 2, True)
     k.porthole(right, -.35, 1.95, .34)
+    # the company's name runs across the timber floor
+    k.signboard(front @ T(0, -.36 - .15, 3.505), 4.1, .56, 1)
     # clockwork sign on the gable: crossed hammer and wrench in front of a turning gear
     sy, sz = jy0, top + 1.0
     k.cyl(.09, .66, T(0, sy + .05, sz, rx=pi / 2), 'iron', 9)
@@ -637,7 +756,8 @@ def toolshop():
     k.block((.44, .50, .60), T(ex, -.52, .28))
     k.cyl(.14, .36, T(ex, -.34, .74, rx=pi / 2), 'brass', 10)
     k.pipe([(ex, .12, .80), (ex, -.36, .80)], .045)
-    k.box((.09, .60, .06), T(ex, -.94, .78), 'steel', .01)
+    k.moving('piston', (ex, -.94, .78)); k.box((.09, .60, .06), T(ex, -.94, .78), 'steel', .01)
+    k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
     k.block((.30, .26, .66), T(ex - .42, -1.05, .32))
     k.cyl(.04, .52, T(ex - .50, -1.05, .80, ry=pi / 2), 'steel', 8)
     k.moving('flywheel', (ex - .10, -1.05, .80)); k.wheel(.46, .09, T(ex - .10, -1.05, .80, rz=pi / 2))
@@ -650,8 +770,42 @@ def toolshop():
     shovel(k, T(bx - .02, by + .05, .52, ry=-.10), 1.05)
     k.chimney(-1.45, 1.05, 4.6, 6.55)
     swoop_roof(k, R, -jy1 - .42, -jy0 + .46, T(rz=-pi / 2))
-    k.hook('serve', (1.02, y0 - 1.3, 0)); k.hook('door', (-1.42, y0, 0))
+    k.hook('serve', (1.02, y0 - 1.5, 0)); k.hook('door', (-1.42, y0, 0))
+    k.hook('lamp', (-.36, y0 - .33, 2.09)); k.hook('light', (.2, y0 - 1.5, 2.5)); k.hook('window', (1.02, y0 - .30, 1.80))
+    # green things: ivy up the front corner and the side, clumps where nobody walks
+    k.ivy([(X - .12, y0 - .16, .20), (X - .02, y0 - .12, .95), (X - .18, y0 - .12, 1.7), (X - .04, y0 - .12, 2.4), (X - .30, y0 - .12, 2.78)], (0, -1, 0), .08, .16, .17)
+    k.ivy([(X + .12, y0 + .35, .10), (X + .09, y0 + .30, 1.0), (X + .06, y0 + .62, 1.7), (X + .06, y0 + .50, 2.5)], (1, 0, 0), .08, .15, .16)
+    k.ivy([(-X - .14, y1 - .22, .10), (-X - .10, y1 - .30, 1.0), (-X - .09, y1 - .16, 1.9), (-X - .09, y1 - .52, 2.6)], (-1, 0, 0), .08, .15, .16)
+    k.ivy([(1.9, y1 + .15, .05), (1.8, y1 + .06, 1.0), (1.5, y1 + .05, 1.9), (1.72, y1 + .05, 2.7)], (0, 1, 0), .08, .15, .18)
+    for x, y, z_, n, kind in ((2.35, -2.42, .50, 8, 'broad'), (2.78, -2.36, .38, 7, 'grass'), (1.75, -2.40, .34, 7, 'grass'), (.35, -2.40, .36, 7, 'grass'), (-.35, -2.42, .44, 7, 'broad'), (-2.62, -2.42, .40, 7, 'grass'),
+                             (-3.05, -1.92, .34, 6, 'grass'), (-3.98, -1.35, .36, 6, 'grass'), (-3.02, -.62, .46, 7, 'broad'), (-2.98, .85, .38, 7, 'grass'), (-3.02, 1.92, .48, 8, 'broad'), (-1.6, 2.38, .38, 7, 'grass'),
+                             (.3, 2.40, .46, 7, 'broad'), (2.45, 2.42, .42, 8, 'grass'), (3.12, 1.85, .46, 7, 'broad'), (4.12, 1.30, .36, 7, 'grass'), (4.02, -.55, .34, 6, 'grass'), (3.02, -1.72, .40, 7, 'grass')): k.tuft(x, y, 0, z_, n, kind)
+    for x, y, h in ((2.55, -2.55, .38), (2.20, -2.60, .30), (-.52, -2.55, .36), (-3.15, -.45, .36), (-3.12, 2.08, .40), (.5, 2.52, .36), (4.20, 1.15, .34)): k.flower(x, y, 0, h)
     return k
+
+
+def display(k, W, x, z, w, h, d=.46):
+    """A shop window that stands out from the wall: goods on its floor, on the back board and on one shelf, open below."""
+    M = W @ T(x, 0, z)
+    k.plain((w, .05, h), M @ T(0, -.02, h / 2), 'lit')
+    k.box((w + .34, d + .16, .12), M @ T(0, -(d + .06) / 2, -.06), 'boards', .035)
+    for s in (-1, 1):
+        k.box((.11, .11, h + .06), M @ T(s * w / 2, -d + .02, h / 2)); k.box((.10, .10, h + .06), M @ T(s * w / 2, -.05, h / 2))
+        k.box((.08, d, .10), M @ T(s * w / 2, -d / 2, h + .01), ch=.02)
+        k.beam(M @ Vector((s * .68, -.03, -.52)), M @ Vector((s * .68, -d + .02, -.12)), .12, .12, out=(1, 0, 0))
+    k.box((w + .16, .13, .13), M @ T(0, -d + .02, h + .03)); 
+    # goods: hanging on the back board, standing on the floor, two small things on the shelf
+    k.box((w - .10, .20, .05), M @ T(0, -.14, h * .74), 'boards', .012)
+    f = -.012
+    axe(k, M @ T(-.60, -.24, f, rx=.17, ry=-.10), .84)
+    hammer(k, M @ T(-.18, -.26, f, rx=.22, ry=.10), .74)
+    saw_tool(k, M @ T(.36, -.052, .62), .78)
+    for dx in (.14, .44): k.plain((.025, .07, .03), M @ T(dx, -.06, .705), 'iron')
+    wrench(k, M @ T(.30, -.26, f, rx=.24, ry=-.16), .56, 'steel')
+    k.lathe([(.085, 0), (.095, .03), (.095, .13), (.04, .20), (.016, .30), (.0005, .305)], M @ T(.63, -.26, -.012), 'copper', 9)       # oil can
+    z = h * .74 + .015
+    k.gear(.10, 8, .035, M @ T(-.42, -.14, z + .08, rx=-.14), 'brass', .5)
+    k.lathe([(.07, 0), (.07, .15), (.0005, .15)], M @ T(.30, -.13, z), 'paint', 9); k.lathe([(.075, 0), (.075, .03), (.0005, .035)], M @ T(.30, -.13, z + .135), 'brass', 9)
 
 
 def awning(k, W, x, z, w, d):
@@ -696,7 +850,20 @@ def shovel(k, M, L):
     k.prism([(-.12, L * .72), (.12, L * .72), (.13, L * .95), (0, L * 1.08), (-.13, L * .95)], .035, M @ T(0, -.02), 'steel')
 
 
-BUILD = {'workshop': workshop, 'toolshop': toolshop}
+def coin():
+    """One gold coin, 32 cm so it reads from the game camera: a raised rim, a sunk field and a four-point star on both sides."""
+    k = Kit(3)
+    k.moving('gold_coin', (0, 0, 5)); del k.pivots['shell']
+    M = T(0, 0, 5, rx=pi / 2)
+    k.lathe([(.0005, -.013), (.122, -.013), (.130, -.026), (.150, -.026), (.160, -.016), (.160, .016), (.150, .026), (.130, .026), (.122, .013), (.0005, .013)], M, 'gold', 28, False)
+    for s in (-1, 1):
+        v = [(0, 0, s * .034)] + [((.100 if i % 2 == 0 else .036) * sin(pi * i / 4), (.100 if i % 2 == 0 else .036) * cos(pi * i / 4), s * .010) for i in range(8)]
+        f = [(0, 1 + i, 1 + (i + 1) % 8) for i in range(8)]
+        k.add('gold', v, f, [[(v[t][0] + .5, v[t][1] + .3) for t in q] for q in f], M)
+    return k
+
+
+BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin}
 
 
 # ------------------------------------------------------------------ into Blender
@@ -739,12 +906,24 @@ def materials(mode, name=''):
             L.new(maps['normal'].outputs[0], nm.inputs['Color']); L.new(nm.outputs[0], b.inputs['Normal'])
         shade = mix(rgb.outputs[0], (*SHADE, 1), (1, 1, 1, 1))
         if mat == 'glow':
-            b.inputs['Base Color'].default_value = (.12, .06, .02, 1)
+            b.inputs['Base Color'].default_value = (.12, .06, .02, 1); b.inputs['Emission Strength'].default_value = 2.0
             L.new(mix(1.0, shade, (1, .50, .14, 1), 'MULTIPLY'), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 2.0
             continue
-        col = mix(times(rgb.outputs[1], DIRT_AMOUNT), col, (*DIRT, 1))
+        if mat in PLANTS: shade = mix(.5, shade, (1, 1, 1, 1))                # leaves let light through and stay clean
+        else: col = mix(times(rgb.outputs[1], DIRT_AMOUNT), col, (*DIRT, 1))
+        if mat not in PLANTS + ('gold', 'lit'):
+            up = node('SeparateXYZ'); L.new(node('NewGeometry').outputs['Normal'], up.inputs[0])
+            lie = node('MapRange', interpolation_type='SMOOTHSTEP')
+            for i, x in enumerate((up.outputs[2], .55, .98, 0, DUST_AMOUNT)):
+                if i: lie.inputs[i].default_value = x
+                else: L.new(x, lie.inputs[0])
+            fac = node('Math', operation='MULTIPLY'); L.new(lie.outputs[0], fac.inputs[0]); L.new(rgb.outputs[2], fac.inputs[1])
+            col = mix(fac.outputs[0], col, (*DUST, 1))
         col = mix(1.0, col, mix(rgb.outputs[2], (.84, .84, .87, 1), (1.12, 1.10, 1.06, 1)), 'MULTIPLY')
-        L.new(mix(1.0, col, shade, 'MULTIPLY'), b.inputs['Base Color'])
+        col = mix(1.0, col, shade, 'MULTIPLY'); L.new(col, b.inputs['Base Color'])
+        if mat == 'lit':                                                 # the lamp-lit back board of the shop window
+            L.new(mix(1.0, col, (1, .62, .28, 1), 'MULTIPLY'), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1.1
+        if mat in PLANTS: b.inputs['Roughness'].default_value = .6; b.inputs['Transmission Weight'].default_value = 0
     return out
 
 
@@ -764,7 +943,7 @@ def to_blender(k, name, mats):
                 except ValueError: continue
                 fc.material_index = used.index(mat); new.append(fc)
                 for lp, q in zip(fc.loops, uv): lp[uvl].uv = q
-            bmesh.ops.recalc_face_normals(bm, faces=new)
+            if mat != 'sign': bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
         me = bpy.data.meshes.new(f'{name}_{node}'); bm.to_mesh(me); bm.free()
         for m in used: me.materials.append(mats[m])
         o = bpy.data.objects.new(node if node != 'shell' else name + '_shell', me); o.location = piv
@@ -927,7 +1106,7 @@ def floating(k, gap=.02):
     return [(k.parts[i][1], tuple(round(t, 2) for t in (sum(k.parts[i][2], Vector()) / len(k.parts[i][2])))) for i in range(len(trees)) if i not in seen and k.parts[i][1] != 'endgrain']
 
 
-LAMPS = {'workshop': [((1.0, -2.35, 1.75), 22), ((-1.7, -1.2, 1.9), 14)], 'toolshop': [((-.30, -2.35, 1.65), 22), ((.8, -2.5, 1.7), 14)]}
+LAMPS = {'workshop': [((1.0, -2.35, 1.75), 22), ((-1.7, -1.2, 1.9), 14), ((-1.2, -3.6, 3.2), 26)], 'toolshop': [((-.30, -2.35, 1.65), 22), ((1.0, -2.95, 1.75), 14), ((.0, -3.7, 3.0), 26)]}
 
 
 def stage(clay, lamps=()):
@@ -974,7 +1153,7 @@ if __name__ == '__main__':
     ap.add_argument('--macro', action='store_true', help='bake shade and dirt again (after any change to the model)')
     ap.add_argument('--export', action='store_true'); ap.add_argument('--blend', action='store_true')
     ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(VIEWS))
-    ap.add_argument('--only', default=','.join(BUILD)); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
+    ap.add_argument('--only', default='workshop,toolshop'); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
     a = ap.parse_args(sys.argv[1:])
     os.makedirs(a.out, exist_ok=True)
     for name in a.only.split(','):
@@ -1001,7 +1180,7 @@ if __name__ == '__main__':
                 for s in o.material_slots if o.type == 'MESH' else ():
                     s.material = full[s.material.name]
         if a.shots:
-            stage(a.shots == 'clay', LAMPS[name])
+            stage(a.shots == 'clay', LAMPS.get(name, []))
             for v in a.views.split(','):
                 shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (0, 0, 2.3 if name == 'workshop' else 2.6), *VIEWS[v], (a.size, a.size))
         if a.blend:

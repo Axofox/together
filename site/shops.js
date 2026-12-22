@@ -4,13 +4,33 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', iron: 'iron', brass: 'metal', steel: 'metal' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', lit: 'plaster' };
+const PLANTS = new Set(['leaf', 'sprout', 'petal']);
 const METAL = new Set(['metal', 'copper', 'iron']);
+const LIGHT = { day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
+const wind = { value: 0 };
+const lamps = [];                     // every glowing material, dimmed or lit together
+let mood = 'golden';
 const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
 let sky = null;
 
+const PUFF = new THREE.IcosahedronGeometry(0.13, 1);
+let halo = null;
+function haloMap() {
+  if (halo) return halo;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 0.9], [0.12, 0.5], [0.35, 0.16], [0.7, 0.03], [1, 0]]) r.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return (halo = new THREE.CanvasTexture(c));
+}
+// Windows and lamps follow the light mood: hardly there at noon, bright at night.
+export function setShopLight(name) {
+  mood = name;
+  for (const [m, low, high] of lamps) m.emissiveIntensity = low + (high - low) * LIGHT[name];
+}
 function map(file, renderer) {
   if (!maps.has(file)) {
     maps.set(file, new THREE.TextureLoader().loadAsync(DIR + file + '.webp').then(t => {
@@ -39,20 +59,26 @@ function reflections(renderer) {
   pm.dispose();
   return sky;
 }
-// Same numbers as SHADE, DIRT and DIRT_AMOUNT in tools/shops.py.
+// Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
 function weather(m, macro) {
-  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
   m.onBeforeCompile = (sh, rd) => {
     prev(sh, rd);
     sh.uniforms.uMacro = { value: macro };
+    sh.uniforms.uWind = wind;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 macroUv; varying vec2 vMacroUv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMacroUv = macroUv;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 macroUv; varying vec2 vMacroUv; varying float vUp; uniform float uWind;' + (plant ? ' attribute float bend;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMacroUv = macroUv; vUp = normal.y;' + (plant ? `
+        float gust = sin(uWind * 1.7 + position.x * 1.1 + position.z * 0.8) + 0.45 * sin(uWind * 4.3 + position.x * 5.0 + position.y * 3.0);
+        transformed.xz += vec2(0.055, 0.03) * bend * bend * (gust + 0.5);` : ''));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMacro; varying vec2 vMacroUv;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uMacro; varying vec2 vMacroUv; varying float vUp;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 macro = texture2D(uMacro, vMacroUv).rgb, shade = mix(vec3(0.30, 0.23, 0.24), vec3(1.0), macro.r);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.075, 0.045), macro.g * 0.62) * mix(vec3(0.84, 0.84, 0.87), vec3(1.12, 1.10, 1.06), macro.b) * shade;`)
+        ${plant ? 'shade = mix(shade, vec3(1.0), 0.5);' : ''}
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.075, 0.045), macro.g * ${plant ? '0.0' : '0.68'});
+        ${dusty ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.43, 0.35, 0.24), smoothstep(0.55, 0.98, vUp) * macro.b * 0.30);' : ''}
+        diffuseColor.rgb *= mix(vec3(0.84, 0.84, 0.87), vec3(1.12, 1.10, 1.06), macro.b) * shade;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= shade;');
   };
   m.customProgramCacheKey = () => key + '-weather';
@@ -62,13 +88,18 @@ function material(shop, src, renderer, prepare) {
   if (!mats.has(id)) {
     mats.set(id, (async () => {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: src.color.clone(), roughness: 0.85 });
-      if (src.name === 'glow') { m.emissive = new THREE.Color('#ffb04a'); m.emissiveIntensity = 0.85; m.color.multiplyScalar(0.25); }
+      if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
+      if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
+      if (PLANTS.has(src.name)) { m.side = THREE.DoubleSide; m.roughness = 0.65; }
       const tex = TEXTURE[src.name];
       if (tex) {
         const [color, normal, orm] = await Promise.all(['color', 'normal', 'orm'].map(k => map(`${tex}_${k}`, renderer)));
         Object.assign(m, { map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 0.6 });
         m.normalScale.set(1.3, -1.3);                    // same turn the glTF loader makes when a mesh has no tangents
-        if (METAL.has(tex)) { m.color.multiplyScalar(0.8); m.envMap = reflections(renderer); m.envMapIntensity = 0.38; }
+        if (src.name === 'lit') m.emissiveMap = color;
+        if (src.name === 'brass' || src.name === 'gold') m.metalness = 0.95;
+        if (src.name === 'gold') { m.color.setRGB(0.86, 0.43, 0.01); m.emissive = new THREE.Color('#8a5200'); m.emissiveIntensity = 0.35; }   // deep: the tone mapping washes bright yellow out
+        if (METAL.has(tex)) { if (src.name !== 'gold') m.color.multiplyScalar(0.8); m.envMap = reflections(renderer); m.envMapIntensity = src.name === 'gold' ? 0.9 : 0.38; }
       }
       prepare(m);
       weather(m, await map(shop + '_macro', renderer));
@@ -78,36 +109,80 @@ function material(shop, src, renderer, prepare) {
   return mats.get(id);
 }
 
-// Returns { obj, hook(name) -> world position, kick(), update(dt) }.
-export async function loadShop(name, { loader, renderer, prepare }) {
+async function loadModel(name, { loader, renderer, prepare }) {
   const { scene: obj } = await loader.loadAsync(`${DIR}${name}.glb`);
   const meshes = [];
   obj.traverse(o => { if (o.isMesh) meshes.push(o); });
   await Promise.all(meshes.map(async o => {
     o.geometry.setAttribute('macroUv', o.geometry.attributes.uv1);
     o.geometry.deleteAttribute('uv1');
+    if (PLANTS.has(o.material.name)) {                    // how far each point sways: the plain uv, root 0 to tip 1 (glTF counts v downwards)
+      const uv = o.geometry.attributes.uv, b = new Float32Array(uv.count);
+      for (let i = 0; i < b.length; i++) b[i] = 1 - uv.getY(i);
+      o.geometry.setAttribute('bend', new THREE.BufferAttribute(b, 1));
+    }
     o.material = await material(name, o.material, renderer, prepare);
     o.castShadow = o.receiveShadow = true;
   }));
-  const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: obj.getObjectByName(n), axis, speed })).filter(w => w.node);
-  const stack = obj.getObjectByName('hook_steam');
-  const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 1, transparent: true, opacity: 0.55, depthWrite: false }), 7);
-  puffs.frustumCulled = false;
-  obj.add(puffs);
+  setShopLight(mood);
+  return obj;
+}
+// One gold coin, 32 cm across.
+export async function loadCoin(tools) {
+  const coin = (await loadModel('coin', tools)).getObjectByName('gold_coin');
+  coin.position.set(0, 0, 0);
+  coin.removeFromParent();
+  return coin;
+}
+
+// Returns { obj, hook(name) -> world position, kick(), update(dt) }.
+export async function loadShop(name, tools) {
+  const obj = await loadModel(name, tools);
+  const node = n => obj.getObjectByName(n), hookAt = n => node('hook_' + n)?.position;
+  const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: node(n), axis, speed })).filter(w => w.node);
+  const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), flywheel = node('flywheel');
+  const pistonZ = piston?.position.z, phase = name.length;
   const pose = new THREE.Object3D();
-  let speed = IDLE, age = 0;
+  // steam from the engine, slower and greyer smoke from the chimney
+  const clouds = [['steam', '#fffaf0', 0.55, 7, 0.25, 1.5, 0.75], ['smoke', '#b9aeb4', 0.5, 9, 0.10, 2.8, 1.5]].filter(c => hookAt(c[0])).map(([n, color, opacity, count, pace, rise, size]) => {
+    const puffs = new THREE.InstancedMesh(PUFF, new THREE.MeshStandardMaterial({ color, roughness: 1, transparent: true, opacity, depthWrite: false }), count);
+    puffs.frustumCulled = false;
+    obj.add(puffs);
+    return { puffs, from: hookAt(n), pace, rise, size, age: 0 };
+  });
+  // lamp light: one real light in front of the building, soft halos on the lamp and in the shop window
+  const light = new THREE.PointLight('#ff9a48', 0, 11, 1.7);
+  light.position.copy(hookAt('light')); obj.add(light);
+  const halos = [['lamp', 1.5], ['window', 3.2]].filter(h => hookAt(h[0])).map(([n, size]) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap(), color: '#ff9c45', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+    s.position.copy(hookAt(n)); s.position.z += 0.25; s.scale.setScalar(size); obj.add(s);
+    return s;
+  });
+  let speed = IDLE, t = phase * 3;
   function update(dt) {
+    t += dt;
+    wind.value = t;
     speed += (IDLE - speed) * Math.min(1, dt * 0.8);
-    age += dt * (0.25 + speed * 0.5);
     for (const w of wheels) w.node.rotation[w.axis] += w.speed * speed * dt;
-    for (let i = 0; i < puffs.count; i++) {
-      const u = (age + i / puffs.count) % 1;
-      pose.position.copy(stack.position).add({ x: Math.sin(i * 2.4 + u * 2) * 0.12 + u * 0.35, y: u * 1.5, z: Math.cos(i * 1.7) * 0.1 });
-      pose.scale.setScalar(Math.sin(Math.PI * Math.min(1, u * 1.02)) * (0.6 + u * 1.3) * (0.7 + 0.5 * Math.min(1, speed)));
-      pose.updateMatrix();
-      puffs.setMatrixAt(i, pose.matrix);
+    if (piston) piston.position.z = pistonZ + Math.sin(flywheel.rotation.x) * 0.10;
+    const gust = Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.83 + 1) * 0.4;                    // slow, uneven wind
+    if (swing) swing.rotation.z = Math.sin(t * 1.55) * (0.045 + 0.03 * gust);
+    if (board) board.rotation.x = Math.sin(t * 2.3) * (0.06 + 0.05 * gust);
+    if (vane) vane.rotation.y = 0.5 + gust * 0.7 + Math.sin(t * 2.1) * 0.06;
+    for (const c of clouds) {
+      c.age += dt * (c.pace + speed * c.pace * 2);
+      for (let i = 0; i < c.puffs.count; i++) {
+        const u = (c.age + i / c.puffs.count) % 1;
+        pose.position.copy(c.from).add({ x: Math.sin(i * 2.4 + u * 2) * 0.12 + u * u * (0.5 + 0.3 * gust) * c.rise * 0.5, y: u * c.rise, z: Math.cos(i * 1.7) * 0.1 });
+        pose.scale.setScalar(Math.sin(Math.PI * Math.min(1, u * 1.02)) * (c.size + u * 1.3 * c.size) * (0.8 + 0.4 * Math.min(1, speed)));
+        pose.updateMatrix();
+        c.puffs.setMatrixAt(i, pose.matrix);
+      }
+      c.puffs.instanceMatrix.needsUpdate = true;
     }
-    puffs.instanceMatrix.needsUpdate = true;
+    const flame = LIGHT[mood] * (1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 14.7 + 2));  // oil lamps are never quite still
+    light.intensity = 18 * flame * flame;
+    halos.forEach((h, i) => { h.material.opacity = flame * (i ? 0.30 : 0.75); });
   }
   update(0);
   return {

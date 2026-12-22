@@ -120,3 +120,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 ## Shops (2026-12-21)
 - [x] Wood workshop and tool shop from one Blender kit (`tools/shops.py`), painted maps sculpted and baked in Blender (`tools/shop_textures.py`), working saw and clockwork sign in the game; they replace Timber & Co. and Cinder & Cog
 - [x] Shops, second version after Tina's review: more space, worn round edges, new stone, brick chimneys, shade, dirt, rust and chipped paint
+- [x] Shops, third version: company names, goods in the window, plants, movement, smoke, night glow, new coins; Tina locked the building style (`style/SHOPS_STYLE.md`)

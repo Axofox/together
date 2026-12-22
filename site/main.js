@@ -8,7 +8,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES } from './net.js';
 import { studioWorld } from './world.js';
-import { loadShop } from './shops.js';
+import { loadShop, loadCoin, setShopLight } from './shops.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
@@ -1661,6 +1661,7 @@ let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
 let woodShop = null, toolShop = null;
+moodHooks.push(setShopLight);
 async function placeShop(name, x, y, what, blocks) {
   const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
   shop.obj.position.set(x, groundAt(x, y), -y);
@@ -1678,6 +1679,8 @@ async function placeShop(name, x, y, what, blocks) {
 async function buildWoodShop() {
   woodShop = await placeShop('workshop', CAMP.x, CAMP.y - 8.5, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]]);
   storeObj = woodShop.obj;
+  setShopLight(moodName);
+  coinModel = await loadCoin({ loader, renderer, prepare: () => {} }).catch(() => null);
 }
 async function buildToolShop() {
   toolShop = await placeShop('toolshop', CAMP.x + 11, CAMP.y - 8.5, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]]);
@@ -1691,8 +1694,7 @@ function visitStore() {
 }
 
 let delivering = false, drop = null;
-const coinShape = new THREE.CylinderGeometry(.115, .115, .035, 16);
-const coinMetal = new THREE.MeshStandardMaterial({ color: 0xffc344, metalness: .36, roughness: .32, emissive: 0x693500 });
+let coinModel = null;
 function startDrop(origin) {
   const bed = woodShop.hook('drop').add(new THREE.Vector3(0, .13, 0));                 // on the rollers
   woodShop.kick();                                                         // the steam saw speeds up
@@ -1721,7 +1723,7 @@ function updateDrop(dt) {
   if (!coins.length) {
     log.position.copy(bed);
     for (let i = 0; i < RULES.pay; i++) {
-      const coin = new THREE.Mesh(coinShape, coinMetal);
+      const coin = coinModel ? coinModel.clone() : new THREE.Object3D();
       scene.add(coin);
       coins.push(coin);
     }
@@ -1740,7 +1742,7 @@ function updateDrop(dt) {
     coin.position.copy(bed);
     coin.position.x += (i - (coins.length - 1) / 2) * u * .64;
     coin.position.y += .25 + 4.6 * u - gravity * u * u / 2;
-    coin.rotation.set(Math.PI / 2, u * 9, 0, 'YXZ');
+    coin.rotation.set(.15, u * 9 + i, 0, 'YXZ');
     coin.scale.setScalar(THREE.MathUtils.clamp((.88 - u) * 5, 0, 1));
   });
   if (d.age >= 1.85) {
@@ -3599,6 +3601,10 @@ spawnPeople().then(async () => {
       controls.target.set(c.x, c.y + h, c.z);
       camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, -Math.cos(yaw) * dist)); controls.update();
     };
+    window.__mood = setMood;                                               // for screenshots
+    window.__coins = () => [0, 1, 2, 3, 4].forEach(i => {                  // five coins in front of the workshop, each turned a little more
+      const c = coinModel.clone(); c.position.copy(woodShop.hook('drop')).setX(storeObj.position.x + (i - 2) * 0.42); c.position.y += 0.7; c.rotation.y = i * 0.4; scene.add(c);
+    });
     window.__look('both', 0, 4, 15);
     window.__shot1 = true;
     return;

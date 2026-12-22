@@ -192,7 +192,7 @@ def paint(u, v):
     h, m = wood(u, v)
     c = curve(h, 2, .010)
     flake = fbm(u, v, 5, 211, 5, 14) * .8 + smooth(.1, 1, c / np.percentile(c, 98)) * .55 + smooth(.1, 1, m['grain']) * .12
-    chip = smooth(.60, .66, flake)
+    chip = smooth(.545, .605, flake)
     film = (1 - chip) * (1 - m['gap'])
     return h * .8 + film * .0022, dict(piece=m['piece'] * .5 + .25, grain=m['grain'] * (.25 + .75 * chip), dark=m['dark'] * (.35 + .65 * chip), gap=m['gap'],
                                        age=chip, blotch=fbm(u, v, 3, 215, 4) * .5 + .5)
@@ -256,7 +256,7 @@ def metal(u, v):
     ring = smooth(.028, .017, d) * (riv <= 0)
     line = smooth(.03, .0, t) * (t < .5) + smooth(.030, .0, np.abs(t - .175))
     return h, dict(piece=.5 + .25 * perlin(u, v, 3, 3, 45) + .10 * (np.random.default_rng(2).random(150)[own] - .5), grain=np.clip(1 - dent, 0, 1) * .5,
-                   dark=np.clip(line * .7 + ring * .8, 0, 1), gap=0 * u, age=smooth(.10, .62, fbm(u, v, 4, 401, 5) + line * .35 + ring * .5), blotch=fbm(u, v, 5, 411, 4) * .5 + .5)
+                   dark=np.clip(line * .7 + ring * .8, 0, 1), gap=0 * u, age=smooth(.22, .60, fbm(u, v, 4, 401, 5) + line * .35 + ring * .5), blotch=fbm(u, v, 5, 411, 4) * .5 + .5)
 
 
 def iron(u, v):
@@ -297,7 +297,7 @@ LOOK = {
     'paint': dict(f=paint, size=2, low='3f6f72', high='558a88', gap='2a2a26', grain='355c60', edge='86b0a8', dirt='4b655f',
                   age='8f623f', rough=(.50, .78), up=0.0, px=512),
     'metal': dict(f=metal, size=1, low='cfc7bd', high='efe8df', gap='5a4a42', grain='b5aba0', edge='ffffff', dirt='a89c90',
-                  age='b5a899', age_rough=.65, rough=(.30, .55), up=0.0, metallic=.9, px=512),
+                  age='ad8058', age_rough=.8, rough=(.30, .55), up=0.0, metallic=.9, px=512),
     'copper': dict(f=metal, size=1, low='8f4a2c', high='bd6d42', gap='38211a', grain='7c4028', edge='f2b083', dirt='6d4030',
                    age='5f9484', age_rough=.85, rough=(.30, .55), up=0.0, metallic=.9, px=512),
     'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',

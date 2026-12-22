@@ -2,6 +2,10 @@
 
 The v4 version of this file is in `archive/style-v4/STYLE.md`.
 
+## Locked building style (Decided, Tina 2026-12-21): `SHOPS_STYLE.md`
+
+The two shops set the look for every new building: models, textures, colours, light and movement. Read `SHOPS_STYLE.md` before making one. Where it disagrees with anything below, it wins.
+
 ## v5 direction (2026-12-20): read this first
 
 Tina, 2026-12-20: "I think we are closer to what I want and imagine." Where v5 and the v4 sections below disagree, v5 wins; items marked **Proposal** still need Tina's OK before they become rules.

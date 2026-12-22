@@ -187,6 +187,17 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('oak: the new oaks are drawn, chopping leaves a stump, the tree grows back', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'oak', 'OAK');
+  const o = JSON.parse(text.slice('OAK '.length));
+  expect(o.oaks, text).toBeGreaterThan(20);
+  expect(o.triangles, 'light enough for phones').toBeLessThan(2500);
+  expect(o.chopped, 'the tree is gone and a stump stays').toBe(true);
+  expect(o.carrying).toBe('wood');
+  expect(o.regrown, 'the tree is back, the stump is gone').toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('light: the button goes through all four moods, each change ends on its own light', async ({ page }) => {
   const { text, errors } = await openGame(page, 'light', 'LIGHT');
   const s = JSON.parse(text.slice('LIGHT '.length));

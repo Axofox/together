@@ -11,6 +11,7 @@ import { loadWorld, loadLiveIsland, RULES, homeRefund } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { studioWorld } from './world.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
+import { loadTrees, fallingLeaves } from './trees.js';
 import { createSky, mirrorSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
@@ -741,7 +742,7 @@ function instance(geom, items, place, mat = SEE) {
   const tint = new THREE.Color();
   mesh.userData.slots = items.map((it, i) => {
     const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3 } = place(it);
-    mesh.setColorAt(i, tint.setScalar(shade));
+    mesh.setColorAt(i, Array.isArray(shade) ? tint.setRGB(...shade) : tint.setScalar(shade));
     return { x, y, z, scale, rotY, foot, hidden: false, item: it };
   });
   mesh.castShadow = true;
@@ -777,10 +778,25 @@ function kitTreeGeom(T) {                     // a tree from the Blender kit: tr
   g.computeVertexNormals();
   return g;
 }
+// New trees (site/trees.js) replace the old kit kind by kind; kinds without a new model keep the old one.
+const NEW = L.treeKit ? await loadTrees({ loader: new GLTFLoader(), renderer, prepare: (m) => addSeeThrough(m) }).catch(e => { console.warn('New trees could not load', e); return null; }) : null;
+let dropLeaves = null;
+function buildNewTrees() {
+  const items = L.trees.filter(t => NEW.names.includes(t[2]));
+  if (!items.length) return;
+  treeMeshes.push(instance(NEW.geometry, items, ([x, y, kind, , sc, rot]) => {
+    const s = NEW.size(kind) * (sc ?? rr(0.92, 1.12)), warm = rr(-1, 1), light = rr(0.92, 1.08);      // a little yellower or bluer from tree to tree
+    return { x, y, scale: [s, s * rr(0.95, 1.06), s], rotY: rot != null ? rot * Math.PI / 180 : rr(0, 6.28), shade: [light * (1 + 0.10 * warm), light, light * (1 - 0.14 * warm)], foot: 0.5 };
+  }, NEW.materials));
+  treeMeshes.at(-1).userData.stump = NEW.stump;
+  dropLeaves = fallingLeaves(scene);
+}
 function buildTrees() {
+  if (NEW) buildNewTrees();
   if (TREE_KIT) {
     const place = ([x, y, , , sc, rot]) => { const s = sc ?? rr(0.9, 1.15); return { x, y, scale: [s, s * (sc ? 1 : rr(0.95, 1.1)), s], rotY: rot != null ? rot * Math.PI / 180 : rr(0, 6.28), shade: sc ? 1 : rr(0.92, 1.06), foot: 0.2 }; };
     for (const [name, T] of Object.entries(TREE_KIT.trees)) {
+      if (NEW?.names.includes(name)) continue;
       const items = L.trees.filter(t => t[2] === name);
       if (items.length) treeMeshes.push(instance(kitTreeGeom(T), items, place));
     }
@@ -2003,7 +2019,8 @@ function cutTree(id, animated = true) {
   if (animated) falling.push({ ...t, k: 0 });
   else { t.sl.hidden = true; settle(t.mesh, sl => sl === t.sl); }
   if (!stumps.has(id)) {
-    const m = new THREE.Mesh(STUMP, MAT);
+    const own = t.mesh.userData.stump, m = own ? new THREE.Mesh(own.geometry, own.materials) : new THREE.Mesh(STUMP, MAT);
+    m.rotation.y = t.sl.rotY;
     m.position.set(t.sl.x, groundAt(t.sl.x, t.sl.y) - 0.03, -t.sl.y);
     m.scale.setScalar(t.sl.scale[0]);
     m.castShadow = m.receiveShadow = true;
@@ -3535,6 +3552,7 @@ function tick(dt) {
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);
+  dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, treeMeshes[0].userData.slots, groundAt);
   woodShop?.update(dt); toolShop?.update(dt);
   if (player) updateHomes(dt);
   if (shopping && !atCounter()) closeShop();
@@ -3671,6 +3689,22 @@ spawnPeople().then(async () => {
     const st = L.streams[0], [x, y] = st[Math.floor(st.length * 0.6)], h = groundAt(x, y);
     camMode = 'free'; controls.target.set(x, h, -y); camera.position.set(x + 10, h + 9, -y + 10); controls.update();
     window.__shot1 = true;
+    return;
+  }
+  if (/demo=oak/.test(location.search)) {                  // test: chop an oak, see the stump, let it grow back
+    const all = treeMeshes.flatMap(m => m.userData.slots), oaks = all.filter(sl => !sl.hidden && /^oak/.test(sl.item[2]));
+    const room = (sl) => Math.min(...all.map(o => o === sl ? 1e9 : Math.hypot(o.x - sl.x, o.y - sl.y)));
+    const oak = oaks.reduce((a, b) => room(b) > room(a) ? b : a), id = oak.item[3], G = treeMeshes[0].geometry, T = (G.index || G.attributes.position).count / 3;
+    player.x = oak.x + 1.9; player.y = oak.y - 1.6; player.place();
+    const look = (far, up) => { camMode = 'free'; const y = groundAt(oak.x, oak.y); controls.target.set(oak.x, y + up, -oak.y); camera.position.set(oak.x + far * 0.55, y + up + far * 0.22, -oak.y + far * 0.8); controls.update(); };
+    window.__oak = { oak, id, look, run, setMood, step: () => { player.x += 1.6; player.place(); }, cut: () => { WORLD.cut.set(id, Date.now()); cutTree(id); } };
+    look(13, 3.6); await run(0.3);
+    if (/hold/.test(location.search)) { window.__shot1 = true; return; }      // tools take pictures from here
+    task = { kind: 'chop', tree: id, at: [player.x, player.y], near: 2.6, look: [oak.x, oak.y] };
+    await run(6);
+    const stump = stumps.has(id), hidden = oak.hidden;
+    WORLD.cut.set(id, 0); await run(9);
+    console.log('OAK ' + JSON.stringify({ oaks: oaks.length, triangles: T, chopped: hidden && stump, carrying: WORLD.me.carrying, regrown: !oak.hidden && !stumps.has(id) && (oak.grow ?? 1) >= 1 }));
     return;
   }
   if (/demo=trees/.test(location.search)) {                // test: close look at a pine and a round tree

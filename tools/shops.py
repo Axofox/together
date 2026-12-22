@@ -287,7 +287,7 @@ class Kit:
         """A company's name on a framed board (tools/shop_signs.py), facing -y."""
         self.box((w + .06, .07, h + .06), M @ T(0, .05, 0), 'timber', .02)
         x, z = w / 2, h / 2
-        self.add('sign', [(-x, .008, -z), (x, .008, -z), (x, .008, z), (-x, .008, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
+        self.add('sign', [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
         for s in (-1, 1):
             self.box((w + .20, .13, .09), M @ T(0, .02, s * (z + .025)), 'timber', .025)
             self.box((.09, .12, h), M @ T(s * (x + .025), .022, 0), 'timber', .025)
@@ -857,9 +857,11 @@ def coin():
     M = T(0, 0, 5, rx=pi / 2)
     k.lathe([(.0005, -.013), (.122, -.013), (.130, -.026), (.150, -.026), (.160, -.016), (.160, .016), (.150, .026), (.130, .026), (.122, .013), (.0005, .013)], M, 'gold', 28, False)
     for s in (-1, 1):
-        v = [(0, 0, s * .034)] + [((.100 if i % 2 == 0 else .036) * sin(pi * i / 4), (.100 if i % 2 == 0 else .036) * cos(pi * i / 4), s * .010) for i in range(8)]
+        v = [(0, 0, s * .042)] + [((.100 if i % 2 == 0 else .036) * sin(pi * i / 4), (.100 if i % 2 == 0 else .036) * cos(pi * i / 4), s * .018) for i in range(8)]
         f = [(0, 1 + i, 1 + (i + 1) % 8) for i in range(8)]
         k.add('gold', v, f, [[(v[t][0] + .5, v[t][1] + .3) for t in q] for q in f], M)
+    flat = lambda p: (p.x * .5 + .5, p.z * .5 - 2.2)                        # one smooth patch of the metal, clear of its rivets
+    k.parts = [(n, m, v, [(f, [flat(v[t]) for t in f]) for f, _ in fs]) for n, m, v, fs in k.parts]
     return k
 
 
@@ -868,9 +870,11 @@ BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin}
 
 # ------------------------------------------------------------------ into Blender
 def materials(mode, name=''):
-    """clay: grey. paint: all maps. plain: name and tint only, the game adds the shared maps."""
+    """clay: grey. paint: all maps. plain: name and tint only, the game adds the shared maps.
+    library: like paint, but shade and dirt are worked out live, so a loose part looks right before any bake."""
     out, clay = {}, mode == 'clay'
     macro = bpy.data.images.load(os.path.join(TEX, name + '_macro.png')) if mode == 'paint' else None
+    paint = mode in ('paint', 'library')
     if macro: macro.name, macro.colorspace_settings.name = name + '_macro', 'Non-Color'
     for mat, (tex, tint) in MATS.items():
         m = bpy.data.materials.new(mat + ('_full' if mode == 'paint' else '')); m.use_nodes = True
@@ -878,7 +882,7 @@ def materials(mode, name=''):
         b.inputs['Base Color'].default_value = (*tint, 1); b.inputs['Roughness'].default_value = .8
         out[mat] = m
         if clay: b.inputs['Base Color'].default_value = (.12, .12, .12, 1) if mat == 'dark' else (.55, .53, .50, 1)
-        if mode != 'paint': continue
+        if not paint: continue
         def node(kind, **kw):
             n = nt.nodes.new('ShaderNode' + kind)
             for k, v in kw.items(): setattr(n, k, v)
@@ -890,8 +894,21 @@ def materials(mode, name=''):
                 else: sock.default_value = v
             return [s for s in n.outputs if s.type == 'RGBA'][0]
         def times(x, y): n = node('Math', operation='MULTIPLY'); L.new(x, n.inputs[0]); n.inputs[1].default_value = y; return n.outputs[0]
-        uv = node('UVMap', uv_map='Macro'); t = node('TexImage', image=macro); L.new(uv.outputs[0], t.inputs[0])
-        rgb = node('SeparateColor'); L.new(t.outputs[0], rgb.inputs[0])
+        if macro:
+            uv = node('UVMap', uv_map='Macro'); t = node('TexImage', image=macro); L.new(uv.outputs[0], t.inputs[0]); source = t.outputs[0]
+        else:
+            def ramp(x, *lim):
+                n = node('MapRange', interpolation_type='SMOOTHSTEP'); L.new(x, n.inputs[0])
+                for i, v in enumerate(lim, 1): n.inputs[i].default_value = v
+                return n.outputs[0]
+            wide, near = node('AmbientOcclusion', samples=8), node('AmbientOcclusion', samples=8)
+            wide.inputs['Distance'].default_value = .8; near.inputs['Distance'].default_value = .20
+            place = node('NewGeometry'); tone, spots = node('TexNoise'), node('TexNoise')
+            for n, scale in ((tone, .8), (spots, 2.3)): L.new(place.outputs['Position'], n.inputs['Vector']); n.inputs['Scale'].default_value = scale
+            grime = node('Math', operation='MULTIPLY'); L.new(ramp(near.outputs['AO'], .85, .30, 0, 1), grime.inputs[0]); L.new(ramp(spots.outputs[0], .3, .65, .3, 1), grime.inputs[1])
+            mask = node('CombineColor'); L.new(wide.outputs['AO'], mask.inputs[0]); L.new(grime.outputs[0], mask.inputs[1]); L.new(ramp(tone.outputs[0], .3, .7, 0, 1), mask.inputs[2])
+            source = mask.outputs[0]
+        rgb = node('SeparateColor'); L.new(source, rgb.inputs[0])
         col = (*tint, 1)
         if tex:
             uv0 = node('UVMap', uv_map='UVMap'); maps = {}

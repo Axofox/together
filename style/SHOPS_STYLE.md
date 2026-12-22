@@ -42,6 +42,9 @@ Wood orange-brown, tiles red-orange, plaster cream, stone warm grey. Accents: te
 - Lamps and windows follow the light mood (`LIGHT` in `site/shops.js`): faint by day, strong at night, with one real light in front of each building.
 - Something always moves, slowly: the machine and its wheel, a hanging thing, smoke, leaves. It speeds up when a player uses the shop (`kick`). The wind is slow and uneven.
 
+## The kit in Blender
+`python3 tools/kit_library.py <folder>` writes `together-kit.blend`: 24 materials and 38 parts, marked as assets in nine groups (`references/ours-kit-overview.jpg`). In Blender: Preferences, File Paths, Asset Libraries, add the folder, then drag parts in from the Asset Browser. Its materials work out shade and dirt live; a finished building gets the baked map.
+
 ## Making a building
 1. Write the building function in `tools/shops.py`, check it with `--shots clay`.
 2. `--macro --shots paint`, look at all sides.

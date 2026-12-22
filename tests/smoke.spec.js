@@ -182,8 +182,8 @@ test('studio island: the published island is drawn, its land edits are walkable 
 test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
   const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
   const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square
-    row('Fence', -123.75, -10), row('Picket fence', -121.75, -10), row('Picket gate', -120, -10), row('Picket fence', -118.25, -10), row('Stone wall', -116.25, -10),
-    row('Street light', -123, -13), row('Street light double', -117, -7), row('Path light', -121.5, -12), row('Bench', -122, -7), row('Crate', -116.5, -13)] };
+    row('Fence', -123.75, 6), row('Picket fence', -121.75, 6), row('Picket gate', -120, 6), row('Picket fence', -118.25, 6), row('Stone wall', -116.25, 6),
+    row('Street light', -123, 3), row('Street light double', -117, 9), row('Path light', -121.5, 4), row('Bench', -122, 9), row('Crate', -116.5, 3)] };
   const { text, errors } = await openGame(page, 'street', 'STREET ', live);
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
@@ -249,6 +249,20 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(g, 'the robot fills its crate and sows again').toMatchObject({ crate: 18, kept: 6, flies: true, emptied: { crate: 5, basket: 18 } });   // the five ripe beds it had no room for come right after
   expect(g.home, 'no home on top of a garden').toBe(true);
   expect(g.gone, 'half the price back').toEqual({ back: 85, gardens: 0, free: true });
+  expect(errors).toEqual([]);
+});
+
+test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, friends bring theirs', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('ROBOTS '.length));
+  expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   1000 coins', rows: 3, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
+  expect(r.bought, 'Glim 60, Lug 200, nothing left to buy').toEqual({ coins: 740, robots: ['glim', 'lug'], buttons: 1 });
+  expect(r.twice).toBe('This robot already lives with you');
+  expect(r.packed, 'Lug carries the second log').toBe(true);
+  expect(r.sold, 'two logs: ten coins, two wood').toEqual({ coins: 750, wood: 202 });
+  expect(r, 'they stay close and never walk through walls').toMatchObject({ through: 0, close: true });
+  expect(r.friend, 'a friend brings Glim, unknown robots are ignored').toEqual(['glim']);
+  expect(r.left, 'and takes it along').toBe(true);
   expect(errors).toEqual([]);
 });
 

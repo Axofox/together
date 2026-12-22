@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { studioWorld, street as STREET_KIT } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
+import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
@@ -969,6 +970,8 @@ const CAMP = findCamp();
 const TAVERN = { x: CAMP.x - 4.7, y: CAMP.y + 9.9, yaw: 0, fp: [-5.6, -6.2, 8.2, 2.6], margin: 0 };
 // The greenhouse shop's plot, west of the wood workshop, looking at the landing.
 const GREENHOUSE = { x: CAMP.x - 12, y: CAMP.y - 8.5, yaw: Math.PI, fp: [-5.0, -3.3, 5.0, 2.4], margin: 1 };
+// The robot store's plot, east of the tool shop, in the same row.
+const ROBOTS = { x: CAMP.x + 23, y: CAMP.y - 8.5, yaw: Math.PI, fp: [-3.9, -3.2, 6.0, 2.4], margin: 1 };
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1193,7 +1196,7 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && [TAVERN, GREENHOUSE].some(s => outside(...islandToSite(s, o.x, o.y), s.fp) < wide)) continue;   // it stands on the plot of the tavern or the greenhouse
+    if (!VILLAGE && [TAVERN, GREENHOUSE, ROBOTS].some(s => outside(...islandToSite(s, o.x, o.y), s.fp) < wide)) continue;   // it stands on the plot of the tavern, the greenhouse or the robot store
     things.add(m);
     if (/^(Street|Path) light/.test(o.type)) streetLights.push(m);
     if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate|Picket gate)/.test(o.type)) continue;   // low and small things don't block walking
@@ -1684,7 +1687,7 @@ function addGlowLights(o) {
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
-let woodShop = null, toolShop = null, tavern = null, greenhouse = null;
+let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null;
 moodHooks.push(setShopLight);
 async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
   const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
@@ -1736,6 +1739,17 @@ async function buildGreenhouse() {
     [-3.5, -1.4, 3.8, 1.6], [-4.35, -0.9, -4.3, 0.1], [-0.3, -2.3, 0.5, -2.3], [3.9, -2.2, 4.2, -2.1], [-3.3, -2.3, -2.7, -2.3]], GREENHOUSE.yaw);   // house, boiler, flower stand, sacks, pumpkins
 }
 
+// Bolt & Buddy, the robot store: Pip for your garden, Glim and Lug to walk with you.
+async function buildRobotStore() {
+  if (STUDIO) {
+    ROBOTS.level = groundAt(...siteToIsland(ROBOTS, 0, -3.4));
+    levelPlot(ROBOTS, 16);
+  }
+  clearTreesFor(ROBOTS);
+  robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', [
+    [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]], ROBOTS.yaw);   // house, wing, boiler, crate, sign post
+}
+
 // The giant lantern tree stands on the meadow south of the lake. You can't chop it.
 let lanternTree = null;
 let streetGlow = null;                    // halos and ground light of the Studio's street lights
@@ -1757,7 +1771,7 @@ function visitStore() {
 
 let delivering = false, drop = null;
 let coinModel = null;
-function startDrop(origin) {
+function startDrop(origin, pay) {
   const bed = woodShop.hook('drop').add(new THREE.Vector3(0, .13, 0));                 // on the rollers
   woodShop.kick();                                                         // the steam saw speeds up
   const log = LOG.clone();
@@ -1768,7 +1782,7 @@ function startDrop(origin) {
   // Solve the launch speed for contact with the tray at t = 0.62 seconds.
   const flight = .62, gravity = 9.81;
   const vy = (bed.y - origin.y) / flight + gravity * flight / 2;
-  drop = { log, bed, origin, vy, gravity, flight, age: 0, coins: [] };
+  drop = { pay, log, bed, origin, vy, gravity, flight, age: 0, coins: [] };
 }
 function updateDrop(dt) {
   const d = drop;
@@ -1784,7 +1798,7 @@ function updateDrop(dt) {
   }
   if (!coins.length) {
     log.position.copy(bed);
-    for (let i = 0; i < RULES.pay; i++) {
+    for (let i = 0; i < d.pay; i++) {
       const coin = coinModel ? coinModel.clone() : new THREE.Object3D();
       scene.add(coin);
       coins.push(coin);
@@ -1824,6 +1838,9 @@ async function buildCamp() {
     }), buildGreenhouse().catch(error => {
       console.error('Greenhouse could not load', error);
       toast('Greenhouse unavailable. Reload to try again.');
+    }), buildRobotStore().catch(error => {
+      console.error('Robot store could not load', error);
+      toast('Robot store unavailable. Reload to try again.');
     })]);
     return;
   }
@@ -2001,6 +2018,7 @@ function showHelp() {
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one buys a drink.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crate}.`,
+    `The robot store sells ${PIP} and two robots that walk with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(' and ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays ${R.pay * R.robots.lug.logs} coins.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     'Tap a friend with empty hands to wave hello.',
@@ -2161,11 +2179,12 @@ function nextAction() {
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
-  if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
+  if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay * logsOf(WORLD.me)} coins`, run: visitStore };
   const friend = bouquet ? [...peers.values()].find((w) => w && far(w.x, w.y) < 6) : null;
   if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run: () => goMeet(friend) };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
+  if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tavern && near(barObj)) return { text: countOf(WORLD.me.basket) ? `Sell harvest · +${worthOf(WORLD.me.basket)} coins` : `Buy a drink · ${RULES.drink} coins`, run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
@@ -2179,7 +2198,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2212,7 +2231,7 @@ function onTapThing(ray, groundHit) {
   if (o.userData.what === 'garden') { tapGarden(o.userData.garden, h.point); return true; }
   if (o === lanternTree?.tree) { toast('The lantern tree · Older than the island’s first cottage. Nobody chops this one.'); return true; }
   if (o === storeObj) {
-    if (!WORLD.me.carrying) toast(`Wood workshop · Bring a log for ${RULES.pay} coins.`);
+    if (!WORLD.me.carrying) toast(`Wood workshop · Bring a log for ${RULES.pay * logsOf(WORLD.me)} coins.`);
     else visitStore();
     return true;
   }
@@ -2292,22 +2311,27 @@ async function doTask(tk) {
     if (WORLD.me.carrying !== 'wood') return toast('Nothing to deliver yet. Tap a tree to chop it.');
     if (delivering || drop) return;
     delivering = true;
+    const logs = logsOf(WORLD.me), pay = RULES.pay * logs;
     let coins;
     try { coins = await WORLD.deliver(); }
     catch (error) { console.warn('Delivery failed', error); }
     finally { delivering = false; }
     if (coins == null) return toast('That didn\'t go through. Try again.');
     const origin = player.log.getWorldPosition(new THREE.Vector3());
-    if (!VILLAGE) startDrop(origin);
+    if (!VILLAGE) startDrop(origin, pay);
     setCarrying(player, false);
     act(player, 'cheer', 1.2);
     WORLD.sendAct('cheer');
-    toast(`Log delivered · +${RULES.pay} coins · Balance ${coins}`);
+    toast(`${logs > 1 ? `${logs} logs` : 'Log'} delivered · +${pay} coins · Balance ${coins}`);
     refreshHud();
   }
   if (tk.kind === 'greenhouse') {
     const [hx, hy] = siteToIsland(GREENHOUSE, 2.45, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));     // to the counter
     return openGreenhouse();
+  }
+  if (tk.kind === 'robotstore') {
+    const [hx, hy] = siteToIsland(ROBOTS, 0, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));
+    return openRobots();
   }
   if (tk.kind === 'harvest') return pickBed(tk.garden, tk.bed);
   if (tk.kind === 'crate') return takeCrate(tk.garden);
@@ -2455,7 +2479,7 @@ async function raiseHome(b) {
 }
 function levelPlot(st, reach = 14) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [TAVERN, GREENHOUSE]) if (s.level != null) plots.push(s);
+  for (const s of [TAVERN, GREENHOUSE, ROBOTS]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, (x, y, ground) => {
     let out = ground;
     for (const s of plots) {
@@ -2676,11 +2700,11 @@ function gardenStatus(h) {
 }
 function openGarden(h) {
   if (h.g.owner !== WORLD.id) return;
-  const g = tend(h.g), R = RULES.garden, inCrate = countOf(g.crate), short = R.robot.price - WORLD.me.coins, rows = [sheetRow('garden', gardenStatus(h), 'Tap an empty bed to sow, a ripe one to pick.')];
+  const g = tend(h.g), R = RULES.garden, inCrate = countOf(g.crate), rows = [sheetRow('garden', gardenStatus(h), 'Tap an empty bed to sow, a ripe one to pick.')];
   if (g.robotAt) rows.push(sheetRow('robot', `${PIP}, your garden robot`, inCrate ? `In the crate (${inCrate} of ${R.crate}): ${harvestText(g.crate)}.` : `The crate is empty. ${PIP} picks what is ripe and sows it again.`,
     sheetButton('Take harvest', () => { closeShop(); walkCrate(h); }, !inCrate)));
-  else rows.push(sheetRow('robot', `${PIP}, a garden robot`, `Hovers over the beds, picks what is ripe, keeps a seed and sows it again. The crate holds ${R.crate}.${short > 0 ? ` You need ${short} more coins.` : ''}`,
-    sheetButton(`Buy · ${R.robot.price} coins`, (e) => gardenDo(e, () => WORLD.buyRobot(), () => { closeShop(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`${PIP} wakes up and gets to work.`); }), short > 0)));
+  else rows.push(sheetRow('robot', `${PIP}, a garden robot`, `Hovers over the beds, picks what is ripe, keeps a seed and sows it again. The crate holds ${R.crate}. The robot store sells ${PIP} for ${R.robot.price} coins.`,
+    sheetButton('Go to the robot store', () => { closeShop(); visitRobots(); })));
   rows.push(sheetRow(null, 'Remove garden', `Take it all down. You get ${gardenRefund(g)} coins back.`, sheetButton('Remove', (e) => {
     if (e.textContent === 'Remove') { e.textContent = 'Yes, remove it'; return; }
     gardenDo(e, () => WORLD.removeGarden(), () => { closeShop(); removeGarden(h.g.id); toast(`Your garden is gone. +${gardenRefund(g)} coins.`); });
@@ -2724,6 +2748,30 @@ function openGreenhouse() {
   showSheet(`Sprout & Sprocket   ·   ${coins(me.coins)}`, rows);
   $('shopList').scrollTop = scroll; $('shopSheet').scrollTop = top;                 // stay where you were after buying
 }
+function visitRobots() {
+  if (!robotStore) return toast('The robot store is closed right now.');
+  task = { kind: 'robotstore', at: robotStore.obj.userData.spot, near: 1.4 };
+  playerView();
+  player.walkTo(...task.at);
+}
+// the robot store's counter: Pip needs a garden to work in, the others come with you
+function openRobots() {
+  const R = RULES.garden, me = WORLD.me, garden = myGarden();
+  const buy = (price, work, said) => sheetButton(me.coins < price ? `Need ${price - me.coins} more` : `Buy · ${price} coins`, (e) => gardenDo(e, work, () => {
+    robotStore.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(said); openRobots();
+  }), me.coins < price);
+  const about = `${PIP} hovers over your garden, picks what is ripe and sows it again. The crate holds ${R.crate}.`;
+  const rows = [!WORLD.gardens ? sheetRow('robot', PIP, 'Gardens open soon.')
+    : !garden ? sheetRow('robot', `${PIP} · ${R.robot.price} coins`, `${about} You need a garden first.`, sheetButton('Go to the greenhouse', () => { closeShop(); visitGreenhouse(); }))
+    : garden.g.robotAt ? sheetRow('robot', `${PIP} · yours`, 'Busy in your garden.', sheetButton('See the crate', () => openGarden(garden)))
+    : sheetRow('robot', PIP, about, buy(R.robot.price, () => WORLD.buyRobot(), `${PIP} flies ahead to your garden and gets to work.`))];
+  for (const [id, r] of Object.entries(RULES.robots)) {
+    const mine = me.robots?.includes(id);
+    rows.push(sheetRow(id, r.name + (mine ? ' · yours' : ''), `${r.what}.${me.robots ? '' : ' On sale soon.'}`, ...(mine || !me.robots ? []
+      : [buy(r.price, async () => { await WORLD.buyBuddy(id); buddies.set(player, me.robots, true); }, `${r.name} is yours and comes along.`)])));
+  }
+  showSheet(`Bolt & Buddy   ·   ${me.coins} coins`, rows);
+}
 function openBed(h, i) {                    // still growing: how long, or make room
   const bed = tend(h.g).beds[i], c = CROPS[bed.crop];
   showSheet(c.name, [sheetRow('crop_' + bed.crop, `Ripe in ${waitText(ripeAt(bed) - Date.now())}`, `${c.what}. Sells for ${c.pay} coins at the tavern.`, sheetButton('Dig up', (e) => {
@@ -2734,6 +2782,7 @@ function openBed(h, i) {                    // still growing: how long, or make 
 
 // ---------------------------------------------------------------- the network
 const pendingPeers = new Map();
+const buddies = createBuddies({ tools: { ...homeTools, prepare: () => {} }, scene, groundAt, blocked: (x, y) => blocked(x, y, groundAt(x, y)), log: LOG });     // robots that follow you and your friends; solid like people, they never fade
 async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
@@ -2751,6 +2800,7 @@ async function addPeer(p) {
   w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
+  buddies.set(w, p.robots);
   peers.set(p.id, w);
   return w;
 }
@@ -2760,13 +2810,13 @@ function removePeer(id) {
   edgeEls.get(key)?.remove();
   edgeEls.delete(key);
   const w = peers.get(id);
-  if (w) { scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
+  if (w) { buddies.remove(w); scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);
 }
 let heartT = 0, trackT = 0, placeT = 0;
 function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
-  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, x: m.x, y: m.y });
+  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
@@ -2774,6 +2824,7 @@ function hookNetwork() {
     if (p.name && p.name !== w.name) addTag(w, p.name);
     if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
+    if (p.robots) buddies.set(w, p.robots);
   });
   WORLD.on('leave', (id) => {
     if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
@@ -3300,6 +3351,7 @@ function buildPlaces() {
     if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
     if (barObj) addPlace('Tavern', ...barObj.userData.spot, { stone: false });
     if (greenhouse) addPlace('Greenhouse', ...greenhouse.obj.userData.spot, { stone: false });
+    if (robotStore) addPlace('Robot store', ...robotStore.obj.userData.spot, { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
@@ -3414,6 +3466,7 @@ function openPlaces() {
         playerView();
         player.walkTo(...task.at);
       } else if (pl.name === 'Greenhouse') visitGreenhouse();
+      else if (pl.name === 'Robot store') visitRobots();
       else goTo(pl.x, pl.y);
     });
     const tp = document.createElement('button'); tp.textContent = 'Teleport';
@@ -3610,6 +3663,7 @@ async function spawnPeople() {
   addTag(player, me.name, true);
   $('meName').textContent = me.name;
   setCarrying(player, me.carrying === 'wood');
+  buddies.set(player, me.robots, true);
   hookNetwork();
   buildPlaces();
   installHud({
@@ -3943,12 +3997,13 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));
+    buddies.update(dt, player);
     followCamera(dt);
   }
   // shadows: a tight, sharp shadow box around what you look at when close, the whole island when far
@@ -3979,6 +4034,7 @@ function tick(dt) {
 spawnPeople().then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
+  if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
@@ -4478,6 +4534,38 @@ async function gardenTest(test) {
   log.gone = { back: WORLD.me.coins - before, gardens: gardens.size, free: !blocked(h.st.x, h.st.y, groundAt(h.st.x, h.st.y)) };
   console.log('GARDEN ' + JSON.stringify(log));
 }
+// ?demo=robots: the robot store with full pockets. ?demo=robotstest: buy all three, chop and deliver with Lug; logs what happened.
+async function robotTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, solid = (x, y) => blocked(x, y, groundAt(x, y));
+  const [sx, sy] = siteToIsland(ROBOTS, -1.5, -9);
+  Object.assign(player, { x: sx, y: sy, yS: null, target: null, path: [], yaw: ROBOTS.yaw + Math.PI }); player.place(); playerView();
+  window.__robots = { ROBOTS, buddies, player, WORLD, setMood, run, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.9); }, open: openRobots, visit: visitRobots, buy: async (id) => { await WORLD.buyBuddy(id); buddies.set(player, WORLD.me.robots, true); },
+    cam: (at, from) => { camMode = 'free'; controls.minDistance = 0.5; controls.target.set(...at); camera.position.set(...from); controls.update(); },
+    look: (turn, up, far, at = 2, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = siteToIsland(ROBOTS, x, y), a = ROBOTS.yaw + turn, h = groundAt(ROBOTS.x, ROBOTS.y); controls.minDistance = 0.5; controls.target.set(gx, h + at, -gy); camera.position.set(gx + Math.sin(a) * far, h + at + up, -gy + Math.cos(a) * far); controls.update(); } };
+  if (!test) return toast('Try it out: tap the robot store. Your pockets are full and nothing is saved.', 9000);
+  const press = async (row) => { $('shopList').children[row].querySelector('button').click(); await wait(60); };
+  visitRobots();
+  for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
+  log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, noGarden: $('shopList').children[0].querySelector('button').textContent, blocks: solid(ROBOTS.x, ROBOTS.y), gap: +(groundAt(ROBOTS.x, ROBOTS.y) - groundAt(...robotStore.obj.userData.spot)).toFixed(2) };
+  await press(1); await press(2);
+  log.bought = { coins: WORLD.me.coins, robots: WORLD.me.robots, buttons: $('shopList').querySelectorAll('button').length };
+  log.twice = await WORLD.buyBuddy('lug').then(() => 'sold', e => e.message);
+  closeShop();
+  const mine = buddies.of(player);
+  for (let t = 0; t < 200 && ![...mine.values()].every(Boolean); t++) await wait(50);
+  WORLD.me.carrying = 'wood'; setCarrying(player, true); await run(0.2);
+  log.packed = mine.get('lug').obj.children.some(o => o.geometry === LOG.geometry && o.visible);
+  visitStore();
+  let through = 0, far = 0;
+  for (let t = 0; t < 400 && WORLD.me.carrying; t++) { await run(0.1); await wait(2); const at = mine.get('lug').at; through += solid(...at); far = Math.max(far, Math.hypot(at[0] - player.x, at[1] - player.y), mine.get('glim').obj.position.distanceTo(player.obj.position)); }
+  log.sold = { coins: WORLD.me.coins, wood: WORLD.village.wood }; log.through = through; log.close = far < 3.2;
+  addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y, robots: ['glim', 'rogue'] });
+  for (let t = 0; t < 200 && !buddies.of(peers.get('pal'))?.get('glim'); t++) await wait(50);
+  log.friend = [...buddies.of(peers.get('pal'))?.keys() ?? []];
+  const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
+  await run(0.3); renderer.render(scene, camera);
+  console.log('ROBOTS ' + JSON.stringify(log));
+}
 function freeRow(n) {                      // a row of n free plots
   for (let r = 14; r < 200; r += 6) for (let k = 0; k < 24; k++) {
     const a = k / 24 * Math.PI * 2, x = CAMP.x + Math.cos(a) * r, y = CAMP.y + Math.sin(a) * r;
@@ -4546,7 +4634,7 @@ window.__together = { scene, camera, controls, renderer, resetView, playerView, 
 // ---------------------------------------------------------------- Studio island test (?demo=studio, with a published island)
 // The raised land edit must be the ground, the tavern must block, and the villager must still walk.
 async function studioTest() {
-  const platform = groundAt(-120, -10);
+  const platform = groundAt(-120, 6);
   const inside = siteToIsland(TAVERN, 0, 0), tavernBlocks = blocked(...inside, heightAt(...inside).h);
   const x0 = player.x, y0 = player.y;
   player.walkTo(x0, y0 - 8);

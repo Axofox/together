@@ -1,0 +1,35 @@
+-- Run in an isolated database after migrations. Test data rolls back.
+begin;
+do $$
+declare
+  me text := 'test-inventor'; k text := 'test-inventor-secret'; said text; wood0 int;
+begin
+  perform join_island(me, k, 'Ada', 2::smallint, 8, 7);
+  update players set coins = 270 where id = me;
+  select wood into wood0 from village where id = 1;
+  assert my_robots(me, k) = '{}' and my_robots(me, 'wrong-secret-wrong') is null;
+
+  -- one log without Lug
+  update players set carrying = 'wood' where id = me;
+  assert deliver(me, 'wrong-secret-wrong') is null;
+  assert deliver(me, k) = 275;
+  assert deliver(me, k) is null, 'five coins, once';
+  assert (select wood from village where id = 1) = wood0 + 1;
+
+  begin perform buy_robot(me, 'wrong-secret-wrong', 'glim'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'unknown player', said; end;
+  begin perform buy_robot(me, k, 'pip'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'The robot store does not sell that', said; end;
+  assert buy_robot(me, k, 'lug') = 75;
+  begin perform buy_robot(me, k, 'lug'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'This robot already lives with you', said; end;
+  assert buy_robot(me, k, 'glim') = 15;
+  assert my_robots(me, k) = '{lug,glim}';
+  update players set robots = '{}' where id = me;
+  begin perform buy_robot(me, k, 'glim'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'You need 60 coins', said; end;
+  assert my_robots(me, k) = '{}' and (select coins from players where id = me) = 15, 'nothing taken when you cannot pay';
+
+  -- two logs with Lug
+  update players set robots = '{lug}', carrying = 'wood' where id = me;
+  assert deliver(me, k) = 25;
+  assert (select wood from village where id = 1) = wood0 + 3;
+  assert not has_column_privilege('anon', 'public.players', 'robots', 'SELECT');
+end $$;
+rollback;

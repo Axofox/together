@@ -1078,7 +1078,6 @@ buildTrees();
 buildRiverBits();
 buildRocks();
 buildSpots();
-document.getElementById('loading').remove();
 const ORDER = ['auto', 'morning', 'day', 'golden', 'dusk', 'night'];
 const fromHash = location.hash.slice(1);
 setMood(MOODS[fromHash] ? fromHash : /[?&]demo/.test(location.search) ? 'golden' : 'auto');   // test modes keep one light
@@ -1922,6 +1921,17 @@ function refreshHud() {
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
+// The loading video stays until the shops stand and you can play, or until we ask who you are.
+function endLoading() {
+  const el = $('loading');
+  if (!el || el.classList.contains('done')) return;
+  el.classList.add('done');
+  setTimeout(() => {
+    const video = el.querySelector('video');
+    el.remove();
+    video.removeAttribute('src'); video.load();             // stops the download and frees the decoder
+  }, 600);
+}
 // ask for a name the first time (remembered in this browser); tap your name to change it later
 async function askName(x,y) {
   const account=WORLD.online && !/[?&]demo/.test(location.search) && await WORLD.resumeAccount();
@@ -1929,6 +1939,7 @@ async function askName(x,y) {
   const saved = WORLD.savedName();
   const look = WORLD.savedLook();
   if ((saved && !account?.error) || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
+  endLoading();
   return profileForm({ online:WORLD.online, first:true, look:look||1, notice:account?.error,
     authenticate:(action,details)=>WORLD.authenticate(action,{...details,x,y}) });
 }
@@ -3701,6 +3712,7 @@ async function spawnPeople() {
   chatHistory(me.chat ?? []);
   refreshHud();
   playerView();
+  endLoading();
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
 }
 
@@ -4060,7 +4072,7 @@ function tick(dt) {
   seeThroughUpdate();
 }
 
-spawnPeople().then(async () => {
+spawnPeople().finally(endLoading).then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));

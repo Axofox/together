@@ -124,6 +124,8 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Shops, third version: company names, goods in the window, plants, movement, smoke, night glow, new coins; Tina locked the building style (`style/SHOPS_STYLE.md`)
 - [x] Five homes, poorest to richest: hut, cottage, timber house, stone house, manor. Build one, upgrade it on its plot with coins and village wood, friends see it grow
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
+- [x] The tavern, Kettle & Keg, from the kit (`tools/tavern.py`): guest rooms, an open bar that sells cider, a terrace with lanterns, a brewing kettle that stirs itself; it replaces the warehouse at the landing
+- [x] Rail fence and gate in the kit, in the Studio's inventory and on the island
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
 - [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)
 - [x] Trees, step 1 (2026-12-22): a new oak in the locked style replaces all old oaks (`tools/trees.py`, `site/trees.js`), with sway, falling leaves and its own stump

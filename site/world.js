@@ -5,6 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {collection,lights,utilities,rocks,furnish} from './inventory.js'
 import {finishIsland} from './materials.js'
 import {terrain} from './land.js'
+import {loadPiece} from './shops.js'
 export const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 export const shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 export async function studioWorld(scene,renderer,L,get){
@@ -13,7 +14,10 @@ export async function studioWorld(scene,renderer,L,get){
  const water=new T.Mesh(new T.PlaneGeometry(2300,2300),new T.MeshStandardMaterial({color:'#3ba7af',roughness:.65}))
  water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
  const depot=(await new GLTFLoader().loadAsync(window.studioAssets?.['depot.glb']||'depot.glb')).scene
- const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Warehouse']
+ // fence and gate come from the building kit (tools/shops.py); without them the plain fence below is drawn
+ const kit=new Map(),kitTools={loader:new GLTFLoader(),renderer,prepare:()=>{}}
+ await Promise.all([['Fence','fence'],['Fence gate','gate']].map(async([type,file])=>{try{kit.set(type,await loadPiece(file,kitTools))}catch(e){console.warn('Kit part could not load',file,e)}}))
+ const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Fence gate','Warehouse']
  const matCache=new Map(),templates=new Map(),instances=new Map()
 function mat(color){
  if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,flatShading:true,roughness:.85}))
@@ -26,9 +30,10 @@ function template(type){
  function block(w,h,d,x,y,z,c){return put(new T.BoxGeometry(w,h,d),c,x,y,z)}
  const wood='#a96639',trim='#e1a865',iron='#384552'
  if(library.has(type)){g=library.model(type,painted);templates.set(type,g);return g}
+ if(kit.has(type)){g=kit.get(type);templates.set(type,g);return g}
  if(type==='Warehouse')g=depot
  else if(utilities.includes(type)||type in lights||rocks.slice(2).includes(type))furnish(type,put,block)
- else if(type==='Bench'||type==='Fence'){
+ else if(type==='Bench'||type.startsWith('Fence')){
   for(let i of [-1,1])block(.14,type==='Bench'?.55:1.35,.2,i*.81,type==='Bench'?.275:.675,0,wood)
   if(type==='Bench')block(2,.14,.56,0,.57,0,trim)
   else for(let h of [.46,1.06])block(2,.16,.12,0,h,.1,trim)

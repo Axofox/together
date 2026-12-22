@@ -10,7 +10,7 @@ The plot, the solid parts and the costs are in site/homes.js.
 import math
 from math import cos, pi, radians, sin
 
-from shops import Kit, Swoop, T, Vector, boiler, gable, lean_roof, main, swoop_roof, vane, walls
+from shops import Kit, Swoop, T, Vector, boiler, fence, gable, lean_roof, main, swoop_roof, vane, walls
 
 X, Y = 2.1, 1.7                       # half size of the first room; every level keeps it
 DOOR, WINDOW = -1.0, .88              # along the front wall
@@ -47,17 +47,6 @@ def path(k, n=4, seed=0):
     """Stepping stones from the gate to the door."""
     for i in range(n):
         k.box((.62 + .10 * ((i * 7 + seed) % 3), .40, .12), T(DOOR + .10 * sin(i * 2.1 + seed), -Y - 1.02 - i * .47, .0, rz=.25 * sin(i * 3 + seed)), 'block', .04, .02)
-
-
-def fence(k, runs, h=.62):
-    """Painted pickets on two rails."""
-    for (xa, ya), (xb, yb) in runs:
-        L = math.hypot(xb - xa, yb - ya); a = math.atan2(yb - ya, xb - xa); M = T(xa, ya, 0, rz=a)
-        for z in (.20, .46): k.plain((L, .035, .06), M @ T(L / 2, .035, z), 'paint')
-        n = max(2, round(L / .30))
-        for i in range(n + 1):
-            post = i in (0, n)
-            k.plain((.10 if post else .085, .08 if post else .03, h + (.16 if post else k.rnd.uniform(-.03, .03))), M @ T(L * i / n, 0, h / 2), 'timber' if post else 'paint')
 
 
 def barrel_tap(k, x, y, z1):

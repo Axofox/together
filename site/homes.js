@@ -23,8 +23,8 @@ export function solidParts(level) {
     return out;
   });
 }
-// a point's distance outside the plot, in the plot's own metres
-export const outside = (x, y) => Math.hypot(Math.max(PLOT[0] - x, 0, x - PLOT[2]), Math.max(PLOT[1] - y, 0, y - PLOT[3]));
+// a point's distance outside a plot, in the plot's own metres
+export const outside = (x, y, fp = PLOT) => Math.hypot(Math.max(fp[0] - x, 0, x - fp[2]), Math.max(fp[1] - y, 0, y - fp[3]));
 
 // Poles, planks and a ladder round the house while the builders are in.
 export function scaffold(level) {

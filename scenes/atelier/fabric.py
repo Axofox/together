@@ -23,7 +23,7 @@ def bake(path):
  sc.render.bake.margin=0
  bpy.ops.mesh.primitive_plane_add()
  card=bpy.context.object
- recipe=bpy.data.materials.new('Loom • fabric bake source')
+ recipe=bpy.data.materials.new('Loom â€¢ fabric bake source')
  recipe.use_fake_user=True
  card.data.materials.append(recipe)
  nt=recipe.node_tree;nt.nodes.clear()
@@ -56,7 +56,7 @@ def bake(path):
  packed=wire(node('CombineColor','Weave / soil / dust',-75,320),thread,dirt,dust)
  emission=wire(node('Emission','Unlit data',160,320),packed)
  wire(node('OutputMaterial','',400,320),emission)
- canvas=bpy.data.images.new('Trail linen • packed masks',1024,1024,alpha=False)
+ canvas=bpy.data.images.new('Trail linen â€¢ packed masks',1024,1024,alpha=False)
  canvas.colorspace_settings.name='Non-Color'
  target=node('TexImage','Cycles bake target',-75,-235,image=canvas)
  nt.nodes.active=target
@@ -67,7 +67,7 @@ def bake(path):
  return canvas
 
 def dress(m,rgba,canvas):
- m.name='Trail linen • '+m.name.split()[-1]
+ m.name='Trail linen â€¢ '+m.name.split()[-1]
  nt=m.node_tree
  node,wire,math=graph(nt)
  bs=nt.nodes.get('Principled BSDF');bs.location=(670,300)
@@ -75,7 +75,7 @@ def dress(m,rgba,canvas):
  bs.inputs['Roughness'].default_value=.87
  bs.inputs['Sheen Weight'].default_value=.075
  uv=node('UVMap','Cut panels',-1420,360,uv_map='Tailoring')
- image=wire(node('TexImage','Cycles • weave, earth, dust',-1210,360,image=canvas),uv.outputs[0])
+ image=wire(node('TexImage','Cycles â€¢ weave, earth, dust',-1210,360,image=canvas),uv.outputs[0])
  sep=node('SeparateColor','Fabric masks',-880,360);wire(sep,image)
  r,g,b=sep.outputs
  wear=node('Attribute','Hem, knee and cuff wear',-895,-45,attribute_name='Wear').outputs['Fac']
@@ -94,9 +94,9 @@ def dress(m,rgba,canvas):
 
 # The same pigments can also occur on faces and tools. Only tag garment panels.
 def panels(part):
- if part.startswith('leg'):return set('cloth 593827 654630 654757 412b26 523523 323253 493142 433337 744339 79472b 88705f 624034 573329'.split())
- if part.startswith('arm'):return {'cloth','ffe3b0','eed0a3','323450','e4c69c','69402c','403338','68452f','504040','cc8180'}
- if part=='body':return set('cloth ffe3b0 eed0a3 323450 816133 654332 3c3031 704431 4b3935 efc17d 603a2b e8c797 c77678 859eaf 71432e 514042 a33b2c 586021 6c8899 777236'.split())
+ if part.startswith('leg'):return {'cloth','49363a'}
+ if part.startswith('arm'):return {'cloth','ffe3b0','293e63','493939'}
+ if part=='body':return set('cloth ffe3b0 3e2e33 534044 263b63 8da2c1 d67b72 e9cb94'.split())
  return set()
 
 def tailor(geo,part,verts,index,fabric_ids):
@@ -107,7 +107,7 @@ def tailor(geo,part,verts,index,fabric_ids):
   if part.startswith('arm'):amount=.12+.48*max(0,min(1,(147-p.y)/28))
   elif part.startswith('leg'):amount=.2+.8*max(0,min(1,(84-p.y)/26))
   else:
-   hem={2:64,3:64,5:44,6:32,8:29,10:39,12:34,14:32}.get(index,75)
+   hem=54 if index in (6,8,10,12,14) else 70
    amount=.095+.87*max(0,min(1,(hem+40-p.y)/40))**1.45
   v.value=round(amount*255)/255
  # Project each cloth panel in rest space. Preserve shared UVs across triangulation.
@@ -118,7 +118,7 @@ def tailor(geo,part,verts,index,fabric_ids):
    p=verts[geo.loops[loop].vertex_index]
    u,v=(p.x,p.z) if z>max(x,y) else ((p.z,p.y) if x>y else (p.x,p.y))
    u=(u+146+28*sin(index*3.48))/320
-   v=(v+93+33*cos(index*2.39))/320
+   v=(v+112+16*cos(index*2.39))/320
    uv.data[loop].uv=(round(u*4096)/4096,round(v*4096)/4096)
  # Sparse export. Non-fabric triangles carry no texture data.
  out=[]

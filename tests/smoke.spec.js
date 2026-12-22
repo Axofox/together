@@ -174,3 +174,15 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(s.solid, 'you cannot walk through the buildings').toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('homes: build, upgrade to level 5, take down', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'home', 'HOME ', require('./fixtures-live-island.json'));
+  const { spot, log, after } = JSON.parse(text.slice('HOME '.length));
+  expect(spot, 'a good spot is found near you').toEqual({ why: null });
+  expect(log.map(l => l.level)).toEqual([1, 2, 3, 4, 5]);
+  expect(log.map(l => l.coins), 'every level is paid with your coins').toEqual([970, 910, 790, 570, 170]);
+  expect(log.map(l => l.wood), 'and with village wood').toEqual([190, 175, 150, 110, 50]);
+  for (const l of log) expect(l, 'walls block, the doorstep is free, the house stands on level ground').toMatchObject({ solid: true, free: true, gap: 0 });
+  expect(after, 'gone, half the coins back').toEqual({ homes: 0, coins: 585 });
+  expect(errors).toEqual([]);
+});

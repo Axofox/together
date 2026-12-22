@@ -25,7 +25,7 @@ MATS = {
     'boards': ('wood', (1.0, 1.0, 1.0)), 'timber': ('wood', (.62, .53, .49)), 'door': ('wood', (.80, .60, .47)),
     'stone': ('stone', (1, 1, 1)), 'block': ('block', (1, 1, 1)), 'brick': ('brick', (1, 1, 1)), 'plaster': ('plaster', (1, 1, 1)),
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
-    'copper': ('copper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
+    'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
     'sign': ('sign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
@@ -53,6 +53,7 @@ class Kit:
     def __init__(self, seed, lean=0.0, ground=.45):
         self.rnd = random.Random(seed)
         self.lean, self.ground = math.tan(radians(lean)), ground
+        self.light = False                # fewer triangles: timbers keep their worn edges but get flat ends and no bow
         self.plumb = None                 # set to a height: things hanging from there stay vertical
         self.node = 'shell'
         self.pivots, self.hooks = {'shell': Vector()}, {}
@@ -87,9 +88,9 @@ class Kit:
         b, c = [(1, 2), (2, 0), (0, 1)][ax]
         L, w, d = dim[ax] / 2, dim[b] / 2, dim[c] / 2
         ch = min(ch, w * .45, d * .45)
-        if min(w, d) < .026: return self.plain(dim, M, mat)
+        if min(w, d) < (.029 if self.light else .026): return self.plain(dim, M, mat)
         r = self.rnd
-        thin = min(w, d) < .046
+        thin = min(w, d) < .046 or (self.light and mat != 'block')
         ring = [(-w + ch, -d), (w - ch, -d), (w, -d + ch), (w, d - ch), (w - ch, d), (-w + ch, d), (-w, d - ch), (-w, -d + ch)]
         ends = [(-L, 0), (L, 0)] if thin else [(-L, ch), (-L + ch, 0), (L - ch, 0), (L, ch)]
         bow = (0, 0)
@@ -287,7 +288,7 @@ class Kit:
         """A company's name on a framed board (tools/shop_signs.py), facing -y."""
         self.box((w + .06, .07, h + .06), M @ T(0, .05, 0), 'timber', .02)
         x, z = w / 2, h / 2
-        self.add('sign', [(-x, .008, -z), (x, .008, -z), (x, .008, z), (-x, .008, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
+        self.add('sign', [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
         for s in (-1, 1):
             self.box((w + .20, .13, .09), M @ T(0, .02, s * (z + .025)), 'timber', .025)
             self.box((.09, .12, h), M @ T(s * (x + .025), .022, 0), 'timber', .025)
@@ -322,7 +323,7 @@ class Kit:
             a, b = (.56, .38) if i % 2 else (.38, .56)
             self.block((a, b, h - .015), T(x - sx * (a / 2 - .07), y - sy * (b / 2 - .07), z0 + h * (i + .5)))
 
-    def chimney(self, x, y, z0, z1, w=.66):
+    def chimney(self, x, y, z0, z1, w=.66, pot=True):
         """Old brick, two corbelled courses at the top, one clay pot."""
         def stack(a, b, wa, wb):
             c = .03
@@ -334,6 +335,7 @@ class Kit:
                 fs.append((i, j, j + 8, i + 8)); us.append([(run, a), (run + n, a), (run + n, b), (run, b)]); run += n
             self.add('brick', v, fs, us)
         stack(z0, z1 - .28, w * 1.05, w * .94); stack(z1 - .30, z1 - .19, w * 1.08, w * 1.08); stack(z1 - .20, z1 - .06, w * 1.22, w * 1.22)
+        if not pot: return
         self.lathe([(.20, 0), (.17, .06), (.145, .34), (.18, .37), (.18, .43), (.12, .43), (.12, .30)], T(x, y, z1 - .08), 'clay', 10, False)
         self.lathe([(.13, 0), (.0005, .001)], T(x, y, z1 + .23), 'dark', 8, False)
         self.hook('smoke', (x, y, z1 + .45))
@@ -432,7 +434,7 @@ class Swoop:
         return d - s / k * h if d > .001 else 0, self.z(d) + (h / k if d > .001 else h * 1.35)
 
 
-def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.075, caps=True):
+def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.075, caps=True, mat='roof'):
     """Roof from a to b along local x; slopes fall along +y and -y."""
     nd, nx = 7, 8
     ds = [R.S * (i / nd) ** 1.12 for i in range(nd + 1)]
@@ -466,7 +468,7 @@ def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.075, caps=True):
             for j in range(nd):
                 q = i * m + j
                 faces.append((q, q + 1, q + 1 + w, q + w)); uvs.append([(.3, 0), (.36, 0), (.36, .05), (.3, .05)])
-        k.add('roof', verts, faces, uvs, M)
+        k.add(mat, verts, faces, uvs, M)
         for x, o in ((a, -1), (b, 1)):                                 # curved bargeboards, one plank each
             vs, fs, us = [], [], []
             c, bend = .035, [k.rnd.uniform(-.012, .012) for _ in ds]
@@ -494,7 +496,7 @@ def swoop_roof(k, R, a, b, M, sides=(1, -1), sag=.075, caps=True):
             vs = [(sx * A, y * g, z * g + (.02 if sx > 0 else 0)) for sx, g in ((-1, 1.0), (1, 1.12)) for y, z in sec]
             fs = [(j, (j + 1) % 6, 6 + (j + 1) % 6, 6 + j) for j in range(6)] + [tuple(range(6)), tuple(range(11, 5, -1))]
             us = [[(i * .37 + vs[t][0], i * .23 + vs[t][1] - vs[t][2]) for t in fc] for fc in fs]
-            k.add('clay', vs, fs, us, M @ T(a + (b - a) * f, 0, top - sag * sin(pi * f)))
+            k.add('clay' if mat == 'roof' else 'timber', vs, fs, us, M @ T(a + (b - a) * f, 0, top - sag * sin(pi * f)))
 
 
 def gable(k, R, half, z0, M, mat, th=.14, inset=.02):
@@ -650,7 +652,7 @@ def workshop():
     return k
 
 
-def vane(k, x, y, z):
+def vane(k, x, y, z, emblem=None):
     """A weathervane on the ridge: a copper arrow with a little saw blade, turning with the wind."""
     k.lathe([(.09, -.10), (.07, .06), (.028, .10), (.022, .62)], T(x, y, z), 'iron', 7)
     k.moving('vane', (x, y, z + .62))
@@ -658,7 +660,7 @@ def vane(k, x, y, z):
     k.plain((.95, .028, .034), T(x, y, z + .66), 'copper')
     k.prism([(.44, .55), (.72, .66), (.44, .77)], .03, T(x, y - .015, z), 'copper')
     k.prism([(-.62, .52), (-.36, .60), (-.36, .72), (-.62, .80), (-.52, .66)], .03, T(x, y - .015, z), 'copper')
-    blade(k, T(x, y, z + .90), .17)
+    (emblem or (lambda M: blade(k, M, .17)))(T(x, y, z + .90))
     k.plain((.03, .03, .22), T(x, y, z + .76), 'iron')
     k.moving('shell', (0, 0, 0)); k.pivots['shell'] = Vector()
 
@@ -857,9 +859,11 @@ def coin():
     M = T(0, 0, 5, rx=pi / 2)
     k.lathe([(.0005, -.013), (.122, -.013), (.130, -.026), (.150, -.026), (.160, -.016), (.160, .016), (.150, .026), (.130, .026), (.122, .013), (.0005, .013)], M, 'gold', 28, False)
     for s in (-1, 1):
-        v = [(0, 0, s * .034)] + [((.100 if i % 2 == 0 else .036) * sin(pi * i / 4), (.100 if i % 2 == 0 else .036) * cos(pi * i / 4), s * .010) for i in range(8)]
+        v = [(0, 0, s * .042)] + [((.100 if i % 2 == 0 else .036) * sin(pi * i / 4), (.100 if i % 2 == 0 else .036) * cos(pi * i / 4), s * .018) for i in range(8)]
         f = [(0, 1 + i, 1 + (i + 1) % 8) for i in range(8)]
         k.add('gold', v, f, [[(v[t][0] + .5, v[t][1] + .3) for t in q] for q in f], M)
+    flat = lambda p: (p.x * .5 + .5, p.z * .5 - 2.2)                        # one smooth patch of the metal, clear of its rivets
+    k.parts = [(n, m, v, [(f, [flat(v[t]) for t in f]) for f, _ in fs]) for n, m, v, fs in k.parts]
     return k
 
 
@@ -868,9 +872,11 @@ BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin}
 
 # ------------------------------------------------------------------ into Blender
 def materials(mode, name=''):
-    """clay: grey. paint: all maps. plain: name and tint only, the game adds the shared maps."""
+    """clay: grey. paint: all maps. plain: name and tint only, the game adds the shared maps.
+    library: like paint, but shade and dirt are worked out live, so a loose part looks right before any bake."""
     out, clay = {}, mode == 'clay'
     macro = bpy.data.images.load(os.path.join(TEX, name + '_macro.png')) if mode == 'paint' else None
+    paint = mode in ('paint', 'library')
     if macro: macro.name, macro.colorspace_settings.name = name + '_macro', 'Non-Color'
     for mat, (tex, tint) in MATS.items():
         m = bpy.data.materials.new(mat + ('_full' if mode == 'paint' else '')); m.use_nodes = True
@@ -878,7 +884,7 @@ def materials(mode, name=''):
         b.inputs['Base Color'].default_value = (*tint, 1); b.inputs['Roughness'].default_value = .8
         out[mat] = m
         if clay: b.inputs['Base Color'].default_value = (.12, .12, .12, 1) if mat == 'dark' else (.55, .53, .50, 1)
-        if mode != 'paint': continue
+        if not paint: continue
         def node(kind, **kw):
             n = nt.nodes.new('ShaderNode' + kind)
             for k, v in kw.items(): setattr(n, k, v)
@@ -890,8 +896,21 @@ def materials(mode, name=''):
                 else: sock.default_value = v
             return [s for s in n.outputs if s.type == 'RGBA'][0]
         def times(x, y): n = node('Math', operation='MULTIPLY'); L.new(x, n.inputs[0]); n.inputs[1].default_value = y; return n.outputs[0]
-        uv = node('UVMap', uv_map='Macro'); t = node('TexImage', image=macro); L.new(uv.outputs[0], t.inputs[0])
-        rgb = node('SeparateColor'); L.new(t.outputs[0], rgb.inputs[0])
+        if macro:
+            uv = node('UVMap', uv_map='Macro'); t = node('TexImage', image=macro); L.new(uv.outputs[0], t.inputs[0]); source = t.outputs[0]
+        else:
+            def ramp(x, *lim):
+                n = node('MapRange', interpolation_type='SMOOTHSTEP'); L.new(x, n.inputs[0])
+                for i, v in enumerate(lim, 1): n.inputs[i].default_value = v
+                return n.outputs[0]
+            wide, near = node('AmbientOcclusion', samples=8), node('AmbientOcclusion', samples=8)
+            wide.inputs['Distance'].default_value = .8; near.inputs['Distance'].default_value = .20
+            place = node('NewGeometry'); tone, spots = node('TexNoise'), node('TexNoise')
+            for n, scale in ((tone, .8), (spots, 2.3)): L.new(place.outputs['Position'], n.inputs['Vector']); n.inputs['Scale'].default_value = scale
+            grime = node('Math', operation='MULTIPLY'); L.new(ramp(near.outputs['AO'], .85, .30, 0, 1), grime.inputs[0]); L.new(ramp(spots.outputs[0], .3, .65, .3, 1), grime.inputs[1])
+            mask = node('CombineColor'); L.new(wide.outputs['AO'], mask.inputs[0]); L.new(grime.outputs[0], mask.inputs[1]); L.new(ramp(tone.outputs[0], .3, .7, 0, 1), mask.inputs[2])
+            source = mask.outputs[0]
+        rgb = node('SeparateColor'); L.new(source, rgb.inputs[0])
         col = (*tint, 1)
         if tex:
             uv0 = node('UVMap', uv_map='UVMap'); maps = {}
@@ -1148,17 +1167,17 @@ def shot(path, target, yaw, pitch, dist, res, lens=50):
 
 VIEWS = {'hero': (-30, 14, 13.5), 'right': (42, 16, 13.5), 'back': (150, 18, 13.5), 'left': (-125, 18, 13.5), 'top': (-25, 58, 14), 'front': (0, 8, 13.5), 'corner': (-20, 6, 4.5), 'saw': (55, 10, 6.5)}
 
-if __name__ == '__main__':
+def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}):
     ap = argparse.ArgumentParser()
     ap.add_argument('--macro', action='store_true', help='bake shade and dirt again (after any change to the model)')
     ap.add_argument('--export', action='store_true'); ap.add_argument('--blend', action='store_true')
-    ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(VIEWS))
-    ap.add_argument('--only', default='workshop,toolshop'); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
+    ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(views))
+    ap.add_argument('--only', default=only); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
     a = ap.parse_args(sys.argv[1:])
     os.makedirs(a.out, exist_ok=True)
     for name in a.only.split(','):
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        k = BUILD[name](); bad = settle(k)
+        k = build[name](); bad = settle(k)
         root = to_blender(k, name, materials('clay' if a.shots == 'clay' else 'plain'))
         if a.shots != 'clay':
             if a.macro: bake_macro(root, name)
@@ -1180,9 +1199,9 @@ if __name__ == '__main__':
                 for s in o.material_slots if o.type == 'MESH' else ():
                     s.material = full[s.material.name]
         if a.shots:
-            stage(a.shots == 'clay', LAMPS.get(name, []))
+            stage(a.shots == 'clay', lamps.get(name, []))
             for v in a.views.split(','):
-                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (0, 0, 2.3 if name == 'workshop' else 2.6), *VIEWS[v], (a.size, a.size))
+                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
         if a.blend:
             for im in bpy.data.images:
                 if im.filepath: im.pack()
@@ -1192,7 +1211,11 @@ if __name__ == '__main__':
                     old = bpy.data.materials.get(m.name[:-5])
                     if old: bpy.data.materials.remove(old)
                     m.name = m.name[:-5]
-            views = [s for sc in bpy.data.screens for ar in sc.areas for s in ar.spaces if s.type == 'VIEW_3D']
-            for v in views: v.shading.type = 'RENDERED'; v.overlay.show_relationship_lines = False
-            print('3D views set to Rendered:', len(views))
+            spaces = [s for sc in bpy.data.screens for ar in sc.areas for s in ar.spaces if s.type == 'VIEW_3D']
+            for v in spaces: v.shading.type = 'RENDERED'; v.overlay.show_relationship_lines = False
+            print('3D views set to Rendered:', len(spaces))
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.out, name + '.blend'), compress=True)
+
+
+if __name__ == '__main__':
+    main(BUILD, 'workshop,toolshop')

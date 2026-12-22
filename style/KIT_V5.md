@@ -12,11 +12,13 @@ Status: **Proposal**. Tina approves this list, then the kit is built in grey cla
 | **Tailor** | 5 x 4, 2 floors | calm 2 | Steam-powered sewing machine in the shop window, a giant brass needle and thread spool as the sign, pipe puffing from the treadle | Counter, cloth rolls, mannequin, mirror | Narrow and tall, fabric awning |
 | **Tool shop** | 6 x 5 | calm 2 | Giant wrench and hammer crossed over the door; a gear-driven tool rack that turns in the window | Counter, tool racks, crates | Goods (barrels of nails, shovels) outside the door |
 | **Bakery** | 6 x 5 | calm 2 | Steam oven chimney shaped like a loaf or a whisk, bread smell puffs; conveyor that slides loaves out of the wall | Oven, counter, bread shelves, flour sacks | Big chimney, warm glow, bread display window |
+| **Homes: replaced by the five levels below (2026-12-22)** | | | | | |
 | **Home, level 1** | 4 x 3 | calm 2 | Teapot chimney | One room: bed, table, stove | Every player's first home |
 | **Home, level 2** | 5 x 4, 2 floors | calm 2 | Rooftop water tank with gauge, or a little windmill | Two rooms | Jettied upper floor |
 | **Home, level 3** | 6 x 5 + add-on | characterful 7 on the add-on | Weather machine or clock on the gable | Three rooms | Stacked add-on, outside stairs |
 
 **Homes (Decided 2026-12-20):** players upgrade their own home on the same plot, levels 1 to 3. More levels can come later. Each level keeps the look of the one before and grows (a floor, then an add-on), so a friend recognises your house after an upgrade.
+**Five levels (Tina, 2026-12-22), built in `tools/homes.py`:** 1 hut of patched boards, 2 cottage, 3 timber house with a second floor, 4 stone house (stone wing, steam engine, porch), 5 manor (observatory tower, winter garden). Picture: `references/ours-homes-levels.jpg`. The door, the front window and the teapot on the chimney keep their place at every level. The smoke comes out of the teapot's spout; at level 5 it is gold.
 **Shops (Decided 2026-12-20):** tailor, tool shop and bakery first.
 
 Every building: its own silhouette, same family; one joke each; built from the kit below.

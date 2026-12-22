@@ -300,6 +300,8 @@ LOOK = {
                   age='ad8058', age_rough=.8, rough=(.30, .55), up=0.0, metallic=.9, px=512),
     'copper': dict(f=metal, size=1, low='8f4a2c', high='bd6d42', gap='38211a', grain='7c4028', edge='f2b083', dirt='6d4030',
                    age='5f9484', age_rough=.85, rough=(.30, .55), up=0.0, metallic=.9, px=512),
+    'softcopper': dict(f=metal, size=1, low='a8603a', high='c67e50', gap='5a3424', grain='98563a', edge='f2b98e', dirt='96583a',
+                       age='8d9a80', aged=.28, age_rough=.7, rough=(.32, .52), up=0.0, metallic=.9, px=512),        # homes: looked after, a hint of green
     'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',
                  age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
     'plaster': dict(f=plaster, size=2, low='ddd0b6', high='efe5d0', gap='bfa988', grain='cdbd9e', edge='f9f2e3', dirt='c4ad88',
@@ -394,7 +396,7 @@ def painted(name, spec):
     geo = n.add('ShaderNodeNewGeometry')
     worn, hollow = n.attr('worn'), n.attr('hollow')
     col = n.mix(n.attr('piece'), lin(spec['low']), lin(spec['high']))                       # 1 base, one tone per piece
-    age, blot = n.attr('age'), n.attr('blotch')
+    age, blot = n.math('MULTIPLY', n.attr('age'), spec.get('aged', 1.0)), n.attr('blotch')
     if 'alt' in spec and 'alt_on' not in spec: col = n.mix(n.math('MULTIPLY', n.attr('hue'), .8), col, lin(spec['alt']))
     col = n.mix(n.math('MULTIPLY', n.span(blot, .5, .95), .45), col, lin(spec['dirt']))     # 2 soft stains
     col = n.mix(n.math('MULTIPLY', n.attr('grain'), .62), col, lin(spec['grain']))          # 3 grain, pits, dents

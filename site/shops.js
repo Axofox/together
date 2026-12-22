@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal']);
-const METAL = new Set(['metal', 'copper', 'iron']);
+const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
@@ -109,7 +109,16 @@ function material(shop, src, renderer, prepare) {
   return mats.get(id);
 }
 
-async function loadModel(name, { loader, renderer, prepare }) {
+const models = new Map();                // each model loads once; every copy shares its shapes and materials
+async function loadModel(name, tools) {
+  if (!models.has(name)) {
+    const loading = readModel(name, tools);
+    models.set(name, loading);
+    loading.catch(() => models.delete(name));
+  }
+  return (await models.get(name)).clone();
+}
+async function readModel(name, { loader, renderer, prepare }) {
   const { scene: obj } = await loader.loadAsync(`${DIR}${name}.glb`);
   const meshes = [];
   obj.traverse(o => { if (o.isMesh) meshes.push(o); });
@@ -152,7 +161,7 @@ export async function loadShop(name, tools) {
   });
   // lamp light: one real light in front of the building, soft halos on the lamp and in the shop window
   const light = new THREE.PointLight('#ff9a48', 0, 11, 1.7);
-  light.position.copy(hookAt('light')); obj.add(light);
+  if (tools.light !== false) { light.position.copy(hookAt('light')); obj.add(light); }   // many homes: only their windows glow, every real light costs the phone
   const halos = [['lamp', 1.5], ['window', 3.2]].filter(h => hookAt(h[0])).map(([n, size]) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap(), color: '#ff9c45', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
     s.position.copy(hookAt(n)); s.position.z += 0.25; s.scale.setScalar(size); obj.add(s);
@@ -187,6 +196,7 @@ export async function loadShop(name, tools) {
   update(0);
   return {
     obj, update,
+    remove() { obj.removeFromParent(); clouds.forEach(c => { c.puffs.material.dispose(); c.puffs.dispose(); }); halos.forEach(h => h.material.dispose()); },
     kick() { speed = 1.6; },
     get speed() { return speed; },
     hook(n) { obj.updateWorldMatrix(true, true); return obj.getObjectByName('hook_' + n).getWorldPosition(new THREE.Vector3()); },

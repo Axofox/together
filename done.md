@@ -127,6 +127,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] The tavern, Kettle & Keg, from the kit (`tools/tavern.py`): guest rooms, an open bar that sells cider, a terrace with lanterns, a brewing kettle that stirs itself; it replaces the warehouse at the landing
 - [x] Rail fence and gate in the kit, in the Studio's inventory and on the island
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
+- [x] Living light: a slow day and night on the real clock, the same for all friends, cloud shadows, fireflies over the water at dusk, morning mist (`site/sky.js`, `site/air.js`)
 - [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)
 - [x] Trees, step 1 (2026-12-22): a new oak in the locked style replaces all old oaks (`tools/trees.py`, `site/trees.js`), with sway, falling leaves and its own stump
 - [x] Trees, step 2 (2026-12-22): birch, pine, apple tree and a second oak replace all old trees, in several sizes

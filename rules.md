@@ -11,6 +11,7 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 - **Decided:** The island is **big**, a real world to explore, not a small diorama tile. The test render was only a style sample.
 - **Working size (Claude's pick, change any time):** about **320 x 240 m** of land, plus a beach ring and sea around it.
   - Walking speed about 3 m/s: one end of the island to the other about 2 min.
+- **Decided:** Day and night pass slowly by themselves, the same for all friends. **Working length (Claude's pick, change any time):** one island day is 48 real minutes, about 8 of them night.
 - **Decided:** Nothing symmetric. The island is lopsided and organic: irregular coast, bays, scattered features.
 - **Decided:** No fixed plots and no pre-placed village. Players **build wherever they like**.
 - **Decided:** No forest zone. Trees grow in **scattered natural clumps** and **regrow** after cutting.

@@ -10,6 +10,7 @@ export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
 // wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe. regrowMs: with one player on the island, see regrowTime.
 export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, drink: 2, startCoins: 20, regrowMs: 20 * 60 * 1000, regrowLeast: 2 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+  fishing: { seconds: 10 },                    // from the cast to the fish in your hands (Tina, 2026-12-22); caught fish go into your bag
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
   // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
   // Robots ask for a home level: the numbers are `home` below, checked in garden_robot and buy_robot.
@@ -112,6 +113,7 @@ export async function loadWorld() {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // everything grows 20 times faster
     return new TrialWorld(id, secret, 'trying out gardens');
   }
+  if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -565,7 +567,7 @@ class OfflineWorld extends Emitter {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden and ?demo=robots: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots and ?demo=fish: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = [];
     // the robots ask for a home: one out at sea, never drawn

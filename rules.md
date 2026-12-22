@@ -143,7 +143,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 Not in the game yet.
 
 - **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
-- **Decided (Tina, 2026-12-22):** later there is a fishing hut, where players fish.
+- **Decided (Tina, 2026-12-22):** there is a fishing hut on the lake with two fishing spots. Catching a fish takes 10 seconds, every time (`RULES.fishing`). Built: Gill & Gear. One person per spot. Fish go into your bag and have no use yet.
 
 **Proposal: the numbers**
 
@@ -159,8 +159,7 @@ Not in the game yet.
 | Rest on a bench | fills up in 90 seconds | free |
 
 - **Proposal:** below 20 you walk slowly, at 0 you can't chop. Nothing is ever lost. Walking, chatting and gardening cost nothing, and time away from the game counts as sleep.
-- **Proposal:** fishing needs a tap at the right moment. A bite comes after 15 to 30 seconds. Perch 2 coins, trout 3, carp 4, pike 7, golden fish 25, an old boot nothing. That is about the same pay as chopping.
-- The code for simple fishing exists (cast, bite, catch, biggest fish in your bag), but the island has no place to fish yet.
+- **Proposal:** fish are worth coins: perch 2, trout 3, carp 4, pike 7, golden fish 25. These numbers were made for 15 to 30 seconds per fish. With 10 seconds they need to be lower, or fishing pays more than chopping.
 
 ---
 

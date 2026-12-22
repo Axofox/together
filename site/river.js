@@ -46,8 +46,15 @@ export function makeRiver(scene,height) {
   geo.setAttribute('currentData',data)
   geo.setIndex(indices)
   geo.computeVertexNormals()
+  // What stands in the lake (the fishing hut, site/fishhut.js): rings run out from every pile, the paddle wheel leaves a wake,
+  // the shaded water below the deck is choppy with light dancing on it, and lamps shine on the surface.
+  const PILES=32,LAMPS=6
+  const hut={uHut:{value:new T.Vector3(0,0,0)},uDeck:{value:new T.Vector4(0,0,1,1)},uWheel:{value:new T.Vector3()},uPileN:{value:0},
+    uPiles:{value:Array.from({length:PILES},()=>new T.Vector2())},uLamps:{value:Array.from({length:LAMPS},()=>new T.Vector3())},uLampLevel:{value:0}}
   // Same paint as the sea (waterlook.js). currentData: metres along the river, across, depth.
   const mat=waterMaterial('river',{
+    uniforms:hut,
+    pars:`uniform vec3 uHut,uWheel; uniform vec4 uDeck; uniform int uPileN; uniform vec2 uPiles[${PILES}]; uniform vec3 uLamps[${LAMPS}]; uniform float uLampLevel;`,
     attributes:'attribute vec3 currentData;',
     varyings:'varying vec3 vCurrent;',
     vertex:`
@@ -67,6 +74,34 @@ export function makeRiver(scene,height) {
       vec4 n=texture2D(uRipples,vP.xz/6.+vec2(t*.012,-t*.008));
       float rim=1.-smoothstep(.03,.20,depth+(n.r-.5)*.16+.025*sin(t*.9+n.g*4.+vP.x*.6));
       float foam=rim*.8+stroke*.42*river*(1.-sea);
+      vec2 at=vec2(vP.x,-vP.z);
+      if(uPileN>0 && distance(at,uHut.xy)<uHut.z){
+        float lap=0.; vec2 push=vec2(0.);
+        for(int i=0;i<${PILES};i++){
+          if(i>=uPileN)break;
+          vec2 d=at-uPiles[i]; float r=length(d);
+          if(r>2.2)continue;
+          float w=sin(r*12.-t*3.4+float(i)*1.9)*exp(-r*1.7)*(1.-smoothstep(1.5,2.2,r));
+          lap+=w; push+=d/max(r,.05)*w;
+          foam+=(1.-smoothstep(.17,.32,r+(n.r-.5)*.22+.03*sin(t*2.3+float(i)*2.)))*.55;
+        }
+        vec2 wd=at-uWheel.xy; float wr=length(wd);                             // the wheel: strong rings, and foam that drifts off behind it
+        float churn=sin(wr*8.-uWheel.z*5.)*exp(-wr*.75)*(1.-smoothstep(3.,4.5,wr));
+        lap+=churn*1.3; push+=wd/max(wr,.05)*churn*1.3;
+        float behind=wd.y+.4, wake=smoothstep(-.6,.5,behind)*(1.-smoothstep(1.2,5.5,behind))*(1.-smoothstep(.35,.75+behind*.18,abs(wd.x+.25*sin(behind*1.3-t))));
+        float froth=texture2D(uRipples,vec2(at.x*.36,at.y*.21-uWheel.z*.11)).g*.7+texture2D(uRipples,vec2(at.x*.21+.4,at.y*.33-uWheel.z*.17)).r*.6;
+        foam+=wake*smoothstep(.55,.85,froth)*.8;
+        vec2 q2=abs(at-uDeck.xy)-uDeck.zw;
+        float under=1.-smoothstep(-.5,.7,max(q2.x,q2.y));                      // the small, quick water below the deck
+        vec4 c1=texture2D(uRipples,at/3.1+vec2(t*.045,t*.031)),c2=texture2D(uRipples,at.yx/2.3-vec2(t*.052,t*.024));
+        waterSlope+=push*.9+(c1.ba+c2.ba-1.)*under*.8;
+        water*=1.+lap*.55;
+        water+=water*under*(smoothstep(.30,.75,c1.g*c2.g*1.6)*1.5-.12);
+        for(int i=0;i<${LAMPS};i++){                                             // a warm path of light, broken by the ripples
+          vec2 d=at-uLamps[i].xy; float g=exp(-dot(d,d)*.55);
+          waterGlow+=vec3(1.,.50,.16)*g*uLamps[i].z*uLampLevel*(.13+.26*smoothstep(.34,.80,c1.r*.5+c2.r*.5+lap*.4));
+        }
+      }
       diffuseColor.rgb=addFoam(water,foam);
       // clear at the edge, and gone over the sea before the river sinks below the waves
       diffuseColor.a=max(mix(.5,.98,smoothstep(.02,.45,depth)),waterFoam*.9)*(1.-sea);`
@@ -93,5 +128,12 @@ export function makeRiver(scene,height) {
     return Math.max(0,h-height(x,y))
   }
   const level=(x,y)=>profile(x,y)[1]      // height of the water surface
-  return {mesh,refresh,depth,level,tick:t=>{WATER_TIME.value=t}}
+  // positions in island metres. middle: x, y, how far its water reaches; deck: x, y, half sizes; lamps: x, y, strength
+  function around({middle,deck,piles,wheel,lamps}){
+    hut.uHut.value.set(...middle);hut.uDeck.value.set(...deck);hut.uWheel.value.set(...wheel,0)
+    piles.slice(0,PILES).forEach((p,i)=>hut.uPiles.value[i].set(...p));hut.uPileN.value=Math.min(PILES,piles.length)
+    lamps.slice(0,LAMPS).forEach((p,i)=>hut.uLamps.value[i].set(...p))
+  }
+  function lit(level,turn){hut.uLampLevel.value=level;hut.uWheel.value.z=turn}
+  return {mesh,refresh,depth,level,around,lit,tick:t=>{WATER_TIME.value=t}}
 }

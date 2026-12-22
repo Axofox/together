@@ -23,6 +23,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim and Lug, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
+| fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it |
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the tree grows back (faster with friends) |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |

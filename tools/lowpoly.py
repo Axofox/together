@@ -2,9 +2,7 @@
 Together low-poly toolkit for Blender (bpy 4.2+ / 5.x).
 
 Style: faceted, flat-shaded low poly, colour lives in a per-face vertex colour
-attribute "Col" (no image textures, no UVs), one shared material for the whole
-game. Characters are chunky blocky people built from separate parts so the game
-can animate them by rotating parts (no rig needed).
+attribute "Col" (no image textures, no UVs), one shared material.
 
 Usage (headless):  python3 my_scene.py   (after: pip install bpy)
     import sys; sys.path.insert(0, "tools")
@@ -14,7 +12,7 @@ Usage (headless):  python3 my_scene.py   (after: pip install bpy)
     lp.studio(); lp.iso_camera((0, 0, 1), dist=8)
     lp.render("renders/test.png")
 
-Units: 1 Blender unit = 1 metre. Z is up. Characters face -Y (front view).
+Units: 1 Blender unit = 1 metre. Z is up.
 """
 import math
 import random
@@ -474,83 +472,6 @@ def stump_with_axe(loc=(0, 0, 0), seed=0):
     p.box((0.04, 0.04, 0.55), (0.05, 0, 0.55), rot=(0, 25, 0), col="wood")
     p.box((0.18, 0.03, 0.12), (-0.05, 0, 0.36), rot=(0, 25, 0), col="metal")
     return p.build(loc)
-
-
-# ---------------------------------------------------------------------------
-# Blocky characters (separate parts, pivots at joints, facing -Y)
-# ---------------------------------------------------------------------------
-DEFAULT_LOOK = dict(skin="skin_light", hair="hair_brown", beard=None, shirt="mustard",
-                    pants="cloth_grey", boots="boot", hat="brim", hat_col="straw",
-                    overalls=None, belt="leather", build=1.0)
-
-
-def person(name="villager", loc=(0, 0, 0), rot_z=0.0, seed=0, **look):
-    """Chunky blocky villager ~1.35 m. Head is about a third of the height.
-    Parts: body, head, arm_L, arm_R, leg_L, leg_R under an empty `name`.
-    look keys: skin, hair, beard (colour or None), shirt, pants, boots,
-    hat ('brim', 'cap', 'hood', 'none'), hat_col, overalls (colour or None), belt, build."""
-    L = dict(DEFAULT_LOOK, **look)
-    b = L["build"]  # 0.85 slim .. 1.2 stocky
-    root = empty(name, loc)
-    root.rotation_euler.z = math.radians(rot_z)
-    hip_z, sh_z = 0.42, 0.86
-    tw = 0.46 * b
-
-    # legs (pivot at hip)
-    for side, x in (("L", 0.11 * b), ("R", -0.11 * b)):
-        p = Prop(f"leg_{side}", seed)
-        p.box((0.17 * b, 0.19, 0.32), (x, 0, hip_z - 0.16), col=L["pants"], bevel=0.012)
-        p.box((0.19 * b, 0.25, 0.11), (x, -0.025, 0.055), col=L["boots"], bevel=0.015)
-        p.build(pivot=(x, 0, hip_z), parent=root)
-
-    # body (torso, belt, overalls)
-    p = Prop("body", seed)
-    p.box((tw, 0.3, sh_z - hip_z + 0.02), (0, 0, (hip_z + sh_z) / 2), col=L["shirt"],
-          bevel=0.02, taper=1.04)
-    if L["overalls"]:
-        p.box((tw * 0.7, 0.04, 0.22), (0, -0.16, hip_z + 0.17), col=L["overalls"], bevel=0.008)
-        for x in (-tw * 0.28, tw * 0.28):
-            p.box((0.06, 0.32, 0.03), (x, 0, sh_z - 0.01), col=L["overalls"])
-    if L["belt"]:
-        p.box((tw + 0.02, 0.32, 0.06), (0, 0, hip_z + 0.04), col=L["belt"])
-        p.box((0.08, 0.02, 0.06), (0, -0.165, hip_z + 0.04), col="gold")
-    p.build(pivot=(0, 0, hip_z), parent=root)
-
-    # arms (pivot at shoulder), mitten hands
-    for side, x in (("L", tw / 2 + 0.07), ("R", -tw / 2 - 0.07)):
-        p = Prop(f"arm_{side}", seed)
-        p.box((0.13, 0.15, 0.34), (x, 0, sh_z - 0.17), col=L["shirt"], bevel=0.012)
-        p.box((0.13, 0.15, 0.12), (x, -0.01, sh_z - 0.4), col=L["skin"], bevel=0.015)
-        p.build(pivot=(x, 0, sh_z - 0.03), parent=root)
-
-    # head (pivot at neck)
-    hz = sh_z + 0.23
-    p = Prop("head", seed)
-    p.box((0.42, 0.38, 0.42), (0, 0, hz), col=L["skin"], bevel=0.03)
-    p.box((0.09, 0.08, 0.12), (0, -0.22, hz - 0.02), col=L["skin"], bevel=0.01, jitter=0.0)
-    for x in (-0.09, 0.09):
-        p.box((0.045, 0.02, 0.06), (x, -0.195, hz + 0.05), col="eye", jitter=0.0)
-        p.box((0.1, 0.03, 0.035), (x, -0.2, hz + 0.11), col=L["hair"], rot=(0, -8 if x > 0 else 8, 0))
-    p.box((0.44, 0.4, 0.1), (0, 0.02, hz + 0.18), col=L["hair"], bevel=0.02)  # hair cap
-    p.box((0.44, 0.1, 0.26), (0, 0.16, hz + 0.05), col=L["hair"], bevel=0.02)  # back of hair
-    if L["beard"]:
-        p.box((0.44, 0.14, 0.2), (0, -0.16, hz - 0.17), col=L["beard"], bevel=0.02, taper=1.08)
-        p.box((0.22, 0.08, 0.06), (0, -0.215, hz - 0.075), col=L["beard"], bevel=0.01)
-    hat, hc = L["hat"], L["hat_col"]
-    if hat == "brim":
-        p.box((0.62, 0.58, 0.04), (0, 0, hz + 0.24), col=hc, bevel=0.01)
-        p.box((0.4, 0.36, 0.16), (0, 0, hz + 0.33), col=hc, bevel=0.02, taper=0.85)
-    elif hat == "cap":
-        p.box((0.46, 0.42, 0.14), (0, 0, hz + 0.27), col=hc, bevel=0.03, taper=0.9)
-    elif hat == "hood":
-        # hood sits behind the face so the face stays visible, rim frames it
-        p.box((0.5, 0.36, 0.52), (0, 0.06, hz + 0.04), col=hc, bevel=0.03, taper=0.8)
-        p.box((0.5, 0.05, 0.08), (0, -0.2, hz + 0.24), col=hc, bevel=0.015)
-        for x in (-0.23, 0.23):
-            p.box((0.05, 0.12, 0.44), (x, -0.16, hz + 0.02), col=hc, bevel=0.01)
-        p.box((0.56, 0.42, 0.1), (0, 0.02, hz - 0.21), col=hc, bevel=0.02)  # collar
-    p.build(pivot=(0, 0, sh_z + 0.01), parent=root)
-    return root
 
 
 # ---------------------------------------------------------------------------

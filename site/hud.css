@@ -26,9 +26,11 @@ body:has(.chat:not([hidden])) #nearAction{bottom:auto;top:calc(var(--top) + 58px
 [data-layout=tabs] #shortcuts{left:0;top:42%;transform:translateY(-50%);flex-direction:column;gap:6px}
 [data-layout=tabs] #shortcuts button{border-radius:0 24px 24px 0;border:1px solid #bb8745;justify-content:start;padding-right:22px}
 [data-layout=tabs] #shortcuts button:before{content:'';border-radius:50%;background:#c78d36;width:6px;height:6px;margin-right:4px}
-[data-layout=compass] #islandHud #hudWheel{display:flex;bottom:var(--bottom);right:18px;border:3px solid var(--brass);width:60px;height:60px;border-radius:50%}
+/* Reserve the lower-right corner for Netlify's badge. */
+[data-layout=compass]{--wheel-bottom:calc(var(--bottom) + 56px)}
+[data-layout=compass] #islandHud #hudWheel{display:flex;bottom:var(--wheel-bottom);right:18px;border:3px solid var(--brass);width:60px;height:60px;border-radius:50%}
 [data-layout=compass] #hudWheel svg{width:33px;height:33px}
-[data-layout=compass] #shortcuts{display:none;right:14px;bottom:calc(var(--bottom) + 70px);border:3px solid #ac7233;background:#79512c;border-radius:50%;overflow:hidden;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 5px 16px #21180566}
+[data-layout=compass] #shortcuts{display:none;right:14px;bottom:calc(var(--wheel-bottom) + 70px);border:3px solid #ac7233;background:#79512c;border-radius:50%;overflow:hidden;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 5px 16px #21180566}
 [data-layout=compass] .wheelOpen #shortcuts{display:grid}
 [data-layout=compass] #shortcuts button{width:92px;height:92px;border-radius:0;background:var(--paper);color:#163d34;flex-direction:column;gap:2px;font-size:12px}
 [data-layout=compass] #shortcuts button:nth-child(-n+2){padding-top:16px}
@@ -181,6 +183,9 @@ body[data-layout]:has(.sheet:not([hidden])) #nearAction{display:none}
  #hudDialog #layoutCards button{padding:7px 7px 12px}
  #layoutCards .original{aspect-ratio:3/1}
 
+}
+@media(max-height:410px){
+ [data-layout=compass] #shortcuts{right:calc(var(--edge) + 78px);bottom:var(--wheel-bottom)}
 }
 @media(max-height:500px){
  body[data-layout] .sheet{gap:6px;padding:6px 12px}

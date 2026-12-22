@@ -15,7 +15,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
-- [ ] Rebuild the tavern from the kit
+- [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)
 - [ ] Painted textures with a bit of dirt
 - [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)
 - [ ] **Your own home:** go inside, sleep, decorate; a list of who owns which home

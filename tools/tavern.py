@@ -104,7 +104,7 @@ def tall_house(k):
     k.window(back, -1.2, 1.25, .90, .98); k.window(back, 1.2, 1.25, .90, .98)
     k.chimney(MID - 1.55, 1.15, 5.3, 7.95, .78)
     swoop_roof(k, R, -j1 - .44, -j0 + .50, T(MID, 0, 0, rz=-pi / 2))
-    k.hook('door', (MID - 1.35, Y0, 0)); k.hook('lamp', (MID - .32, Y0 - .33, 2.13)); k.hook('light', (1.3, Y0 - 1.5, 2.5))
+    k.hook('door', (MID - 1.35, Y0, 0)); k.hook('lamp', (MID - .32, Y0 - .33, 2.13)); k.hook('light', (2.1, Y0 - 1.1, 2.4))
     return F, U, R, j0
 
 
@@ -152,13 +152,13 @@ def tap_room(k):
     k.pipe([(HATCH + .27, ty, tz + .36), (HATCH + 1.05, ty, tz + .36)], .045, 'softcopper', 8)
     for x in (.42, .66, .90): tap(k, HATCH + x, ty - .03, tz + .36)
     mug(k, T(HATCH + .66, ty - .20, 1.175, rz=-.5), 1.1); mug(k, T(HATCH - .78, ty - .26, 1.175, rz=2.4), 1.1)
-    for x in (-1.32, 1.32): stool(k, HATCH + x * .72, y0 - .98)
+    for x in (-1.22, 1.22): stool(k, HATCH + x, y0 - .92)
     swoop_roof(k, R, x0 - .15, x1 + .44, T())
     # the company's name on posts over the bar
     k.signboard(T(3.62, y0 - .46, 3.42, rx=-.06), 3.2, .56, 0, 'tavernsign', 1)
     for dx in (-1.3, 0, 1.3):
         k.box((.10, .10, 1.02), T(3.62 + dx, y0 - .36, 3.08), ch=.02); k.beam((3.62 + dx, y0 - .34, 3.42), (3.62 + dx, y0 + .42, 3.20), .07, .07, out=(1, 0, 0))
-    k.hook('serve', (HATCH - .1, y0 - 1.35, 0)); k.hook('window', (HATCH, y0 - .10, 1.85))
+    k.hook('serve', (HATCH - .25, y0 - 1.55, 0)); k.hook('window', (HATCH, y0 - .10, 1.85))
     return F, R
 
 
@@ -217,7 +217,7 @@ def terrace(k):
                                        (2.2, -4.55, .95, .75), (3.25, -4.6, .9, .8), (4.3, -4.6, .95, .8), (5.25, -4.65, .8, .7), (2.85, -5.45, .9, .7), (3.9, -5.5, .95, .75), (4.9, -5.45, .8, .7))):
         k.box((w - .05, d - .05, .09), T(x, y, .002 + .006 * (i % 3), rz=r.uniform(-.12, .12)), 'block', .04, .02)
     for i, (x, y) in enumerate(((-2.75, -3.45), (-2.95, -4.0), (-2.7, -4.6))): k.box((.72 - .06 * i, .42, .09), T(x, y, .005, rz=.2 * (i - 1)), 'block', .04, .02)
-    A = table(k, 4.55, -4.55, .08)
+    A = table(k, 4.75, -4.62, .08)
     mug(k, A @ T(-.45, -.12, .832, rz=.8), 1.1); mug(k, A @ T(.38, .15, .832, rz=-2), 1.1)
     k.lathe([(.05, 0), (.03, .02), (.03, .12), (.0005, .13)], A @ T(-.02, .02, .84), 'plaster', 7, False); k.lathe([(.012, .12), (.026, .15), (.0005, .21)], A @ T(-.02, .02, .84), 'glow', 6, False); k.lathe([(.09, 0), (.10, .02), (.05, .025)], A @ T(-.02, .02, .838), 'brass', 8, False)
     bench(k, -.32, -2.80, 1.5)

@@ -1698,7 +1698,7 @@ async function buildTavern() {
   clearTreesFor(TAVERN);
   tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', [
     [-3.9, -2.1, 0.9, 2.1], [1.4, -1.6, 5.1, 1.5], [6.4, -0.5, 7.5, 0.6],                      // house, tap room, kettle
-    [3.9, -5.1, 5.2, -4.0], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.4, -2.78, 2.4, -2.78], [4.3, -2.78, 4.3, -2.78],   // table, bench, kegs, stools
+    [4.15, -5.2, 5.4, -4.1], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.13, -2.72, 2.13, -2.72], [4.57, -2.72, 4.57, -2.72],   // table, bench, kegs, stools
     [1.4, -5.75, 1.4, -5.75], [6.15, -5.75, 6.15, -5.75]]);                                   // lantern posts
   barObj = tavern.obj;
 }

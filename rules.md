@@ -86,6 +86,11 @@ Bought once, kept forever.
 | Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
 | Hammer | 12 | needed to build a home |
 
+## The farm (Cluck & Cog)
+
+- **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
+- **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake. For now it is only a building: who can become a farmer, and what the farm buys or sells, is open (see `ideas.md`).
+
 ## Fishing (Gill & Gear)
 
 - **Decided (Tina, 2026-12-22):** a fishing hut on the lake with two fishing spots, one person per spot. Catching a fish takes 10 seconds, every time. You can sell fish.

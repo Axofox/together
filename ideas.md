@@ -45,7 +45,7 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 - [ ] Nobody can do everything alone, players rely on others
 - [ ] Food gives stamina, or lets you walk faster for a while
 - [ ] Farmers have more plots for food than other players. At most two farmers for now
-- [ ] Farm houses need a design
+- [ ] Farm houses need a design. The first one stands: Cluck & Cog, the mechanical hen (2026-12-22)
   - Proposal: everyone keeps a small garden with 3 beds. A farmer has 18 beds and a barn for 60 pieces of food. Nobody owns a garden in the live game yet, so nobody would lose beds
   - Proposal: two different farms, a vegetable farm and an orchard, so the two farmers don't sell the same things. Each needs its own farm house, barn and field in the locked building style
   - Proposal: becoming a farmer takes a level 2 home and 150 coins, first come, first served

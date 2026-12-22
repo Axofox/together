@@ -15,7 +15,7 @@ Look at first: `references/ours-tavern.jpg`, `references/ours-shops-day.jpg`, `r
 - **Plants as accent:** grass and broad-leaf clumps at the foot of the walls, two to four ivy stems, a few violet flowers. Never in front of a door or counter.
 - **One steampunk machine** that has a real job.
 - **Checks:** 0 flicker, 0 floating (printed by the script), then look at all four sides.
-- **Triangles:** these two have 12,720 and 13,911, far above the 6,000 guideline in section 12 of STYLE.md. Proposal: up to 14,000 for a main shop. Homes (`tools/homes.py`): 5,000 for level 1 up to 18,000 for level 5; `k.light = True` gives timbers flat ends and saves a third. The tavern (`tools/tavern.py`) has 22,100: it carries a terrace, a lantern rope and the kettle. Not tested on a phone yet. The greenhouse (`tools/greenhouse.py`) has 25,200: the crops inside are the players' own garden models. Look: `references/ours-greenhouse.jpg`. The robot store (`tools/robotstore.py`) has 24,100, its three robots in the window included. Look: `references/ours-robotstore.jpg`. The fishing hut (`tools/fishhut.py`) is the heaviest with 35,000: deck, bridge, ropes and the open inside. Look: `references/ours-fishhut.jpg`.
+- **Triangles:** these two have 12,720 and 13,911, far above the 6,000 guideline in section 12 of STYLE.md. Proposal: up to 14,000 for a main shop. Homes (`tools/homes.py`): 5,000 for level 1 up to 18,000 for level 5; `k.light = True` gives timbers flat ends and saves a third. The tavern (`tools/tavern.py`) has 22,100: it carries a terrace, a lantern rope and the kettle. Not tested on a phone yet. The greenhouse (`tools/greenhouse.py`) has 25,200: the crops inside are the players' own garden models. Look: `references/ours-greenhouse.jpg`. The robot store (`tools/robotstore.py`) has 24,100, its three robots in the window included. Look: `references/ours-robotstore.jpg`. The fishing hut (`tools/fishhut.py`) is the heaviest with 35,000: deck, bridge, ropes and the open inside. Look: `references/ours-fishhut.jpg`. The farmer's house (`tools/farm.py`) has 27,700, about 130 feathers included. Look: `references/ours-farm.jpg`.
 
 ## Textures
 - **Method:** `tools/shop_textures.py` sculpts a real height mesh, then bakes colour, normal and occlusion/roughness/metal from it. Every map repeats. Grain, chips, gaps and edges come from the sculpt, so they always line up.
@@ -30,6 +30,7 @@ Look at first: `references/ours-tavern.jpg`, `references/ours-shops-day.jpg`, `r
 | `roof` | 2 m | thick hand-made tiles, 8 rows | roofs, awnings |
 | `plaster` | 2 m | warm cream, hairline cracks, flaked spots | walls |
 | `paint` | 2 m | teal over the wood sculpt, chipped along edges and grain | shutters, signs |
+| `straw` | 1 m | four layers of loose stalks, yellow, combed one way | the farm's nest, bales and hat |
 | `softcopper` | 1 m | the same plates, looked after: warm copper, a hint of green (Tina, 2026-12-22: rust milder) | copper on all homes |
 | `iron`, `copper`, `metal` | 1 m | rust flakes, green patina, hammered plates with rivets | straps and stovepipes, boilers, brass and steel |
 

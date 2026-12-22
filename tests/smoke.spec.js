@@ -399,6 +399,18 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   expect(errors).toEqual([]);
 });
 
+test('farm: walk there from the end of the stone path, the hen wakes up, the house blocks and its step is free', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('FARM '.length));
+  expect(r.arrived, text).toBeLessThan(1.7);
+  expect(r, 'she wakes up, her parts move, the farm is on the map').toMatchObject({ awake: true, moves: true, place: true });
+  expect(r.blocks).toEqual({ hen: true, door: true, board: true, eggs: true });
+  expect(r.free).toEqual({ step: true, front: true });
+  expect(r.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+  expect(r.home, 'no home in the yard').toBe('Too close to the farm');
+  expect(errors).toEqual([]);
+});
+
 test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people, the tavern buys the catch', async ({ page }) => {
   const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FISHHUT '.length));
@@ -544,7 +556,27 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   await page.evaluate(() => document.getElementById('chatShow').click());
   await expect(chat).toContainText('Anybody there?');
   await expect(page.locator('#sayIn')).toBeVisible();
-  await page.evaluate(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
+  const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect.poll(pictureHeight).toBe(700);        // the game has seen the full height
+  await page.evaluate(() => { document.documentElement.style.cssText = 'height:2000px;overflow:visible'; document.getElementById('sayIn').focus(); });
+  await page.setViewportSize({ width: 390, height: 368 });
+  await page.evaluate(() => scrollTo(0, 279));
+  await expect(page.locator('body')).toHaveClass(/typing/);
+  await page.waitForTimeout(500);
+  const typed = await page.evaluate(() => {
+    const box = (e) => { const r = document.querySelector(e).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
+    return { picture: box('body > canvas'), chat: box('#chat'), form: box('#sayForm'), onTop: !!document.elementFromPoint(195, (box('#sayForm')[0] + box('#sayForm')[1]) / 2).closest('#sayForm') };
+  });
+  expect(typed.picture, 'the island fills the free part').toEqual([0, 368]);
+  expect(typed.chat[0], 'the chat leaves room for the island').toBeGreaterThan(150);
+  expect(typed.form[1], 'the message field is above the keyboard').toBeLessThan(369);
+  expect(typed.onTop, 'nothing lies on the message field').toBe(true);
+  await page.evaluate(() => { document.documentElement.style.cssText = ''; document.getElementById('sayIn').blur(); });
+  await page.setViewportSize({ width: 390, height: 700 });
+  await expect.poll(pictureHeight).toBe(700);
+  await page.mouse.click(195, 250);   // a tap on the island closes it
   await expect(chat).toBeHidden();
   expect(errors).toEqual([]);
 });

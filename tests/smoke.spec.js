@@ -254,7 +254,7 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   const { text, errors } = await openGame(page, 'gardentest', 'GARDEN ', require('./fixtures-live-island.json'));
   const g = JSON.parse(text.slice('GARDEN '.length));
   expect(g.noPlot).toBe('Buy a garden plot at the greenhouse first');
-  expect(g.shop, 'you walk to the greenhouse and its counter opens').toEqual({ open: true, title: 'Sprout & Sprocket   ·   500 coins', rows: 11, blocks: true });
+  expect(g.shop, 'you walk to the greenhouse and its counter opens; this island has few trees, so it sells four tree seeds too').toEqual({ open: true, title: 'Sprout & Sprocket   ·   500 coins', rows: 15, blocks: true });
   expect(g.bought, 'plot 20, six carrot seeds 6, apple tree 20').toEqual({ coins: 454, shed: { plot: 1, carrot: 6, apple: 1 } });
   expect(g.spot, 'a good spot is found near you').toEqual({ why: null });
   expect(g.reach, 'nine beds and the crate can be reached').toBe(10);

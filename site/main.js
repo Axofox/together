@@ -4692,8 +4692,9 @@ async function gardenTest(test) {
     visitGreenhouse();
     for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
     log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, blocks: blocked(GREENHOUSE.x, GREENHOUSE.y, groundAt(GREENHOUSE.x, GREENHOUSE.y)) };
-    $('shopList').querySelectorAll('button')[0].click(); await wait(50);                          // the plot
-    $('shopList').querySelectorAll('button')[2].click(); await wait(50);                          // six carrot seeds
+    const press = (row, k) => [...$('shopList').children].find(li => li.querySelector('strong').textContent.startsWith(row)).querySelectorAll('button')[k].click();
+    press('Garden plot', 0); await wait(50);
+    press('Carrots', 1); await wait(50);                                                          // six seeds
     await WORLD.buySeeds('apple'); closeShop();
     log.bought = { coins: WORLD.me.coins, shed: { ...WORLD.me.shed } };
   } else for (const [crop, n] of Object.entries({ plot: 1, carrot: 6, burger: 2, beet: 1, cabbage: 1, tomato: 1, corn: 1, pumpkin: 1, strawberry: 1, apple: 1, grape: 1 })) await WORLD.buySeeds(crop, n);

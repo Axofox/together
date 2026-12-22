@@ -1,7 +1,7 @@
 import {lights,utilities,rocks,sets} from './inventory.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {villager as makeVillager} from './islanders.js'
 import {studioWorld,seasonColors,shapes} from './world.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
@@ -24,7 +24,7 @@ orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
 const {library,catalog,treeNames,land,height,water,depot,props,mat,template,instances,position,treeMat,painted}=await studioWorld(scene,renderer,L,get)
-const loader=new GLTFLoader(),villager=(await loader.loadAsync(window.studioAssets?.['assets/characters/villager_1.json']||'assets/characters/villager_1.json')).scene
+const villager=await makeVillager(1) // Pip
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
 const key='together.island.studio.2'

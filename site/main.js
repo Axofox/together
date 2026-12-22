@@ -1367,7 +1367,7 @@ const BLOB_MAT = new THREE.MeshBasicMaterial({ color: '#1e1b1a', transparent: tr
   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 class Walker {
   constructor(obj, x, y, speed = 3.2) {
-    Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, idleT: 0, lean: 0 });
+    Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, lean: 0 });
     this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
     this.baseY = Object.fromEntries(Object.entries(this.parts).map(([n, o]) => [n, o ? o.position.y : 0]));
     scene.add(obj);
@@ -2405,7 +2405,7 @@ function separate() {                // villagers gently push apart instead of w
     if (d > 0.7 || d < 1e-4) continue;
     const push = (0.7 - d) / 2, ux = dx / d, uy = dy / d;
     for (const [w, sgn] of [[a, -1], [b, 1]]) {
-      if (w.remote || w.stay) continue;
+      if (w.remote) continue;
       const nx = w.x + ux * push * sgn, ny = w.y + uy * push * sgn;
       if (!blocked(nx, ny, heightAt(w.x, w.y).h, w.x, w.y)) { w.x = nx; w.y = ny; }
     }
@@ -3155,12 +3155,6 @@ async function spawnPeople() {
   buildNav();
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
-  const [bx, by] = T ? localToIsland(T, -1.3, 3.15) : near(4, 3);   // bartender behind the counter (or two villagers chatting at the start)
-  const keeper = new Walker(await loadGLB('./assets/characters/villager_3.json'), bx, by, 0.8);
-  keeper.yaw = T ? T.rotation.y : 0; keeper.npc = true; keeper.home = [bx, by]; keeper.stay = true;
-  const [gx, gy] = T ? localToIsland(T, 2.5, -7) : near(-3, 5);
-  const guest = new Walker(await loadGLB('./assets/characters/villager_2.json'), gx, gy, 1.4);
-  guest.npc = true; guest.home = [gx, gy];
   for (const [tree, at] of WORLD.cut) if (Date.now() - at < RULES.regrowMs) cutTree(tree, false);
   // start on clear ground in front of the tavern door (new players), or at the island's start spot
   let [sx, sy] = T ? localToIsland(T, -1.2, -7) : near(0, 0);
@@ -3509,15 +3503,6 @@ function tick(dt) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));
     followCamera(dt);
-    for (const w of walkers) {
-      if (!w.npc) continue;
-      if (!w.stay && !w.target && (w.idleT -= dt) < 0) {   // villagers potter about the camp
-        const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6;
-        w.walkTo(w.home[0] + Math.cos(a) * r, w.home[1] + Math.sin(a) * r, false);
-        w.idleT = 2 + Math.random() * 5;
-      }
-      w.update(dt);
-    }
   }
   // shadows: a tight, sharp shadow box around what you look at when close, the whole island when far
   const dist = camera.position.distanceTo(controls.target);

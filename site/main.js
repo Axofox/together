@@ -9,7 +9,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
-import { studioWorld, street as STREET_KIT } from './world.js';
+import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
+import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
 import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
@@ -222,14 +223,10 @@ const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
-  LIVE.land = { ...LIVE.land };                                  // the painted dirt path makes room for the stone paths of the landing (only here, not in the Studio)
-  for (const [n, e] of Object.entries(LIVE.land)) {
-    const x = (n % 769) - 384 - L.start[0], y = Math.floor(n / 769) - 320 - L.start[1];
-    if (e[1] === 'Path' && x > -9 && x < 21 && y > -9 && y < 6) LIVE.land[n] = [e[0], ''];
-  }
-  STUDIO.land.restore(LIVE.land);
+  STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
+  STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
-  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot]);
+  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0 }]);
 }
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
 if (TERRAIN) {
@@ -311,14 +308,6 @@ const naturalAt = (x, y) => {
 // downhill side), a margin of flat yard around it, then the earth graded back to
 // the natural slope over a skirt. The building stands on a stone footing on the pad.
 const SITES = [];
-function siteToIsland(st, lx, ly) {
-  const c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
-  return [st.x + lx * c - ly * sn, st.y + lx * sn + ly * c];
-}
-function islandToSite(st, x, y) {
-  const c = Math.cos(st.yaw), sn = Math.sin(st.yaw), dx = x - st.x, dy = y - st.y;
-  return [dx * c + dy * sn, -dx * sn + dy * c];
-}
 function makeSite(name, x, y, yaw, fp, margin, raise, level = null) {
   const st = { name, x, y, yaw, fp, margin, raise, skirt: 6 };
   let sum = 0, n = 0;
@@ -759,9 +748,9 @@ function instance(geom, items, place, mat = SEE) {
   const mesh = new THREE.InstancedMesh(geom, mat, items.length);
   const tint = new THREE.Color();
   mesh.userData.slots = items.map((it, i) => {
-    const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3 } = place(it);
+    const { x, y, z = null, scale = [1, 1, 1], rotY = 0, shade = 1, foot = 0.3, lean = 0, up = 0 } = place(it);
     mesh.setColorAt(i, Array.isArray(shade) ? tint.setRGB(...shade) : tint.setScalar(shade));
-    return { x, y, z, scale, rotY, foot, hidden: false, item: it };
+    return { x, y, z, scale, rotY, foot, lean, up, hidden: false, item: it };
   });
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -773,12 +762,13 @@ function instance(geom, items, place, mat = SEE) {
 // (re)place every instance on the ground as it is now; hidden ones shrink to nothing
 function settle(mesh, only = null) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const Y = new THREE.Vector3(0, 1, 0);
+  const Y = new THREE.Vector3(0, 1, 0), LEAN = new THREE.Vector3(0, 0, 1), tilt = new THREE.Quaternion();
   mesh.userData.slots.forEach((sl, i) => {
     if (only && !only(sl)) return;
-    p.set(sl.x, sl.z ?? groundUnder(sl.x, sl.y, sl.foot * sl.scale[0]) - 0.06, -sl.y);
+    p.set(sl.x, sl.z ?? groundUnder(sl.x, sl.y, sl.foot * sl.scale[0]) - 0.06 + (sl.up || 0), -sl.y);
     sl.top = p.y;
     q.setFromAxisAngle(Y, sl.rotY);
+    if (sl.lean) q.multiply(tilt.setFromAxisAngle(LEAN, sl.lean));
     s.set(...(sl.hidden ? [1e-4, 1e-4, 1e-4] : sl.scale)).multiplyScalar(sl.grow ?? 1);
     mesh.setMatrixAt(i, m.compose(p, q, s));
   });
@@ -805,9 +795,9 @@ function buildNewTrees() {
   for (const [name, T] of Object.entries(NEW)) {
     const items = L.trees.filter(t => treeModel(t[2])[0] === name);
     if (!items.length) continue;
-    const mesh = instance(T.geometry, items, ([x, y, kind, , sc, rot]) => {
+    const mesh = instance(T.geometry, items, ([x, y, kind, , sc, rot, look]) => {
       const s = treeModel(kind)[1] * (sc ?? rr(0.92, 1.12)), warm = rr(-1, 1), light = rr(0.92, 1.08);      // a little yellower or bluer from tree to tree
-      return { x, y, scale: [s, s * rr(0.95, 1.06), s], rotY: rot != null ? rot * Math.PI / 180 : rr(0, 6.28), shade: [light * (1 + 0.10 * warm), light, light * (1 - 0.14 * warm)], foot: T.foot };
+      return { x, y, scale: [s, s * rr(0.95, 1.06), s], rotY: rot != null ? rot * Math.PI / 180 : rr(0, 6.28), shade: [light * (1 + 0.10 * warm), light, light * (1 - 0.14 * warm)].map((c, i) => c * (look?.tint[i] ?? 1)), foot: T.foot, lean: look?.lean, up: look?.up };
     }, T.materials);
     mesh.userData.stump = T.stump;
     mesh.userData.slots.forEach((sl, i) => treeById.set(sl.item[3], { mesh, i, sl }));
@@ -987,30 +977,8 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
-// The landing: a paved square where you arrive, and a path to every building. Tiles of 3 m, [east, north] of the start spot.
-const LANDING = {
-  // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
-  lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
-    ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
-  // wild bushes in loose groups: metres from the middle of the square, how many
-  bushes: [[-8.2, 5.6, 4], [3.4, 8.2, 3], [-7.6, -5.4, 3], [9.4, -5.0, 4], [4.2, -20.4, 3], [-4.6, -19.2, 2], [12.6, 5.2, 3], [21.6, 4.4, 2], [25.4, -3.6, 3], [-17.8, 5.2, 2]],
-  cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
-};
-for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
-for (const j of [2, 3]) LANDING.cells.push([-1, j]);                                                   // north to the tavern
-for (const i of [-2, -3]) LANDING.cells.push([i, 0]);                                                  // west to the greenhouse
-for (let j = -2; j >= -7; j--) LANDING.cells.push([0, j]);                                             // south past the workshop and the tool shop
-for (let i = 2; i <= 7; i++) LANDING.cells.push([i, 0]);                                               // east past the robot store to the old road
-// Every building's plot in its own metres (front at -y), its counter in line with an opening.
-const plot = (dx, dy, yaw, fp, margin = 1) => ({ x: CAMP.x + dx, y: CAMP.y + dy, yaw, fp, margin });
-const TAVERN = plot(-5.8, 16.7, 0, [-5.6, -6.2, 8.2, 2.6], 0);
-const GREENHOUSE = plot(-13.9, -2.45, Math.PI / 2, [-5.0, -3.3, 5.0, 2.4]);
-const WORKSHOP = plot(-5.6, -13.05, Math.PI / 2, [-4.2, -3.0, 4.2, 2.6]);
-const TOOLSHOP = plot(5.4, -10.98, -Math.PI / 2, [-3.6, -3.0, 4.0, 2.4]);
-const ROBOTS = plot(18, -5.5, Math.PI, [-3.9, -3.2, 6.0, 2.4]);
-const SHOPS = [TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS];
-// The paved ground as plots, so it is levelled and kept free like the ground under a building.
-const PAVED = VILLAGE ? [] : [[-1, -1, 1, 1], [-1, 2, -1, 3], [-3, 0, -2, 0], [0, -7, 0, -2], [2, 0, 7, 0]].map(([a, b, c, d]) => plot(0, 0, 0, [(a - 0.5) * TILE, (b - 0.5) * TILE, (c + 0.5) * TILE, (d + 0.5) * TILE], 0));
+// The landing and the plots of its buildings: site/plots.js, shared with the Island Studio.
+const { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, SHOPS, PAVED: PATHS } = landingPlots(CAMP), PAVED = VILLAGE ? [] : PATHS;
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1112,8 +1080,8 @@ if (WATER_PLAN) {
 }
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
-L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4]])   // [x, y, kind, id, Studio scale, Studio turn]           // keep each tree's id (its place in the layout)
-  .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > 12 && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]           // keep each tree's id (its place in the layout)
+  .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > TREE.clear && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
 buildTrees();
 buildRiverBits();
 buildRocks();
@@ -1235,10 +1203,11 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && [...SHOPS, ...PAVED, FARM, ...FIELDS].some(s => outside(...islandToSite(s, o.x, o.y), s.fp) < wide)) continue;   // it stands on a building's plot or on the paths of the landing
+    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
     if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
-    if (/^(Street|Path) light/.test(o.type)) streetLights.push(m);
+    let lit = false; m.traverse(n => { if (n.userData.bulb && !n.userData.blue) lit = true; });
+    if (lit) streetLights.push(m);
     if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate|Picket gate)/.test(o.type)) continue;   // low and small things don't block walking
     blocking++;
     if (STREET_KIT[o.type]) { for (const c of solidSpots(o)) addObstacle(...c, 'studio'); continue; }
@@ -1756,7 +1725,7 @@ async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
 // One level for the whole landing, then the stone paths. The buildings follow.
 async function buildLanding() {
   const level = terrainGroundAt(CAMP.x, CAMP.y), all = [...PAVED, ...SHOPS];
-  if (STUDIO) { for (const s of all) s.level = level; levelPlot({ x: CAMP.x + 3, y: CAMP.y }, 36); }
+  if (STUDIO) { for (const s of all) s.level = level; levelPlot(landingMiddle(CAMP), LEVEL_REACH.landing); }
   all.forEach(clearTreesFor);
   const paving = await layPaving({ cells: LANDING.cells, gates: LANDING.gates, at: CAMP, ground: terrainGroundAt, tools: { loader, renderer, prepare: () => {} } });
   scene.add(paving.obj);
@@ -1776,26 +1745,16 @@ async function buildLanding() {
   }));
   return paving;
 }
-// Nothing in a row and nothing clipped: every group is a handful of different sizes. The same for every player. You walk around them.
+// Where they stand: bushPlaces in site/plots.js. You walk around them.
 const bushes = [];
 function buildBushes() {
   if (!NEW) return;
-  let s = 90210;
-  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, all = [], tufts = [];
-  for (const [gx, gy, n] of LANDING.bushes) {
-    const turn = rand() * 6.283, first = Math.floor(rand() * 3);
-    for (let k = 0; k < n; k++) {                         // the first one big in the middle, the others smaller around it, close or a step away
-      const a = turn + k * 2.0 + rand() * 0.8, r = k ? 1.1 + rand() * 1.4 : 0, size = k ? 0.62 + rand() * 0.30 : 0.90 + rand() * 0.10;
-      all.push({ x: CAMP.x + gx + Math.cos(a) * r, y: CAMP.y + gy + Math.sin(a) * r, size, kind: 1 + (first + k) % 3, rot: rand() * 6.283, tone: rand() });
-    }
-  }
-  const plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  const stands = all.filter(b => PAVED.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.3 + 0.95 * b.size) && SHOPS.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.5)
-    && plots.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 1) && !blocked(b.x, b.y, groundAt(b.x, b.y)));
+  const { places, rand } = bushPlaces(CAMP, { SHOPS, PAVED }), tufts = [], plots = [...homes.values(), ...gardens.values()].map(h => h.st);
+  const stands = places.filter(b => plots.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 1) && !blocked(b.x, b.y, groundAt(b.x, b.y)));
   for (const kind of [1, 2, 3]) {
     const T = NEW['bush' + kind], items = stands.filter(b => b.kind === kind);
     if (!items.length) continue;
-    const mesh = instance(T.geometry, items, b => ({ x: b.x, y: b.y, scale: [b.size, b.size, b.size], rotY: b.rot, foot: 0.25, shade: [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone] }), T.materials);
+    const mesh = instance(T.geometry, items, b => ({ x: b.x, y: b.y, scale: [b.size, b.size, b.size], rotY: b.rot, foot: 0.25, shade: bushShade(b) }), T.materials);
     mesh.name = 'bushes'; bushes.push(mesh);
   }
   stands.forEach((b, i) => {
@@ -1814,41 +1773,38 @@ async function buildPigeons() {
   pigeons = await letPigeons({ scene, loader, spots, free, groundAt });
 }
 async function buildWoodShop() {
-  woodShop = await placeShop('workshop', WORKSHOP.x, WORKSHOP.y, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]], WORKSHOP.yaw);
+  woodShop = await placeShop('workshop', WORKSHOP.x, WORKSHOP.y, 'storehouse', WORKSHOP.solid, WORKSHOP.yaw);
   storeObj = woodShop.obj;
   setShopLight(moodName);
   coinModel = await loadCoin({ loader, renderer, prepare: () => {} }).catch(() => null);
 }
 async function buildToolShop() {
-  toolShop = await placeShop('toolshop', TOOLSHOP.x, TOOLSHOP.y, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]], TOOLSHOP.yaw);
+  toolShop = await placeShop('toolshop', TOOLSHOP.x, TOOLSHOP.y, 'workshop', TOOLSHOP.solid, TOOLSHOP.yaw);
   workshopObj = toolShop.obj;
 }
 // Kettle & Keg, the tavern, looks over the landing. Its plot is TAVERN, next to CAMP.
 async function buildTavern() {
-  tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', [
-    [-3.9, -2.1, 0.9, 2.1], [1.4, -1.6, 5.1, 1.5], [6.4, -0.5, 7.5, 0.6],                      // house, tap room, kettle
-    [4.15, -5.2, 5.4, -4.1], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.13, -2.72, 2.13, -2.72], [4.57, -2.72, 4.57, -2.72],   // table, bench, kegs, stools
-    [1.4, -5.75, 1.4, -5.75], [6.15, -5.75, 6.15, -5.75]], TAVERN.yaw);                                   // lantern posts
+  tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', TAVERN.solid, TAVERN.yaw);
   barObj = tavern.obj;
 }
 // Sprout & Sprocket, the greenhouse: garden plots and seeds.
 async function buildGreenhouse() {
-  greenhouse = await placeShop('greenhouse', GREENHOUSE.x, GREENHOUSE.y, 'greenhouse', [
-    [-3.5, -1.4, 3.8, 1.6], [-4.35, -0.9, -4.3, 0.1], [-0.3, -2.3, 0.5, -2.3], [3.9, -2.2, 4.2, -2.1], [-3.3, -2.3, -2.7, -2.3]], GREENHOUSE.yaw);   // house, boiler, flower stand, sacks, pumpkins
+  greenhouse = await placeShop('greenhouse', GREENHOUSE.x, GREENHOUSE.y, 'greenhouse', GREENHOUSE.solid, GREENHOUSE.yaw);
 }
 
 // Bolt & Buddy, the robot store: Pip for your garden, Glim and Lug to walk with you.
 async function buildRobotStore() {
-  robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', [
-    [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]], ROBOTS.yaw);   // house, wing, boiler, crate, sign post
+  robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', ROBOTS.solid, ROBOTS.yaw);
 }
 
 // Cluck & Cog, the farmer's house: a mechanical hen on the meadow between the landing and the lake. The rules of the farm are further down (Farm).
 async function buildFarm() {
-  const plots = [FARM, ...FIELDS];
-  for (const st of plots) { const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p))); st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05; }
-  if (STUDIO) for (const st of plots) levelPlot(st, 16);
-  plots.forEach(clearTreesFor);
+  for (const st of [FARM, ...FIELDS]) {                    // one after the other, as in the Studio (level in site/scenery.js)
+    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
+    st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
+    if (STUDIO) levelPlot(st, LEVEL_REACH.farm);
+    clearTreesFor(st);
+  }
   farm = await placeShop(FARM.model, FARM.x, FARM.y, 'farm', FARM.solid, FARM.yaw);
 }
 // the two fields beside it: always there, so nobody builds on them, and planted once somebody farms
@@ -1881,7 +1837,7 @@ async function buildFishHut() {
   if (!RIVER) return;                                                     // the old island has no lake
   const level = RIVER.level(HUT.x, HUT.y);
   HUT_LANDING.level = level + DECK - 0.03;
-  levelPlot(HUT_LANDING, 26);
+  levelPlot(HUT_LANDING, LEVEL_REACH.hut);
   clearTreesFor(HUT_LANDING);
   const hut = await placeShop('fishhut', HUT.x, HUT.y, 'fishhut', [], HUT.yaw);
   hut.obj.position.y = level;
@@ -2414,16 +2370,15 @@ function regrowTrees() {                 // trees cut before planting came: they
   for (const id of [...stumps.keys()]) if (treeState(WORLD.cut.get(id)) === 'tree') showTree(id);
 }
 const treePlots = new Set();             // plots whose trees made room
-const onPlot = (st, x, y) => { const [lx, ly] = islandToSite(st, x, y); return lx > st.fp[0] - st.margin - 1 && lx < st.fp[2] + st.margin + 1 && ly > st.fp[1] - st.margin - 1 && ly < st.fp[3] + st.margin + 1; };
 function treesBack(st) {                 // the building is gone: its trees stand again, as everyone who opens the island now sees them
   treePlots.delete(st);
   for (const [id, t] of treeById) {
-    if (!t.cleared || [...treePlots].some(p => onPlot(p, t.sl.x, t.sl.y))) continue;
+    if (!t.cleared || [...treePlots].some(p => clearsTree(p, t.sl.x, t.sl.y))) continue;
     t.cleared = false; addObstacle(t.sl.x, t.sl.y, 0.8, 'tree:' + id);
     showTree(id, false);
   }
   for (const m of bushes) for (const sl of m.userData.slots) {
-    if (!sl.hidden || [...treePlots].some(p => onPlot(p, sl.x, sl.y))) continue;
+    if (!sl.hidden || [...treePlots].some(p => clearsTree(p, sl.x, sl.y))) continue;
     sl.hidden = false; addObstacle(sl.x, sl.y, 0.6 * sl.item.size, sl.item.tag); settle(m, q => q === sl);
   }
   WORLD.countForest();
@@ -2431,12 +2386,12 @@ function treesBack(st) {                 // the building is gone: its trees stan
 function clearTreesFor(st) {             // building sites: trees on them are cleared (rules: trees don't block building)
   treePlots.add(st);
   for (const [id, t] of treeById) {
-    if (!onPlot(st, t.sl.x, t.sl.y)) continue;
+    if (!clearsTree(st, t.sl.x, t.sl.y)) continue;
     t.sl.hidden = true; t.cleared = true; dropStump(id);
     removeObstacles(o => o[3] === 'tree:' + id);
   }
   if (player) WORLD.countForest();
-  for (const m of bushes) for (const sl of m.userData.slots) if (!sl.hidden && onPlot(st, sl.x, sl.y)) { sl.hidden = true; removeObstacles(o => o[3] === sl.item.tag); }
+  for (const m of bushes) for (const sl of m.userData.slots) if (!sl.hidden && clearsTree(st, sl.x, sl.y)) { sl.hidden = true; removeObstacles(o => o[3] === sl.item.tag); }
   treeMeshes.concat(bushes).forEach(m => settle(m));
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
@@ -2891,11 +2846,6 @@ function staminaTick() {
 const homes = new Map();                 // building id -> { b, st, model, frame, shown }
 const myHome = () => [...homes.values()].find(h => h.b.owner === WORLD.id);
 const homeTools = { loader, renderer, light: false, prepare: (m) => addSeeThrough(m, 'shop-see-through') };
-const plotGrid = (fp = PLOT) => {
-  const out = [];
-  for (let i = 0; i <= 5; i++) for (let j = 0; j <= 4; j++) out.push([fp[0] + (fp[2] - fp[0]) * i / 5, fp[1] + (fp[3] - fp[1]) * j / 4]);
-  return out;
-};
 // room between two plots: less than 3 m and their level ground would run into each other
 const tooClose = (a, b) => [[a, b], [b, a]].some(([p, q]) => plotGrid(p.fp).some(c => outside(...islandToSite(q, ...siteToIsland(p, ...c)), q.fp) < 3));
 function siteProblem(x, y, yaw, fp = PLOT) {
@@ -3008,7 +2958,7 @@ async function confirmPlacing() {
 // a home appears: level its plot, clear the trees, then show the house
 async function raiseHome(b) {
   if (homes.has(b.id) || b.kind !== 'home') return;
-  const st = { x: b.x, y: b.y, yaw: b.yaw, fp: PLOT, margin: 0.5 };
+  const st = homePlot(b);
   if (naturalAt(b.x, b.y).h < 0.2) return;                                // saved on an older island: it would stand in the sea
   const hs = plotGrid().map(p => naturalAt(...siteToIsland(st, ...p)).h);
   st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
@@ -3018,17 +2968,10 @@ async function raiseHome(b) {
   clearTreesFor(st);
   await showHome(h);
 }
-function levelPlot(st, reach = 14) {      // flat a step beyond the plot, then graded back to the natural slope
+function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
   for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS]) if (s.level != null) plots.push(s);
-  STUDIO.land.level(cx, cy, reach, (x, y, ground) => {
-    let out = ground;
-    for (const s of plots) {
-      const t = smooth01(1 - (outside(...islandToSite(s, x, y), s.fp) - 1.5) / 4);
-      if (t > 0) out += (s.level - out) * t;
-    }
-    return out;
-  });
+  STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
 }
@@ -5424,6 +5367,7 @@ async function studioTest() {
   const x0 = player.x, y0 = player.y;
   player.walkTo(x0, y0 - 8);
   await run(4);
+  console.log('MIRROR ' + JSON.stringify(snapshot(CAMP, terrainGroundAt, scene.getObjectByName('studio objects').children.map(m => [m.position.x, -m.position.z]), [...treeById.values()].filter(t => !t.cleared).map(t => [t.sl.x, t.sl.y]), bushes.flatMap(m => m.userData.slots).filter(sl => !sl.hidden).map(sl => [sl.x, sl.y]))));
   console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), tavernBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
 }
 

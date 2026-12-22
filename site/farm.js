@@ -14,7 +14,7 @@ export const FARM = {
 };
 
 // The farmers' fields, nine beds each (model and beds: site/garden.js): the first before the house, the second behind it. The gates look to the house.
-export const FIELDS = [[-104, -17.5, Math.PI], [-108, 10.5, 0]].map(([x, y, yaw], i) => ({ id: i + 1, x, y, yaw, fp: GARDEN, margin: 1.6 }));
+export const FIELDS = [[-104, -17.5, Math.PI], [-108, 10.5, 0]].map(([x, y, yaw], i) => ({ id: i + 1, x, y, yaw, fp: GARDEN, margin: 1.6, name: 'A farmer\'s field' }));
 
 // ---------------------------------------------------------------- the yard: hens that walk around, and nests in the grass (models: tools/chicken.py)
 // The nests stand in a ring around the house, in the order you walk it. The first six belong to the first farmer, the others to the second.

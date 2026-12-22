@@ -15,6 +15,8 @@ import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
+import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
+import { createFishing, pickFish, FISH } from './fishing.js';
 import { createAir } from './air.js';
 import { loadTrees, treeModel, treeWood, fallingLeaves } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
@@ -254,6 +256,7 @@ function meshHeight(x, y) {
 }
 let ROADS = null;                        // road kit tiles: surface height and roadside rocks (site/roads.js)
 let WATER = null;                          // water kit: rivers and lakes, their ground, surface and fish (site/water.js)
+let fishHut = null, hutLevel = 0;          // the fishing hut and the water it stands in: its planks are ground (site/fishhut.js)
 let LAKES = [];                            // flat lake beds: {cells: Set, level} (the terrain is levelled under each lake)
 seed = (L.seed * 9301 + 49297) % 233280 || 1;
 document.getElementById('seed').textContent = `island preview · seed ${L.seed}`;
@@ -355,6 +358,8 @@ function lakeAt(n, x, y) {                 // lakes are flat: the ground is leve
   return out;
 }
 const heightAt = (x, y) => {
+  const planks = hutFloor(x, y);
+  if (planks != null) return { ...naturalAt(x, y), h: planks };
   const n = LAKES.length ? lakeAt(naturalAt(x, y), x, y) : naturalAt(x, y);
   if (!SITES.length) return n;
   const p = padAt(x, y, n.h);
@@ -389,7 +394,13 @@ function addTri(a, b, c, col = null) {
 }
 // ground height: the terrain, or the road surface where a road tile lies on it (feet stand on the road)
 let stonesAt = null;                      // (x, y) -> height of the paving above the ground (site/paving.js)
+function hutFloor(x, y) {
+  const f = fishHut && floorAt(...islandToSite(HUT, x, y));
+  return f == null ? null : hutLevel + f;
+}
 function groundAt(x, y) {
+  const planks = hutFloor(x, y);
+  if (planks != null) return planks;
   if (WATER && WATER.covers(x, y)) { const w = WATER.groundAt(x, y); if (w > -Infinity) return w; }   // a water tile brings its own ground (banks, bed)
   const g = terrainGroundAt(x, y) + (stonesAt ? stonesAt(x, y) : 0);
   return ROADS ? Math.max(g, ROADS.at(x, y)) : g;
@@ -1083,10 +1094,11 @@ function demoWater() {                     // ?demo=water: a small wiggly lake w
 const bounds = buildTerrain();
 const sea = buildSea();
 const RIVER = STUDIO?.land.river;
+const lakeDepth = RIVER && ((x, y) => (nearHut(...islandToSite(HUT, x, y), 0.4) ? 0 : RIVER.depth(x, y)));       // no lily pads, glints or jumping fish under the fishing hut
 const WATER_LIFE = waterLife({
   scene, kit: WATER_KIT, sun, keepOff: STUDIO ? LIVE.objects.map(o => ({ x: o.x, y: o.y, r: 1.2 * (o.scale || 1) })) : [],
-  lake: RIVER && { x: -74, y: 4, r: 26, level: RIVER.level, depth: RIVER.depth },
-  surfaces: [...(RIVER ? [{ level: RIVER.level, depth: RIVER.depth }] : []),
+  lake: RIVER && { x: -74, y: 4, r: 26, level: RIVER.level, depth: lakeDepth },
+  surfaces: [...(RIVER ? [{ level: RIVER.level, depth: lakeDepth }] : []),
     { level: () => sea.position.y, depth: (x, y) => sea.position.y - (TERRAIN ? meshHeight(x, y) : landHeight(x, y).h) }],
 });
 WATER_LIFE.resize(renderer);
@@ -1257,6 +1269,11 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 function blocked(x, y, fromH, fx = x, fy = y) {
   const h = heightAt(x, y);
+  if (fishHut) {
+    const at = islandToSite(HUT, x, y);
+    if (floorAt(...at) != null) return inTheWay(...at) || Math.abs(h.h - fromH) > 0.9;
+    if (atRope(...at)) return true;
+  }
   if (STUDIO && STUDIO.land.river.depth(x,y) > .16) return true;
   if (h.h < (TERRAIN ? SEA_WALK : 0.55)) return true;          // sea (on the Blender island: only where the water covers the sand)
   if (h.h - fromH > 0.9) return true;                           // too steep
@@ -1790,6 +1807,26 @@ async function buildRobotStore() {
     [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]], ROBOTS.yaw);   // house, wing, boiler, crate, sign post
 }
 
+// Gill & Gear, the fishing hut in the lake: a mechanical fish on a deck, a bridge to the southern shore, two fishing spots.
+let hutLake = null;
+async function buildFishHut() {
+  if (!RIVER) return;                                                     // the old island has no lake
+  const level = RIVER.level(HUT.x, HUT.y);
+  HUT_LANDING.level = level + DECK - 0.03;
+  levelPlot(HUT_LANDING, 26);
+  clearTreesFor(HUT_LANDING);
+  const hut = await placeShop('fishhut', HUT.x, HUT.y, 'fishhut', [], HUT.yaw);
+  hut.obj.position.y = level;
+  const planks = walkingFloor(); hut.obj.add(planks); floors.push(planks); hut.obj.updateMatrixWorld(true);
+  hut.rods = ['rod_a', 'rod_b'].map(n => hut.obj.getObjectByName(n));
+  SPOTS.forEach((s, i) => {
+    const stand = siteToIsland(HUT, ...s.stand), bob = siteToIsland(HUT, ...s.bob);
+    fishingSpots[i] = { stand, bob, level, a: Math.atan2(bob[1] - stand[1], bob[0] - stand[0]) };
+  });
+  hutLake = hutWater({ lake: RIVER, scene, level, toIsland: (x, y) => siteToIsland(HUT, x, y) });
+  hutLevel = level; fishHut = hut;
+}
+
 // The head of the nearest person in front of a building (you or a friend), up to 16 m away: the robot store's eyes follow it.
 const headAt = new THREE.Vector3();
 function whoStandsAt(site) {
@@ -1895,6 +1932,9 @@ async function buildCamp() {
     }), buildRobotStore().catch(error => {
       console.error('Robot store could not load', error);
       toast('Robot store unavailable. Reload to try again.');
+    }), buildFishHut().catch(error => {
+      console.error('Fishing hut could not load', error);
+      toast('Fishing hut unavailable. Reload to try again.');
     })]);
     return;
   }
@@ -2103,6 +2143,7 @@ function showHelp() {
     `The robot store sells ${PIP} and two robots that walk with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(' and ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
+    `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag.`,
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -2261,7 +2302,7 @@ function goChop(sl) {
 // Not for flowers (Tina, 2026-12-22): you give them with a tap on your friend.
 function nextAction() {
   if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${payOf(WORLD.me)}`, run: visitStore };
-  if (placing || task || shopping || delivering || fishing || drop || !player || (player.acting && !player.acting.loop)) return null;
+  if (placing || task || shopping || delivering || fishing.of(player) || drop || !player || (player.acting && !player.acting.loop)) return null;
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
@@ -2269,6 +2310,7 @@ function nextAction() {
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
+  if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
   if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Buy a drink', coins: RULES.drink }), run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
@@ -2282,7 +2324,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, fishHut?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2314,6 +2356,12 @@ function onTapThing(ray, groundHit) {
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
   if (o.userData.what === 'garden') { tapGarden(o.userData.garden, h.point); return true; }
   if (o === lanternTree?.tree) { toast('The lantern tree · Older than the island’s first cottage. Nobody chops this one.'); return true; }
+  if (o === fishHut?.obj) {                                 // the planks are for walking: only the fish and its fishing spots start fishing
+    const [lx, ly] = islandToSite(HUT, h.point.x, -h.point.z), i = SPOTS.findIndex(s => Math.hypot(s.stand[0] - lx, s.stand[1] - ly) < 1.3 || (Math.sign(lx) === Math.sign(s.stand[0]) && Math.abs(lx) > 5));
+    if (i < 0 && !(h.point.y > hutLevel + DECK + 0.25 && Math.abs(lx) < 2.7 && ly > -3.7)) return false;
+    goFishing(i < 0 ? undefined : i);
+    return true;
+  }
   if (o === storeObj) {
     if (!WORLD.me.carrying) toast(`Wood workshop · Coins for a log: ${LOG_PRICES}.${logsOf(WORLD.me) > 1 ? ' Double with Lug.' : ''}`, 5000);
     else visitStore();
@@ -2355,7 +2403,7 @@ async function doTask(tk) {
     player.yaw = Math.atan2(workshopObj.position.x - player.x, workshopObj.position.z + player.y);
     return openShop();
   }
-  if (tk.kind === 'fishing') return startFishing(fishingSpots[0]);
+  if (tk.kind === 'fishing') return startFishing(tk.spot ?? 0);
   if (tk.kind === 'pick') {
     act(player, 'bow', 0.9, () => {
       if (!pickFlower(tk.mesh, tk.i)) return toast('Someone picked it first.');
@@ -2463,6 +2511,7 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
   if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
+  if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
@@ -2566,7 +2615,7 @@ async function raiseHome(b) {
 }
 function levelPlot(st, reach = 14) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, (x, y, ground) => {
     let out = ground;
     for (const s of plots) {
@@ -2932,9 +2981,9 @@ function hookNetwork() {
     if (p.act === 'say' && p.text) { say(w, String(p.text)); chatLine(w.name || 'friend', String(p.text)); }
     if (p.act === 'watch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', true);
     if (p.act === 'unwatch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', false);
-    if (p.act === 'fish') setRod(w, true);
-    if (p.act === 'stopfish') setRod(w, false);
-    if (p.act === 'catch') { setRod(w, false); act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
+    if (p.act === 'fish') showFishing(w, p.spot, p);
+    if (p.act === 'stopfish') fishing.stop(w);
+    if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
     if (p.act === 'give') {
       act(w, 'bow', 1.0); setBouquet(w, 0);
@@ -3291,7 +3340,7 @@ function openBag() {
   }
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
   const fish=fishLog.bag || [];
-  if(!fish.length)slot('fish','Fish',0,'Try the fishing platform');
+  if(!fish.length)slot('fish','Fish',0,'Try the fishing hut on the lake');
   fish.forEach((f,i)=>slot('fish',f.name,f.size+' cm','',()=>{
     fishLog.bag.splice(i, 1);
     try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
@@ -3444,6 +3493,7 @@ function buildPlaces() {
     if (barObj) addPlace('Tavern', ...barObj.userData.spot, { stone: false });
     if (greenhouse) addPlace('Greenhouse', ...greenhouse.obj.userData.spot, { stone: false });
     if (robotStore) addPlace('Robot store', ...robotStore.obj.userData.spot, { stone: false });
+    if (fishHut) addPlace('Fishing hut', ...fishHut.obj.userData.spot, { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
@@ -3454,7 +3504,7 @@ function buildPlaces() {
   if (storeObj) addPlace('Wood workshop', ...storeObj.userData.spot, { stone: false });
   if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
   for (const b of bridges) addPlace('Bridge', ...freeSpot(b.x + Math.cos(b.rot * Math.PI / 180) * 7.5, b.y + Math.sin(b.rot * Math.PI / 180) * 7.5));
-  for (const f of fishingSpots) addPlace('Fishing spot', f.sp.x - Math.cos(f.a) * 2.5, f.sp.y - Math.sin(f.a) * 2.5);
+  for (const f of fishingSpots) addPlace('Fishing spot', f.stand[0] - Math.cos(f.a) * 5.7, f.stand[1] - Math.sin(f.a) * 5.7);
   for (const sp of L.spots || []) {
     if (sp.kind === 'lookout rock') addPlace('Lookout rock', sp.x + 6, sp.y);
     if (sp.kind === 'cave') {
@@ -3586,110 +3636,57 @@ function teleport(x, y, name) {
   }, 320);
 }
 
-// ---------------------------------------------------------------- fishing: cast, wait for a bite, reel in a fish
-const FISH = [
-  { name: 'perch', col: '#9aa64a', min: 14, max: 30, w: 30 },
-  { name: 'trout', col: '#c9a27a', min: 22, max: 45, w: 28 },
-  { name: 'carp', col: '#c98a3a', min: 30, max: 70, w: 20 },
-  { name: 'pike', col: '#6f8a52', min: 45, max: 95, w: 12 },
-  { name: 'old boot', col: '#5a4636', min: 0, max: 0, w: 7 },
-  { name: 'golden fish', col: '#f2c14e', min: 10, max: 18, w: 3 },
-];
-function fishGeom(col) {
-  return mergeGeometries([
-    paint(at(new THREE.IcosahedronGeometry(0.16, 0).scale(1, 0.8, 2.1), 0, 0, 0), col, 0.06),
-    paint(at(new THREE.ConeGeometry(0.13, 0.22, 4).rotateX(-Math.PI / 2), 0, 0, -0.38), col, 0.06)]);
-}
-const ROD = mergeGeometries([paint(at(new THREE.CylinderGeometry(0.025, 0.04, 2.4, 5), 0, 1.0, 0), C.wood_dark, 0.04)]);
-let fishing = null;
+// ---------------------------------------------------------------- fishing (site/fishing.js): ten seconds from the cast to the fish
+const fishing = createFishing({ scene, kit: WATER_KIT, ring: WATER_LIFE.ring, headOf, say });
 const fishLog = (() => { try { return JSON.parse(localStorage.getItem('together.fish')) || { n: 0, best: null }; } catch { return { n: 0, best: null }; } })();
-function setRod(w, on) {
-  if (on && !w.rod) { w.rod = new THREE.Mesh(ROD, MAT); (w.parts.arm_R || w.obj).add(w.rod); w.rod.position.set(0, -0.5, 0.1); w.rod.rotation.x = 1.75; }
-  if (w.rod) w.rod.visible = on;
+const atSpot = (i) => [player, ...peers.values()].find(w => w && w.fishSpot === i && fishing.of(w));     // who fishes there
+function goFishing(want) {                 // to the spot you tapped, or the free one that is nearer
+  if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
+  if (fishing.of(player)) return;
+  const far = (i) => Math.hypot(fishingSpots[i].stand[0] - player.x, fishingSpots[i].stand[1] - player.y);
+  const free = fishingSpots.map((_, i) => i).filter(i => !atSpot(i)).sort((a, b) => (b === want) - (a === want) || far(a) - far(b));
+  if (!free.length) return toast('Both fishing spots are taken. One is free again in a few seconds.');
+  task = { kind: 'fishing', spot: free[0], at: fishingSpots[free[0]].stand, near: 0.8 };
+  player.walkTo(...task.at);
 }
-function startFishing(f) {
+// The same show for you and for friends. What a friend sends is checked: a wrong number must not break your game.
+function showFishing(w, spot, { fish, size }, done) {
+  const f = fishingSpots[spot];
+  if (!f || !FISH[fish] || !(size > 0 && size < 200)) return;
+  w.fishSpot = spot;
+  fishing.start(w, { bob: f.bob, stand: f.stand, level: f.level ?? groundAt(...f.bob) + 0.1, fish, size: Math.round(size), done });
+}
+function startFishing(i) {
+  const f = fishingSpots[i];
   if (!f) return;
   if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
-  stopFishing();
+  if (Math.hypot(player.x - f.stand[0], player.y - f.stand[1]) > 0.9) return toast('Walk up to the fishing spot.');
+  if (atSpot(i)) return toast('Someone was quicker. Try the other fishing spot.');
   player.yaw = Math.atan2(Math.cos(f.a), -Math.sin(f.a));
-  setRod(player, true);
-  const bob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: '#e0503c', roughness: 0.6 }));
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: '#eee8dd' }));
-  scene.add(bob, line);
-  const wy = groundAt(...f.bob) + 0.12;
-  fishing = { f, bob, line, t: 0, cast: 0.7, bite: 4 + Math.random() * 6, wy, from: player.obj.position.clone(), x: player.x, y: player.y };
-  WORLD.sendAct('fish');
-  toast('Fishing… wait for a bite.');
+  const c = pickFish();
+  WORLD.sendAct('fish', { spot: i, ...c });
+  showFishing(player, i, c, () => caughtFish(c));
+  refreshHud();
 }
-function stopFishing(keepRod = false) {
-  if (!fishing) return;
-  scene.remove(fishing.bob, fishing.line);
-  if (fishing.fish) scene.remove(fishing.fish);
-  fishing = null;
-  if (!keepRod) setRod(player, false);
+function stopFishing() {
+  if (!fishing.of(player)) return;
+  fishing.stop(player); WORLD.sendAct('stopfish');
 }
-function fishingUpdate(dt) {
-  if (!fishing) return;
-  const F = fishing;
-  if (Math.hypot(player.x - F.x, player.y - F.y) > 0.6) { stopFishing(); WORLD.sendAct('stopfish'); return; }   // walked away
-  F.t += dt;
-  const arm = player.parts.arm_R;
-  const tip = new THREE.Vector3(0, 2.2, 0); player.rod.localToWorld(tip.set(0, 2.2, 0));
-  const water = new THREE.Vector3(F.f.bob[0], F.wy, -F.f.bob[1]);
-  if (F.t < F.cast) {                                       // the cast: the float flies out in an arc
-    const k = F.t / F.cast;
-    if (arm) arm.rotation.x = -2.6 + k * 1.6;
-    F.bob.position.lerpVectors(tip, water, k); F.bob.position.y += Math.sin(k * Math.PI) * 1.5;
-  } else if (!F.caught) {
-    if (arm) arm.rotation.x = -1.0;
-    const biting = F.t > F.bite;
-    F.bob.position.copy(water);
-    F.bob.position.y += biting ? -0.12 + Math.sin(F.t * 22) * 0.06 : Math.sin(F.t * 2.4) * 0.025;
-    if (biting && !F.told) { F.told = true; say(player, 'A bite!'); }
-    if (F.t > F.bite + 0.9) {                               // reel it in
-      let r = Math.random() * FISH.reduce((a, b) => a + b.w, 0), kind = FISH[0];
-      for (const fk of FISH) { if ((r -= fk.w) < 0) { kind = fk; break; } }
-      const size = kind.max ? Math.round(kind.min + Math.random() * (kind.max - kind.min)) : 0;
-      F.caught = { kind, size, t: 0 };
-      F.fish = new THREE.Mesh(kind.name === 'old boot' ? new THREE.BoxGeometry(0.22, 0.3, 0.42) : fishGeom(kind.col), kind.name === 'old boot' ? new THREE.MeshStandardMaterial({ color: kind.col }) : MAT);
-      F.fish.scale.setScalar(kind.max ? 0.7 + size / 80 : 1);
-      scene.add(F.fish);
-    }
-  } else {                                                  // the catch jumps out of the water into your hands
-    const C2 = F.caught; C2.t += dt;
-    const k = Math.min(1, C2.t / 0.8);
-    if (arm) arm.rotation.x = -1.0 - k * 1.4;
-    const hand = headOf(player).add(new THREE.Vector3(0, 0.6, 0));
-    F.fish.position.lerpVectors(water, hand, k); F.fish.position.y += Math.sin(k * Math.PI) * 1.6;
-    F.fish.rotation.set(Math.sin(C2.t * 18) * 0.6, C2.t * 3, Math.PI / 2 * k);
-    F.bob.position.copy(F.fish.position);
-    if (C2.t > 2.2) {
-      const { kind, size } = C2;
-      stopFishing();
-      act(player, 'cheer', 1.2);
-      const what = kind.max ? `a ${size} cm ${kind.name}` : 'an old boot';
-      say(player, kind.max ? `${size} cm ${kind.name}!` : 'An old boot…');
-      WORLD.sendAct('catch', { text: kind.max ? `${size} cm ${kind.name}!` : 'An old boot…' });
-      if (kind.max) {
-        fishLog.n++;
-        fishLog.bag = [...(fishLog.bag || []), { name: kind.name, size }].slice(-12);   // kept in your bag (the 12 latest)
-        const best = !fishLog.best || size > fishLog.best.size;
-        if (best) fishLog.best = { size, name: kind.name };
-        try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
-        toast(`You caught ${what}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} Fish caught: ${fishLog.n}. Tap the platform to fish again.`);
-      } else toast('Just an old boot. Tap the platform to try again.');
-      return;
-    }
-  }
-  const pts = F.line.geometry.attributes.position;
-  pts.setXYZ(0, tip.x, tip.y, tip.z); pts.setXYZ(1, F.bob.position.x, F.bob.position.y, F.bob.position.z); pts.needsUpdate = true;
-  F.line.geometry.computeBoundingSphere();
+function caughtFish({ fish, size }) {
+  const { name } = FISH[fish], text = `${size} cm ${name}!`, best = !fishLog.best || size > fishLog.best.size;
+  act(player, 'cheer', 1.6); say(player, text); fishHut?.kick();
+  WORLD.sendAct('catch', { text });
+  fishLog.n++;
+  fishLog.bag = [...(fishLog.bag || []), { name, size }].slice(-12);     // kept in your bag (the 12 latest)
+  if (best) fishLog.best = { size, name };
+  if (!/demo=fish/.test(location.search)) try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
+  toast(`You caught a ${size} cm ${name}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} Fish caught: ${fishLog.n}.`);
+  refreshHud();
 }
 
 function playTick(dt) {
   pointersUpdate(dt);
   smokeUpdate(dt);
-  fishingUpdate(dt);
   if (caveSparkle && player) {                                     // crystals pulse when you're within 35 m
     const near = Math.hypot(caveSparkle.at[0] - player.x, caveSparkle.at[1] - player.y) < 35, t = performance.now() / 400;
     caveSparkle.forEach((c, k) => { c.rotation.y += dt * 0.8; const sc = near ? 1 + 0.25 * Math.sin(t + k) : 1; c.scale.set(sc, sc * 2, sc); });
@@ -4080,7 +4077,7 @@ function makeAir() {
   const water = [];
   for (let x = -380; x <= 380; x += 5) for (let y = -316; y <= 316; y += 5) {
     const river = STUDIO ? STUDIO.land.river.depth(x, y) : WATER ? WATER.depthAt(x, y) : 0;
-    if (river > 0.15) { water.push([x, y, groundAt(x, y) + river, true]); continue; }
+    if (river > 0.15) { water.push([x, y, terrainGroundAt(x, y) + river, true]); continue; }
     const h = terrainGroundAt(x, y);
     if (h < -0.5 && h > -2.5) water.push([x, y, SEA_Y]);                     // shallow sea along the beach
   }
@@ -4095,7 +4092,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); fishHut?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
@@ -4104,6 +4101,13 @@ function tick(dt) {
     player.update(dt, keySteer(dt));
     buddies.update(dt, player);
     followCamera(dt);
+  }
+  if (fishing.of(player) && Math.hypot(player.x - fishing.of(player).at[0], player.y - fishing.of(player).at[1]) > 1) stopFishing();     // you walked off, tell the friends too
+  fishing.update(dt);                                       // after everyone has moved: it holds their arms
+  if (fishHut) {
+    const busy = [0, 1].map(i => { const w = atSpot(i); return w ? fishing.of(w).t / RULES.fishing.seconds : 0; });
+    fishHut.rods.forEach((rod, i) => { rod.visible = !busy[i]; });
+    hutLake.update(dt, busy, lampLevel(), fishHut.speed);
   }
   // shadows: a tight, sharp shadow box around what you look at when close, the whole island when far
   const dist = camera.position.distanceTo(controls.target);
@@ -4134,6 +4138,7 @@ spawnPeople().finally(endLoading).then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
+  if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
@@ -4330,25 +4335,6 @@ spawnPeople().finally(endLoading).then(async () => {
     const T = tavernB.obj, c = new THREE.Vector3(3.75, 8, -1.4).applyMatrix4(T.matrixWorld);
     camMode = 'free'; controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(9, 3, 9)); controls.update();
     window.__shot1 = true;
-    return;
-  }
-  if (/demo=fish/.test(location.search)) {                 // test: teleport to the fishing spot, walk onto the platform, fish
-    const pl = PLACES.find(q => q.name === 'Fishing spot');
-    teleport(pl.x, pl.y, pl.name); await new Promise(r => setTimeout(r, 500));
-    task = { kind: 'fishing', at: fishingSpots[0].stand, near: 1.6 }; player.walkTo(...task.at);
-    for (let t = 0; t < 40 && !fishing; t++) await run(0.5);
-    await run(fishing ? fishing.bite - fishing.t + 0.4 : 0);
-    const f = fishingSpots[0], mid = [(player.x + f.bob[0]) / 2, (player.y + f.bob[1]) / 2];
-    camMode = 'free';
-    const a = f.a + 1.4;
-    controls.target.set(mid[0], groundAt(...mid) + 1, -mid[1]);
-    camera.position.set(mid[0] + Math.cos(a) * 7, groundAt(...mid) + 4, -(mid[1] + Math.sin(a) * 7));
-    controls.update();
-    console.log('FISH places ' + PLACES.map(q => q.name + (q.hidden ? '(hidden)' : '')).join(', ') + ' | fishing ' + !!fishing + ' bite ' + !!fishing?.told + ' smokers ' + smokers.length);
-    window.__shot1 = true;
-    await new Promise(r => setTimeout(r, 4000));
-    await run(3);
-    console.log('FISH caught: ' + JSON.stringify(fishLog));
     return;
   }
   if (/demo=flowers/.test(location.search)) {              // test: pick three flowers, look at the patches
@@ -4682,6 +4668,46 @@ async function robotTest(test) {
   const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));
+}
+// ?demo=fish: on the shore in front of the fishing hut, nothing is saved. ?demo=fishtest: walk in, fish at both spots; logs what happened.
+async function fishTest(test) {
+  const log = {}, at = (x, y) => siteToIsland(HUT, x, y), solid = (x, y) => { const p = at(x, y); return blocked(...p, groundAt(...p)); };
+  const put = (x, y) => { const p = at(x, y); Object.assign(player, { x: p[0], y: p[1], yS: null, target: null, path: [] }); player.place(); };
+  put(0.3, -21); player.yaw = Math.PI; playerView();
+  window.__fish = { HUT, SPOTS, player, fishing, fishHut, WORLD, FISH, setMood, run, tick, put, goFishing, showFishing, addPeer, peers, seeThroughUpdate, controls, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.9); },
+    look: (turn, up, far, high = 1.5, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = at(x, y), h = hutLevel + high; controls.minDistance = 0.5; controls.target.set(gx, h, -gy); camera.position.set(gx + Math.sin(turn) * far, h + up, -gy + Math.cos(turn) * far); controls.update(); } };
+  if (!test) return toast('Try it out: tap the big fish or walk over the bridge. Nothing is saved.', 9000);
+  log.solid = { fish: solid(0, 0), rope: solid(3.95, -1), beside: solid(1.4, -10), lake: solid(0, 8) };
+  log.free = { bridge: !solid(0, -10), deck: !solid(0, -4.6), left: !solid(...SPOTS[0].stand), right: !solid(...SPOTS[1].stand) };
+  let low = 9, wet = 0;
+  const cast = async (i) => {
+    goFishing(i);
+    for (let t = 0; t < 60 && !fishing.of(player); t++) {
+      await run(0.5);
+      const [lx, ly] = islandToSite(HUT, player.x, player.y);
+      if (ly > -15 && ly < 5) { low = Math.min(low, player.obj.position.y - hutLevel); wet += STUDIO.land.river.depth(player.x, player.y) > 0.16 && floorAt(lx, ly) == null; }
+    }
+    if (!fishing.of(player)) return null;
+    let t = fishing.of(player).t; const n = fishLog.n;
+    while (fishLog.n === n && t < 20) { tick(1 / 30); t += 1 / 30; }
+    await run(2);
+    return { spot: player.fishSpot, seconds: Math.round(t * 10) / 10, caught: fishLog.n - n };
+  };
+  fishLog.n = 0; fishLog.bag = []; fishLog.best = null;
+  log.first = await cast(0); log.walked = { low: +low.toFixed(1), wet };
+  await addPeer({ id: 'pal', name: 'Pal', look: 2, x: at(...SPOTS[0].stand)[0], y: at(...SPOTS[0].stand)[1] });
+  showFishing(peers.get('pal'), 0, { fish: 2, size: 44 }); showFishing(peers.get('pal'), 7, { fish: 99, size: 'x' });
+  log.friend = { rodTaken: null, other: null };
+  await run(0.2); log.friend.rodTaken = !fishHut.rods[0].visible && fishHut.rods[1].visible;
+  goFishing(0); log.friend.other = task?.spot;                                    // the left one is taken: you get the right one
+  task = null; player.target = null; player.path = [];
+  await run(10); log.friend.over = !fishing.of(peers.get('pal'));
+  log.second = await cast(1);
+  goFishing(1); for (let t = 0; t < 40 && !fishing.of(player); t++) await run(0.2);
+  put(0, -4.6); await run(0.2); log.left = !fishing.of(player);                      // walk away: the line is gone
+  log.bag = fishLog.bag.length; log.place = PLACES.some(p => p.name === 'Fishing hut');
+  renderer.render(scene, camera);
+  console.log('FISHHUT ' + JSON.stringify(log));
 }
 function freeRow(n) {                      // a row of n free plots
   for (let r = 14; r < 200; r += 6) for (let k = 0; k < 24; k++) {

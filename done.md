@@ -16,6 +16,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 
 ## Tools
 - [x] Water kit v5 (`tools/water_kit.py`, `site/water.js`): river and lake tiles with banks, animated water, fish, lily pads, swaying reeds, physics (2026-12-20)
+- [x] Fishing hut Gill & Gear: a mechanical fish on a deck in the lake, bridge, two fishing spots, ten seconds per catch, water that moves around the piles (`tools/fishhut.py`, `site/fishhut.js`, `site/fishing.js`, 2026-12-22)
 - [x] New water look: sea, lake and river share one painted look, shore foam, glitter, lily pads and a jumping fish on the lake (`site/waterlook.js`, `site/waterlife.js`, 2026-12-22)
 - [x] Water in the Blender island: lake, river and sea filled into the dug beds, reeds, pads, rocks, fish, colliders (2026-12-20)
 - [x] Trees re-planted on the Blender island (`tools/island_from_blender.py`): forest on one side, rare trees on the other, 205 instead of 307 (2026-12-20)

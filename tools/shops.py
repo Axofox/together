@@ -27,7 +27,7 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
-    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'robotsign': ('robotsign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'robotsign': ('robotsign', (1, 1, 1)), 'fishsign': ('fishsign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)

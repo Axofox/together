@@ -46,6 +46,7 @@ function rippleMap(n = 256) {
 
 const LOOK = `
   uniform sampler2D uRipples; uniform float uWaterTime; uniform vec3 uWaterTint;
+  vec3 waterGlow = vec3(0.0);                                          // lamp light on the water
   vec2 waterSlope; float waterFoam, waterStill = 1.0;                  // still: 1 in calm water, less in a current
   // p: metres, drift: how far the current has carried the pattern, depth: metres, open: 0 at the shore to 1 far out
   vec3 paintWater(vec2 p, vec2 drift, float depth, float open) {
@@ -84,6 +85,7 @@ export function waterMaterial(id, { attributes = '', varyings = '', vertex = '',
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}\nvP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = `${varyings}\nvarying vec3 vP;\n${LOOK}\n${pars}\n` + sh.fragmentShader
       .replace('#include <color_fragment>', body)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += waterGlow;')
       .replace('#include <normal_fragment_maps>', `
         normal = normalize((viewMatrix * vec4(waterSlope.x * -0.35, 1.0, waterSlope.y * -0.35, 0.0)).xyz);`)
       .replace('#include <opaque_fragment>', `

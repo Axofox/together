@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // garden crops that shine in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
@@ -12,7 +12,7 @@ const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
 let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now
-const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1], key: ['x', 1.6], turntable: ['y', 1.5] };   // idle machines turn slowly, a kick speeds them up
+const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1], key: ['x', 1.6], turntable: ['y', 1.5], paddle: ['x', 3.4] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
 let sky = null;
@@ -166,7 +166,7 @@ export async function loadShop(name, tools) {
   const obj = await loadModel(name, tools);
   const node = n => obj.getObjectByName(n), hookAt = n => node('hook_' + n)?.position;
   const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: node(n), axis, speed })).filter(w => w.node);
-  const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), lids = node('lids'), eyes = node('eyes'), flywheel = node('flywheel');
+  const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), lids = node('lids'), eyes = node('eyes'), flywheel = node('flywheel'), tail = node('tail'), fins = ['fin_a', 'fin_b'].map(node);
   const pistonZ = piston?.position.z, phase = name.length;
   const gaze = new THREE.Vector2(0, -0.6), look = new THREE.Vector3(), eyesAt = eyes?.position.clone();   // where the eyes look: right and up, a circle of 1
   const pose = new THREE.Object3D();
@@ -180,9 +180,10 @@ export async function loadShop(name, tools) {
   // lamp light: one real light in front of the building, soft halos on the lamp and in the shop window
   const light = new THREE.PointLight('#ff9a48', 0, 11, 1.7);
   if (tools.light !== false) { light.position.copy(hookAt('light')); obj.add(light); }   // many homes: only their windows glow, every real light costs the phone
-  const halos = [['lamp', 1.5], ['window', 3.2]].filter(h => hookAt(h[0])).map(([n, size]) => {
+  const bulbs = []; obj.traverse(o => { if (o.name.startsWith('hook_bulb_')) bulbs.push([o.name.slice(5), 0.9, 0.65]); });
+  const halos = [['lamp', 1.5, 0.75], ['window', 3.2, 0.30], ...bulbs].filter(h => hookAt(h[0])).map(([n, size, bright]) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap(), color: '#ff9c45', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-    s.position.copy(hookAt(n)); s.position.z += 0.25; s.scale.setScalar(size); obj.add(s);
+    s.position.copy(hookAt(n)); s.position.z += 0.25; s.scale.setScalar(size); s.bright = bright; obj.add(s);
     return s;
   });
   let speed = IDLE, t = phase * 3;
@@ -203,6 +204,8 @@ export async function loadShop(name, tools) {
     const gust = Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.83 + 1) * 0.4;                    // slow, uneven wind
     if (swing) swing.rotation.z = Math.sin(t * 1.55) * (0.045 + 0.03 * gust);
     if (board) board.rotation.x = Math.sin(t * 2.3) * (0.06 + 0.05 * gust);
+    if (tail) tail.rotation.y = Math.sin(t * 1.1) * 0.20 + Math.sin(t * 6) * 0.10 * Math.max(0, speed - IDLE);                    // the fishing hut wags, harder when someone caught something
+    if (fins[0]) fins.forEach((f, i) => { f.rotation.z = (i ? -1 : 1) * (0.10 + Math.sin(t * 1.3 + 0.6) * 0.14); });
     if (vane) vane.rotation.y = 0.5 + gust * 0.7 + Math.sin(t * 2.1) * 0.06;
     for (const c of clouds) {
       c.age += dt * (c.pace + speed * c.pace * 2);
@@ -217,7 +220,7 @@ export async function loadShop(name, tools) {
     }
     const flame = level * (1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 14.7 + 2));  // oil lamps are never quite still
     light.intensity = 18 * flame * flame;
-    halos.forEach((h, i) => { h.material.opacity = flame * (i ? 0.30 : 0.75); });
+    halos.forEach(h => { h.material.opacity = flame * h.bright; });
   }
   update(0);
   return {

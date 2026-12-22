@@ -29,6 +29,22 @@ test('walking: the villager walks a few metres on load', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('loading: the picture shows first, then makes room for the question who you are', async ({ page }) => {
+  await page.route(/supabase\.co/, (r) => r.abort());
+  await page.setViewportSize({ width: 240, height: 360 });
+  let go;
+  const held = new Promise((r) => { go = r; });
+  await page.route(/\/main\.js/, async (r) => { await held; await r.continue(); });   // the picture must not wait for the game
+  await page.goto('/index.html', { waitUntil: 'commit' });
+  const img = page.locator('#loading img');
+  await expect.poll(() => img.evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
+  expect(await img.evaluate((i) => i.currentSrc), 'upright screens get the tall picture').toMatch(/tall\.webp$/);
+  expect(await page.evaluate(() => !!document.elementFromPoint(120, 20).closest('#loading')), 'it covers the buttons').toBe(true);
+  go();
+  await expect(page.locator('#join')).toBeVisible({ timeout: 150_000 });
+  await expect(page.locator('#loading')).toHaveCount(0);
+});
+
 test.skip('inside: the villager walks through the door into the tavern', async ({ page }) => {
   const { text, errors } = await openGame(page, 'inside', 'DEMO');
   // position in the tavern's own coordinates; the target was (0.5, 1.0)

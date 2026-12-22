@@ -16,6 +16,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
 | workshop | buying the axe and hammer takes coins and gives the tools |
 | roads | feet on the road surface, roadside boulders block |
+| loading | the loading picture shows before the game code arrives, covers the buttons, and leaves when the game asks who you are |
 | water | feet on the banks, deep water blocks, fish swim |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |

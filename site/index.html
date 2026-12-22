@@ -85,7 +85,16 @@
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .join .card { background: #f6efe2; color: #2e2a28; border-radius: 20px; padding: 22px; width: min(92vw, 400px); max-height: 82vh; overflow: auto; display: grid; gap: 12px; box-sizing: border-box; }
   .join .card ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.45; }
-  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #2e2a28; font-weight: 600; }
+  /* Loading screen: a picture of the island at dusk. The colours under it are the picture's own, so nothing flashes while it downloads. */
+  #loading { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: linear-gradient(#7d78ae, #b28fc0 30%, #f0ae9c 55%, #5b5a2e 65%, #2c3a1e); color: #fff1d2; text-align: center; transition: opacity .5s; }
+  #loading.done { opacity: 0; pointer-events: none; }
+  #loading img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+  #loading div { position: absolute; inset: auto 0 calc(6vh + env(safe-area-inset-bottom)); text-shadow: 0 2px 10px #12200ccc; }   /* on the dark meadow, below the tree */
+  #loading b { display: block; font: 700 clamp(36px, 9vmin, 76px)/1.1 Bitter, Georgia, serif; }
+  #loading p { margin: clamp(4px, 1.5vh, 14px) 0 0; font: 650 17px/1.3 "Nunito Sans", system-ui, sans-serif; }
+  #loading i { display: inline-block; width: 9px; height: 9px; margin-right: 10px; border-radius: 50%; background: #ffc46b; box-shadow: 0 0 12px 3px #ffb34799; animation: lantern 1.6s ease-in-out infinite alternate; }
+  @keyframes lantern { from { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { #loading i { animation: none; } #loading { transition: none; } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -97,7 +106,10 @@
 <link rel="stylesheet" href="./islanders.css">
 </head>
 <body>
-<div id="loading">Growing the island…</div>
+<div id="loading">
+  <picture><source media="(orientation: portrait)" srcset="./assets/loading/tall.webp"><img src="./assets/loading/wide.webp" alt="" fetchpriority="high"></picture>
+  <div><b>Together</b><p role="status"><i></i>Growing the island…</p></div>
+</div>
 <div class="hud">
   <button class="pill mebtn" id="meBtn" aria-label="Change your name and villager" title="Change your name and villager"><span id="meName">Together</span><small id="seed"></small></button>
   <button class="btn" id="reset" aria-label="Back to my villager" title="Back to my villager">⟲</button>

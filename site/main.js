@@ -9,7 +9,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES } from './net.js';
 import { studioWorld } from './world.js';
-import { loadShop, loadCoin, setShopLight } from './shops.js';
+import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
+import { createSky, mirrorSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
@@ -145,31 +146,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 const TOUCH = navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches;   // phones and iPads (iPad Safari says it's a Mac)
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.AgXToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-// Light moods, same values as tools/lowpoly.py MOODS. sky = horizon, middle, top.
-const MOODS = {
-  golden: { sky: ['#f6cfae', '#d2b8d0', '#8ea7cc'], key: ['#ffb066', 3.4, 20, 150], fill: ['#8f92f0', 0.7], amb: 0.95, exp: 1.3 },
-  day:    { sky: ['#e4e9ec', '#bfd0e2', '#8fb0d4'], key: ['#fff0dc', 2.9, 48, -35], fill: ['#cfdcff', 0.5], amb: 0.95, exp: 1.0 },
-  dusk:   { sky: ['#f2ab8c', '#a993c4', '#5b6a9e'], key: ['#ff9a62', 2.4, 8, -60], fill: ['#8c86d6', 0.7], amb: 0.8, exp: 1.15 },
-  night:  { sky: ['#7c5aa8', '#4a3d8c', '#262463'], key: ['#b3b0ff', 0.9, 45, 30], fill: ['#7a4fb8', 0.35], amb: 0.65, exp: 1.25 },
-};
-function skyTexture([h, m, t]) {
-  const c = document.createElement('canvas');
-  c.width = 4; c.height = 256;
-  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 256, 0, 0);
-  gr.addColorStop(0, h); gr.addColorStop(0.45, m); gr.addColorStop(1, t);
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-scene.fog = new THREE.Fog(C.sky, 520, 1300);
-
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -192,35 +173,17 @@ const hemi = new THREE.HemisphereLight('#cfdcff', '#5b8540', 0.75);
 const fill = new THREE.DirectionalLight('#cfdcff', 0.5);
 scene.add(sun, sun.target, hemi, fill, fill.target);
 
-// Blender sun (elevation, azimuth) -> Three.js direction (x east, y up, z = -north)
-function sunDir(elev, azim, d = 420) {
-  const e = elev * Math.PI / 180, a = azim * Math.PI / 180;
-  return new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d);
-}
-const sunOffset = new THREE.Vector3(0, 300, 0);
+// light moods, sky and haze: site/sky.js
+const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 let moodName = 'golden';
 const moodHooks = [];
 function setMood(name) {
-  const M = MOODS[name];
   moodName = name;
-  if (scene.background && scene.background.isTexture) scene.background.dispose();
-  scene.background = skyTexture(M.sky);
-  scene.fog.color.set(M.sky[0]);
-  sun.color.set(M.key[0]);
-  sun.intensity = M.key[1];
-  sunOffset.copy(sunDir(Math.max(M.key[2], 14), M.key[3]));  // keep game shadows from getting endless
-  sun.position.copy(sunOffset);
-  fill.color.set(M.fill[0]);
-  fill.intensity = M.fill[1];
-  fill.position.copy(sunDir(35, M.key[3] + 170));
-  hemi.color.set(M.sky[1]);
-  hemi.groundColor.set(name === 'night' ? '#2c3a2a' : '#5b6a3e');
-  hemi.intensity = M.amb;
-  renderer.toneMappingExposure = M.exp;
+  SKY.sea = sea;
+  SKY.set(name);
   for (const f of moodHooks) f(name);
-  if (sea) sea.material.color.copy(C.sea).lerp(new THREE.Color(name === 'night' ? M.sky[2] : '#6fb4c6'), 0.45);
   const btn = document.getElementById('mood');
-  if (btn) btn.textContent = { golden: 'Golden', day: 'Day', dusk: 'Dusk', night: 'Night' }[name];
+  if (btn) btn.textContent = MOODS[name].label;
 }
 
 const L = await (await fetch('./island_layout.json')).json();
@@ -558,8 +521,14 @@ function buildSea(bounds) {
   const sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
     color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
   }));
+  mirrorSky(sea.material);
   sea.receiveShadow = true;
   if (TERRAIN) sea.position.y = SEA_Y;
+  // open water out to the horizon, so its edge disappears in the haze
+  const x = w / 2, z = d / 2, far = 2300, rim = new THREE.Shape([[-far, -far], [far, -far], [far, far], [-far, far]].map(q => new THREE.Vector2(...q)));
+  rim.holes.push(new THREE.Path([[-x, -z], [-x, z], [x, z], [x, -z]].map(q => new THREE.Vector2(...q))));
+  const open = new THREE.Mesh(new THREE.ShapeGeometry(rim).rotateX(-Math.PI / 2), sea.material);
+  sea.add(open);
   scene.add(sea);
   return sea;
 }
@@ -3514,7 +3483,9 @@ function tick(dt) {
     sc.updateProjectionMatrix();
   }
   sun.target.position.copy(focus);
-  sun.position.copy(focus).add(sunOffset);
+  sun.position.copy(focus).add(SKY.offset);
+  SKY.update(dt, dist);
+  easeShopLight(dt);
   if (DEMO && player) document.getElementById('seed').textContent = `test · x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} · moving ${player.move.toFixed(2)}`;
   if (player) for (const b of buildings) {               // walk in: the roof lifts off so you can see the room
     const [lx, ly] = islandToLocal(b.obj, player.x, player.y);

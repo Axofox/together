@@ -10,7 +10,7 @@ const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
-let mood = 'golden';
+let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now
 const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
@@ -29,7 +29,11 @@ function haloMap() {
 // Windows and lamps follow the light mood: hardly there at noon, bright at night.
 export function setShopLight(name) {
   mood = name;
-  for (const [m, low, high] of lamps) m.emissiveIntensity = low + (high - low) * LIGHT[name];
+  easeShopLight(0);
+}
+export function easeShopLight(dt) {     // lamps light up and go out gently, never with a jump
+  level += (LIGHT[mood] - level) * Math.min(1, dt * 1.6);
+  for (const [m, low, high] of lamps) m.emissiveIntensity = low + (high - low) * level;
 }
 function map(file, renderer) {
   if (!maps.has(file)) {
@@ -189,7 +193,7 @@ export async function loadShop(name, tools) {
       }
       c.puffs.instanceMatrix.needsUpdate = true;
     }
-    const flame = LIGHT[mood] * (1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 14.7 + 2));  // oil lamps are never quite still
+    const flame = level * (1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 14.7 + 2));  // oil lamps are never quite still
     light.intensity = 18 * flame * flame;
     halos.forEach((h, i) => { h.material.opacity = flame * (i ? 0.30 : 0.75); });
   }

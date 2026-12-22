@@ -19,6 +19,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
+| light | the light button goes through golden, day, dusk and night, changes are gradual, the sky compiles |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
 
 Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.

@@ -199,3 +199,15 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   expect(after, 'gone, half the coins back').toEqual({ homes: 0, coins: 585 });
   expect(errors).toEqual([]);
 });
+
+test('light: the button goes through all four moods, each change ends on its own light', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'light', 'LIGHT');
+  const s = JSON.parse(text.slice('LIGHT '.length));
+  expect(s.seen.map((m) => m.mood)).toEqual(['day', 'dusk', 'night', 'golden']);
+  for (const m of s.seen) {
+    expect(m.sameAsMood, JSON.stringify(m)).toBe(true);
+    expect(m.half, 'the change is gradual').toBeLessThan(m.sun);
+  }
+  expect(s.curve, 'our view curve is in place (it patches Three.js: check after an update)').toBe('ours');
+  expect(errors, 'the sky and sea shaders compile').toEqual([]);
+});

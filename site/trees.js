@@ -2,6 +2,7 @@
 // One tree is one instanced mesh with two materials, bark and leaves. The models' vertex colours are numbers:
 // bark: R shade, G moss. Leaves: R shade, G height (sunlit top), B a random number per twig.
 import * as THREE from 'three';
+import { lampLevel } from './shops.js';
 
 const DIR = './assets/';
 // Each species: its leaf atlas and bark, how strongly the bark is tinted, how mossy it gets, and the leaf tint low and high in the crown.
@@ -12,6 +13,7 @@ const SPECIES = {
   pine: { leaves: 'pine', bark: 'bark', wood: [1.75, 1.42, 1.14], moss: 0.6, deep: [1.20, 1.25, 1.10], sunny: [2.10, 1.85, 1.15] },
 };
 SPECIES.oak2 = SPECIES.oak;
+SPECIES.giant = { ...SPECIES.oak, own: 'giant', bend: [6, 20] };     // the lantern tree (site/lanterntree.js): only its high crown moves
 // the kinds of the island and of the Studio: which model draws them, and how big
 const KINDS = {
   oak_A: ['oak', 0.86], oak_B: ['oak2', 0.95], oak_C: ['oak', 0.80], oak_D: ['oak2', 1.06],
@@ -24,7 +26,7 @@ export function treeModel(kind) {              // 'oak_A_young' -> ['oak', 0.57]
   const [, base, age] = kind.match(/^(\w+?_[A-Z])(?:_(\w+))?$/) ?? [], [model, size] = KINDS[base] ?? KINDS.oak_A;
   return [model, size * (AGE[age] ?? 1)];
 }
-const wind = { value: 0 };
+const wind = { value: 0 }, lamp = { value: 0 };     // lamp: how bright the lanterns of the giant are
 
 // The crown leans with slow gusts that travel over the island, and every twig trembles a little.
 const SWAY = `
@@ -33,7 +35,7 @@ const SWAY = `
   #else
     vec2 root = vec2(0.0); float turnX = 1.0, turnZ = 0.0, grown = 1.0;
   #endif
-  float high = smoothstep(1.5, 8.0, position.y);
+  float high = smoothstep(uBend.x, uBend.y, position.y);
   float gust = sin(uWind * 0.55 - root.x * 0.05 + root.y * 0.03) * 0.6 + sin(uWind * 1.25 + root.x * 0.11) * 0.4;
   vec2 push = vec2(1.0, 0.35) * high * high * 0.20 * (0.45 + gust);
   transformed.xz += vec2(push.x * turnX + push.y * turnZ, push.y * turnX - push.x * turnZ) / grown;`;     // the wind blows one way, however the tree is turned
@@ -41,10 +43,10 @@ const FLUTTER = `
   float shiver = uWind * (1.6 + color.b) + color.b * 40.0 + root.x;
   transformed += vec3(sin(shiver), 0.6 * sin(shiver * 1.3 + 1.0), cos(shiver * 0.9)) * 0.035 * (0.7 + 0.5 * gust);`;
 
-function moving(sh, leaves) {
-  sh.uniforms.uWind = wind;
+function moving(sh, leaves, bend = [1.5, 8]) {     // bend: from which height to which the crown gives way
+  sh.uniforms.uWind = wind; sh.uniforms.uBend = { value: new THREE.Vector2(...bend) };
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nuniform float uWind;')
+    .replace('#include <common>', '#include <common>\nuniform float uWind; uniform vec2 uBend;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SWAY + (leaves ? FLUTTER : ''));
 }
 function hook(m, key, change) {
@@ -55,14 +57,27 @@ function hook(m, key, change) {
 // The numbers in the vertex colours must not multiply the paint: read them, then tint by hand. Instance colour still tints each tree.
 const NUMBERS = (sh) => {
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree;')
-    .replace('#include <color_vertex>', `vNum = color.rgb; vTree = vec3(1.0);
+    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp;')
+    .replace('#include <color_vertex>', `vNum = color.rgb; vTree = vec3(1.0); vLamp = 0.0;
+      #ifdef USE_COLOR_ALPHA
+        vLamp = color.a;                                          // only the giant: light of its own lanterns
+      #endif
       #ifdef USE_INSTANCING_COLOR
         vTree = instanceColor.rgb;
       #endif
       vColor = vec4(1.0);`);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree;');
+  sh.uniforms.uLamp = lamp;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp; uniform float uLamp;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.56, 0.24) * vLamp * uLamp * 2.0;');
 };
+
+// How far the wind pushes the giant's crown at this height: the same sum as in SWAY, for what hangs in it.
+export function crownPush(height, out) {
+  const [lo, hi] = SPECIES.giant.bend, h = THREE.MathUtils.smoothstep(height, lo, hi), w = wind.value;
+  const gust = Math.sin(w * 0.55) * 0.6 + Math.sin(w * 1.25) * 0.4, push = h * h * 0.20 * (0.45 + gust);
+  return out.set(push, 0, push * 0.35);
+}
 
 export async function loadTrees({ loader, renderer, prepare }) {
   const files = new THREE.TextureLoader();
@@ -82,12 +97,13 @@ export async function loadTrees({ loader, renderer, prepare }) {
   await Promise.all(Object.entries(SPECIES).map(async ([name, look]) => {
     const [[map, normalMap, roughnessMap], leafMap, model] = await Promise.all([
       barkMaps(look.bark), shared('leaf ' + look.leaves, () => tex(`trees/leaves_${look.leaves}.webp`, true)), loader.loadAsync(`${DIR}trees/${name}.glb`)]);
-    const bark = shared('bark of ' + look.leaves, () => barkMaterial(look, { map, normalMap, roughnessMap }, prepare));
-    const leaf = shared('leaf of ' + look.leaves, () => leafMaterial(look, leafMap, prepare));
-    const part = (n) => model.scene.getObjectByName(`${name}_${n}`).geometry;
+    const bark = shared('bark of ' + (look.own ?? look.leaves), () => barkMaterial(look, { map, normalMap, roughnessMap }, prepare));
+    const leaf = shared('leaf of ' + (look.own ?? look.leaves), () => leafMaterial(look, leafMap, prepare));
+    const part = (n) => model.scene.getObjectByName(`${name}_${n}`)?.geometry;
     trees[name] = {
-      geometry: join(part('bark'), part('leaf')), materials: [bark, leaf], sheds: name !== 'pine', foot: look.leaves === 'oak' ? 1.0 : 0.6,
-      stump: { geometry: join(part('stump'), part('cut')), materials: [bark, cut] },
+      geometry: join(part('bark'), part('leaf'), look.own), materials: [bark, leaf], sheds: name !== 'pine', foot: look.leaves === 'oak' ? 1.0 : 0.6,
+      stump: part('stump') && { geometry: join(part('stump'), part('cut')), materials: [bark, cut] },
+      info: model.scene.getObjectByName(name).userData,
     };
   }));
   return trees;
@@ -98,7 +114,7 @@ function barkMaterial(look, maps, prepare) {
   m.normalScale.set(1.2, -1.2);
   prepare(m);
   hook(m, 'tree-bark', (sh) => {
-    NUMBERS(sh); moving(sh, false);
+    NUMBERS(sh); moving(sh, false, look.bend);
     Object.assign(sh.uniforms, { uWood: vec(look.wood), uMoss: { value: look.moss } });
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uWood; uniform float uMoss;')
@@ -113,7 +129,7 @@ function leafMaterial(look, map, prepare) {
   const m = new THREE.MeshStandardMaterial({ name: 'leaf', map, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   prepare(m);
   hook(m, 'tree-leaf', (sh) => {
-    NUMBERS(sh); moving(sh, true);
+    NUMBERS(sh); moving(sh, true, look.bend);
     Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uDeep, uSunny;')
@@ -137,10 +153,10 @@ function cutWood(prepare) {                   // the fresh cut: pale wood, the n
   });
   return m;
 }
-function join(a, b) {                         // two surfaces in one geometry, one group each
+function join(a, b, lit) {                        // two surfaces in one geometry, one group each
   const g = new THREE.BufferGeometry(), n = a.attributes.position.count;
   for (const key of ['position', 'normal', 'uv', 'color']) {
-    const A = a.attributes[key], B = b.attributes[key], size = key === 'uv' ? 2 : 3, out = new Float32Array((n + B.count) * size);
+    const A = a.attributes[key], B = b.attributes[key], size = key === 'uv' ? 2 : key === 'color' && lit ? 4 : 3, out = new Float32Array((n + B.count) * size);
     [[A, 0], [B, n]].forEach(([at, from]) => { for (let i = 0; i < at.count; i++) for (let k = 0; k < size; k++) out[(from + i) * size + k] = at.getComponent(i, k); });
     g.setAttribute(key, new THREE.BufferAttribute(out, size));
   }
@@ -161,7 +177,7 @@ export function fallingLeaves(scene) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   return (dt, x, y, trees, groundAt) => {          // x, y: where you are; trees: slots of standing trees
-    wind.value += dt;
+    wind.value += dt; lamp.value = lampLevel() ** 1.5;
     leaves.forEach((l, i) => {
       if (!l.on && (l.wait -= dt) < 0) {
         l.wait = 4 + Math.random() * 12;

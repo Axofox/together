@@ -19,6 +19,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | trees | every planted tree is drawn with one of the five models, chopping gives wood and leaves a stump, the tree grows back |
+| lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through golden, day, dusk and night, changes are gradual, the sky compiles |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the warehouse blocks |
 

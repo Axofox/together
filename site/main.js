@@ -963,6 +963,8 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
+// The tavern's plot in its own metres (front at -y). It stands where the Studio's warehouse was; what is on the plot makes room.
+const TAVERN = { x: CAMP.x - 4.7, y: CAMP.y + 9.9, yaw: 0, fp: [-5.6, -6.2, 8.2, 2.6], margin: 0 };
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1172,9 +1174,11 @@ if (STUDIO) {                                                     // objects pla
     if (o.tint) m.traverse(p => { if (p.isMesh) p.material = STUDIO.mat(o.tint); });
     STUDIO.position(m, o);
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
-    things.add(m);
     box.setFromObject(m);
-    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble)/.test(o.type)) continue;   // low and small things don't block walking
+    const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    if (!VILLAGE && outside(...islandToSite(TAVERN, o.x, o.y), TAVERN.fp) < wide) continue;   // it stands on the tavern's plot
+    things.add(m);
+    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate)/.test(o.type)) continue;   // low and small things don't block walking
     blocking++;
     for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
   }
@@ -1661,12 +1665,12 @@ function addGlowLights(o) {
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
-let woodShop = null, toolShop = null;
+let woodShop = null, toolShop = null, tavern = null;
 moodHooks.push(setShopLight);
-async function placeShop(name, x, y, what, blocks) {
+async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
   const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
   shop.obj.position.set(x, groundAt(x, y), -y);
-  shop.obj.rotation.y = Math.PI;
+  shop.obj.rotation.y = yaw;
   scene.add(shop.obj);
   const stands = new THREE.Box3().setFromObject(shop.obj);
   clearFlowers((fx, fy) => fx > stands.min.x && fx < stands.max.x && -fy > stands.min.z && -fy < stands.max.z);
@@ -1675,7 +1679,7 @@ async function placeShop(name, x, y, what, blocks) {
   shop.obj.userData.spot = [at.x, -at.z];
   for (const [x0, y0, x1, y1] of blocks) {                                 // solid parts, in the model's own metres (front at -y)
     const nx = Math.max(1, Math.round((x1 - x0) / 0.7)), ny = Math.max(1, Math.round((y1 - y0) / 0.7));
-    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(x - (x0 + (x1 - x0) * i / nx), y - (y0 + (y1 - y0) * j / ny), 0.42, name);
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland({ x, y, yaw }, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.42, name);
   }
   return shop;
 }
@@ -1688,6 +1692,19 @@ async function buildWoodShop() {
 async function buildToolShop() {
   toolShop = await placeShop('toolshop', CAMP.x + 11, CAMP.y - 8.5, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]]);
   workshopObj = toolShop.obj;
+}
+// Kettle & Keg, the tavern, looks over the landing. Its plot is TAVERN, next to CAMP.
+async function buildTavern() {
+  if (STUDIO) {                                                           // flat ground, flush with the terrace
+    TAVERN.level = groundAt(...siteToIsland(TAVERN, 3.2, -4));
+    levelPlot(TAVERN, 20);
+  }
+  clearTreesFor(TAVERN);
+  tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', [
+    [-3.9, -2.1, 0.9, 2.1], [1.4, -1.6, 5.1, 1.5], [6.4, -0.5, 7.5, 0.6],                      // house, tap room, kettle
+    [4.15, -5.2, 5.4, -4.1], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.13, -2.72, 2.13, -2.72], [4.57, -2.72, 4.57, -2.72],   // table, bench, kegs, stools
+    [1.4, -5.75, 1.4, -5.75], [6.15, -5.75, 6.15, -5.75]], TAVERN.yaw);                                   // lantern posts
+  barObj = tavern.obj;
 }
 
 // The giant lantern tree stands on the meadow south of the lake. You can't chop it.
@@ -1771,6 +1788,9 @@ async function buildCamp() {
     await Promise.all([buildWoodShop(), buildLanternTree().catch(e => console.warn('No lantern tree', e)), buildToolShop().catch(error => {
       console.error('Tool shop could not load', error);
       toast('Tool shop unavailable. Reload to try again.');
+    }), buildTavern().catch(error => {
+      console.error('Tavern could not load', error);
+      toast('Tavern unavailable. Reload to try again.');
     })]);
     return;
   }
@@ -2074,7 +2094,7 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
     }
   }
   treeMeshes.forEach(m => settle(m));
-  clearFlowers((x, y) => outside(...islandToSite(st, x, y)) < 0.6);
+  clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
 // what did the tap hit? trees, the storehouse, the bar
@@ -2210,10 +2230,12 @@ async function doTask(tk) {
     refreshHud();
   }
   if (tk.kind === 'bar') {
+    if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }   // to the open bar
     const coins = await WORLD.drink();
     if (coins == null) return toast(`A drink costs ${RULES.drink} coins. Chop and deliver some wood first.`);
     act(player, 'drink', 3.2);
     WORLD.sendAct('drink');
+    tavern?.kick();                                                         // the kettle stirs faster
     toast(`Cheers! -${RULES.drink} coins.`);
     refreshHud();
   }
@@ -2328,22 +2350,23 @@ async function raiseHome(b) {
   st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
   const h = { b, st, model: null, frame: null, shown: 0 };
   homes.set(b.id, h);
-  if (STUDIO) levelPlot(st, st.level);
+  if (STUDIO) levelPlot(st);
   clearTreesFor(st);
   await showHome(h);
 }
-function levelPlot(st, level) {           // flat a step beyond the plot, then graded back to the natural slope
-  const cx = st.x, cy = st.y;
-  STUDIO.land.level(cx, cy, 14, (x, y, ground) => {
+function levelPlot(st, reach = 14) {      // flat a step beyond the plot, then graded back to the natural slope
+  const cx = st.x, cy = st.y, plots = [...homes.values()].map(h => h.st);
+  if (TAVERN.level != null) plots.push(TAVERN);
+  STUDIO.land.level(cx, cy, reach, (x, y, ground) => {
     let out = ground;
-    for (const { st: s } of homes.values()) {
-      const t = smooth01(1 - (outside(...islandToSite(s, x, y)) - 1.5) / 4);
+    for (const s of plots) {
+      const t = smooth01(1 - (outside(...islandToSite(s, x, y), s.fp) - 1.5) / 4);
       if (t > 0) out += (s.level - out) * t;
     }
     return out;
   });
   hcache.clear();
-  instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < 16));
+  instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
 }
 const building = (h) => h.b.doneAt > Date.now();
 async function showHome(h) {              // the old house stays inside the scaffold until the new one is ready
@@ -2955,6 +2978,7 @@ function buildPlaces() {
   if (!VILLAGE) {
     if (storeObj) addPlace('Wood workshop', ...storeObj.userData.spot, { stone: false });
     if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
+    if (barObj) addPlace('Tavern', ...barObj.userData.spot, { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
@@ -3268,6 +3292,10 @@ async function spawnPeople() {
         return { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
       if (near(workshopObj)) return { text: 'Visit workshop', run() {
         task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 };
+        player.walkTo(...task.at);
+      }};
+      if (tavern && near(barObj)) return { text: `Buy a drink · ${RULES.drink} coins`, run() {
+        task = { kind: 'bar', at: barObj.userData.spot, near: 1.4 };
         player.walkTo(...task.at);
       }};
       return null;
@@ -3600,7 +3628,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); lanternTree?.update(dt, camera.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); lanternTree?.update(dt, camera.position);
   if (player) updateHomes(dt);
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -3698,6 +3726,25 @@ spawnPeople().then(async () => {
     });
     window.__look('both', 0, 4, 15);
     window.__shot1 = true;
+    return;
+  }
+  if (!WORLD.online && /demo=tavern/.test(location.search)) {               // test: walk to the bar and buy a drink
+    WORLD.me.coins = 20; refreshHud();
+    const spot = barObj.userData.spot;
+    task = { kind: 'bar', at: spot, near: 1.4 }; player.walkTo(...spot);
+    for (let t = 0; t < 80 && WORLD.me.coins === 20; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
+    await run(0.5);
+    const at = (lx, ly) => siteToIsland(TAVERN, lx, ly), hs = [];
+    for (let lx = TAVERN.fp[0]; lx <= TAVERN.fp[2]; lx += 1) for (let ly = TAVERN.fp[1]; ly <= TAVERN.fp[3]; ly += 1) hs.push(groundAt(...at(lx, ly)) - barObj.position.y);
+    const solid = [[-1.5, 0], [3.3, 0], [6.95, 0], [4.5, -4.5]].every(p => blocked(...at(...p), groundAt(...at(...p))));
+    console.log('TAVERN ' + JSON.stringify({ coins: WORLD.me.coins, drinking: player.acting?.kind ?? null, gear: +tavern.speed.toFixed(2), solid,
+      away: +Math.hypot(player.x - spot[0], player.y - spot[1]).toFixed(2), ground: [Math.min(...hs), Math.max(...hs)].map(v => +v.toFixed(2)) }));
+    camMode = 'free';
+    window.__mood = setMood;                                               // for screenshots
+    window.__look = (yaw, up, dist, h = 2.4, dx = 0) => {
+      controls.target.set(barObj.position.x + dx, barObj.position.y + h, barObj.position.z);
+      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, Math.cos(yaw) * dist)); controls.update();
+    };
     return;
   }
   if (/demo=pathend/.test(location.search)) {              // test: where a road stops
@@ -4085,14 +4132,14 @@ async function friendsTest() {
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };
 
 // ---------------------------------------------------------------- Studio island test (?demo=studio, with a published island)
-// The raised land edit must be the ground, the warehouse must block, and the villager must still walk.
+// The raised land edit must be the ground, the tavern must block, and the villager must still walk.
 async function studioTest() {
   const platform = groundAt(-120, -10);
-  const warehouseBlocks = blocked(-150, -6, heightAt(-150, -6).h);
+  const inside = siteToIsland(TAVERN, 0, 0), tavernBlocks = blocked(...inside, heightAt(...inside).h);
   const x0 = player.x, y0 = player.y;
   player.walkTo(x0, y0 - 8);
   await run(4);
-  console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), warehouseBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
+  console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), tavernBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
 }
 
 // ---------------------------------------------------------------- road test (?demo=roads)

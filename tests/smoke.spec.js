@@ -159,11 +159,11 @@ test('studio island: the published island is drawn, its land edits are walkable 
   const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
   const s = JSON.parse((await studio).text().slice('STUDIO '.length));
   expect(s.trees, 'trees come from the Studio').toBe(2);
-  expect(s.objects, 'every non-tree object is drawn').toBe(5);
-  expect(s.blocking, 'tall things block, the pebble does not').toBe(4);
+  expect(s.objects, 'every non-tree object is drawn, but the warehouse on the tavern plot').toBe(6);
+  expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(4);
   const t = JSON.parse(text.slice('STUDIOTEST '.length));
   expect(t.platform, 'the raised land edit is the ground').toBeCloseTo(9, 1);
-  expect(t.warehouseBlocks, 'the warehouse blocks walking').toBe(true);
+  expect(t.tavernBlocks, 'the tavern blocks walking').toBe(true);
   expect(t.walked, 'the villager can walk').toBeGreaterThan(3);
   expect(errors).toEqual([]);
 });
@@ -179,6 +179,19 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(s.solid, 'you cannot walk through the buildings').toBe(true);
   expect(errors).toEqual([]);
 });
+
+for (const [island, live] of [['the Blender island', null], ['a Studio island', 'fixtures-live-island.json']]) {
+  test(`tavern: walk to the bar and buy a drink on ${island}`, async ({ page }) => {
+    const { text, errors } = await openGame(page, 'tavern', 'TAVERN', live && require('./' + live));
+    const s = JSON.parse(text.slice('TAVERN '.length));
+    expect(s, 'a drink costs 2 coins and the villager drinks it').toMatchObject({ coins: 18, drinking: 'drink' });
+    expect(s.away, 'you stand at the counter').toBeLessThan(1.6);
+    expect(s.gear, 'the kettle stirs faster').toBeGreaterThan(0.5);
+    expect(s.solid, 'house, tap room, kettle and table block walking').toBe(true);
+    if (live) expect(Math.max(...s.ground.map(Math.abs)), 'the plot is level').toBeLessThan(0.1);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   const { text, errors } = await openGame(page, 'home', 'HOME ', require('./fixtures-live-island.json'));

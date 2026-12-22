@@ -1,10 +1,10 @@
-// The wood workshop and the tool shop. Models: tools/shops.py, painted maps: tools/shop_textures.py.
+// The wood workshop, the tool shop and the tavern. Models: tools/shops.py, tools/tavern.py, painted maps: tools/shop_textures.py.
 // The models carry only material names and tints; the painted maps are shared, so both shops load them once.
 // Each building adds one map of its own on a second UV: red shade in corners, green dirt, blue broad tone.
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal']);
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
@@ -140,6 +140,8 @@ async function readModel(name, { loader, renderer, prepare }) {
   setShopLight(mood);
   return obj;
 }
+// A single kit part (rail fence, gate): the Studio's inventory and the game share it.
+export const loadPiece = (name, tools) => loadModel(name, tools);
 // One gold coin, 32 cm across.
 export async function loadCoin(tools) {
   const coin = (await loadModel('coin', tools)).getObjectByName('gold_coin');

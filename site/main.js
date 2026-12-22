@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { studioWorld, street as STREET_KIT } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
@@ -16,7 +16,7 @@ import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
-import { createFishing, pickFish, FISH } from './fishing.js';
+import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
 import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
@@ -2185,7 +2185,7 @@ function showHelp() {
     `The robot store sells ${PIP} and two robots that walk with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(' and ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
-    `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag.`,
+    `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -2461,11 +2461,12 @@ function nextAction() {
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
   if (WORLD.me.carrying) return null;
-  if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
+  if (tavern && near(barObj)) return { ...(toSell() ? { text: `Sell ${toSell()}`, coins: `+${worthOf(WORLD.me.basket) + fishWorth(WORLD.me.fish)}` } : { text: 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
   if (WORLD.tired && player.acting?.kind !== 'sit') return WORLD.sleepLevel() && myHome() ? { text: 'Sleep', run: () => goSleep(myHome()) } : { text: 'Rest', run: () => emote('sit') };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
+  if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.me.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
   if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
@@ -2643,7 +2644,7 @@ async function doTask(tk) {
   if (tk.kind === 'sleep') return goToBed(tk.home);
   if (tk.kind === 'harvest') return pickBed(tk.garden, tk.bed);
   if (tk.kind === 'crate') return takeCrate(tk.garden);
-  if (tk.kind === 'bar' && countOf(WORLD.me.basket)) return sellHarvest();
+  if (tk.kind === 'bar' && toSell()) return sellGoods();
   if (tk.kind === 'bar') {
     if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }   // to the open bar
     openBar();
@@ -3027,15 +3028,19 @@ function takeCrate(h) {
     } catch (e) { toast(e.message); }
   });
 }
-async function sellHarvest() {
+// what the tavern's kitchen can buy from you: '', 'harvest', 'fish' or both
+const toSell = () => [countOf(WORLD.me.basket) && 'harvest', WORLD.me.fish.length && 'fish'].filter(Boolean).join(' and ');
+async function sellGoods() {
   if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }
-  const before = WORLD.me.coins, n = countOf(WORLD.me.basket);
-  let coins;
-  try { coins = await WORLD.sellHarvest(); } catch (e) { return toast(e.message); }
-  if (coins == null) return toast('That didn\'t go through. Try again.');
+  const n = countOf(WORLD.me.basket), k = WORLD.me.fish.length, sold = [], before = WORLD.me.coins;
+  try {
+    if (n && await WORLD.sellHarvest() != null) sold.push(n > 1 ? `${n} pieces of harvest` : 'harvest');
+    if (k && await WORLD.sellFish() != null) sold.push(k > 1 ? `${k} fish` : 'fish');
+  } catch (e) { if (!sold.length) return toast(e.message); }                    // the harvest may be sold already: then say so
+  if (!sold.length) return toast('That didn\'t go through. Try again.');
   tavern?.kick();
   act(player, 'cheer', 1.2); WORLD.sendAct('cheer');
-  toast(`The kitchen buys your ${n > 1 ? `${n} pieces` : 'harvest'}. +${coins - before} coins.`);
+  toast(`The kitchen buys your ${sold.join(' and ')}. +${WORLD.me.coins - before} coins.`);
   refreshHud();
 }
 
@@ -3605,11 +3610,11 @@ function openBag() {
     rows[rows.length-1].querySelector('svg').replaceWith(img);
   }
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
-  const fish=fishLog.bag || [];
+  const fish=me.fish;
   if(!fish.length)slot('fish','Fish',0,'Try the fishing hut on the lake');
-  fish.forEach((f,i)=>slot('fish',f.name,f.size+' cm','',()=>{
-    fishLog.bag.splice(i, 1);
-    try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
+  fish.forEach((f,i)=>slot('fish',f.name,f.size+' cm',`Worth ${fishPay(f.name)} coin${fishPay(f.name)>1?'s':''} at the tavern`,async(e)=>{
+    e.target.disabled=true;
+    try{await WORLD.releaseFish(i)}catch(error){e.target.disabled=false;return toast(error.message)}
     toast(`Splash! The ${f.name} swims away.`); openBag();
   }));
   if (fishLog.n) slot('fish','Fishing record',fishLog.n,`Fish caught${fishLog.best ? `, biggest a ${fishLog.best.size} cm ${fishLog.best.name}` : ''}`);
@@ -3906,11 +3911,13 @@ function teleport(x, y, name) {
 
 // ---------------------------------------------------------------- fishing (site/fishing.js): ten seconds from the cast to the fish
 const fishing = createFishing({ scene, kit: WATER_KIT, ring: WATER_LIFE.ring, headOf, say });
-const fishLog = (() => { try { return JSON.parse(localStorage.getItem('together.fish')) || { n: 0, best: null }; } catch { return { n: 0, best: null }; } })();
+const fishLog = (() => { try { return JSON.parse(localStorage.getItem('together.fish')) || { n: 0, best: null }; } catch { return { n: 0, best: null }; } })();      // your record, kept in this browser; the fish themselves are WORLD.me.fish
+const bagFull = () => WORLD.me.fish.length >= RULES.fishing.bag, sellFirst = () => toast(`Your bag is full: ${RULES.fishing.bag} fish. The tavern buys them.`);
 const atSpot = (i) => [player, ...peers.values()].find(w => w && w.fishSpot === i && fishing.of(w));     // who fishes there
 function goFishing(want) {                 // to the spot you tapped, or the free one that is nearer
   if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
   if (fishing.of(player)) return;
+  if (bagFull()) return sellFirst();
   const far = (i) => Math.hypot(fishingSpots[i].stand[0] - player.x, fishingSpots[i].stand[1] - player.y);
   const free = fishingSpots.map((_, i) => i).filter(i => !atSpot(i)).sort((a, b) => (b === want) - (a === want) || far(a) - far(b));
   if (!free.length) return toast('Both fishing spots are taken. One is free again in a few seconds.');
@@ -3924,14 +3931,21 @@ function showFishing(w, spot, { fish, size }, done) {
   w.fishSpot = spot;
   fishing.start(w, { bob: f.bob, stand: f.stand, level: f.level ?? groundAt(...f.bob) + 0.1, fish, size: Math.round(size), done });
 }
-function startFishing(i) {
+let casting = false;                       // asking which fish will bite
+async function startFishing(i) {
   const f = fishingSpots[i];
-  if (!f) return;
+  if (!f || casting) return;
   if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
   if (Math.hypot(player.x - f.stand[0], player.y - f.stand[1]) > 0.9) return toast('Walk up to the fishing spot.');
   if (atSpot(i)) return toast('Someone was quicker. Try the other fishing spot.');
+  if (bagFull()) return sellFirst();
   player.yaw = Math.atan2(Math.cos(f.a), -Math.sin(f.a));
-  const c = pickFish();
+  let hooked = null;
+  casting = true;
+  try { hooked = await WORLD.castLine(); } catch (e) { return toast(e.message); } finally { casting = false; }
+  const c = hooked && { fish: FISH.findIndex(k => k.name === hooked.name), size: hooked.size };
+  if (!c) return toast('That didn\'t go through. Try again.');
+  if (task || Math.hypot(player.x - f.stand[0], player.y - f.stand[1]) > 0.9 || atSpot(i)) return;       // you walked on, or a friend was quicker
   WORLD.sendAct('fish', { spot: i, ...c });
   showFishing(player, i, c, () => caughtFish(c));
   refreshHud();
@@ -3940,15 +3954,17 @@ function stopFishing() {
   if (!fishing.of(player)) return;
   fishing.stop(player); WORLD.sendAct('stopfish');
 }
-function caughtFish({ fish, size }) {
+async function caughtFish({ fish, size }) {
   const { name } = FISH[fish], text = `${size} cm ${name}!`, best = !fishLog.best || size > fishLog.best.size;
   act(player, 'cheer', 1.6); say(player, text); fishHut?.kick();
   WORLD.sendAct('catch', { text });
+  const landed = WORLD.landFish().catch(() => false);
   fishLog.n++;
-  fishLog.bag = [...(fishLog.bag || []), { name, size }].slice(-12);     // kept in your bag (the 12 latest)
+  delete fishLog.bag;                                                      // from before the tavern bought fish
   if (best) fishLog.best = { size, name };
   if (!/demo=fish/.test(location.search)) try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
-  toast(`You caught a ${size} cm ${name}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} Fish caught: ${fishLog.n}.`);
+  if (!await landed) return toast(`The ${name} slipped out of your hands. Try again.`);
+  toast(`You caught a ${size} cm ${name}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} ${bagFull() ? `Your bag is full, worth ${fishWorth(WORLD.me.fish)} coins at the tavern.` : `Worth ${fishPay(name)} coin${fishPay(name) > 1 ? 's' : ''} at the tavern.`}`);
   refreshHud();
 }
 
@@ -4512,7 +4528,7 @@ spawnPeople().finally(endLoading).then(async () => {
     return;
   }
   if (/demo=bag/.test(location.search)) {                  // test: bag, quick zoom, watching a friend
-    fishLog.bag = [{ name: 'trout', size: 34 }, { name: 'pike', size: 71 }]; fishLog.n = 2; fishLog.best = { name: 'pike', size: 71 };
+    WORLD.me.fish = [{ name: 'trout', size: 34 }, { name: 'pike', size: 71 }]; fishLog.n = 2; fishLog.best = { name: 'pike', size: 71 };
     setBouquet(player, 3); WORLD.me.tools = ['axe']; refreshHud();
     await friendsTest(); await run(2);
     const f = [...peers.values()].find(Boolean);
@@ -4890,7 +4906,7 @@ async function gardenTest(test) {
   tapGarden(h, new THREE.Vector3(gardenAt(h, BEDS[4])[0], 0, -gardenAt(h, BEDS[4])[1]));
   for (let t = 0; t < 60 && !countOf(WORLD.me.basket); t++) { await run(0.5); await wait(5); }
   log.picked = { basket: { ...WORLD.me.basket }, bed: h.g.beds[4] };
-  await sellHarvest();
+  await sellGoods();
   log.sold = WORLD.me.coins;
   const home = WORLD.buildings; WORLD.buildings = [];
   log.noHome = await WORLD.buyRobot().then(() => 'sold', e => e.message); WORLD.buildings = home;
@@ -5063,7 +5079,7 @@ async function fishTest(test) {
     await run(2);
     return { spot: player.fishSpot, seconds: Math.round(t * 10) / 10, caught: fishLog.n - n };
   };
-  fishLog.n = 0; fishLog.bag = []; fishLog.best = null;
+  fishLog.n = 0; fishLog.best = null;
   log.first = await cast(0); log.walked = { low: +low.toFixed(1), wet };
   await addPeer({ id: 'pal', name: 'Pal', look: 2, x: at(...SPOTS[0].stand)[0], y: at(...SPOTS[0].stand)[1] });
   showFishing(peers.get('pal'), 0, { fish: 2, size: 44 }); showFishing(peers.get('pal'), 7, { fish: 99, size: 'x' });
@@ -5075,7 +5091,15 @@ async function fishTest(test) {
   log.second = await cast(1);
   goFishing(1); for (let t = 0; t < 40 && !fishing.of(player); t++) await run(0.2);
   put(0, -4.6); await run(0.2); log.left = !fishing.of(player);                      // walk away: the line is gone
-  log.bag = fishLog.bag.length; log.place = PLACES.some(p => p.name === 'Fishing hut');
+  const kept = WORLD.me.line, caught = WORLD.me.fish, worth = fishWorth(caught);
+  log.hook = !!kept && await WORLD.castLine() === kept;                               // the fish you walked away from is still there
+  openBag(); log.release = $('bagList').querySelectorAll('button').length; closeBag();
+  WORLD.me.fish = Array(RULES.fishing.bag).fill(caught[0]); goFishing(0); log.full = { task: task?.kind ?? null, pill: nextAction()?.text };
+  WORLD.me.fish = caught; WORLD.me.basket = {}; const before = WORLD.me.coins;
+  [player.x, player.y] = barObj.userData.spot; player.place(); log.pill = nextAction();
+  await doTask({ kind: 'bar' }); log.sold = { right: worth > 0 && WORLD.me.coins - before === worth, bag: WORLD.me.fish.length, pill: nextAction()?.text ?? null, says: $('toast')?.textContent };
+  WORLD.me.fish = [{ name: 'golden fish', size: 12 }]; WORLD.me.basket = { carrot: 2 }; await doTask({ kind: 'bar' }); log.both = WORLD.me.coins - before - worth;
+  log.bag = caught.length; log.place = PLACES.some(p => p.name === 'Fishing hut');
   renderer.render(scene, camera);
   console.log('FISHHUT ' + JSON.stringify(log));
 }

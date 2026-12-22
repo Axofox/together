@@ -87,12 +87,23 @@ Build → work → earn → spend → hang out → build more.
 
 - **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you put in.
 
+## Robots
+
+- **Decided (Tina, 2026-12-22):** the island has a robot store. The eyes of the house follow whoever stands in front of it.
+- **Proposal:** it is called Bolt & Buddy and sells three robots, one of each per player. They don't get used up and can't be sold back.
+
+| Robot | Coins | What it does |
+|---|---|---|
+| Pip | 150 | works in your garden (see Gardens); you need a garden first |
+| Glim | 60 | a firefly that hovers beside you and lights your way in the evening |
+| Lug | 200 | trots behind you and carries a second log: a delivery pays 10 coins and gives 2 village wood |
+
 ## Gardens
 
 - **Decided (Tina, 2026-12-22):** players build gardens with 6 kinds of vegetables and 3 kinds of fruit, plus an extra burger plant. They pick themselves, or buy a tiny steampunk robot that hovers around the garden and does it for them.
 - **Decided (Tina, 2026-12-22):** players buy seeds in a shop before they can plant, and buy the garden plot too. The shop is a greenhouse, Sprout & Sprocket (name: Proposal).
 - **Proposal:** the greenhouse sells the plot for 20 coins, one per player. You place it with Build, the fence takes 5 village wood: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
-- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins, picks what is ripe, sows it again for free, and stops when its crate holds 18.
+- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins at the robot store, picks what is ripe, sows it again for free, and stops when its crate holds 18.
 
 | Crop | Seed | Ripe after | Sells for |
 |---|---|---|---|

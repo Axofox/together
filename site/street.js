@@ -5,14 +5,14 @@ import * as THREE from 'three';
 import { lampLevel } from './shops.js';
 import { haloMaterial, lightOnGround } from './lanterntree.js';
 
-// lights: the drawn objects that carry 'hook_light' nodes
+// lights: the drawn objects that carry 'hook_light' nodes, or parts marked as a bulb (the Studio's own lamps, site/inventory.js)
 export function lightStreet({ scene, lights, groundAt }) {
   const spots = [], sways = [], P = new THREE.Vector3(), S = new THREE.Vector3(), M = new THREE.Matrix4();
   for (const obj of lights) {
     obj.updateWorldMatrix(true, true);
     const size = obj.getWorldScale(S).x, flames = [];
     obj.traverse(n => {
-      if (n.name.startsWith('hook_light')) flames.push({ at: n.getWorldPosition(new THREE.Vector3()), size });
+      if (n.name.startsWith('hook_light') || (n.userData.bulb && !n.userData.blue)) flames.push({ at: n.getWorldPosition(new THREE.Vector3()), size });
       if (n.name.startsWith('sway')) sways.push({ node: n, at: n.getWorldPosition(new THREE.Vector3()), phase: sways.length * 1.7 });
     });
     if (flames.length) spots.push(flames);

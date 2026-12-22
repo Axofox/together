@@ -1,0 +1,122 @@
+// What the game adds to the island, drawn in the Island Studio as well: the stone paths, the shops, the fishing hut, the giant
+// lantern tree, and the homes and gardens friends have built. Same models, plots and level ground as in the game (site/plots.js).
+// It is a picture to work around: nothing here is part of the draft, and none of it can be moved in the Studio.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadShop, loadPiece, lampLevel } from './shops.js';
+import { layPaving } from './paving.js';
+import { lightStreet } from './street.js';
+import { growLanternTree, TREE } from './lanterntree.js';
+import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
+import { solidParts, scaffold } from './homes.js';
+import { GARDEN, loadGarden } from './garden.js';
+import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, siteToIsland, islandToSite } from './plots.js';
+
+// camp: the start spot. giant: the lantern tree's model (site/trees.js). changed(): something new is drawn, or the ground moved.
+export function createScenery({ scene, renderer, land, camp, giant, changed }) {
+  const { SHOPS, PAVED } = landingPlots(camp), landing = [...PAVED, ...SHOPS], river = land.river, height = land.height;
+  const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
+  const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
+  let base = null, hut = null, lake = null, tree = null, glow = null;
+  scene.add(all); all.add(arrival);
+  const named = (obj, name) => { obj.userData.label = name; return obj; };
+  const put = (obj, st, y, name) => { obj.position.set(st.x, y, -st.y); obj.rotation.y = st.yaw; return named(obj, name); };
+  const treeFoot = () => Math.min(height(TREE.x, TREE.y), ...[0, 1, 2, 3, 4, 5].map(k => height(TREE.x + Math.cos(k * Math.PI / 3) * 4, TREE.y + Math.sin(k * Math.PI / 3) * 4))) - 0.05;
+
+  // Levels the ground as the game does, in the same order, starting from the ground you shaped. The draft keeps your own heights.
+  function level() {
+    const mid = landingMiddle(camp), spots = [[mid, LEVEL_REACH.landing], [SHORE, LEVEL_REACH.hut], ...homes.map(h => [h.st, LEVEL_REACH.home])], done = [];
+    for (const [at, reach] of spots) land.level(at.x, at.y, reach, (x, y, ground) => ground);
+    const flat = (at, reach, plots, y) => { for (const s of plots) s.level = y; done.push(...plots); land.level(at.x, at.y, reach, graded(done)); };
+    const floor = height(camp.x, camp.y);
+    flat(mid, LEVEL_REACH.landing, landing, floor);
+    flat(SHORE, LEVEL_REACH.hut, [SHORE], river.level(HUT.x, HUT.y) + DECK - 0.03);
+    for (const h of homes) { flat(h.st, LEVEL_REACH.home, [h.st], meanLevel(h.st, height)); h.objects.forEach(o => { o.position.y = h.st.level; }); }
+    base ??= floor;
+    arrival.position.y = floor - base;
+    if (tree) tree.obj.position.y = treeFoot();
+    changed();
+  }
+
+  const part = (what, job) => job().then(changed, e => console.warn('The Studio could not draw ' + what, e));
+  async function drawLanding() {
+    const paving = await layPaving({ cells: LANDING.cells, gates: LANDING.gates, at: camp, ground: () => base, tools });
+    arrival.add(named(paving.obj, 'The stone paths'));
+    const lights = await Promise.all(LANDING.lights.map(async ([file, dx, dy, turn]) => {
+      const m = await loadPiece(file, tools);
+      m.position.set(camp.x + dx, base - 0.02, -(camp.y + dy)); m.rotation.y = turn * Math.PI / 180;
+      return named(m, 'This street light');
+    }));
+    const now = arrival.position.y;
+    arrival.position.y = 0; arrival.add(...lights);
+    const flat = (x, y) => (plotUnder(PAVED, x, y, 1.5) ? base + 0.21 : height(x, y) - now);
+    glow = lightStreet({ scene: arrival, lights, groundAt: flat });
+    arrival.position.y = now;
+  }
+  async function drawHut() {
+    const y = river.level(HUT.x, HUT.y);
+    hut = await loadShop('fishhut', tools);
+    all.add(put(hut.obj, HUT, y, 'Gill & Gear'));
+    lake = hutWater({ lake: river, scene: all, level: y, toIsland: (a, b) => siteToIsland(HUT, a, b) });
+  }
+  async function drawTree() {
+    tree = await growLanternTree({ model: giant, tools, groundAt: height, groundUnder: () => treeFoot() + 0.05 });
+    all.add(named(tree.obj, 'The lantern tree'));
+  }
+  function draw() {
+    return Promise.all([part('the stone paths', drawLanding), part('the fishing hut', drawHut), ...(giant ? [part('the lantern tree', drawTree)] : []),
+      ...SHOPS.map(s => part(s.name, async () => { const shop = await loadShop(s.model, tools); arrival.add(put(shop.obj, s, base, s.name)); alive.push(shop); }))]);
+  }
+  // rows: buildings and gardens as the game reads them (toBuilding, toGarden in site/net.js)
+  function drawHomes(buildings, gardens) {
+    const jobs = [];
+    const add = (st, name, solid, load) => {
+      if (height(st.x, st.y) < 0.2) return;                              // saved on an older island: the game leaves it out too
+      const h = { st, name, solid, objects: [] };
+      homes.push(h);
+      jobs.push(part(name, async () => { for (const o of await load()) { all.add(put(o, st, h.st.level, name)); h.objects.push(o); } }));
+    };
+    for (const b of buildings) if (b.kind === 'home') add(homePlot(b), 'A friend\'s home', solidParts(b.level), async () => {
+      const rising = b.doneAt > Date.now(), at = rising ? b.level - 1 : b.level, out = [];
+      if (at) { const m = await loadShop('home' + at, homeTools); alive.push(m); out.push(m.obj); }
+      if (rising) out.push(scaffold(b.level));
+      return out;
+    });
+    for (const g of gardens) add({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN, margin: 1.6 }, 'A friend\'s garden', null, async () => { const m = await loadGarden(g, tools); m.set(g); alive.push(m); return [m.obj]; });
+    level();
+    return Promise.all(jobs);
+  }
+
+  const box = new THREE.Box3();
+  return {
+    level, draw, drawHomes, group: all,
+    near: (x, y, r) => [[landingMiddle(camp), LEVEL_REACH.landing], [SHORE, LEVEL_REACH.hut], [TREE, 5], ...homes.map(h => [h.st, LEVEL_REACH.home])].some(([s, reach]) => Math.hypot(s.x - x, s.y - y) < r + reach * 1.42),
+    // The game leaves this object or tree out: returns the name of what stands there. model: the drawn object, null for a tree.
+    covers(o, model) {
+      if (!model) return Math.hypot(o.x - TREE.x, o.y - TREE.y) <= TREE.clear ? 'The lantern tree'
+        : [...landing, SHORE, ...homes.map(h => h.st)].some(s => clearsTree(s, o.x, o.y)) ? 'A building' : null;
+      if (!plotUnder(landing, o.x, o.y, 40)) return null;                // far away: no need to measure it
+      box.setFromObject(model);
+      return plotUnder(landing, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;
+    },
+    // what you can't walk through when you test the ground
+    blocks(x, y) {
+      const inside = (st, solid) => { const [u, v] = islandToSite(st, x, y); return solid.some(([x0, y0, x1, y1]) => u > x0 - 0.45 && u < x1 + 0.45 && v > y0 - 0.45 && v < y1 + 0.45); };
+      return SHOPS.some(s => inside(s, s.solid)) || (!!tree && tree.solid.some(([a, b, r]) => Math.hypot(x - a, y - b) < r))
+        || homes.some(h => h.solid?.some(([a, b, r]) => { const [u, v] = islandToSite(h.st, x, y); return Math.hypot(u - a, v - b) < r + 0.1; }));
+    },
+    // the name of a building under the pointer, if it is nearer than `far`
+    pick(ray, far = Infinity) {
+      const hit = ray.intersectObject(all, true).find(h => h.object.isMesh && h.object.material.depthWrite !== false);
+      if (!hit || hit.distance > far) return null;
+      let o = hit.object;
+      while (o && !o.userData.label) o = o.parent;
+      return o?.userData.label ?? null;
+    },
+    update(dt, eye) {
+      for (const m of alive) m.update(dt);
+      if (hut) { hut.update(dt); lake?.update(dt, [], lampLevel(), hut.speed); }
+      tree?.update(dt, eye); glow?.update(dt, eye);
+    },
+  };
+}

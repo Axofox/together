@@ -168,6 +168,22 @@ test('studio island: the published island is drawn, its land edits are walkable 
   expect(errors).toEqual([]);
 });
 
+test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
+  const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
+  const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square
+    row('Fence', -123.75, -10), row('Picket fence', -121.75, -10), row('Picket gate', -120, -10), row('Picket fence', -118.25, -10), row('Stone wall', -116.25, -10),
+    row('Street light', -123, -13), row('Street light double', -117, -7), row('Path light', -121.5, -12), row('Bench', -122, -7), row('Crate', -116.5, -13)] };
+  const { text, errors } = await openGame(page, 'street', 'STREET ', live);
+  const s = JSON.parse(text.slice('STREET '.length));
+  expect(s.drawn).toBe(10);
+  expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
+  expect(s, 'three posts, four lanterns, the hanging ones swing').toMatchObject({ posts: 3, lanterns: 4, swinging: 3 });
+  expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
+  expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
+  expect(s.left, 'and arrives').toBeLessThan(1);
+  expect(errors).toEqual([]);
+});
+
 test('shops: sell a log at the wood workshop, buy tools at the tool shop', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   const s = JSON.parse(text.slice('SHOP '.length));

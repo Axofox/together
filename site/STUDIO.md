@@ -8,7 +8,7 @@ This is a working copy of the Together site from the downloaded main archive. Ru
 
 Use the menu at top left to collapse controls. Explore pans by dragging, orbits on right drag, zooms with the wheel and moves via WASD plus R/F. Two fingers orbit and pinch. Click the minimap on wide screens to jump. Whole island frames the coast. Start returns to the freight yard.
 
-Press I or choose Inventory. Search or choose a category, select a thumbnail, then tap dry land. Choose Dusk to see the nearest five light sources illuminate their surroundings. Sets place together. Select last selects the newest group. New utility props are decorative. Choose Trees to place, scatter, erase or change the island season. Select by clicking. Drag to move. Q/E rotate, Delete removes and Ctrl+D duplicates. Shift-click or box-select for sets, then Save set and choose it under Inventory → Saved. Edit shape dimensions, orientation, colour and material presets under Select. Use the Land brushes on the terrain, including underwater. Beach creates dry ground. Flatten samples the first point. Undo and redo cover edits. Walk uses WASD or press and hold on the ground. E returns to the studio.
+Press I or choose Inventory. Search or choose a category, select a thumbnail, then tap dry land. Choose Dusk to see the nearest five light sources illuminate their surroundings. Sets place together. Select last selects the newest group. Street holds the street lights, fences, benches and boxes; fences and walls are 2 m long, set them end to end every 2 m (Snap helps). New utility props are decorative. Choose Trees to place, scatter, erase or change the island season. Select by clicking. Drag to move. Q/E rotate, Delete removes and Ctrl+D duplicates. Shift-click or box-select for sets, then Save set and choose it under Inventory → Saved. Edit shape dimensions, orientation, colour and material presets under Select. Use the Land brushes on the terrain, including underwater. Beach creates dry ground. Flatten samples the first point. Undo and redo cover edits. Walk uses WASD or press and hold on the ground. E returns to the studio.
 
 Warehouse meadow loads a starter layout. Reset island returns to the original tree placements on the sampled terrain.
 
@@ -18,7 +18,7 @@ No files. The Studio saves your draft to the database (`island_edits`, slot `dra
 
 Publish copies the draft to slot `live` (database function `publish_island`, Studio developers only). Everyone can read `live`; nobody else can write either slot. The game draws the live island (`loadLiveIsland` in `net.js`, `STUDIO` in `main.js`): the Studio terrain with your land edits is the ground, its trees replace the layout's trees (with your scale and turn), and its objects are drawn from the same models (`world.js`, shared with the Studio). Tall objects block walking; pebbles, lily pads and fish don't. `?classic` shows the old Blender island. Friends see a new publish when they reload the game.
 
-Not in the game yet: the Dusk lights, season tints and the see-through fade on Studio objects.
+Street lights and path lights light up in the game at dusk and night. Not in the game yet: the light of the older lamps, season tints and the see-through fade on Studio objects.
 
 ## Verification
 

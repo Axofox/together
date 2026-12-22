@@ -9,7 +9,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
-import { studioWorld } from './world.js';
+import { studioWorld, street as STREET_KIT } from './world.js';
+import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
 import { createAir } from './air.js';
@@ -211,7 +212,7 @@ const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 // Island Studio: once Tina publishes, the Studio's island is the island (site/STUDIO.md): its terrain with the
 // land edits, its trees and its objects. Without a published island the Blender export is drawn as before.
 const LIVE = await loadLiveIsland();
-const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json()).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
+const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
@@ -1164,6 +1165,19 @@ function removeObstacles(test) {          // e.g. trees cleared for a new buildi
   for (const [k, list] of grid) grid.set(k, list.filter(o => !test(o)));
 }
 L.trees.forEach(([x, y, , id]) => addObstacle(x, y, 0.8, 'tree:' + id));
+const streetLights = [];
+// Solid circles of a street or garden piece along its long side, in island coordinates. They stop 10 cm short of the
+// ends, so a gate between two fences stays wide enough.
+function solidSpots(o) {
+  const b = new THREE.Box3().setFromObject(STUDIO.template(o.type).clone()), s = o.scale || 1, a = (o.rot || 0) * Math.PI / 180;
+  if (/ light/.test(o.type)) return [[o.x, o.y, 0.3 * s]];                        // only the post
+  const w = b.max.x - b.min.x, d = b.max.z - b.min.z, r = Math.max(0.3, Math.min(w, d) / 2), half = Math.max(0, w / 2 - 0.1 - r);
+  const cx = (b.min.x + b.max.x) / 2, n = Math.ceil(half * 2 / 0.6);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const x = (cx + (n ? -half + 2 * half * i / n : 0)) * s;
+    return [o.x + Math.cos(a) * x, o.y + Math.sin(a) * x, r * s];
+  });
+}
 if (STUDIO) {                                                     // objects placed in the Studio
   const things = new THREE.Group(), box = new THREE.Box3();
   things.name = 'studio objects';
@@ -1178,8 +1192,10 @@ if (STUDIO) {                                                     // objects pla
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
     if (!VILLAGE && outside(...islandToSite(TAVERN, o.x, o.y), TAVERN.fp) < wide) continue;   // it stands on the tavern's plot
     things.add(m);
-    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate)/.test(o.type)) continue;   // low and small things don't block walking
+    if (/^(Street|Path) light/.test(o.type)) streetLights.push(m);
+    if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate|Picket gate)/.test(o.type)) continue;   // low and small things don't block walking
     blocking++;
+    if (STREET_KIT[o.type]) { for (const c of solidSpots(o)) addObstacle(...c, 'studio'); continue; }
     for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
   }
   scene.add(things);
@@ -1709,6 +1725,7 @@ async function buildTavern() {
 
 // The giant lantern tree stands on the meadow south of the lake. You can't chop it.
 let lanternTree = null;
+let streetGlow = null;                    // halos and ground light of the Studio's street lights
 async function buildLanternTree() {
   if (!NEW?.giant) return;
   lanternTree = await growLanternTree({ model: NEW.giant, tools: { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') }, groundAt, groundUnder });
@@ -3263,6 +3280,7 @@ async function spawnPeople() {
     console.error("Wood workshop unavailable", error);
     toast("The wood workshop could not load. Reload to try again.");
   }
+  streetGlow = lightStreet({ scene, lights: streetLights, groundAt });     // after the plots are level
   buildNav();
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
@@ -3628,7 +3646,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); lanternTree?.update(dt, camera.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (player) updateHomes(dt);
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -3956,6 +3974,7 @@ spawnPeople().then(async () => {
   }
   if (/demo=roads/.test(location.search)) { roadsTest(); return; }
   if (/demo=studio/.test(location.search)) { studioTest(); return; }
+  if (/demo=street/.test(location.search)) { streetTest(); return; }
   if (/demo=water/.test(location.search)) { waterTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
@@ -4140,6 +4159,23 @@ async function studioTest() {
   player.walkTo(x0, y0 - 8);
   await run(4);
   console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), tavernBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
+}
+
+// ---------------------------------------------------------------- street test (?demo=street, with a published island that has street pieces)
+// The lights follow the mood, fences and boxes block, and the way leads through the gate.
+async function streetTest() {
+  const things = scene.getObjectByName('studio objects'), kinds = LIVE.objects.filter(o => STREET_KIT[o.type]);
+  const gate = kinds.find(o => /gate/.test(o.type)), solid = {};
+  window.__street = { ground: groundAt, run, setMood, look: (x, y, turn, up, far, at = 1) => { camMode = 'free'; controls.target.set(x, groundAt(x, y) + at, -y); camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(turn) * far, up, Math.cos(turn) * far)); controls.update(); } };
+  for (const o of kinds) if (o !== gate) solid[o.type] = blocked(o.x, o.y, groundAt(o.x, o.y));
+  const lamps = [];
+  for (const mood of ['day', 'night']) { setMood(mood); await run(4); renderer.render(scene, camera); lamps.push(+streetGlow.level.toFixed(2)); }
+  player.x = gate.x + 2; player.y = gate.y - 3; player.place();
+  player.walkTo(gate.x + 2, gate.y + 3);
+  let through = null;
+  for (let i = 0; i < 40; i++) { const y = player.y; await run(0.1); if (y < gate.y && player.y >= gate.y) through = +(player.x - gate.x).toFixed(2); }
+  console.log('STREET ' + JSON.stringify({ drawn: things.children.length, solid, lamps, posts: streetGlow.spots.length, lanterns: streetGlow.spots.flat().length, swinging: streetGlow.sways.length,
+    through, left: +Math.hypot(player.x - gate.x - 2, player.y - gate.y - 3).toFixed(2) }));
 }
 
 // ---------------------------------------------------------------- road test (?demo=roads)

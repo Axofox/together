@@ -2,9 +2,10 @@ import {lights,utilities,rocks,sets} from './inventory.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {villager as makeVillager} from './islanders.js'
-import {studioWorld,seasonColors,shapes} from './world.js'
+import {studioWorld,seasonColors,shapes,street} from './world.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {loadTrees,treeModel} from './trees.js'
+import {setShopLight,easeShopLight} from './shops.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
 let timer
@@ -183,8 +184,10 @@ function relight(){
  sources.sort((a,b)=>a.distanceToSquared(target)-b.distanceToSquared(target))
  lamps.forEach((lamp,i)=>{let src=sources[i];lamp.intensity=night&&src?16:0;if(src){lamp.position.copy(src);lamp.color.set(src.blue?0x61ffeb:0xffac47)}})
 }
+function shopLamps(){setShopLight(night?'night':'day');easeShopLight(9)}
+shopLamps()
 function dusk(){
- night=!night;scene.children.find(o=>o.isHemisphereLight).intensity=night?.29:1.65
+ night=!night;shopLamps();scene.children.find(o=>o.isHemisphereLight).intensity=night?.29:1.65
  sun.intensity=night?.34:2.1;sun.color.set(night?0x9caaff:0xffedc4)
  scene.background.set(night?'#263856':'#addfe1');scene.fog.color.set(night?'#293954':'#c4e6de');relight();ui()
 }
@@ -221,7 +224,7 @@ function preview(name){
 const labelName=n=>plainName(n).replace(/^./,c=>c.toUpperCase())
 function inventory(){
  const saved=state.groups.map((_,i)=>'Set '+(i+1))
- const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post'],Utilities:[...utilities,'Bench','Fence','Fence gate','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
+ const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Street:Object.keys(street),Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post','Street light','Street light double','Path light'],Utilities:[...utilities,'Bench','Fence','Fence gate','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
  const search=el('input');search.type='search';search.placeholder='Search the inventory';search.value=query
  const categories=el('div');categories.className='categories'
  for(let k in all)btn(k,()=>{category=k;query='';inventoryScroll=0;ui()},!query&&category===k,categories)

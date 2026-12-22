@@ -29,6 +29,7 @@ MATS = {
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
     'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
+    'apple': (None, (.62, .075, .035)),
 }
 PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
 SIZE = {'wood': 2, 'paint': 2, 'stone': 2, 'roof': 2, 'plaster': 2}              # metres per texture, 1 for the rest
@@ -910,21 +911,25 @@ def coin():
     return k
 
 
-def lantern():
-    """The lantern of the giant tree: a swooping copper cap, six iron ribs around the glass. It hangs from its own zero point."""
-    k = Kit(8); Z = 5
-    k.moving('lantern', (0, 0, Z)); del k.pivots['shell']
-    M = T(0, 0, Z)
+def hang_lantern(k, M):
+    """A lantern hanging from the zero point of M: a swooping copper cap, six iron ribs around the glass. 87 cm long."""
     k.lathe([(.022, .01), (.05, -.02), (.05, -.06), (.022, -.09)], M, 'brass', 6)
-    k.lathe([(.05, -.07), (.085, -.13), (.15, -.19), (.315, -.29), (.325, -.33), (.20, -.33)], M, 'softcopper', 8, False)
+    k.lathe([(.030, -.066), (.085, -.13), (.15, -.19), (.315, -.29), (.325, -.33), (.20, -.33)], M, 'softcopper', 8, False)
     k.lathe([(.19, -.32), (.225, -.42), (.225, -.58), (.165, -.71)], M, 'glow', 6)
     k.lathe([(.14, -.69), (.21, -.71), (.20, -.76), (.07, -.80), (.0005, -.865)], M, 'brass', 8, False)
     k.lathe([(.228, -.485), (.252, -.51), (.228, -.535)], M, 'brass', 8, False)
     for i in range(6):
-        a = i * pi / 3; p = lambda r, z: M @ Vector((cos(a) * r, sin(a) * r, z))
+        a = i * pi / 3; p = lambda r, z: Vector((cos(a) * r, sin(a) * r, z))
         for (r0, z0), (r1, z1) in (((.205, -.31), (.236, -.42)), ((.236, -.41), (.236, -.59)), ((.236, -.58), (.178, -.71))):
             A, B = p(r0, z0), p(r1, z1); Q = (B - A).to_track_quat('Z', 'X').to_matrix().to_4x4(); Q.translation = (A + B) / 2
-            k.plain((.034, .034, (B - A).length + .01), Q, 'iron')
+            k.plain((.034, .034, (B - A).length + .01), M @ Q, 'iron')
+
+
+def lantern():
+    """The lantern of the giant tree. It hangs from its own zero point."""
+    k = Kit(8); Z = 5
+    k.moving('lantern', (0, 0, Z)); del k.pivots['shell']
+    hang_lantern(k, T(0, 0, Z))
     return k
 
 
@@ -1232,7 +1237,7 @@ def shot(path, target, yaw, pitch, dist, res, lens=50):
 
 VIEWS = {'hero': (-30, 14, 13.5), 'right': (42, 16, 13.5), 'back': (150, 18, 13.5), 'left': (-125, 18, 13.5), 'top': (-25, 58, 14), 'front': (0, 8, 13.5), 'corner': (-20, 6, 4.5), 'saw': (55, 10, 6.5), 'part': (-28, 16, 4.2)}
 
-def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}):
+def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}, small=('fence', 'gate')):
     ap = argparse.ArgumentParser()
     ap.add_argument('--macro', action='store_true', help='bake shade and dirt again (after any change to the model)')
     ap.add_argument('--export', action='store_true'); ap.add_argument('--blend', action='store_true')
@@ -1245,7 +1250,7 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
         k = build[name](); bad = settle(k)
         root = to_blender(k, name, materials('clay' if a.shots == 'clay' else 'plain'))
         if a.shots != 'clay':
-            size = 512 if name in ('fence', 'gate') else 2048               # a small part needs few pixels
+            size = 512 if name in small else 2048               # a small part needs few pixels
             if a.macro: bake_macro(root, name, size)
             else: macro_uv(root)
         loose = floating(k)

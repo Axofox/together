@@ -8,16 +8,22 @@ import {terrain} from './land.js'
 import {loadPiece} from './shops.js'
 export const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 export const shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
-export async function studioWorld(scene,renderer,L,get){
+// kit models (tools/shops.py, tools/street.py): name in the inventory, file in assets/shops
+export const street={'Street light':'streetlight','Street light double':'streetlight2','Path light':'pathlight',
+ 'Fence':'fence','Fence gate':'gate','Picket fence':'picket','Picket gate':'picketgate','Stone wall':'stonewall',
+ 'Bench':'bench','Park bench':'parkbench','Log bench':'logbench','Crate':'crate','Apple crate':'applecrate','Crate stack':'cratestack','Chest':'chest'}
+// used: the types on the island, so the game loads only those; the Studio loads all
+export async function studioWorld(scene,renderer,L,get,used=null){
  const library=await collection(),catalog=library.categories,treeNames=catalog.Trees
  const land=terrain(await get(L.terrain),scene),height=land.height
  const water=new T.Mesh(new T.PlaneGeometry(2300,2300),new T.MeshStandardMaterial({color:'#3ba7af',roughness:.65}))
  water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
  const depot=(await new GLTFLoader().loadAsync(window.studioAssets?.['depot.glb']||'depot.glb')).scene
- // fence and gate come from the building kit (tools/shops.py); without them the plain fence below is drawn
- const kit=new Map(),kitTools={loader:new GLTFLoader(),renderer,prepare:()=>{}}
- await Promise.all([['Fence','fence'],['Fence gate','gate']].map(async([type,file])=>{try{kit.set(type,await loadPiece(file,kitTools))}catch(e){console.warn('Kit part could not load',file,e)}}))
- const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Crate','Barrel','Bench','Fence','Fence gate','Warehouse']
+ // without its file a fence, bench or crate falls back to the plain shape below
+ // the sunny side throws the shadow, so it starts at the foot of a box and not half a metre behind it
+ const kit=new Map(),kitTools={loader:new GLTFLoader(),renderer,prepare:m=>{m.shadowSide=T.FrontSide}}
+ await Promise.all(Object.entries(street).filter(([type])=>!used||used.has(type)).map(async([type,file])=>{try{const g=await loadPiece(file,kitTools);g.traverse(n=>{if(n.name.startsWith('hook_light'))n.userData.bulb=true});kit.set(type,g)}catch(e){console.warn('Kit part could not load',file,e)}}))
+ const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Barrel',...Object.keys(street),'Warehouse']
  const matCache=new Map(),templates=new Map(),instances=new Map()
 function mat(color){
  if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,flatShading:true,roughness:.85}))
@@ -65,8 +71,17 @@ function template(type){
 }
 for(const name of treeNames)instances.set(name,library.tree(name))
 let outlines=[]
+// boxes and benches have flat feet: on a slope they stand on the lowest corner, so none hangs in the air
+const feet=new Map()
+function lowest(o,h){
+ if(!feet.has(o.type)){const b=new T.Box3().setFromObject(template(o.type).clone());feet.set(o.type,[b.max.x*.9,b.max.z*.9])}
+ const [w,d]=feet.get(o.type).map(v=>v*o.scale),a=o.rot*Math.PI/180
+ for(const i of [-1,1])for(const j of [-1,1])h=Math.min(h,height(o.x+Math.cos(a)*w*i-Math.sin(a)*d*j,o.y+Math.sin(a)*w*i+Math.cos(a)*d*j))
+ return h
+}
 function position(m,o){
  let h=height(o.x,o.y)
+ if(kit.has(o.type)&&/ench|rate|Chest/.test(o.type))h=lowest(o,h)
  if(o.type.startsWith('Lily pad'))h=Math.max(-.26,h)
  if(o.type.startsWith('Fish '))h=Math.max(-.38,h)
  m.position.set(o.x,h+(o.z||0),-o.y)

@@ -232,6 +232,26 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let the robot pick, remove', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'gardentest', 'GARDEN ', require('./fixtures-live-island.json'));
+  const g = JSON.parse(text.slice('GARDEN '.length));
+  expect(g.noPlot).toBe('Buy a garden plot at the greenhouse first');
+  expect(g.shop, 'you walk to the greenhouse and its counter opens').toEqual({ open: true, title: 'Sprout & Sprocket   ·   500 coins', rows: 11, blocks: true });
+  expect(g.bought, 'plot 20, six carrot seeds 6, apple tree 20').toEqual({ coins: 454, shed: { plot: 1, carrot: 6, apple: 1 } });
+  expect(g.spot, 'a good spot is found near you').toEqual({ why: null });
+  expect(g.reach, 'nine beds and the crate can be reached').toBe(10);
+  expect(g, 'beds block walking, the garden stands on level ground').toMatchObject({ solid: true, gap: 0 });
+  expect(g.sown, 'six carrot seeds fill six beds').toEqual({ shed: { apple: 1 }, beds: ['carrot', 'carrot', 'carrot', 'carrot', 'carrot', 'carrot', null, null, null] });
+  expect(g.early).toBe('Not ripe yet');
+  expect(g.picked, 'you walk to the bed and pick it, then it is empty').toEqual({ basket: { carrot: 1 }, bed: null });
+  expect(g.sold, 'the tavern pays 3 for a carrot').toBe(457);
+  expect(g.robot, 'robot 150').toBe(307);
+  expect(g, 'the robot fills its crate and sows again').toMatchObject({ crate: 18, kept: 6, flies: true, emptied: { crate: 5, basket: 18 } });   // the five ripe beds it had no room for come right after
+  expect(g.home, 'no home on top of a garden').toBe(true);
+  expect(g.gone, 'half the price back').toEqual({ back: 85, gardens: 0, free: true });
+  expect(errors).toEqual([]);
+});
+
 test('trees: every kind is drawn, chopping leaves a stump, the tree grows back', async ({ page }) => {
   const { text, errors } = await openGame(page, 'oak', 'OAK');
   const o = JSON.parse(text.slice('OAK '.length));

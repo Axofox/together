@@ -1,11 +1,12 @@
-// The wood workshop, the tool shop and the tavern. Models: tools/shops.py, tools/tavern.py, painted maps: tools/shop_textures.py.
+// The wood workshop, the tool shop, the tavern and the greenhouse (and what is built from the same kit). Models: tools/shops.py, tools/tavern.py, tools/greenhouse.py, painted maps: tools/shop_textures.py.
 // The models carry only material names and tints; the painted maps are shared, so both shops load them once.
 // Each building adds one map of its own on a second UV: red shade in corners, green dirt, blue broad tone.
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', lit: 'plaster' };
-const PLANTS = new Set(['leaf', 'sprout', 'petal']);
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', lit: 'plaster' };
+const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
+const GLOWS = { tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // garden crops that shine in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 const wind = { value: 0 };
@@ -18,7 +19,7 @@ let sky = null;
 
 const PUFF = new THREE.IcosahedronGeometry(0.13, 1);
 let halo = null;
-function haloMap() {
+export function haloMap() {
   if (halo) return halo;
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -65,7 +66,7 @@ function reflections(renderer) {
 }
 // Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
 function weather(m, macro) {
-  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
+  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
   m.onBeforeCompile = (sh, rd) => {
     prev(sh, rd);
     sh.uniforms.uMacro = { value: macro };
@@ -94,6 +95,8 @@ function material(shop, src, renderer, prepare) {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: src.color.clone(), roughness: 0.85 });
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
       if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
+      if (GLOWS[src.name]) { const [c, low, high] = GLOWS[src.name]; m.emissive = new THREE.Color(c); m.roughness = 0.4; lamps.push([m, low, high]); }
+      if (src.name === 'glass') Object.assign(m, { side: THREE.DoubleSide, transparent: true, opacity: 0.16, depthWrite: false, roughness: 0.15, envMap: reflections(renderer), envMapIntensity: 0.6, emissive: new THREE.Color('#ff9d48') }), lamps.push([m, 0, 0.7]);   // clear panes, warm in the evening
       if (PLANTS.has(src.name)) { m.side = THREE.DoubleSide; m.roughness = 0.65; }
       const tex = TEXTURE[src.name];
       if (tex) {
@@ -135,7 +138,7 @@ async function readModel(name, { loader, renderer, prepare }) {
       o.geometry.setAttribute('bend', new THREE.BufferAttribute(b, 1));
     }
     o.material = await material(name, o.material, renderer, prepare);
-    o.castShadow = o.receiveShadow = true;
+    o.castShadow = o.receiveShadow = o.material.name !== 'glass';
   }));
   setShopLight(mood);
   return obj;

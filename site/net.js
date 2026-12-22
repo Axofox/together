@@ -17,7 +17,47 @@ export const RULES = { pay: 5, drink: 2, startCoins: 20, regrowMs: 20 * 60 * 100
     { name: 'Timber house', coins: 120, wood: 25, what: 'A second floor and warm water from the tank' },
     { name: 'Stone house', coins: 220, wood: 40, what: 'A stone wing with a steam engine, and a porch' },
     { name: 'Manor', coins: 400, wood: 60, what: 'An observatory, a winter garden and a golden teapot' },
-  ] };
+  ],
+  // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
+  // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
+  garden: { coins: 20, wood: 5, crate: 18, robot: { name: 'Pip', price: 150 },
+    // seed: coins per bed at the greenhouse, pay: coins at the tavern, minutes: until ripe. Fruit stays and grows again, vegetables are sown anew.
+    crops: {
+      carrot: { name: 'Carrots', seed: 1, pay: 3, minutes: 3, what: 'Plain, honest and quick' },
+      beet: { name: 'Gear beets', seed: 2, pay: 5, minutes: 6, what: 'Every root wears a brass cog' },
+      cabbage: { name: 'Copper cabbages', seed: 2, pay: 7, minutes: 10, what: 'Hearts wrapped in beaten copper' },
+      tomato: { name: 'Lantern tomatoes', seed: 3, pay: 10, minutes: 15, what: 'They glow in the evening' },
+      corn: { name: 'Whistle corn', seed: 4, pay: 14, minutes: 25, what: 'A tiny brass whistle on every cob' },
+      pumpkin: { name: 'Boiler pumpkins', seed: 6, pay: 22, minutes: 45, what: 'Mind the pressure valve' },
+      burger: { name: 'Burger bush', seed: 8, pay: 28, minutes: 60, what: 'Nobody knows how. Extra cheese, no weeding' },
+      strawberry: { name: 'Strawberries', seed: 10, pay: 4, minutes: 10, fruit: true, what: 'A tower of three half barrels' },
+      apple: { name: 'Clockwork apples', seed: 20, pay: 8, minutes: 20, fruit: true, what: 'Wind the stalk before you bite' },
+      grape: { name: 'Glow grapes', seed: 30, pay: 14, minutes: 40, fruit: true, what: 'They climb a copper pipe and shine at night' },
+    } } };
+export const VEG_BEDS = 6;                          // beds 0 to 5 are for vegetables, 6 to 8 for fruit
+export const countOf = (basket) => Object.values(basket || {}).reduce((sum, n) => sum + n, 0);
+export const worthOf = (basket) => Object.entries(basket || {}).reduce((sum, [crop, n]) => sum + n * (RULES.garden.crops[crop]?.pay || 0), 0);
+export const gardenRefund = (g) => Math.floor(RULES.garden.coins / 2) + (g.robotAt ? Math.floor(RULES.garden.robot.price / 2) : 0);
+export const ripeAt = (bed) => bed.at + RULES.garden.crops[bed.crop].minutes * 60000;
+const put = (basket, crop, n = 1) => ({ ...basket, [crop]: (basket[crop] || 0) + n });
+const take = (shed, item, n = 1) => { const { [item]: had = 0, ...rest } = shed; return had > n ? { ...rest, [item]: had - n } : rest; };
+export const seedText = (n, crop) => `${n} ${RULES.garden.crops[crop].fruit ? 'plant' : 'seed'}${n > 1 ? 's' : ''}`;
+// What the robot has done up to now: it picks whatever was ripe first and sows it again, until the crate is full.
+// Same rules as _tend in the database, so every screen shows the same without asking.
+export function tend(g, now = Date.now()) {
+  if (!g.robotAt) return g;
+  const out = { ...g, beds: g.beds.slice() };
+  for (let room = RULES.garden.crate - countOf(out.crate); room > 0; room--) {
+    let first = null;
+    out.beds.forEach((bed, i) => { if (bed) { const at = Math.max(ripeAt(bed), g.robotAt); if (at <= now && (!first || at < first.at)) first = { i, at }; } });
+    if (!first) break;
+    const bed = out.beds[first.i];
+    out.crate = put(out.crate, bed.crop);
+    out.beds[first.i] = { ...bed, at: first.at, n: bed.n + 1 };
+  }
+  return out;
+}
+const toGarden = (r) => ({ id: r.id, owner: r.owner, x: r.x, y: r.y, yaw: r.yaw, beds: r.beds, crate: r.crate, robotAt: r.robot_at == null ? null : Number(r.robot_at), rev: r.rev });
 // half of all the coins you put into a home come back when you take it down
 export const homeRefund = (level) => Math.floor(RULES.homes.slice(0, level).reduce((sum, h) => sum + h.coins, 0) / 2);
 const toBuilding = (r) => ({ ...r, level: r.level ?? 1, doneAt: Date.parse(r.done_at) });
@@ -44,15 +84,20 @@ export async function loadWorld() {
   const id = store.get('id') || rid(8), secret = store.get('secret') || rid(16);
   store.set('id', id); store.set('secret', secret);
   if (/[?&]demo=homes?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out homes');
+  if (/[?&]demo=garden(test)?\b/.test(location.search)) {
+    for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // everything grows 20 times faster
+    return new TrialWorld(id, secret, 'trying out gardens');
+  }
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
-    const [v, c, b] = await withTimeout(Promise.all([
+    const [v, c, b, g] = await withTimeout(Promise.all([
       sb.from('village').select('wood').eq('id', 1).single(),
       sb.from('cut_trees').select('tree,cut_at'),
       sb.from('buildings').select('*'),
+      sb.from('gardens').select('*'),
     ]), 4000);
     if (v.error || c.error || b.error) throw v.error || c.error || b.error;
-    return new OnlineWorld(sb, id, secret, v.data, c.data, b.data);
+    return new OnlineWorld(sb, id, secret, v.data, c.data, b.data, g.error ? null : g.data);   // no gardens table yet: the island still opens
   } catch (e) {
     return new OfflineWorld(id, secret, String(e.message || e));
   }
@@ -60,12 +105,13 @@ export async function loadWorld() {
 
 // ---------------------------------------------------------------- online
 class OnlineWorld extends Emitter {
-  constructor(sb, id, secret, village, cut, buildings) {
+  constructor(sb, id, secret, village, cut, buildings, gardens = null) {
     super();
     Object.assign(this, { sb, id, secret, online: true });
     this.village = { wood: village.wood };
     this.cut = new Map(cut.map(r => [r.tree, Date.parse(r.cut_at)]));
     this.buildings = buildings.map(toBuilding);
+    this.gardens = gardens && gardens.map(toGarden);
     this.me = null;
     this.peers = new Map();
   }
@@ -131,6 +177,8 @@ class OnlineWorld extends Emitter {
     this.me = { ...data[0], look };
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
+    this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
+    this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
@@ -162,6 +210,12 @@ class OnlineWorld extends Emitter {
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
         this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
+      });
+    if (this.gardens) this.channel
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'gardens' }, ({ new: r }) => this.keepGarden(r))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'gardens' }, ({ new: r }) => this.keepGarden(r))
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'gardens' }, ({ old: r }) => {
+        this.gardens = this.gardens.filter(g => g.id !== r.id); this.emit('ungarden', r.id);
       });
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
     await this.channel.track({ name: this.me.name, look: this.me.look, x, y });
@@ -233,6 +287,65 @@ class OnlineWorld extends Emitter {
     this.me.coins -= RULES.homes[data.level - 1].coins;
     return Object.assign(b, toBuilding(data));
   }
+  // ---- gardens
+  keepGarden(r) {                    // the newest state wins, whether it came as an answer or as news
+    const g = toGarden(r), old = this.gardens.find(o => o.id === g.id);
+    if (old && old.rev >= g.rev) return old;
+    this.gardens = [...this.gardens.filter(o => o !== old), g];
+    this.emit('garden', g);
+    return g;
+  }
+  async gardenCall(name, args = {}) {
+    if (!this.gardens) throw new Error('Gardens open soon');
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  async refreshBasket() { this.me.basket = await this.gardenCall('my_basket') || {}; }
+  // buy n seeds of a crop, or 'plot'
+  async buySeeds(item, n = 1) {
+    this.me.shed = await this.gardenCall('buy_seeds', { p_item: item, p_n: n });
+    this.me.coins -= n * (item === 'plot' ? RULES.garden.coins : RULES.garden.crops[item].seed);
+  }
+  async makeGarden(x, y, yaw) {
+    const r = await this.gardenCall('garden_make', { p_x: x, p_y: y, p_yaw: yaw });
+    this.me.shed = take(this.me.shed, 'plot');
+    return this.keepGarden(r);
+  }
+  async plant(beds, crop) {
+    const r = await this.gardenCall('garden_plant', { p_beds: beds, p_crop: crop });
+    this.me.shed = take(this.me.shed, crop, beds.length);
+    return this.keepGarden(r);
+  }
+  async pick(bed, crop) {
+    const r = await this.gardenCall('garden_pick', { p_bed: bed });
+    this.me.basket = put(this.me.basket, crop);
+    return this.keepGarden(r);
+  }
+  async clearBed(bed) { return this.keepGarden(await this.gardenCall('garden_clear', { p_bed: bed })); }
+  async emptyCrate() {
+    const r = await this.gardenCall('garden_empty');
+    await this.refreshBasket();
+    return this.keepGarden(r);
+  }
+  async buyRobot() {
+    const r = await this.gardenCall('garden_robot');
+    this.me.coins -= RULES.garden.robot.price;
+    return this.keepGarden(r);
+  }
+  async sellHarvest() {
+    const coins = await this.gardenCall('sell_harvest');
+    if (coins == null) return null;
+    this.me.coins = coins; this.me.basket = {};
+    return coins;
+  }
+  async removeGarden() {
+    const id = this.gardens.find(g => g.owner === this.id)?.id;
+    this.me.coins = await this.gardenCall('garden_remove');
+    this.gardens = this.gardens.filter(g => g.id !== id);
+    await this.refreshBasket();
+    return this.me.coins;
+  }
 }
 
 // ---------------------------------------------------------------- offline (solo, saved in this browser)
@@ -244,18 +357,19 @@ class OfflineWorld extends Emitter {
     this.village = { wood: s.wood ?? 0 };
     this.cut = new Map(s.cut || []);
     this.buildings = s.buildings || [];
+    this.gardens = s.gardens || [];
     this.me = null;
     this.peers = new Map();
   }
   savedName() { return store.get('name'); }
   savedLook() { return store.get('look',1); }
   persist() {
-    store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, me: this.me });
+    store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, gardens: this.gardens, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, tools: old?.tools ?? [] };
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, tools: old?.tools ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {} };
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
     this.emit('count', 1);
@@ -322,13 +436,77 @@ class OfflineWorld extends Emitter {
     this.emit('village', this.village);
     return b;
   }
+  // ---- gardens: the same rules as the database functions
+  myGarden() {
+    const g = this.gardens.find(o => o.owner === this.id);
+    if (!g) throw new Error('You have no garden yet');
+    return tend(g);
+  }
+  saveGarden(g) {
+    g = { ...g, rev: g.rev + 1 };
+    this.gardens = [...this.gardens.filter(o => o.id !== g.id), g];
+    this.persist(); this.emit('garden', g);
+    return g;
+  }
+  async buySeeds(item, n = 1) {
+    const plot = item === 'plot';
+    if (plot && (this.me.shed.plot || this.gardens.some(g => g.owner === this.id))) throw new Error('One garden is enough for one gardener');
+    this.pay({ coins: n * (plot ? RULES.garden.coins : RULES.garden.crops[item].seed), wood: 0 });
+    this.me.shed = put(this.me.shed, item, n); this.persist();
+  }
+  async makeGarden(x, y, yaw) {
+    if (this.gardens.some(g => g.owner === this.id)) throw new Error('You already have a garden');
+    if (!this.me.shed.plot) throw new Error('Buy a garden plot at the greenhouse first');
+    this.pay({ coins: 0, wood: RULES.garden.wood }); this.emit('village', this.village);
+    this.me.shed = take(this.me.shed, 'plot');
+    return this.saveGarden({ id: rid(8), owner: this.id, x, y, yaw, beds: Array(9).fill(null), crate: {}, robotAt: null, rev: 0 });
+  }
+  async plant(beds, crop) {
+    const g = this.myGarden(), c = RULES.garden.crops[crop];
+    if (beds.some(i => (i >= VEG_BEDS) !== !!c.fruit)) throw new Error('That does not grow in this bed');
+    if (beds.some(i => g.beds[i])) throw new Error('Something grows here already');
+    if ((this.me.shed[crop] || 0) < beds.length) throw new Error('You have no seeds left. The greenhouse sells them.');
+    this.me.shed = take(this.me.shed, crop, beds.length);
+    return this.saveGarden({ ...g, beds: g.beds.map((b, i) => (beds.includes(i) ? { crop, at: Date.now(), n: 0 } : b)) });
+  }
+  async pick(i) {
+    const g = this.myGarden(), bed = g.beds[i];
+    if (!bed) throw new Error('Nothing grows here');
+    if (ripeAt(bed) > Date.now()) throw new Error('Not ripe yet');
+    this.me.basket = put(this.me.basket, bed.crop);
+    const next = RULES.garden.crops[bed.crop].fruit ? { ...bed, at: Date.now(), n: bed.n + 1 } : null;
+    return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? next : b)) });
+  }
+  async clearBed(i) { const g = this.myGarden(); return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? null : b)) }); }
+  async emptyCrate() {
+    const g = this.myGarden();
+    for (const [crop, n] of Object.entries(g.crate)) this.me.basket = put(this.me.basket, crop, n);
+    return this.saveGarden({ ...g, crate: {}, robotAt: g.robotAt && Date.now() });
+  }
+  async buyRobot() {
+    const g = this.myGarden();
+    if (g.robotAt) throw new Error('You already have a robot');
+    this.pay({ coins: RULES.garden.robot.price, wood: 0 });
+    return this.saveGarden({ ...g, robotAt: Date.now() });
+  }
+  async sellHarvest() {
+    const worth = worthOf(this.me.basket);
+    if (!worth) return null;
+    this.me.coins += worth; this.me.basket = {}; this.persist();
+    return this.me.coins;
+  }
+  async removeGarden() {
+    const g = await this.emptyCrate();
+    this.gardens = this.gardens.filter(o => o.id !== g.id); this.me.coins += gardenRefund(g); this.persist();
+    return this.me.coins;
+  }
 }
 
-// ?demo=home and ?demo=homes: try homes with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes and ?demo=garden: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
-  constructor(...a) { super(...a); this.village = { wood: 200 }; this.cut = new Map(); this.buildings = []; }
+  constructor(...a) { super(...a); this.village = { wood: 200 }; this.cut = new Map(); this.buildings = []; this.gardens = []; }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 1000, carrying: null, tools: ['hammer'] };
+    this.me = { id: this.id, name, look, x, y, coins: 1000, carrying: null, tools: ['hammer'], basket: {}, shed: {} };
     this.emit('count', 1);
     return this.me;
   }

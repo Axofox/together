@@ -37,8 +37,8 @@ export function scaffold(level) {
   return g;
 }
 // the plot on the ground while you choose a place
-export function plotOutline() {
-  const [x0, y0, x1, y1] = PLOT;
+export function plotOutline(fp = PLOT) {
+  const [x0, y0, x1, y1] = fp;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0).rotateX(-Math.PI / 2));
   m.position.set((x0 + x1) / 2, 0.04, -(y0 + y1) / 2);
   return m;

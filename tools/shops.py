@@ -27,11 +27,15 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
-    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
+    # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
+    'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
+    'pumpkin': (None, (.80, .22, .015)), 'berry': (None, (.70, .020, .025)), 'tomato': (None, (.80, .060, .015)), 'grape': (None, (.30, .085, .56)),
+    'bun': (None, (.74, .36, .095)), 'patty': (None, (.115, .042, .020)), 'cheese': (None, (.95, .52, .045)), 'sesame': (None, (.92, .80, .55)),
 }
-PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
+PLANTS = ('leaf', 'sprout', 'petal', 'frond')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
 SIZE = {'wood': 2, 'paint': 2, 'stone': 2, 'roof': 2, 'plaster': 2}              # metres per texture, 1 for the rest
 
 
@@ -949,6 +953,9 @@ def materials(mode, name=''):
         nt = m.node_tree; b = nt.nodes['Principled BSDF']; L = nt.links
         b.inputs['Base Color'].default_value = (*tint, 1); b.inputs['Roughness'].default_value = .8
         out[mat] = m
+        if mat == 'glass':                                               # clear panes: what stands behind them shows (site/shops.js does the same)
+            b.inputs['Alpha'].default_value, b.inputs['Roughness'].default_value = .20, .12
+            continue
         if clay: b.inputs['Base Color'].default_value = (.12, .12, .12, 1) if mat == 'dark' else (.55, .53, .50, 1)
         if not paint: continue
         def node(kind, **kw):
@@ -1095,6 +1102,8 @@ def bake_macro(root, name, size=2048):
     em, out = add('Emission'), add('OutputMaterial'); put(em.inputs[0], rgb.outputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
     img = bpy.data.images.new(name + '_macro', size, size); img.colorspace_settings.name = 'Non-Color'
     tex = add('TexImage'); tex.image = img; nt.nodes.active = tex
+    panes = [o for o in obs if o.name.startswith('glass')]            # light passes through glass: it must not shade what stands behind it
+    for o in panes: o.location.z += 500
     keep = [[s.material for s in o.material_slots] for o in obs]
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs:
@@ -1102,6 +1111,7 @@ def bake_macro(root, name, size=2048):
         for s in o.material_slots: s.material = m
     bpy.context.view_layer.objects.active = obs[0]
     bpy.ops.object.bake(type='EMIT', margin=6, margin_type='EXTEND')
+    for o in panes: o.location.z -= 500
     for o, ms in zip(obs, keep):
         for s, mm in zip(o.material_slots, ms): s.material = mm
         o.data.uv_layers.active = o.data.uv_layers['UVMap']
@@ -1192,7 +1202,7 @@ def floating(k, gap=.02):
             if j in seen or any(boxes[i][0][t] > boxes[j][1][t] or boxes[j][0][t] > boxes[i][1][t] for t in range(3)): continue
             inside = all(boxes[i][0][t] <= boxes[j][0][t] and boxes[j][1][t] <= boxes[i][1][t] for t in range(3)) and k.parts[j][1] == 'endgrain'
             if inside or trees[i].overlap(trees[j]): seen.add(j); todo.append(j)
-    return [(k.parts[i][1], tuple(round(t, 2) for t in (sum(k.parts[i][2], Vector()) / len(k.parts[i][2])))) for i in range(len(trees)) if i not in seen and k.parts[i][1] != 'endgrain']
+    return [(k.parts[i][1], tuple(round(t, 2) for t in (sum(k.parts[i][2], Vector()) / len(k.parts[i][2])))) for i in range(len(trees)) if i not in seen and k.parts[i][1] != 'endgrain' and i not in getattr(k, 'grown', ())]
 
 
 LAMPS = {'workshop': [((1.0, -2.35, 1.75), 22), ((-1.7, -1.2, 1.9), 14), ((-1.2, -3.6, 3.2), 26)], 'toolshop': [((-.30, -2.35, 1.65), 22), ((1.0, -2.95, 1.75), 14), ((.0, -3.7, 3.0), 26)]}

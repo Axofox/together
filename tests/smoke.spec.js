@@ -346,7 +346,7 @@ for (const [island, live] of [['the Blender island', null], ['a Studio island', 
 test('stamina: chopping tires you, tired feet are slow, sitting, drinks and sleep help', async ({ page }) => {
   const { text, errors } = await openGame(page, 'staminatest', 'STAMINA ', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('STAMINA '.length));
-  expect(s.chopped, 'one tree costs 3').toEqual({ wood: 'wood', stamina: 97, hud: 'stamina 97' });
+  expect(s.chopped, 'one tree costs 3').toEqual({ wood: 'wood', stamina: 97, hud: 'Stamina 97' });
   expect(s.slower, 'tired you walk at about half speed').toBe(0.55);
   expect(s.refused, 'too tired to chop').toMatchObject({ task: false, chop: false });
   expect(s.refused.says).toContain('too tired');

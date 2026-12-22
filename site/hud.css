@@ -10,15 +10,19 @@ body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#act
 #hudBar{top:var(--top);left:var(--left);color:var(--paper)}
 #islandHud :is(#resources,#hudWheel,#hudMenu){box-shadow:0 3px 10px #24160942,inset 0 1px #fff3;border:1.5px solid var(--brass);border-radius:24px;background:#123b36f5;color:var(--paper)}
 #islandHud #hudMenu{right:var(--edge);top:var(--top);width:40px;min-height:40px;padding:0;border-radius:13px}
-#islandHud #resources{font-variant-numeric:tabular-nums;gap:5px}
+#islandHud #resources{font-variant-numeric:tabular-nums}
 #resources svg:nth-of-type(2),#treePart{margin-left:7px}
 #treePart{display:inline-flex;align-items:center;gap:5px;font-style:normal}
-/* Stamina: a ring round a bolt, full at 100. */
-#staminaRing{--tone:#8fd18a;width:26px;height:26px;margin-left:5px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;color:var(--tone);
- background:radial-gradient(closest-side,#123b36 74%,#0000 78%),conic-gradient(var(--tone) calc(var(--full,0)*1%),#ffffff2e 0)}
-#staminaRing.low{--tone:#ff8a66;animation:beat 1.6s ease-in-out infinite}
-@keyframes beat{50%{transform:scale(1.14)}}
-@media(prefers-reduced-motion:reduce){#staminaRing.low{animation:none}}
+/* Stamina: a bar with its number, under the coins. */
+#islandHud #resources{flex-direction:column;gap:3px;height:48px;padding:0 9px;border-radius:17px}
+#counts{display:flex;align-items:center;justify-content:center;gap:5px}
+#staminaBar{--tone:#3f8f55;box-sizing:border-box;width:100%;min-width:112px;height:17px;padding:0 7px 0 4px;display:flex;align-items:center;gap:3px;border-radius:9px;color:#fff;font:750 12px/1 var(--ui);
+ background:linear-gradient(90deg,var(--tone) calc(var(--full,0)*1%),#0000 0),#0b2723}
+#staminaBar b{margin-left:auto;font-weight:850}
+#islandHud #staminaBar svg{width:13px;height:13px;color:#ffd873}
+#staminaBar.low{--tone:#c8452f;animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.05)}}
+@media(prefers-reduced-motion:reduce){#staminaBar.low{animation:none}}
 #shortcuts{display:flex}
 #islandHud #hudWheel{display:none}
 /* Your next task, beside the coins (in the status row in the Original style). hud.js sets --task: the room up to the menu button. */
@@ -34,7 +38,7 @@ body .status #nearAction:after{inset:-8px -2px}
 @media(max-width:360px){:is(#nearAction b,[data-layout=tabs] #nearAction svg){display:none!important}:is(#islandHud,.status) #nearAction{padding:0 9px;gap:4px}}
 [data-layout=rail] #hudBar{left:50%;transform:translateX(-50%);background:linear-gradient(#1b5148,#0c302f);border:2px solid var(--brass);padding:3px 10px;display:flex;align-items:center;border-radius:32px;box-shadow:0 4px 10px #20150c50}
 [data-layout=rail] #shortcuts{position:static;border-left:1px solid #f6c26d70;padding-left:6px}
-[data-layout=rail] #islandHud #resources{background:none;border:none;box-shadow:none;padding-right:17px}
+[data-layout=rail] #islandHud #resources{background:none;border:none;box-shadow:none}
 [data-layout=rail] #shortcuts svg{color:#ffcb79}
 #shortcuts button{border-radius:22px}
 [data-layout=tabs] #hudBar{right:calc(var(--edge) + 50px);left:auto}
@@ -65,6 +69,7 @@ body[data-layout=compass] .dock{
 [data-layout=compass] #shortcuts button:nth-child(n+3){padding-bottom:13px}
 [data-layout=compass] #shortcuts:after{content:'';position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:var(--ink);border:4px solid var(--brass);width:18px;height:18px;border-radius:50%;pointer-events:none}
 [data-layout=belt] #shortcuts,[data-layout=belt] #islandHud :is(#resources,#hudMenu){background:linear-gradient(#814626,#472412);border:2px solid #392112;outline:1px dashed #e2a861;outline-offset:-5px;border-radius:15px;box-shadow:0 4px 10px #25120865}
+[data-layout=belt] #islandHud #resources{outline:none}
 [data-layout=belt] #shortcuts{bottom:var(--bottom);left:calc(50% + 26px);transform:translateX(-50%);padding:7px;gap:6px}
 [data-layout=belt] #shortcuts button{width:48px;height:42px;color:#ffda8b;background:#482311;border-radius:10px;border:1px solid #aa6b37;box-shadow:inset 0 2px 6px #24140e}
 [data-layout=belt] #shortcuts svg{width:25px;height:25px}
@@ -107,7 +112,6 @@ body[data-layout]:not([data-layout=classic]) .hint{display:none}
  /* Phones: the shortcuts sit beside the chat button, in reach of your thumb. */
  [data-layout=rail] #hudBar{padding:0;border:none;background:none;box-shadow:none}
  [data-layout=rail] #islandHud #resources,[data-layout=rail] #shortcuts{background:linear-gradient(#1b5148,#0c302f);border:1.5px solid var(--brass);border-radius:24px;box-shadow:0 3px 10px #24160942}
- [data-layout=rail] #islandHud #resources{padding:0 12px}
  [data-layout=rail] #shortcuts{position:fixed;left:calc(50% + 26px);transform:translateX(-50%);bottom:calc(var(--bottom) + 2px);padding:0 6px}
  [data-layout=rail] #shortcuts button{padding:0 15px}
  #hudDialog{padding:10px}
@@ -184,6 +188,7 @@ body[data-layout] #bagList li{
 body[data-layout=classic]{--panel-top:calc(var(--top) + 102px)}
 body[data-layout=classic] :is(.btn,.actbtn,.pill){background:var(--ink);color:var(--ivory)}
 body[data-layout=classic]:has(.sheet:not([hidden])) .zoom{visibility:hidden}
+@media(min-width:511px){body[data-layout=rail]{--panel-top:calc(var(--top) + 64px)}}
 body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 66px)}
 .dock:not(:focus-within,:hover) .sayform{opacity:.9}
 .dock .sayform input:focus-visible{outline:2px solid #b87625;outline-offset:-3px}

@@ -28,6 +28,8 @@ export function treeModel(kind) {              // 'oak_A_young' -> ['oak', 0.57]
 }
 // what a log of this tree is: oak, birch, apple or pine (prices: RULES.wood in site/net.js, tree_wood in the database)
 export const treeWood = (kind) => treeModel(kind)[0].replace('2', '');
+// what you plant is a full-grown kind of its species
+export const PLANTED = { oak: 'oak_A', apple: 'beech_A', birch: 'birch_A', pine: 'pine_A' };
 const wind = { value: 0 }, lamp = { value: 0 };     // lamp: how bright the lanterns of the giant are
 
 // The crown leans with slow gusts that travel over the island, and every twig trembles a little.
@@ -40,6 +42,7 @@ const SWAY = `
   float high = smoothstep(uBend.x, uBend.y, position.y);
   float gust = sin(uWind * 0.55 - root.x * 0.05 + root.y * 0.03) * 0.6 + sin(uWind * 1.25 + root.x * 0.11) * 0.4;
   vec2 push = vec2(1.0, 0.35) * high * high * 0.20 * (0.45 + gust);
+  push *= smoothstep(0.0, 0.5, grown);                                                          // a seedling is too short for the wind
   transformed.xz += vec2(push.x * turnX + push.y * turnZ, push.y * turnX - push.x * turnZ) / grown;`;     // the wind blows one way, however the tree is turned
 const FLUTTER = `
   float shiver = uWind * (1.6 + color.b) + color.b * 40.0 + root.x;
@@ -183,7 +186,7 @@ export function fallingLeaves(scene) {
     leaves.forEach((l, i) => {
       if (!l.on && (l.wait -= dt) < 0) {
         l.wait = 4 + Math.random() * 12;
-        const near = trees.filter(s => !s.hidden && Math.hypot(s.x - x, s.y - y) < 30);
+        const near = trees.filter(s => !s.hidden && (s.grow ?? 1) >= 1 && Math.hypot(s.x - x, s.y - y) < 30);
         if (near.length) {
           const s = near[Math.floor(Math.random() * near.length)], a = Math.random() * 6.28, r = (1 + Math.random() * 2.2) * s.scale[0];
           Object.assign(l, { on: true, age: 0, spin: Math.random() * 6, x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r });

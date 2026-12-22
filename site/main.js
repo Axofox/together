@@ -5046,6 +5046,7 @@ async function gardenTest(test) {
     player.yaw = h.st.yaw + Math.PI; playerView();
     return toast('Try it out: tap a ripe bed to pick, tap the fence to meet the robot, and find the greenhouse on the map. Nothing is saved.', 9000);
   }
+  for (let t = 0; t < 600 && !h.model; t++) await wait(50);                                     // a slow machine is still loading it
   // every bed and the crate can be reached, whatever way the garden is turned
   log.reach = [...BEDS.map((_, i) => bedSpot(i)), CRATE_SPOT].filter(at => { const p = gardenAt(h, at), path = findPath(player.x, player.y, ...p), end = path?.[path.length - 1]; return end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3; }).length;
   log.solid = BEDS.every(at => { const p = gardenAt(h, at); return blocked(...p, groundAt(...p)); });

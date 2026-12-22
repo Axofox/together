@@ -1,10 +1,10 @@
-// The wood workshop, the tool shop, the tavern, the greenhouse and the robot store (and what is built from the same kit). Models: tools/shops.py, tools/tavern.py, tools/greenhouse.py, tools/robotstore.py, painted maps: tools/shop_textures.py.
+// The wood workshop, the tool shop, the tavern, the greenhouse, the robot store and the farm (and what is built from the same kit). Models: tools/shops.py, tools/tavern.py, tools/greenhouse.py, tools/robotstore.py, painted maps: tools/shop_textures.py.
 // The models carry only material names and tints; the painted maps are shared, so both shops load them once.
 // Each building adds one map of its own on a second UV: red shade in corners, green dirt, blue broad tone.
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', straw: 'straw', comb: 'metal', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // garden crops that shine in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
@@ -95,6 +95,7 @@ function material(shop, src, renderer, prepare) {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: src.color.clone(), roughness: 0.85 });
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
       if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
+      if (src.name === 'straw') m.color.multiplyScalar(1.3);          // keeps it yellow in warm light
       if (GLOWS[src.name]) { const [c, low, high] = GLOWS[src.name]; m.emissive = new THREE.Color(c); m.roughness = 0.4; lamps.push([m, low, high]); }
       if (src.name === 'glass') Object.assign(m, { side: THREE.DoubleSide, transparent: true, opacity: 0.16, depthWrite: false, roughness: 0.15, envMap: reflections(renderer), envMapIntensity: 0.6, emissive: new THREE.Color('#ff9d48') }), lamps.push([m, 0, 0.7]);   // clear panes, warm in the evening
       if (PLANTS.has(src.name)) { m.side = THREE.DoubleSide; m.roughness = 0.65; }
@@ -204,7 +205,7 @@ export async function loadShop(name, tools) {
     const gust = Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.83 + 1) * 0.4;                    // slow, uneven wind
     if (swing) swing.rotation.z = Math.sin(t * 1.55) * (0.045 + 0.03 * gust);
     if (board) board.rotation.x = Math.sin(t * 2.3) * (0.06 + 0.05 * gust);
-    if (tail) tail.rotation.y = Math.sin(t * 1.1) * 0.20 + Math.sin(t * 6) * 0.10 * Math.max(0, speed - IDLE);                    // the fishing hut wags, harder when someone caught something
+    if (tail) tail.rotation.y = Math.sin(t * 1.1) * 0.20 + Math.sin(t * 6) * 0.10 * Math.max(0, speed - IDLE);                    // the fishing hut and the farm's hen wag, harder when something happened
     if (fins[0]) fins.forEach((f, i) => { f.rotation.z = (i ? -1 : 1) * (0.10 + Math.sin(t * 1.3 + 0.6) * 0.14); });
     if (vane) vane.rotation.y = 0.5 + gust * 0.7 + Math.sin(t * 2.1) * 0.06;
     for (const c of clouds) {

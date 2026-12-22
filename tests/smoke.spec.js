@@ -333,6 +333,18 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   expect(errors).toEqual([]);
 });
 
+test('farm: walk there from the end of the stone path, the hen wakes up, the house blocks and its step is free', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('FARM '.length));
+  expect(r.arrived, text).toBeLessThan(1.7);
+  expect(r, 'she wakes up, her parts move, the farm is on the map').toMatchObject({ awake: true, moves: true, place: true });
+  expect(r.blocks).toEqual({ hen: true, door: true, board: true, eggs: true });
+  expect(r.free).toEqual({ step: true, front: true });
+  expect(r.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+  expect(r.home, 'no home in the yard').toBe('Too close to the farm');
+  expect(errors).toEqual([]);
+});
+
 test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people, the tavern buys the catch', async ({ page }) => {
   const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FISHHUT '.length));

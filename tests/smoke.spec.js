@@ -263,3 +263,43 @@ test('light: the button goes through all moods, the island day runs through them
   expect(s.curve, 'our view curve is in place (it patches Three.js: check after an update)').toBe('ours');
   expect(errors, 'the sky and sea shaders compile').toEqual([]);
 });
+
+test('HUD: nothing covers anything else in any menu style, the bag opens next to its button', async ({ page }) => {
+  const { errors } = await openGame(page, '', 'DEMO');
+  for (const [width, height] of [[390, 844], [667, 375], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    const clashes = await page.evaluate(async () => {
+      const $ = (id) => document.getElementById(id), found = [];
+      const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button';
+      $('chat').hidden = false;
+      $('chat').textContent = 'Mia: Meet at the wood workshop?';
+      for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
+        document.body.dataset.layout = layout;
+        for (const state of ['bag', 'watching', 'building']) {
+          $('buildbar').hidden = state !== 'building';
+          $('buildBtn').hidden = state === 'building';
+          $('watchBar').hidden = state !== 'watching';
+          $('watchBar').textContent = 'Watching Mia · tap to come back';
+          if ((state === 'bag') === $('bagSheet').hidden) $('bagBtn').click();
+          $('toast').textContent = 'Mia gave you 3 flowers!';
+          $('toast').classList.add('on');
+          await new Promise((r) => setTimeout(r, 60));
+          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
+          const shown = [...document.querySelectorAll(parts)].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && getComputedStyle(e).visibility !== 'hidden');
+          shown.forEach(([a, p], i) => shown.slice(i + 1).forEach(([b, q]) => {
+            if (a.contains(b) || b.contains(a)) return;
+            const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+            if (w > 2 && h > 2) found.push(`${innerWidth} ${layout} ${state}: ${a.id || a.className} covers ${b.id || b.className}`);
+          }));
+          if (state === 'bag' && layout === 'rail' && innerWidth > 1000) {
+            const bag = $('bagSheet').getBoundingClientRect(), button = document.querySelector('#shortcuts [data-action=bagBtn]').getBoundingClientRect();
+            if (bag.left > button.left || bag.right < button.right) found.push('the bag is not at its button');
+          }
+        }
+      }
+      return found;
+    });
+    expect(clashes).toEqual([]);
+  }
+  expect(errors).toEqual([]);
+});

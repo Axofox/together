@@ -1,5 +1,5 @@
 import {profileForm,villager} from './islanders.js';
-import {installHud,icon as hudIcon} from './hud.js';
+import {installHud,hudClear,icon as hudIcon} from './hud.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
 // Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
 // Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
@@ -1938,6 +1938,8 @@ function chatLine(name, text, mine = false) {
   box.append(row);
   if (box.childElementCount > 40) box.firstElementChild.remove();
   scrollChatToBottom();
+  // the log steps aside for panels and the build bar: show a friend's message as a notice instead
+  if (!mine && !box.getClientRects().length) toast(`${name}: ${text}`);
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2114,6 +2116,34 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
+function goChop(sl) {
+  const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
+  task = { kind: 'chop', tree: sl.item[3], at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
+  player.walkTo(...task.at);
+}
+// The next thing to do, for the one-tap button above the chat (site/hud.js). null: no button.
+function nextAction() {
+  if (placing || task || shopping || delivering || fishing || drop || !player || (player.acting && !player.acting.loop)) return null;
+  const far = (x, y) => Math.hypot(player.x - x, player.y - y);
+  const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
+  const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
+  if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
+  const friend = bouquet ? [...peers.values()].find((w) => w && far(w.x, w.y) < 6) : null;
+  if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run() {
+    task = { kind: 'give', to: friend, at: [friend.x, friend.y], near: 1.8, look: [friend.x, friend.y] };
+    player.walkTo(friend.x, friend.y);
+  } };
+  if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
+  if (tavern && near(barObj)) return { text: `Buy a drink · ${RULES.drink} coins`, run: go('bar', barObj.userData.spot, 1.4) };
+  let tree = null, best = 5;
+  for (const [id, { sl, cleared }] of treeById) {
+    if (sl.hidden || cleared || stumps.has(id)) continue;
+    const d = far(sl.x, sl.y);
+    if (d < best) { best = d; tree = sl; }
+  }
+  return tree && { text: 'Chop this tree', run: () => goChop(tree) };
+}
+
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
@@ -2140,11 +2170,8 @@ function onTapThing(ray, groundHit) {
   if (treeMeshes.includes(h.object)) {
     const sl = h.object.userData.slots[h.instanceId];
     if (!sl || sl.hidden) return false;
-    const id = sl.item[3];
     if (WORLD.me.carrying) { toast('Your hands are full. Take the wood to the wood workshop first.'); return true; }
-    const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
-    task = { kind: 'chop', tree: id, at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
-    player.walkTo(...task.at);
+    goChop(sl);
     return true;
   }
   let o = h.object;
@@ -2626,8 +2653,10 @@ function edgeArrow(key, pos3, label, onTap) {
   const k = 0.88 / Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.78, 1e-3);
   if (behind || Math.abs(x) > 0.92 || Math.abs(y) > 0.78) { x *= k; y *= k; }
   el.hidden = false;
-  el.style.left = ((x + 1) / 2 * innerWidth) + 'px';
-  el.style.top = ((1 - y) / 2 * innerHeight) + 'px';
+  const room = hudClear();                   // stay clear of the buttons and the chat
+  const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left, room.right);
+  const py = THREE.MathUtils.clamp((1 - y) / 2 * innerHeight, room.top, room.bottom);
+  el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
   el.querySelector('span').textContent = label;
 }
@@ -3303,21 +3332,7 @@ async function spawnPeople() {
   buildPlaces();
   installHud({
     clearPanels,
-    context() {
-      if (placing || task || shopping || delivering || !player) return null;
-      const near = obj => obj && Math.hypot(player.x - obj.userData.spot[0], player.y - obj.userData.spot[1]) < 7;
-      if (WORLD.me.carrying === 'wood' && near(storeObj))
-        return { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
-      if (near(workshopObj)) return { text: 'Visit workshop', run() {
-        task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 };
-        player.walkTo(...task.at);
-      }};
-      if (tavern && near(barObj)) return { text: `Buy a drink · ${RULES.drink} coins`, run() {
-        task = { kind: 'bar', at: barObj.userData.spot, near: 1.4 };
-        player.walkTo(...task.at);
-      }};
-      return null;
-    }
+    context: nextAction
   });
   refreshHud();
   playerView();

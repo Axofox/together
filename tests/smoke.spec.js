@@ -479,7 +479,9 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   await expect(chat).toContainText('Anybody there?');
   await expect(page.locator('#sayIn')).toBeVisible();
   // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
+  const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
   await page.setViewportSize({ width: 390, height: 700 });
+  await expect.poll(pictureHeight).toBe(700);        // the game has seen the full height
   await page.evaluate(() => { document.documentElement.style.cssText = 'height:2000px;overflow:visible'; document.getElementById('sayIn').focus(); });
   await page.setViewportSize({ width: 390, height: 368 });
   await page.evaluate(() => scrollTo(0, 279));
@@ -495,7 +497,7 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   expect(typed.onTop, 'nothing lies on the message field').toBe(true);
   await page.evaluate(() => { document.documentElement.style.cssText = ''; document.getElementById('sayIn').blur(); });
   await page.setViewportSize({ width: 390, height: 700 });
-  await expect.poll(() => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height)).toBe(700);
+  await expect.poll(pictureHeight).toBe(700);
   await page.mouse.click(195, 250);   // a tap on the island closes it
   await expect(chat).toBeHidden();
   expect(errors).toEqual([]);

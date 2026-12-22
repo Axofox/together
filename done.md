@@ -124,3 +124,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Five homes, poorest to richest: hut, cottage, timber house, stone house, manor. Build one, upgrade it on its plot with coins and village wood, friends see it grow
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
+- [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)

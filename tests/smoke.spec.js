@@ -242,6 +242,40 @@ test('studio island: the published island is drawn, its land edits are walkable 
   expect(errors).toEqual([]);
 });
 
+test('mirror: the Studio shows the island as the game does', async ({ page, context }) => {
+  test.setTimeout(300_000);                                                          // two whole islands
+  const base = require('./fixtures-live-island.json'), at = { x: -133, y: 3.6, yaw: -0.39 };
+  const more = [['Fence', -143, -10], ['Barrel', -145, -9], ['birch_A', -157, -9], ['oak_A', -131, 4], ['Barrel', -108, -6.5], ['birch_A', -106, -6], ['oak_B', -128, -28]]    // on paths, on plots, on a home, on the farm, and one in the open
+    .map(([type, x, y], i) => ({ id: 'm' + i, type, x, y, rot: 0, scale: 1 }));
+  const live = { ...base, objects: [...base.objects, ...more] };
+  await page.addInitScript((b) => localStorage.setItem('together.solo', JSON.stringify({ buildings: [b] })), { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, doneAt: 0 });
+  const seen = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('MIRROR '), timeout: 0 });
+  const { errors } = await openGame(page, 'studio', 'MIRROR', live);
+  const game = JSON.parse((await seen).text().slice('MIRROR '.length));
+  await page.close();
+
+  const studio = await context.newPage();
+  studio.on('pageerror', (e) => errors.push('Studio: ' + e.message));
+  await studio.setViewportSize({ width: 360, height: 240 });
+  await studio.route(/supabase\.co/, (r) => {
+    const url = r.request().url(), row = { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, done_at: '2026-12-01T00:00:00Z' };
+    if (r.request().method() !== 'GET') return r.abort();
+    return /island_edits/.test(url) ? r.fulfill({ json: [{ state: live }] }) : /buildings/.test(url) ? r.fulfill({ json: [row] }) : /gardens/.test(url) ? r.fulfill({ json: [] }) : r.abort();
+  });
+  await studio.route(/studio-login\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: "document.body.classList.remove('locked'); document.querySelector('#gate').hidden = true; import('./editor.js');" }));   // no sign-in in the test
+  const line = studio.waitForEvent('console', { predicate: (c) => c.text().startsWith('MIRROR '), timeout: 0 });
+  await studio.goto('/studio.html?demo=mirror');
+  const { scenery, ...drawn } = JSON.parse((await line).text().slice('MIRROR '.length));
+  expect(drawn.things, 'the same objects').toEqual(game.things);
+  expect(drawn.trees, 'the same trees').toEqual(game.trees);
+  expect(drawn.bushes, 'the same bushes').toEqual(game.bushes);
+  expect(drawn.bushes.length).toBeGreaterThan(15);
+  expect(drawn.trees, 'only the trees in the open').toEqual(['-128.0,-28.0', '-140.0,-7.0', '-158.0,-4.0']);
+  drawn.heights.forEach((h, i) => expect(Math.abs(h - game.heights[i]), 'the same ground at point ' + i).toBeLessThan(0.03));
+  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', 'The lantern tree', "A friend's home"]) expect(scenery).toContain(name);
+  expect(errors).toEqual([]);
+});
+
 test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
   const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
   const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square

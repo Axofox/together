@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { loadLantern, lampLevel } from './shops.js';
 import { crownPush } from './trees.js';
 
-export const TREE = { x: -94, y: -46, keepOff: 15 };        // the open meadow south of the lake; keepOff: metres without homes
+export const TREE = { x: -94, y: -46, keepOff: 15, clear: 12 };        // the open meadow south of the lake; keepOff: metres without homes, clear: without other trees
 const WARM = '#ff9c45', POOL = 17;
 
 export async function growLanternTree({ model, tools, groundAt, groundUnder }) {

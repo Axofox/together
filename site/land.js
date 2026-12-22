@@ -31,7 +31,11 @@ export function terrain(src,scene){
  }
  // Optional third value stores a blended sRGB colour. Old two-element edits still work.
  const scratch=new T.Color()
+ let covered=null                              // (x,y) where old 'Path' paint is not drawn, because the game has stone paths there
+ const own=n=>edits[n]?.[0]??original[n]        // the ground without what level() did to it
+ const underPath=n=>covered?.(n%W-384,Math.floor(n/W)-320)
  function surface(n,entry=edits[n]){
+  if(entry?.[1]==='Path'&&underPath(n))entry=null
   if(entry?.[2] && /^#[0-9a-f]{6}$/i.test(entry[2]))return scratch.set(entry[2])
   return paint[entry?.[1]]||(original[n]<-.3&&z[n]>-.4?paint.Sand:scratch.fromArray(base,n*3))
  }
@@ -51,12 +55,12 @@ export function terrain(src,scene){
    if(strength<.001||prev?.strength>=strength)continue
    const originalColor=prev?.originalColor||surface(n).clone()
    coverage.set(n,{strength,originalColor})
-   const h=edits[n]?.[0]??z[n]
+   const h=own(n)
    if(erase){
     if(h===original[n])delete edits[n]
     else edits[n]=[h,'']
-   }else if(strength===1&&preset)edits[n]=[h,preset]
-   else edits[n]=[h,preset,'#'+current.copy(originalColor).lerp(target,strength).getHexString()]
+   }else if(strength===1&&preset&&!underPath(n))edits[n]=[h,preset]
+   else edits[n]=[h,underPath(n)?'':preset,'#'+current.copy(originalColor).lerp(target,strength).getHexString()]
   }
   update((x0+x1)/2,(y0+y1)/2,Math.max(x1-x0,y1-y0)/2+1,true)
  }
@@ -86,7 +90,7 @@ export function terrain(src,scene){
  // Levels the ground under a home without touching the Studio's edits: at(x,y,ground) gives the new height.
  function level(cx,cy,r,at){
   for(let y=Math.max(-319,Math.floor(cy-r));y<=Math.min(319,cy+r);y++)for(let x=Math.max(-383,Math.floor(cx-r));x<=Math.min(383,cx+r);x++){
-   const n=idx(x,y);z[n]=at(x,y,edits[n]?.[0]??original[n])
+   const n=idx(x,y);z[n]=at(x,y,own(n))
   }
   update(cx,cy,r)
  }
@@ -95,12 +99,12 @@ export function terrain(src,scene){
   for(let y=Math.ceil(cy-r);y<=cy+r;y++)for(let x=Math.ceil(cx-r);x<=cx+r;x++){
    let d=Math.hypot(x-cx,y-cy)/r
    if(d>1||Math.abs(x)>=383||Math.abs(y)>=319)continue
-   const n=idx(x,y),h=z[n],f=1-d*d*(3-2*d),a=power*f,s=(z[n-1]+z[n+1]+z[n-W]+z[n+W])/4
+   const n=idx(x,y),h=own(n),f=1-d*d*(3-2*d),a=power*f,s=(own(n-1)+own(n+1)+own(n-W)+own(n+W))/4
    let next={Raise:h+a,Lower:h-a,Smooth:h+(s-h)*Math.min(a,1),Flatten:h+(level-h)*Math.min(a,1),Roughen:h+a*(Math.random()-.5),Paint:h,Hill:h+a*r*.4,Mound:h+a*r*.17,Crater:h+power*r*(.12*Math.exp(-80*(d-.72)**2)-.35*f),Bay:h-a*r*.6,Cliff:h+(d<.8?power*r*.35:0),Beach:Math.max(h,-8+9*Math.min(1,f*3))}[mode]
    changes.push([n,[Math.round(Math.min(140,Math.max(-30,next))*100)/100,...(mode==='Paint'?[color]:edits[n]?.slice(1)||[''])]])
   }
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {river,height,restore,level,brush,stroke,sample,tiles,colors,N}
+ return {river,height,restore,level,bare:at=>{covered=at},brush,stroke,sample,tiles,colors,N}
 }

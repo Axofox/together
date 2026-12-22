@@ -16,6 +16,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222120000_gardens.sql` | Gardens: one per player, crops, basket, robot, greenhouse (`buy_seeds`, `my_shed`), `garden_*` functions, `sell_harvest`; homes keep off gardens |
 | `20261222140000_chat_history.sql` | Chat history since your last login: `save_chat`, `chat_since_login`, private tables `chat` (30 days) and `logins`. Test: `tests/chat.sql` |
 | `20261222150000_robots.sql` | Robots that follow you: `robots` on players, `buy_robot` (glim 60, lug 200), `my_robots`; `deliver` pays double with Lug |
+| `20261222170000_fair_prices.sql` | Fairness and prices: pay per kind of tree (`tree_wood`, `tree_pay`, `my_log`), oaks need an axe, trees grow back faster with more players (`regrow_at`), new home prices and `paid`, Pip needs home level 2 and sows your seeds (`seeds` on gardens), Lug needs level 3 and costs 300. Test: `tests/prices.sql` |
 
 ## Island accounts
 

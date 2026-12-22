@@ -5,14 +5,15 @@ declare
   me text := 'test-inventor'; k text := 'test-inventor-secret'; said text; wood0 int;
 begin
   perform join_island(me, k, 'Ada', 2::smallint, 8, 7);
-  update players set coins = 270 where id = me;
+  update players set coins = 370 where id = me;
+  insert into buildings (owner, kind, level, x, y) values (me, 'home', 3, 400, 400);
   select wood into wood0 from village where id = 1;
   assert my_robots(me, k) = '{}' and my_robots(me, 'wrong-secret-wrong') is null;
 
   -- one log without Lug
   update players set carrying = 'wood' where id = me;
   assert deliver(me, 'wrong-secret-wrong') is null;
-  assert deliver(me, k) = 275;
+  assert deliver(me, k) = 375;
   assert deliver(me, k) is null, 'five coins, once';
   assert (select wood from village where id = 1) = wood0 + 1;
 

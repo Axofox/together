@@ -16,6 +16,9 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 
 ## Next
 - [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
+- [ ] **Stamina:** work makes you tired, drinks and sleep help (Tina, 2026-12-22; numbers in `rules.md`)
+- [ ] **Fishing hut:** a place to fish, with timing and pay (Tina, 2026-12-22)
+- [ ] Daily orders and village projects (balance review, 2026-12-22)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)
 - [ ] Painted textures with a bit of dirt
 - [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)

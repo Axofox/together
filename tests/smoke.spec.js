@@ -243,10 +243,10 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   const { spot, log, after } = JSON.parse(text.slice('HOME '.length));
   expect(spot, 'a good spot is found near you').toEqual({ why: null });
   expect(log.map(l => l.level)).toEqual([1, 2, 3, 4, 5]);
-  expect(log.map(l => l.coins), 'every level is paid with your coins').toEqual([970, 910, 790, 570, 170]);
-  expect(log.map(l => l.wood), 'and with village wood').toEqual([190, 175, 150, 110, 50]);
+  expect(log.map(l => l.coins), 'every level is paid with your coins').toEqual([2970, 2880, 2630, 1930, 330]);
+  expect(log.map(l => l.wood), 'and with village wood').toEqual([390, 370, 330, 250, 110]);
   for (const l of log) expect(l, 'walls block, the doorstep is free, the house stands on level ground').toMatchObject({ solid: true, free: true, gap: 0 });
-  expect(after, 'gone, half the coins back').toEqual({ homes: 0, coins: 585 });
+  expect(after, 'gone, half the coins back').toEqual({ homes: 0, coins: 1665 });
   expect(errors).toEqual([]);
 });
 
@@ -263,8 +263,11 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(g.early).toBe('Not ripe yet');
   expect(g.picked, 'you walk to the bed and pick it, then it is empty').toEqual({ basket: { carrot: 1 }, bed: null });
   expect(g.sold, 'the tavern pays 3 for a carrot').toBe(457);
-  expect(g.robot, 'robot 150').toBe(307);
-  expect(g, 'the robot fills its crate and sows again').toMatchObject({ crate: 18, kept: 6, flies: true, emptied: { crate: 5, basket: 18 } });   // the five ripe beds it had no room for come right after
+  expect(g.noHome, 'the robot asks for a home').toBe('Pip needs a home of level 2');
+  expect(g.robot, 'nine carrot seeds 9, robot 150').toBe(298);
+  expect(g.seeds, 'the robot takes your seeds').toEqual({ shed: {}, pip: { carrot: 9 } });
+  // 12 carrots and 6 apples fill the crate; nine seeds are sown, so two carrot beds and the apple tree still grow and come right after
+  expect(g, 'the robot fills its crate and sows while there are seeds').toMatchObject({ crate: 18, kept: 3, left: 0, flies: true, emptied: { crate: 3, basket: 18 } });
   expect(g.home, 'no home on top of a garden').toBe(true);
   expect(g.gone, 'half the price back').toEqual({ back: 85, gardens: 0, free: true });
   expect(errors).toEqual([]);
@@ -273,12 +276,13 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
 test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, friends bring theirs', async ({ page }) => {
   const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('ROBOTS '.length));
-  expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   1000 coins', rows: 3, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
+  expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   3000 coins', rows: 3, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
   expect(r.eyes, 'the eyes of the house follow you').toEqual({ left: true, right: true });
-  expect(r.bought, 'Glim 60, Lug 200, nothing left to buy').toEqual({ coins: 740, robots: ['glim', 'lug'], buttons: 1 });
+  expect(r.locked, 'without a home no Lug').toEqual({ button: false, says: 'Lug needs a home of level 3' });
+  expect(r.bought, 'Glim 60, Lug 300, nothing left to buy').toEqual({ coins: 2640, robots: ['glim', 'lug'], buttons: 1 });
   expect(r.twice).toBe('This robot already lives with you');
   expect(r.packed, 'Lug carries the second log').toBe(true);
-  expect(r.sold, 'two logs: ten coins, two wood').toEqual({ coins: 750, wood: 202 });
+  expect(r.sold, 'two oak logs: sixteen coins, two wood').toEqual({ coins: 2656, wood: 402 });
   expect(r, 'they stay close and never walk through walls').toMatchObject({ through: 0, close: true });
   expect(r.friend, 'a friend brings Glim, unknown robots are ignored').toEqual(['glim']);
   expect(r.left, 'and takes it along').toBe(true);
@@ -292,7 +296,10 @@ test('trees: every kind is drawn, chopping leaves a stump, the tree grows back',
   expect(o.trees, 'every planted tree is drawn').toBe(o.planted);
   expect(o.triangles, 'light enough for phones').toBeLessThan(2500);
   expect(o.chopped, 'the tree is gone and a stump stays').toBe(true);
-  expect(o.carrying).toBe('wood');
+  expect(o, 'an oak needs an axe and pays 8').toMatchObject({ carrying: 'wood', log: 'oak', refused: true, pay: 8 });
+  expect(o.stayed, 'no teleport with a log').toBe(true);
+  expect(o.wait, 'alone a tree needs 20 minutes').toBe(20);
+  expect(o.friends, 'minutes with 1, 4, 10 and 50 players').toEqual([20, 5, 2, 2]);
   expect(o.regrown, 'the tree is back, the stump is gone').toBe(true);
   expect(errors).toEqual([]);
 });

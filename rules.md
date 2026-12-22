@@ -1,8 +1,172 @@
-# Together: game rules (draft v1, 2026-12-18)
+# Together: game rules
 
-A cosy medieval life sim for 1 to 10 friends in the browser. No big agenda: you work, earn, dress up, hang out, and build a shared island together.
+A cosy life sim for 1 to 10 friends in the browser. No big agenda: you work, earn, dress up, hang out, and build a shared island together.
 
-Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or drop.
+**Decided** = Tina said it. **Proposal** = an idea or a number to confirm or drop, also when it is already in the game.
+
+1. [The rules in the game now](#the-rules-in-the-game-now)
+2. [Next: stamina, drinks, sleep and fishing](#next-stamina-drinks-sleep-and-fishing)
+3. [The bigger plan, partly built](#the-bigger-plan-partly-built)
+4. [Proposals and open questions](#proposals-and-open-questions)
+
+The numbers live in `RULES` in `site/net.js` and in the database functions (`supabase/migrations/`). Change both, then this page.
+
+---
+
+# The rules in the game now
+
+## The loop
+
+Chop trees or grow a garden → earn coins → build and upgrade your home → unlock robots → earn more. In between: drinks, flowers, chat and friends.
+
+- **Start:** 20 coins, empty hands.
+- **First steps (Decided):** chop, deliver, drink, pick a flower, give it to a friend (or wave).
+- **Shared:** the island, its trees and the village wood. **Yours alone:** coins, tools, home, garden, robots.
+
+## Trees and wood
+
+You carry one log at a time. Deliver it to the wood workshop: coins for you, 1 village wood for everyone.
+
+| Tree | Coins for a log | Needs |
+|---|---|---|
+| Pine | 5 | nothing |
+| Apple | 5 | nothing |
+| Birch | 6 | nothing |
+| Oak | 8 | an axe |
+
+- **Decided (Tina, 2026-12-22):** the prices above, and that an oak needs an axe.
+- **Decided (Tina, 2026-12-22):** a stump grows back after 20 minutes divided by the number of players on the island, at least 2 minutes. Friends don't cost each other income. The time is fixed at the moment the tree is cut.
+- **Decided (Tina, 2026-12-22):** with a log in your hands you can't teleport.
+- The giant lantern tree can't be chopped.
+- Trees never block building: they are cleared from the plot.
+
+## Tools (tool shop)
+
+Bought once, kept forever.
+
+| Tool | Coins | What it does |
+|---|---|---|
+| Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
+| Hammer | 12 | needed to build a home |
+
+## Homes
+
+- **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
+- **Proposal:** the names; one home per player, upgraded on the same plot.
+
+| Level | Home | Coins | Village wood | What you get |
+|---|---|---|---|---|
+| 1 | Hut | 30 | 10 | one room of old boards, patched roof |
+| 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
+| 3 | Timber house | 250 | 40 | a second floor, a water tank; **you can buy Lug** |
+| 4 | Stone house | 700 | 80 | a stone wing with a steam engine, a porch |
+| 5 | Manor | 1,600 | 140 | an observatory, a winter garden, a golden teapot |
+| | **All five** | **2,670** | **290** | |
+
+- Every level takes about 20 seconds to build.
+- **Where:** anywhere on a plot of 10 x 6 m that isn't too steep or too close to the water, a road, a shop, the lantern tree, a garden or another home.
+- **Taking it down** gives back half of the coins you really paid. The wood is gone.
+
+## Gardens (greenhouse, Sprout & Sprocket)
+
+- **Decided (Tina, 2026-12-22):** vegetables, fruit and a burger plant; you buy the plot and the seeds at the greenhouse; you pick yourself or let a tiny robot do it.
+- **Proposal:** the numbers. The plot costs 20 coins and the fence 5 village wood, one garden per player: six vegetable beds and three fruit beds. Taking it down gives back 10 coins, and 75 for Pip.
+- One seed fills one bed. Vegetables are sown anew after picking. Fruit is planted once and grows again. Digging up a bed loses the seed.
+- Sell the harvest at the tavern.
+
+| Crop | Seed | Ripe after | Sells for |
+|---|---|---|---|
+| Carrots | 1 | 3 min | 3 |
+| Gear beets | 2 | 6 min | 5 |
+| Copper cabbages | 2 | 10 min | 7 |
+| Lantern tomatoes | 3 | 15 min | 10 |
+| Whistle corn | 4 | 25 min | 14 |
+| Boiler pumpkins | 6 | 45 min | 22 |
+| Burger bush | 8 | 60 min | 28 |
+| Strawberries (fruit) | 10 | 10 min | 4 |
+| Clockwork apples (fruit) | 20 | 20 min | 8 |
+| Glow grapes (fruit) | 30 | 40 min | 14 |
+
+## Robots (robot store, Bolt & Buddy)
+
+One of each per player. They don't get used up and can't be sold back at the store.
+
+| Robot | Coins | You need first | What it does |
+|---|---|---|---|
+| Glim | 60 | nothing | hovers beside you and lights your way in the evening |
+| Pip | 150 | a garden and a level 2 home | picks what is ripe in your garden, also while you are away |
+| Lug | 300 | a level 3 home | carries a second log: a delivery pays double and gives 2 village wood |
+
+- **Decided (Tina, 2026-12-22):** the store, whose eyes follow whoever stands in front of it; the prices of Pip and Lug and the home levels they need.
+- **Decided (Tina, 2026-12-22):** Pip sows vegetables again from your own seeds. Without a seed the bed stays empty. Its crate has room for 12 vegetables and 6 fruits, so fruit never pushes vegetables out.
+- **Proposal:** the names and the price of Glim.
+
+## Tavern (Kettle & Keg)
+
+- **Decided:** a bar where you spend money on drinks.
+- A cider costs 2 coins, at the tavern or the tool shop. It is only for fun until stamina arrives.
+- The first tap sells your harvest, the next one buys a drink.
+
+## Friends
+
+- **Flowers (Decided):** pick up to 9 in the meadows, tap a friend to give them. They grow back after 5 minutes. No coins, just for fun.
+- **Actions (Decided):** wave, cheer, dance, sit, bow, and speech bubbles of up to 60 characters. Walking ends sitting and dancing.
+- **Chat:** everyone on the island reads it. You see what was said since your last login, up to 30 days back.
+- **Friends list (Decided):** Go to (walk), Look (the camera follows them), Teleport. Watching is not secret: your friend gets a message and everyone sees 👀 over their head.
+
+## Your villager (Decided)
+
+- Pick a name and a villager, change both at any time. Guests are remembered in the browser. An account restores your villager on another device.
+- Your bag shows tools, wood, seeds, harvest and flowers.
+
+## Getting around
+
+- **Controls (Decided):** tap to walk, or use the keyboard like Second Life.
+- **Speed:** about 3.4 m a second, slower uphill.
+- **Places:** wood workshop, tool shop, tavern, greenhouse, robot store, lantern tree, your garden. Walk there or teleport.
+- **Camera (Decided):** low and close behind you; views Behind, Shoulder, Front and Eyes; hold a finger on anything to look at it. Esc or ⟲ comes back.
+
+## Time
+
+- **Decided:** day and night pass slowly by themselves, the same for all friends. One island day is 48 real minutes, about 8 of them night (the length is Claude's pick).
+
+## Why these numbers
+
+- Estimate for a player who never pauses, 30 minutes a day: first home after 7 minutes, Pip on day 1, Lug on day 2, the Manor on day 5. With four friends the Manor takes about 6 days.
+- Before 2026-12-22 everything was bought by day 3, and four friends earned about half as much each as one player alone.
+- Fast crops pay more per minute but need you there. Slow crops pay more per visit.
+
+---
+
+# Next: stamina, drinks, sleep and fishing
+
+Not in the game yet.
+
+- **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
+- **Decided (Tina, 2026-12-22):** later there is a fishing hut, where players fish.
+
+**Proposal: the numbers**
+
+| What | Stamina | Price |
+|---|---|---|
+| Full | 100, about 30 logs | |
+| Chop a pine, apple or birch | costs 3 | |
+| Chop an oak | costs 4 | |
+| Cast a fishing line | costs 1 | |
+| Cider | gives 20 | 2 coins |
+| Hot kettle drink | gives 60 | 5 coins |
+| Sleep at home | fills up in 60 seconds (Hut) to 20 (Manor) | free |
+| Rest on a bench | fills up in 90 seconds | free |
+
+- **Proposal:** below 20 you walk slowly, at 0 you can't chop. Nothing is ever lost. Walking, chatting and gardening cost nothing, and time away from the game counts as sleep.
+- **Proposal:** fishing needs a tap at the right moment. A bite comes after 15 to 30 seconds. Perch 2 coins, trout 3, carp 4, pike 7, golden fish 25, an old boot nothing. That is about the same pay as chopping.
+- The code for simple fishing exists (cast, bite, catch, biggest fish in your bag), but the island has no place to fish yet.
+
+---
+
+# The bigger plan, partly built
+
+Jobs, the castle, going inside, placing roads, clothes and lending coins are not in the game yet.
 
 ## The world
 
@@ -26,10 +190,6 @@ Marked **Decided** = Tina said it. Marked **Proposal** = an idea to confirm or d
 - **Decided:** Players can **build**, and can **go inside** the buildings they built.
 - **Proposal:** Only some buildings get interiors at first: your home, the tavern, and one workplace per job. The rest stay outside-only until later.
 
-## The loop
-
-Build → work → earn → spend → hang out → build more.
-
 ## Jobs
 
 - **Decided:** There are **plenty** of jobs.
@@ -49,7 +209,7 @@ Build → work → earn → spend → hang out → build more.
 | 4 Stone house | tailor, jeweller, scribe, merchant, master builder, tavern keeper |
 | 5 Manor | banker, mayor, castle steward, guild master |
 
-## Gathering and building
+## Gathering
 
 - **Decided:** Players can **cut trees and break rocks** to get materials for building.
 - **Decided:** Resources work so that **a missing player doesn't block anything**. It just takes longer.
@@ -67,141 +227,40 @@ Build → work → earn → spend → hang out → build more.
 
 - **Decided:** Coins pay for **clothes, accessories, house stuff and building**.
 - **Decided:** Players can **give and lend** money to each other.
-- **Decided:** There's a **bar (tavern)** where you spend money on drinks.
 - **Proposal:** Loans are written on a public notice board in the tavern: who owes whom and how much. The game doesn't force repayment. Friends sort it out.
 - **Proposal:** If a player owns or works at the tavern, part of the drink money goes to them.
 
-## Houses
+## Paused with the old village (since 2026-12-20)
 
-- **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
-- **Decided (Tina, 2026-12-22):** 5 house levels, poorest to richest. You invest coins and materials to reach level 5.
-- **Proposal:** the names and the price of each step (`RULES.homes` in `site/net.js`, `home_costs` in the database). A log you deliver brings 5 coins and 1 village wood, so level 5 is about 160 logs of work in total.
+These worked in the old village and are switched off while the island comes from Blender and the Studio. The code is kept.
 
-| Level | Home | Coins | Village wood | What you get |
-|---|---|---|---|---|
-| 1 | Hut | 30 | 10 | one room of old boards, patched roof |
-| 2 | Cottage | 60 | 15 | stone corners, tiled roof, brick chimney |
-| 3 | Timber house | 120 | 25 | a second floor, a water tank |
-| 4 | Stone house | 220 | 40 | a stone wing with a steam engine, a porch |
-| 5 | Manor | 400 | 60 | an observatory, a winter garden, a golden teapot |
+- **Decided:** village square with the big tree and benches as a place to meet.
+- **Decided:** Willow Lane, a district with 8 marked plots. Homes now stand anywhere there is room.
+- **Decided:** hidden places show as ??? in Places with a Hint button. Find one once and it stays in Places. The cave, the lookout rock, the bridge and the fishing platform need new spots on the island.
 
-- **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you put in.
+---
 
-## Robots
+# Proposals and open questions
 
-- **Decided (Tina, 2026-12-22):** the island has a robot store. The eyes of the house follow whoever stands in front of it.
-- **Proposal:** it is called Bolt & Buddy and sells three robots, one of each per player. They don't get used up and can't be sold back.
+## From the balance review (2026-12-22)
 
-| Robot | Coins | What it does |
-|---|---|---|
-| Pip | 150 | works in your garden (see Gardens); you need a garden first |
-| Glim | 60 | a firefly that hovers beside you and lights your way in the evening |
-| Lug | 200 | trots behind you and carries a second log: a delivery pays 10 coins and gives 2 village wood |
+- **Daily orders:** three a day on a notice board, the same for everyone, about 100 coins in total. Some ask for goods, some for time with a friend. A missed order costs nothing.
+- **Dish of the day:** one crop pays double for the first 6 you sell.
+- **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
+- **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
 
-## Gardens
+## Ideas
 
-- **Decided (Tina, 2026-12-22):** players build gardens with 6 kinds of vegetables and 3 kinds of fruit, plus an extra burger plant. They pick themselves, or buy a tiny steampunk robot that hovers around the garden and does it for them.
-- **Decided (Tina, 2026-12-22):** players buy seeds in a shop before they can plant, and buy the garden plot too. The shop is a greenhouse, Sprout & Sprocket (name: Proposal).
-- **Proposal:** the greenhouse sells the plot for 20 coins, one per player. You place it with Build, the fence takes 5 village wood: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
-- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins at the robot store, picks what is ripe, sows it again for free, and stops when its crate holds 18.
-
-| Crop | Seed | Ripe after | Sells for |
-|---|---|---|---|
-| Carrots | 1 | 3 min | 3 |
-| Gear beets | 2 | 6 min | 5 |
-| Copper cabbages | 2 | 10 min | 7 |
-| Lantern tomatoes | 3 | 15 min | 10 |
-| Whistle corn | 4 | 25 min | 14 |
-| Boiler pumpkins | 6 | 45 min | 22 |
-| Burger bush | 8 | 60 min | 28 |
-| Strawberries (fruit) | 10 | 10 min | 4 |
-| Clockwork apples (fruit) | 20 | 20 min | 8 |
-| Glow grapes (fruit) | 30 | 40 min | 14 |
-
-## Numbers in the game now (Proposal, easy to change)
-
-These are live in the first playable version (`RULES` in `site/net.js` and the database functions). Change them freely.
-
-- **Start:** 20 coins.
-- **Chop a tree:** you carry 1 wood (hands full until you deliver). The tree leaves a stump and regrows after 20 minutes.
-- **Deliver to the storehouse:** +5 coins for you, +1 wood in the shared storehouse.
-- **A drink at the tavern:** 2 coins.
-- **Build a home:** the first level costs 30 coins from you and 10 village wood (the other levels: Houses, above). Every level takes about 20 seconds, on a levelled plot of 10 x 6 m, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
-
-## Your villager (Decided, live in the game)
-
-- **Decided:** Anyone opening the link picks a name and one of 16 villagers. Guests are remembered in the browser. Accounts can restore a villager and outfit on another device.
-- **Decided:** Tap your name at the top to change your name or villager at any time. Friends see the change right away.
-- **Decided:** Actions: wave, cheer, dance, sit, bow, and say something (quick messages or up to 60 characters of your own) in a speech bubble everyone nearby sees. Walking ends sitting and dancing.
-- **Decided:** A "How to play" page in the game lists these rules with the live numbers.
+- Help a friend build: bring wood to their site so it finishes faster.
+- Decorate your home: buy furniture with coins and place it inside.
+- A friendship meter: gifts, drinks together and building together raise it.
+- Districts with a name sign, so friends find each other's homes; a beach district later.
+- More tools: pickaxe (stones), saw (planks), fishing rod upgrade.
+- Sell fish at the tavern, or cook them at the hearth.
 
 ## Open questions
 
 1. Can a poor player catch up quickly enough, so being poor stays fun?
 2. Do day/night, weather and seasons come over from Island District?
 3. What happens when someone owns a workplace: can they hire friends?
-4. How do drinks work: just fun emotes, or small effects (wobbly walk, happiness)?
-5. Is there a long-term end, or does the island simply keep growing?
-
-## Friends and flowers (Decided)
-- Pick flowers in the meadows (tap them). A bouquet holds up to 9. Flowers grow back after 5 minutes.
-- Tap a friend to give them your bouquet. They get a message and hold the flowers. With empty hands you wave hello.
-- Flowers are just for fun: no coins, no database, sent to friends as live actions.
-
-## Controls (Decided)
-- Tap to walk, or keyboard like Second Life: up and down walk forward and back, left and right turn, the camera locks behind you.
-
-## Ideas for later (Proposal)
-- Help a friend build: bring wood to their hut site so it finishes faster.
-- Decorate your hut: buy furniture with coins and place it inside.
-- A friendship meter: gifts, drinks together and building together raise it.
-- A village goal everyone works toward (a well, then a mill, then the castle), stage by stage from the storehouse.
-
-## First steps and friends (Decided)
-- New players get a 5-step checklist: chop, deliver, drink, pick a flower, give it to a friend (or wave). A gold marker and an edge arrow point to the next step; "Show me" walks you there. Hide shrinks it. Done once per browser.
-- Tap the "on the island" pill to see who is here and how far; "Go to" walks you to them. Friends you can't see get an arrow at the screen edge (tap it to walk there). "Invite a friend" shares the link.
-
-## Places, fishing, smoke (Decided)
-- Places (top bar, or tap a glowing waystone): Tavern, Storehouse, Bridge, Fishing spot, Lookout rock. Walk there or teleport. The hidden cave only appears once you've found it.
-- Fishing: tap the fishing platform. You cast, wait for a bite, and reel in a perch, trout, carp, pike, a rare golden fish, or an old boot. Your count and biggest fish are kept in your browser. Friends see your rod and your catch.
-- Chimneys smoke with soft, light puffs that drift with the wind.
-
-## Proposal
-- Sell fish at the tavern for a coin or two, or cook them at the hearth.
-
-## Workshop, tools, your hut, chat (Decided)
-- Bring logs to the wood workshop to get coins. The tool shop beside it sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a home). Bought once, kept forever (database: players.tools, function buy_tool).
-- Tap your own home to see its level, upgrade it (function upgrade_home) or take it down for half the coins back (function remove_building). Friends see it change.
-- Chat: messages show in a small box for 25 s; tap the box to see the last 30 and write. Not saved.
-
-## Proposal
-- Districts: build huts along a named street with a street sign, so friends can find each other's homes.
-- More tools later: pickaxe (stones), saw (planks), fishing rod upgrade.
-- Accounts: see roadmap (Waiting on Tina).
-
-## Village square (Decided)
-- The tavern, storehouse, workshop and a hut stand around one levelled square with a huge village tree (hanging lanterns) and four benches: the place to meet, shop and chat. "Village square" is in Places.
-- The layout lives in `planSites` (`LAYOUT`, square-local metres) so buildings can be moved around later.
-
-## Willow Lane, the housing district (Decided)
-- New flat land off the coast nearest the village (no trees), joined to the island by a lane.
-- Out of use while the village is off (2026-12-20): homes stand anywhere there is room. Before: huts are built only on the 8 marked plots along Willow Lane (stakes, rope, a numbered sign). Tap Build near the district; the hut snaps onto the nearest free plot, facing the street. Removing a hut frees its plot.
-- "Willow Lane (building plots)" is in Places.
-
-## Proposal
-- More streets (districts) as the island fills up, each with its own name sign; a beach district later.
-
-## Bag, zoom, watching (Decided)
-- 🎒 Bag: your tools, wood, flowers, and the fish you caught (the 12 latest are kept; "Let go" frees one). Kept in your browser.
-- Quick zoom button (above +): Near, Mid, Far. ⟲ always brings the camera back to you.
-- Friends list: Go to (walk), Look (the camera follows them), Teleport (appear next to them).
-- Watching is not secret: the friend gets a message "👀 Tina is watching you", and everyone sees 👀 over their head (with a number when several watch).
-
-## Camera, Second Life style (Decided)
-- Default view: low and close behind you, looking out at the island.
-- 🎥 Views: Behind, Shoulder, Front (see your face), Eyes (first person: drag to look; also M, or scroll/zoom all the way in).
-- Look at anything: hold a finger on it (Alt+click on a computer). The camera centres on it and follows it if it moves; drag to circle, pinch or scroll to zoom.
-- Esc or ⟲ always brings the camera back behind you.
-
-## Hidden places (Decided)
-- Hidden places show as ??? in Places with a Hint button (direction, a clue, how far). Close by, crystals at the cave mouth glow and pulse. Find it once and it's in Places for good.
+4. Is there a long-term end, or does the island simply keep growing?

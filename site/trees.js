@@ -26,6 +26,8 @@ export function treeModel(kind) {              // 'oak_A_young' -> ['oak', 0.57]
   const [, base, age] = kind.match(/^(\w+?_[A-Z])(?:_(\w+))?$/) ?? [], [model, size] = KINDS[base] ?? KINDS.oak_A;
   return [model, size * (AGE[age] ?? 1)];
 }
+// what a log of this tree is: oak, birch, apple or pine (prices: RULES.wood in site/net.js, tree_wood in the database)
+export const treeWood = (kind) => treeModel(kind)[0].replace('2', '');
 const wind = { value: 0 }, lamp = { value: 0 };     // lamp: how bright the lanterns of the giant are
 
 // The crown leans with slow gusts that travel over the island, and every twig trembles a little.

@@ -27,6 +27,14 @@ begin
   begin perform buy_robot(me, k, 'glim'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'You need 60 coins', said; end;
   assert my_robots(me, k) = '{}' and (select coins from players where id = me) = 15, 'nothing taken when you cannot pay';
 
+  -- Gust asks for a level 4 home and costs 400
+  update players set coins = 410 where id = me;
+  begin perform buy_robot(me, k, 'gust'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'Gust needs a home of level 4', said; end;
+  update buildings set level = 4 where owner = me;
+  assert buy_robot(me, k, 'gust') = 10;
+  assert my_robots(me, k) = '{gust}';
+  update players set coins = 15 where id = me;
+
   -- two logs with Lug
   update players set robots = '{lug}', carrying = 'wood' where id = me;
   assert deliver(me, k) = 25;

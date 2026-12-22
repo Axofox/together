@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
@@ -1405,7 +1405,7 @@ const walkers = [];
 const BLOB_GEO = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: '#1e1b1a', transparent: true, opacity: 0.28, depthWrite: false,
   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const WALK = 3.4;                 // metres a second for you and your friends, slower when tired (staminaTick)
+const WALK = 3.4;                 // metres a second for you and your friends, slower when tired, faster with Gust (paceOf, staminaTick)
 class Walker {
   constructor(obj, x, y, speed = 3.2) {
     Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, lean: 0 });
@@ -1792,7 +1792,7 @@ async function buildGreenhouse() {
   greenhouse = await placeShop('greenhouse', GREENHOUSE.x, GREENHOUSE.y, 'greenhouse', GREENHOUSE.solid, GREENHOUSE.yaw);
 }
 
-// Bolt & Buddy, the robot store: Pip for your garden, Glim and Lug to walk with you.
+// Bolt & Buddy, the robot store: Pip for your garden, Glim, Lug and Gust to walk with you.
 async function buildRobotStore() {
   robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', ROBOTS.solid, ROBOTS.yaw);
 }
@@ -2147,11 +2147,11 @@ function showHelp() {
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
     `The tavern sells drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
-    `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug.`,
+    `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
-    `The robot store sells ${PIP} and two robots that walk with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(' and ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double.`,
+    `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
@@ -2687,6 +2687,7 @@ function showStamina() {
 let wasTired = false;
 function staminaTick() {
   for (const w of [player, ...peers.values()]) if (w?.asleep) w.zzz.position.set(w.x, w.obj.position.y + 2.7 + 0.12 * Math.sin(performance.now() / 700), -w.y);
+  player.tired = !!WORLD.tired; player.speed = WALK * paceOf(WORLD.me.robots, player.tired);
   if (WORLD.stamina == null) return;
   if (player.asleep && (task || player.target || Math.hypot(player.x - bed[0], player.y - bed[1]) > 0.1 || player.acting || WORLD.stamina >= RULES.stamina.full || !WORLD.sleepLevel())) wakeUp();
   const sits = player.acting?.kind === 'sit';
@@ -2694,7 +2695,6 @@ function staminaTick() {
   const tired = WORLD.tired;
   if (tired && !wasTired && !player.asleep && !sits) toast(`You are getting tired and walk slowly. ${howToRest()}`, 6000);
   wasTired = tired;
-  player.speed = WALK * (tired ? RULES.stamina.slow : 1);
   showStamina();
 }
 
@@ -3157,7 +3157,7 @@ async function addPeer(p) {
   w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
-  buddies.set(w, p.robots);
+  buddies.set(w, w.robots = p.robots); w.speed = WALK * paceOf(w.robots, false);
   peers.set(p.id, w);
   return w;
 }
@@ -3181,9 +3181,9 @@ function hookNetwork() {
     if (p.name && p.name !== w.name) addTag(w, p.name);
     if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
-    if (p.robots) buddies.set(w, p.robots);
+    if (p.robots) buddies.set(w, w.robots = p.robots);
     if ('asleep' in p) setAsleep(w, !!p.asleep);
-    w.speed = WALK * (p.tired ? RULES.stamina.slow : 1);
+    w.tired = !!p.tired; w.speed = WALK * paceOf(w.robots, w.tired);
   });
   WORLD.on('leave', (id) => {
     if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
@@ -3646,7 +3646,7 @@ function openHome(h) {
   const row = (level, ...rest) => sheetRow(level ? 'home' + level : null, ...rest), button = sheetButton;
   const who = mine ? 'Your home' : `${peers.get(b.owner)?.name || 'A friend'}'s home`;
   $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
-  const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug' };
+  const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug', [RULES.robots.gust.home]: 'Gust' };
   const rows = [row(b.level, now.name, building(h) ? 'The builders are busy. Come back in a moment.' : now.what)];
   if (mine && WORLD.stamina != null && WORLD.sleepLevel()) {
     const fresh = WORLD.stamina >= RULES.stamina.full - 1;
@@ -4968,7 +4968,12 @@ async function robotTest(test) {
   const home = WORLD.buildings; WORLD.buildings = []; openRobots();
   log.locked = { button: !!$('shopList').children[2].querySelector('button'), says: await WORLD.buyBuddy('lug').then(() => 'sold', e => e.message) };
   WORLD.buildings = home; openRobots();
-  await press(1); await press(2);
+  // a quarter faster with Gust, and slow when tired, with or without it (the walking speed itself: metres covered jitter on a slow machine)
+  const pace = async (stamina) => { WORLD.setStamina(stamina, null); await run(0.1); return player.speed; };
+  const slow = await pace(5), plain = await pace(100);
+  await press(1); await press(2); await press(3);
+  log.pace = { gust: +(await pace(100) / plain).toFixed(2), tired: +(await pace(5) / slow).toFixed(2) }; WORLD.setStamina(100, null);
+  Object.assign(player, { x: spot[0], y: spot[1], yS: null, target: null, path: [] }); player.place();
   log.bought = { coins: WORLD.me.coins, robots: WORLD.me.robots, buttons: $('shopList').querySelectorAll('button').length };
   log.twice = await WORLD.buyBuddy('lug').then(() => 'sold', e => e.message);
   closeShop();
@@ -4977,12 +4982,12 @@ async function robotTest(test) {
   WORLD.me.carrying = 'wood'; WORLD.me.log = 'oak'; setCarrying(player, true); await run(0.2);
   log.packed = mine.get('lug').obj.children.some(o => o.geometry === LOG.geometry && o.visible);
   visitStore();
-  let through = 0, far = 0;
-  for (let t = 0; t < 400 && WORLD.me.carrying; t++) { await run(0.1); await wait(2); const at = mine.get('lug').at; through += solid(...at); far = Math.max(far, Math.hypot(at[0] - player.x, at[1] - player.y), mine.get('glim').obj.position.distanceTo(player.obj.position)); }
-  log.sold = { coins: WORLD.me.coins, wood: WORLD.village.wood }; log.through = through; log.close = far < 3.2;
-  addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y, robots: ['glim', 'rogue'] });
+  let through = 0, far = 0, blows = 0;
+  for (let t = 0; t < 400 && WORLD.me.carrying; t++) { await run(0.1); await wait(2); const at = mine.get('lug').at; through += solid(...at); far = Math.max(far, Math.hypot(at[0] - player.x, at[1] - player.y), ...['glim', 'gust'].map(n => mine.get(n).obj.position.distanceTo(player.obj.position))); blows = Math.max(blows, mine.get('gust').blow); }
+  log.sold = { coins: WORLD.me.coins, wood: WORLD.village.wood }; log.through = through; log.close = far < 3.2; log.blows = blows > 0.8;
+  addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y, robots: ['glim', 'gust', 'rogue'] });
   for (let t = 0; t < 200 && !buddies.of(peers.get('pal'))?.get('glim'); t++) await wait(50);
-  log.friend = [...buddies.of(peers.get('pal'))?.keys() ?? []];
+  log.friendPace = +(peers.get('pal').speed / WALK).toFixed(2); log.friend = [...buddies.of(peers.get('pal'))?.keys() ?? []];
   const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));

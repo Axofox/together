@@ -151,3 +151,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
+- [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)

@@ -22,6 +22,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222200000_roomier_landing.sql` | The plots of the shops and the stone paths after the landing was rearranged (`_shop_plots`), so the count of trees left fits. Test: `tests/planting.sql` |
 | `20261222210000_fish.sql` | Fish: `fish`, `line` and `line_at` on players, `fish_kinds` (chances and prices), `cast_line`, `land_fish` ten seconds later, `release_fish`, `sell_fish`, `my_fish`. Test: `tests/fish.sql` |
 | `20261222220000_unique_names.sql` | No two players share a name (`_name_key`, index `one_player_per_name`), `name_free` for the name form; players who already shared one get a number. **Not applied yet**: waits for Tina. Test: `tests/names.sql` |
+| `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. **Not applied yet**: waits for Tina. Test: `tests/robots.sql` |
 
 ## Island accounts
 

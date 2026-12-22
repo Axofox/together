@@ -119,7 +119,7 @@ Bought once, kept forever.
 | 1 | Hut | 30 | 10 | one room of old boards, patched roof |
 | 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
 | 3 | Timber house | 250 | 40 | a second floor, a water tank; **you can buy Lug** |
-| 4 | Stone house | 700 | 80 | a stone wing with a steam engine, a porch |
+| 4 | Stone house | 700 | 80 | a stone wing with a steam engine, a porch; **you can buy Gust** |
 | 5 | Manor | 1,600 | 140 | an observatory, a winter garden, a golden teapot |
 | | **All five** | **2,670** | **290** | |
 
@@ -156,10 +156,13 @@ One of each per player. They don't get used up and can't be sold back at the sto
 | Glim | 60 | nothing | hovers beside you and lights your way in the evening |
 | Pip | 150 | a garden and a level 2 home | picks what is ripe in your garden, also while you are away |
 | Lug | 300 | a level 3 home | carries a second log: a delivery pays double and gives 2 village wood |
+| Gust | 400 | a level 4 home | a flying bellows that blows you along: you walk a quarter faster |
 
 - **Decided (Tina, 2026-12-22):** the store, whose eyes follow whoever stands in front of it; the prices of Pip and Lug and the home levels they need.
 - **Decided (Tina, 2026-12-22):** Pip sows vegetables again from your own seeds. Without a seed the bed stays empty. Its crate has room for 12 vegetables and 6 fruits, so fruit never pushes vegetables out.
-- **Proposal:** the names and the price of Glim.
+- **Decided (Tina, 2026-12-22):** a robot that helps you walk faster.
+- **Proposal:** the names, the price of Glim, and everything about Gust: a quarter faster, 400 coins, a level 4 home. Below 20 stamina it rests as well, so tired people are equally slow with or without it.
+- Why 400: faster feet bring in up to about a fifth more from woodcutting, so on the way to the Manor (1,600 coins) Gust earns back roughly what it costs. It is a comfort, not a must.
 
 ## Tavern (Kettle & Keg)
 
@@ -182,7 +185,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 ## Getting around
 
 - **Controls (Decided):** tap to walk, or use the keyboard like Second Life.
-- **Speed:** about 3.4 m a second, slower uphill.
+- **Speed:** about 3.4 m a second, 4.25 with Gust, slower uphill.
 - **Places:** wood workshop, tool shop, tavern, greenhouse, robot store, lantern tree, your garden. Walk there or teleport.
 - **Camera (Decided):** low and close behind you; views Behind, Shoulder, Front and Eyes; hold a finger on anything to look at it. Esc or ⟲ comes back.
 

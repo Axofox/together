@@ -15,7 +15,7 @@ from scipy.ndimage import gaussian_filter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEX = os.path.join(ROOT, 'assets', 'textures', 'shops')
-SHEETS = {'sign': [('Knot & Plank', 'WE BUY YOUR LOGS'), ('Crank & Spanner', 'FINE TOOLS SINCE FOREVER')], 'tavernsign': [('Kettle & Keg', 'CIDER AND GOOD COMPANY')], 'greensign': [('Sprout & Sprocket', 'SEEDS AND GARDEN PLOTS')]}
+SHEETS = {'sign': [('Knot & Plank', 'WE BUY YOUR LOGS'), ('Crank & Spanner', 'FINE TOOLS SINCE FOREVER')], 'tavernsign': [('Kettle & Keg', 'CIDER AND GOOD COMPANY')], 'greensign': [('Sprout & Sprocket', 'SEEDS AND GARDEN PLOTS')], 'robotsign': [('Bolt & Buddy', 'ROBOTS FOR GOOD HOMES')]}
 W, H = 2048, 352
 
 

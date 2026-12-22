@@ -27,7 +27,7 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
-    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'robotsign': ('robotsign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
@@ -1102,7 +1102,7 @@ def bake_macro(root, name, size=2048):
     em, out = add('Emission'), add('OutputMaterial'); put(em.inputs[0], rgb.outputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
     img = bpy.data.images.new(name + '_macro', size, size); img.colorspace_settings.name = 'Non-Color'
     tex = add('TexImage'); tex.image = img; nt.nodes.active = tex
-    panes = [o for o in obs if o.name.startswith('glass')]            # light passes through glass: it must not shade what stands behind it
+    panes = [o for o in obs if o.name.startswith(('glass', 'turntable', 'eyes'))]    # light passes through glass, and what moves about must not keep (or leave) the shade of one spot: these are baked on their own
     for o in panes: o.location.z += 500
     keep = [[s.material for s in o.material_slots] for o in obs]
     bpy.ops.object.select_all(action='DESELECT')

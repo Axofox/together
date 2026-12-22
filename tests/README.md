@@ -22,6 +22,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot fills its crate and sows again, remove |
+| robot store | walk to the counter, buy Glim and Lug, deliver two logs for ten coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
 | trees | every planted tree is drawn with one of the five models, chopping gives wood and leaves a stump, the tree grows back |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |

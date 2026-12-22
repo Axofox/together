@@ -1,7 +1,7 @@
 /* Each layout uses the same game actions and the same chat. */
 body[data-layout] {--ink:#103c36;--paper:#fff1d2;--brass:#e9b55b;--top:calc(14px + env(safe-area-inset-top));--bottom:calc(12px + env(safe-area-inset-bottom) + var(--badge,0px))}
 body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#actBtn,#buildBtn){display:none}
-#islandHud [hidden],#nearAction[hidden],body:has(.join:not([hidden])) #islandHud,[data-layout=classic] :is(#hudBar,#hudWheel),[data-layout=quiet] #shortcuts{display:none}
+#islandHud [hidden],:is(#islandHud,.status) #nearAction[hidden],body:has(.join:not([hidden])) #islandHud,[data-layout=classic] :is(#hudBar,#hudWheel),[data-layout=quiet] #shortcuts{display:none}
 #islandHud button{font:650 13px/1.2 "Nunito Sans",system-ui;cursor:pointer;border:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;color:inherit;background:transparent;padding:0 12px}
 #islandHud button:disabled{opacity:.52;cursor:default}
 #islandHud button:focus-visible{outline:3px solid #feac31;outline-offset:-3px}
@@ -14,7 +14,17 @@ body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#act
 #resources svg:nth-of-type(2){margin-left:7px}
 #shortcuts{display:flex}
 #islandHud #hudWheel{display:none}
-body[data-layout] .dock #nearAction{display:flex;align-items:center;min-height:38px;margin:0 auto 8px;padding:0 16px;border:1.5px solid var(--brass);border-radius:24px;background:var(--paper);color:var(--ink);font:650 13px/1.2 var(--ui);white-space:nowrap;cursor:pointer;box-shadow:0 3px 10px #24160942}
+/* Your next task, beside the coins (in the status row in the Original style). hud.js sets --task: the room up to the menu button. */
+:is(#islandHud,.status) #nearAction{display:inline-flex;align-items:center;gap:6px;min-height:0;box-sizing:border-box;height:38px;max-width:var(--task,240px);padding:0 13px;border:1.5px solid var(--brass);border-radius:24px;background:var(--paper);color:var(--ink);font:700 13px/1.2 var(--ui);white-space:nowrap;cursor:pointer;box-shadow:0 3px 10px #24160942}
+:is(#islandHud,.status) #nearAction>span{padding:0;background:none;font:inherit;overflow:hidden;text-overflow:ellipsis}
+#nearAction b{display:inline-flex;align-items:center;gap:3px;font-weight:800;font-variant-numeric:tabular-nums}
+#islandHud #nearAction svg,.status #nearAction svg{width:18px;height:18px;flex-shrink:0}
+#hudBar #nearAction{position:absolute;left:calc(100% + 8px);top:50%;margin-top:-19px}
+[data-layout=tabs] #hudBar #nearAction{left:auto;right:calc(100% + 8px)}
+body .status{align-items:center}
+body .status #nearAction{height:28px!important;padding:0 10px;pointer-events:auto}
+body .status #nearAction:after{inset:-8px -2px}
+@media(max-width:360px){:is(#nearAction b,[data-layout=tabs] #nearAction svg){display:none!important}:is(#islandHud,.status) #nearAction{padding:0 9px;gap:4px}}
 [data-layout=rail] #hudBar{left:50%;transform:translateX(-50%);background:linear-gradient(#1b5148,#0c302f);border:2px solid var(--brass);padding:3px 10px;display:flex;align-items:center;border-radius:32px;box-shadow:0 4px 10px #20150c50}
 [data-layout=rail] #shortcuts{position:static;border-left:1px solid #f6c26d70;padding-left:6px}
 [data-layout=rail] #islandHud #resources{background:none;border:none;box-shadow:none;padding-right:17px}
@@ -168,7 +178,6 @@ body[data-layout=classic]{--panel-top:calc(var(--top) + 102px)}
 body[data-layout=classic] :is(.btn,.actbtn,.pill){background:var(--ink);color:var(--ivory)}
 body[data-layout=classic]:has(.sheet:not([hidden])) .zoom{visibility:hidden}
 body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 66px)}
-body[data-layout]:has(:is(.sheet,.modebar):not([hidden])) #nearAction{display:none}
 .dock:not(:focus-within,:hover) .sayform{opacity:.9}
 .dock .sayform input:focus-visible{outline:2px solid #b87625;outline-offset:-3px}
 .dock .sayform input::placeholder{color:#68583e}
@@ -210,7 +219,7 @@ body[data-layout] .sheet[data-side=bottom]{top:auto;bottom:var(--panel-bottom)}
 #islandHud #notices .modebar{pointer-events:auto;min-height:38px;padding:6px 14px;background:#2e2a28e0;color:#f6efe2;border-radius:24px;font-size:13px}
 /* A panel is open: the chat log gives its place to the notices. The compass wheel needs that place too. */
 body:has(.sheet:not([hidden])) :is(.dock .chat,.modebar),
-body[data-layout=compass]:has(.wheelOpen) .dock :is(.chat,#nearAction){display:none}
+body[data-layout=compass]:has(.wheelOpen) .dock .chat{display:none}
 body:has(.sheet:not([hidden],[data-side=bottom])) #notices{top:auto;bottom:calc(var(--panel-bottom) + 4px)}
 /* Building: the build bar takes the place of the chat. */
 body[data-layout] .buildbar{bottom:var(--bottom)}
@@ -248,16 +257,14 @@ body[data-layout] .dock #chatHide{flex:0 0 36px;height:36px;padding:0;display:gr
 #chatNew{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;display:grid;place-items:center;border-radius:11px;background:#f4c572;color:#2e2a28;font-size:12px}
 #chatNew:empty{display:none}
 body[data-chat=closed] #islandHud #chatShow{display:grid;place-items:center}
-body[data-chat=closed] .dock .sayform,body[data-chat=open] .dock #nearAction{display:none}
+body[data-chat=closed] .dock .sayform{display:none}
 body[data-chat=closed] .dock .chat{cursor:pointer;overflow:hidden;width:fit-content;max-width:100%;margin-inline:auto;max-height:min(24dvh,150px)}
 body[data-chat=closed] .chat:not(.fresh),body[data-chat=closed] .chat>:is(.old,:nth-last-child(n+4)),body[data-chat=closed] .chat time{display:none}
-/* --row: how high the tools are. The next thing to do and new messages sit above them, or beside the button where the row is free. */
+/* --row: how high the tools are. New messages sit above them. */
 body[data-chat=closed][data-layout] .dock{padding-bottom:var(--row,46px)}
-body[data-chat=closed][data-layout] .dock #nearAction{margin-bottom:var(--beside,-43px);max-width:calc(100% - 108px)}
-body[data-layout=compass][data-chat=closed] .dock #nearAction{max-width:calc(100% - 52px);margin-left:max(52px,50% - 126px)}
 body[data-layout=compass] #islandHud #chatShow{left:calc(var(--row-left) + 52px)}
 body[data-layout=quiet] #islandHud #chatShow{left:max(var(--left),50% - 210px)}
-body[data-layout=belt]{--row:68px;--beside:0px}
+body[data-layout=belt]{--row:68px}
 body[data-layout=belt] #islandHud #chatShow{left:calc(50% - 142px);bottom:calc(var(--bottom) + 8px);background:linear-gradient(#814626,#472412)}
 body[data-layout=belt][data-chat=open] #shortcuts{display:none}
 body[data-layout=classic] #islandHud #chatShow{left:max(var(--left),50% - 220px)}
@@ -266,20 +273,21 @@ body[data-layout=classic] .big{bottom:calc(var(--bottom) + 52px)}
 body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 104px)}
 body:has(.buildbar:not([hidden])) #islandHud #chatShow{display:none!important}
 @media(max-width:950px){
- body[data-layout=classic]{--row:52px;--beside:0px}
+ body[data-layout=classic]{--row:52px}
  body[data-layout=classic] #islandHud #chatShow{left:var(--left)}
  body[data-layout=classic] #actBtn{left:calc(var(--left) + 52px)}
  body[data-layout=classic] #bagBtn{left:calc(var(--left) + 142px)}
  body[data-layout=classic] .dock .chat{margin-right:62px}
+ body[data-layout=classic] .status:has(#nearAction:not([hidden])) #carry{display:none}
  body[data-layout=classic][data-chat=open] :is(#actBtn,#bagBtn,.big){display:none}
 }
 @media(max-width:850px){
- body[data-layout=tabs]{--row:52px;--beside:0px}
+ body[data-layout=tabs]{--row:52px}
  body[data-layout=tabs] #islandHud #chatShow{left:calc(50% - 134px)}
  body[data-layout=tabs][data-chat=open] #shortcuts{display:none}
 }
 @media(max-width:510px){
- body[data-layout=rail]{--row:52px;--beside:0px}
+ body[data-layout=rail]{--row:52px}
  body[data-layout=rail] #islandHud #chatShow{left:calc(50% - 140px)}
  body[data-layout=classic] .big{bottom:var(--bottom)}
  body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 52px)}

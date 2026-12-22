@@ -2170,18 +2170,18 @@ function goChop(sl) {
   task = { kind: 'chop', tree: sl.item[3], at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
   player.walkTo(...task.at);
 }
-// The next thing to do, for the one-tap button above the chat (site/hud.js). null: no button.
+// Your next task, for the one-tap pill beside the coins (site/hud.js). null: no pill. The log in your hands is a task until it is delivered.
+// Not for flowers (Tina, 2026-12-22): you give them with a tap on your friend.
 function nextAction() {
+  if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${RULES.pay}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing || drop || !player || (player.acting && !player.acting.loop)) return null;
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
-  if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
-  const friend = bouquet ? [...peers.values()].find((w) => w && far(w.x, w.y) < 6) : null;
-  if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run: () => goMeet(friend) };
+  if (WORLD.me.carrying) return null;
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
-  if (tavern && near(barObj)) return { text: countOf(WORLD.me.basket) ? `Sell harvest · +${worthOf(WORLD.me.basket)} coins` : `Buy a drink · ${RULES.drink} coins`, run: go('bar', barObj.userData.spot, 1.4) };
+  if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Buy a drink', coins: RULES.drink }), run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
     if (sl.hidden || cleared || stumps.has(id)) continue;
@@ -4031,7 +4031,9 @@ spawnPeople().then(async () => {
   if (/demo=play/.test(location.search)) { playTest(); return; }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop
     WORLD.me.coins = 40; WORLD.me.carrying = 'wood'; setCarrying(player, 'wood'); refreshHud();
-    visitStore();
+    await new Promise(r => setTimeout(r, 700));
+    const pill = $('nearAction').hidden ? '' : $('nearAction').textContent;
+    $('nearAction').click();
     for (let t = 0; t < 40 && WORLD.me.carrying; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
     await run(0.1);
     const sold = { coins: WORLD.me.coins, carrying: !!WORLD.me.carrying, saw: +woodShop.speed.toFixed(2) };
@@ -4045,7 +4047,7 @@ spawnPeople().then(async () => {
       await run(1);
     }
     const solid = [storeObj, workshopObj].every(o => blocked(o.position.x, -o.position.z, groundAt(o.position.x, -o.position.z)));
-    console.log('SHOP ' + JSON.stringify({ sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
+    console.log('SHOP ' + JSON.stringify({ pill, sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
     closeShop();
     camMode = 'free';
     window.__look = (which, yaw, up, dist, h = 2) => {                       // for screenshots
@@ -4523,7 +4525,7 @@ async function friendsTest() {
   console.log('FRIENDS ' + peers.size);
 }
 
-// Give a bouquet with a real tap on the screen: on a friend, beside them (fingers are wide), one who stands in flowers, one who walks on, and with the one-tap button.
+// Give a bouquet with a real tap on the screen: on a friend, beside them (fingers are wide), one who stands in flowers, one who walks on.
 async function giveTest() {
   const sent = [], send = WORLD.sendAct.bind(WORLD), out = {};
   WORLD.sendAct = (act, extra) => { sent.push({ act, ...extra }); send(act, extra); };
@@ -4538,7 +4540,7 @@ async function giveTest() {
   const bloom = slots.filter(sl => free(sl.x, sl.y)).sort((a, b) => from(a) - from(b))[0];
   let sx = bloom.x, sy = bloom.y;
   for (let k = 0; k < 900 && !(free(sx, sy) && slots.every(sl => Math.hypot(sl.x - sx, sl.y - sy) > 3)); k++) { sx = bloom.x + Math.cos(k) * k * 0.05; sy = bloom.y + Math.sin(k) * k * 0.05; }
-  for (const [name, x, y, beside] of [['onFriend', sx, sy, 0], ['besideFriend', sx, sy, 0.4], ['inFlowers', bloom.x, bloom.y, 0], ['walkingAway', sx, sy, 0], ['withButton', sx, sy, 0]]) {
+  for (const [name, x, y, beside] of [['onFriend', sx, sy, 0], ['besideFriend', sx, sy, 0.4], ['inFlowers', bloom.x, bloom.y, 0], ['walkingAway', sx, sy, 0]]) {
     player.x = x; player.y = y - 5; player.yaw = Math.PI; player.yS = null; player.path = []; player.target = null; task = null;
     WORLD.emit('leave', 'g1');
     WORLD.emit('peer', { id: 'g1', name: 'Martin', look: 2, x, y, yaw: 0 });
@@ -4548,7 +4550,7 @@ async function giveTest() {
     camera.updateMatrixWorld();
     const c = headOf(w); c.y -= name === 'inFlowers' ? 0.75 : 0.3;
     const metre = Math.abs(px(headOf(w).add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0))) - px(headOf(w)));
-    if (name === 'withButton') $('nearAction').click(); else tapAt(c, beside * metre);
+    tapAt(c, beside * metre);
     const first = task?.kind ?? null;
     if (name === 'walkingAway') WORLD.emit('peer', { id: 'g1', x: x + 1, y: y + 6, yaw: 0 });
     let t = 0;

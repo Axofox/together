@@ -72,10 +72,10 @@ test('friends: three simulated friends show up', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('give: a tap on a friend, beside them, among flowers, while they walk or the one-tap button hands over the bouquet', async ({ page }) => {
+test('give: a tap on a friend, beside them, among flowers or while they walk hands over the bouquet', async ({ page }) => {
   const { text, errors } = await openGame(page, 'give', 'GIVE');
   const g = JSON.parse(text.slice('GIVE '.length));
-  for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway', 'withButton']) {
+  for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway']) {
     expect(g[how].given, how + ': ' + text).toMatchObject({ to: 'g1', n: 3 });
     expect(g[how].left, how + ': hands are empty after giving').toBe(0);
     expect(g[how].apart, how + ': you stand in front of your friend').toBeLessThan(2);
@@ -198,6 +198,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
 test('shops: sell a log at the wood workshop, buy tools at the tool shop', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   const s = JSON.parse(text.slice('SHOP '.length));
+  expect(s.pill, 'a log in your hands is a task beside the coins, one tap delivers it').toBe('Deliver wood+5');
   expect(s.sold, 'the log is paid for').toMatchObject({ coins: 45, carrying: false });
   expect(s.sold.saw, 'the steam saw speeds up').toBeGreaterThan(0.5);
   expect(s.open, 'the counter opens').toBe(true);

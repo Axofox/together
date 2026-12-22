@@ -76,7 +76,6 @@ export function installHud({context,clearPanels}){
   $('notices').append($('watchBar'),$('lookBar'),$('toast'));
   const near=document.createElement('button');
   near.id='nearAction';near.type='button';near.hidden=true;
-  document.querySelector('.dock').prepend(near);
   $('bagBtn').innerHTML=icon('bagBtn')+' Bag';
   $('viewBtn').innerHTML=icon('camera');
   for(const sheet of document.querySelectorAll('.sheet')){
@@ -128,7 +127,7 @@ export function installHud({context,clearPanels}){
   });
   new MutationObserver(list=>{
     if(document.body.dataset.chat!=='closed')return;
-    const rows=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.nodeType===1&&!n.classList.contains('past'));
+    const rows=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.nodeType===1&&!n.seen&&!n.classList.contains('past'));
     if(!rows.length)return;
     for(const row of $('chat').children)row.classList.toggle('old',!!row.seen||row.classList.contains('past'));
     missed+=rows.filter(n=>!n.classList.contains('mine')).length;
@@ -150,6 +149,8 @@ export function installHud({context,clearPanels}){
     const layout=layouts.find(([k])=>k===id)||layouts[0];
     document.body.dataset.layout=layout[0];
     $('layoutName').textContent=layout[1];
+    // the task stands beside the coins, wherever this style shows them
+    if(layout[0]==='classic')$('coins').after(near);else $('hudBar').append(near);
     wheelOpen(false);
     update();
     badge();
@@ -185,6 +186,8 @@ export function installHud({context,clearPanels}){
     if(dialog.open&&!dialog.classList.contains('picker'))place(dialog,menuFrom);
   }
   function measure(){
+    const bar=$('hudBar').getBoundingClientRect(),menuX=$('hudMenu').getBoundingClientRect().left;
+    if(bar.width)document.body.style.setProperty('--task',Math.max(90,Math.min(260,(bar.left>innerWidth/2?bar.left-12:menuX-bar.right)-16))+'px');
     const bars=[$('hudBar'),$('hudMenu'),...document.querySelectorAll('.hud,.status')].filter(seen).map(e=>e.getBoundingClientRect());
     const side=$('shortcuts').getBoundingClientRect(),dock=document.querySelector('.dock').getBoundingClientRect();
     const tall=side.height>side.width&&side.left<=1&&document.body.dataset.layout==='tabs';
@@ -200,9 +203,13 @@ export function installHud({context,clearPanels}){
     for(const b of root.querySelectorAll('#shortcuts button')){
       b.classList.toggle('current',$(b.dataset.action).getAttribute('aria-expanded')==='true');
     }
-    const label=context();
-    $('nearAction').hidden=!label;
-    if(label && $('nearAction').textContent!==label.text)$('nearAction').textContent=label.text;
+    const next=context(),was=near.dataset.task||'',now=next?[next.text,next.coins].join():'';
+    if(now!==was){
+      near.dataset.task=now;
+      near.hidden=!next;
+      if(next)near.innerHTML=(next.icon?icon(next.icon):'')+`<span>${next.text}</span>`+(next.coins?`<b>${icon('coin')}${next.coins}</b>`:'');
+      if(next?.icon&&!calm.matches)near.animate([{opacity:0,scale:.7},{opacity:1,scale:1.12},{scale:1}],{duration:300,easing:'ease-out'});   // a new task, not just something nearby
+    }
   }
   const obs=new MutationObserver(update);
   obs.observe(document.querySelector('.status'),{childList:true,subtree:true});

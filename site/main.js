@@ -13,8 +13,10 @@ import { studioWorld } from './world.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
 import { loadTrees, fallingLeaves } from './trees.js';
-import { createSky, mirrorSky, MOODS } from './sky.js';
+import { createSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
+import { makeSea, WATER_TIME } from './waterlook.js';
+import { waterLife } from './waterlife.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
 const PAL = {
@@ -514,25 +516,9 @@ function buildMeshTerrain() {
   return { x0, x1, y0, y1 };
 }
 
-function buildSea(bounds) {
-  const w = (bounds.x1 - bounds.x0) + 1400, d = (bounds.y1 - bounds.y0) + 1400;
-  const g = new THREE.PlaneGeometry(w, d, 90, 90).toNonIndexed();
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.08) * Math.cos(p.getZ(i) * 0.07) * 0.12);
-  g.computeVertexNormals();
-  const sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
-  }));
-  mirrorSky(sea.material);
-  sea.receiveShadow = true;
-  if (TERRAIN) sea.position.y = SEA_Y;
-  // open water out to the horizon, so its edge disappears in the haze
-  const x = w / 2, z = d / 2, far = 2300, rim = new THREE.Shape([[-far, -far], [far, -far], [far, far], [-far, far]].map(q => new THREE.Vector2(...q)));
-  rim.holes.push(new THREE.Path([[-x, -z], [-x, z], [x, z], [x, -z]].map(q => new THREE.Vector2(...q))));
-  const open = new THREE.Mesh(new THREE.ShapeGeometry(rim).rotateX(-Math.PI / 2), sea.material);
-  sea.add(open);
-  sea.renderOrder = open.renderOrder = -1;                       // before smoke and other see-through things, or it paints over them
+function buildSea() {
+  const heightAt = TERRAIN ? meshHeight : (x, y) => landHeight(x, y).h;
+  const sea = makeSea({ heightAt, level: TERRAIN ? SEA_Y : 0, box: [-384, -320, 384, 320], step: STUDIO ? 1 : 2 });
   scene.add(sea);
   return sea;
 }
@@ -1050,7 +1036,15 @@ function demoWater() {                     // ?demo=water: a small wiggly lake w
   return { corners: [], rivers: [] };
 }
 const bounds = buildTerrain();
-const sea = buildSea(bounds);
+const sea = buildSea();
+const RIVER = STUDIO?.land.river;
+const WATER_LIFE = waterLife({
+  scene, kit: WATER_KIT, sun, keepOff: STUDIO ? LIVE.objects.map(o => ({ x: o.x, y: o.y, r: 1.2 * (o.scale || 1) })) : [],
+  lake: RIVER && { x: -74, y: 4, r: 26, level: RIVER.level, depth: RIVER.depth },
+  surfaces: [...(RIVER ? [{ level: RIVER.level, depth: RIVER.depth }] : []),
+    { level: () => sea.position.y, depth: (x, y) => sea.position.y - (TERRAIN ? meshHeight(x, y) : landHeight(x, y).h) }],
+});
+WATER_LIFE.resize(renderer);
 if (WATER_PLAN) {
   WATER = placeWater(WATER_PLAN.tiles, WATER_KIT, terrainGroundAt, terrainColourAt, MAT2);
   scene.add(WATER.group);
@@ -3545,6 +3539,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  WATER_LIFE.resize(renderer);
 });
 
 const DEMO = /[?&]demo/.test(location.search);
@@ -3559,6 +3554,8 @@ renderer.setAnimationLoop(() => {
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
+  WATER_TIME.value = t;
+  WATER_LIFE.update(dt, t, controls.target, camera);
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);

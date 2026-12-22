@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {waterMaterial,WATER_TIME} from './waterlook.js'
 
 // Layout coordinates in metres, lake to ocean. The final stations sink below the swell.
 const course = [
@@ -45,56 +46,36 @@ export function makeRiver(scene,height) {
   geo.setAttribute('currentData',data)
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  const clock={value:0}
-  const mat=new T.MeshStandardMaterial({roughness:.36,metalness:.02,transparent:true,depthWrite:false})
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.riverTime=clock
-    shader.vertexShader='attribute vec3 currentData; varying vec3 vCurrent; uniform float riverTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
+  // Same paint as the sea (waterlook.js). currentData: metres along the river, across, depth.
+  const mat=waterMaterial('river',{
+    attributes:'attribute vec3 currentData;',
+    varyings:'varying vec3 vCurrent;',
+    vertex:`
       vCurrent=currentData;
-      float crest=sin(currentData.x*1.9-riverTime*3.1+sin(currentData.y*1.7));
-      transformed.y+=crest*.034*smoothstep(.04,.5,currentData.z);
-    `)
-    shader.fragmentShader=`
-      varying vec3 vCurrent;
-      uniform float riverTime;
-      float rippleHash(vec2 p){
-        vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
-        q+=dot(q,q.yzx+33.33);
-        return fract((q.x+q.y)*q.z);
-      }
-      float ripple(vec2 p){
-        vec2 i=floor(p),u=fract(p);
-        u=u*u*(3.-2.*u);
-        return mix(mix(rippleHash(i),rippleHash(i+vec2(1,0)),u.x),
-                   mix(rippleHash(i+vec2(0,1)),rippleHash(i+1.),u.x),u.y);
-      }
-    `+shader.fragmentShader.replace('#include <color_fragment>',`
-      float depth=vCurrent.z;
-      float river=smoothstep(-54.,-34.,vCurrent.x);
-      float t=riverTime;
-      vec2 uv=vCurrent.xy;
-      float bend=sin(uv.x*.62+uv.y*.7-t*.92)*.18;
-      vec2 q=vec2(uv.x-t*1.65,uv.y+bend);
-      float a=ripple(q*vec2(.68,2.8));
-      float b=ripple((q+vec2(t*.48,0.))*vec2(1.7,6.4));
-      float lake=ripple(uv*vec2(1.9,3.5)-vec2(t*.62,t*.22));
-      float detail=mix(lake,.68*a+.32*b,river);
-      vec3 tint=mix(vec3(.115,.72,.56),vec3(.025,.35,.42),smoothstep(.0,1.5,depth));
-      tint=mix(tint,vec3(.016,.235,.32),smoothstep(1.6,5.5,depth));
-      float glint=smoothstep(.72,.94,detail);
-      // Fade over the ocean before the river descends below the waves.
-      tint=mix(tint,vec3(.039,.49,.49),smoothstep(62.,76.,vCurrent.x));
-      diffuseColor.a=1.-smoothstep(74.,81.,vCurrent.x);
-      float foam=(1.-smoothstep(.02,.18,depth))*(.23+.46*b);
-      diffuseColor.rgb=mix(tint*(.85+.31*detail),vec3(.79,1.,.96),foam+.47*glint);
-    `)
-  }
+      float crest=sin(currentData.x*1.9-uWaterTime*2.2+sin(currentData.y*1.7));
+      transformed.y+=crest*.022*smoothstep(.04,.5,currentData.z)*smoothstep(-54.,-34.,currentData.x);`,
+    body:`
+      float depth=max(vCurrent.z,0.),t=uWaterTime;
+      float river=smoothstep(-54.,-34.,vCurrent.x), sea=smoothstep(73.,81.,vCurrent.x);
+      waterStill=1.-.7*river;
+      vec3 water=paintWater(vP.xz,vec2(0.),depth,smoothstep(1.,5.,depth)*(1.-river));
+      // the current: long soft strokes that drift downstream and bend round the curves
+      vec2 q=vec2(vCurrent.x-t*1.15,vCurrent.y+sin(vCurrent.x*.31-t*.4)*.25);
+      vec4 slow=texture2D(uRipples,q*vec2(.045,.16)),quick=texture2D(uRipples,(q-vec2(t*.5,0.))*vec2(.10,.42)+.37);
+      float stroke=smoothstep(.57,.70,slow.r*.6+quick.r*.4);
+      water*=1.+(slow.r-.5)*.5*river;
+      vec4 n=texture2D(uRipples,vP.xz/6.+vec2(t*.012,-t*.008));
+      float rim=1.-smoothstep(.03,.20,depth+(n.r-.5)*.16+.025*sin(t*.9+n.g*4.+vP.x*.6));
+      float foam=rim*.8+stroke*.42*river*(1.-sea);
+      diffuseColor.rgb=addFoam(water,foam);
+      // clear at the edge, and gone over the sea before the river sinks below the waves
+      diffuseColor.a=max(mix(.5,.98,smoothstep(.02,.45,depth)),waterFoam*.9)*(1.-sea);`
+  })
+  mat.depthWrite=false
   const mesh=new T.Mesh(geo,mat)
   mesh.name='Lake outlet and tidal channel'
   mesh.receiveShadow=true
   mesh.renderOrder=1
-  mesh.onBeforeRender=()=>{clock.value=performance.now()*.001}
   scene.add(mesh)
   function refresh(cx,cy,r){
     if(cx+r < -104 || cx-r>70 || cy+r < -85 || cy-r>32)return
@@ -111,5 +92,6 @@ export function makeRiver(scene,height) {
     if(Math.hypot(x+74,y-4)>27 && (s < -60 || s>106 || Math.abs(cross)>14))return 0
     return Math.max(0,h-height(x,y))
   }
-  return {mesh,refresh,depth}
+  const level=(x,y)=>profile(x,y)[1]      // height of the water surface
+  return {mesh,refresh,depth,level,tick:t=>{WATER_TIME.value=t}}
 }

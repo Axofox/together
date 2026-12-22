@@ -142,7 +142,7 @@ function btn(title,fn,active=false,parent=panel){
 function el(tag,text='',parent=panel){let n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 // saved islands keep the old type names; the beeches are drawn as apple trees and an oak now
 const renamed={beech_A:'apple tree A',beech_B:'oak E',beech_C:'apple tree B'}
-const plainName=n=>String(n).replace(/^beech_[ABC]/,k=>renamed[k]).replaceAll('_',' ')
+const plainName=n=>n==='Stone wall'?'Stone wall left':String(n).replace(/^beech_[ABC]/,k=>renamed[k]).replaceAll('_',' ')
 function options(title,values,value,fn){
  let label=el('label',title),s=el('select','',label)
  for(let v of values)s.add(new Option(plainName(v),v))

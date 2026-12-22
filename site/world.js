@@ -10,7 +10,7 @@ export const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Wi
 export const shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 // kit models (tools/shops.py, tools/street.py): name in the inventory, file in assets/shops
 export const street={'Street light':'streetlight','Street light double':'streetlight2','Path light':'pathlight',
- 'Fence':'fence','Fence gate':'gate','Picket fence':'picket','Picket gate':'picketgate','Stone wall':'stonewall',
+ 'Fence':'fence','Fence gate':'gate','Picket fence':'picket','Picket gate':'picketgate','Stone wall':'stonewall','Stone wall middle':'stonewallmid','Stone wall right':'stonewallright',
  'Bench':'bench','Park bench':'parkbench','Log bench':'logbench','Crate':'crate','Apple crate':'applecrate','Crate stack':'cratestack','Chest':'chest'}
 // used: the types on the island, so the game loads only those; the Studio loads all
 export async function studioWorld(scene,renderer,L,get,used=null){

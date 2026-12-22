@@ -260,7 +260,7 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
   await studio.route(/supabase\.co/, (r) => {
     const url = r.request().url(), row = { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, done_at: '2026-12-01T00:00:00Z' };
     if (r.request().method() !== 'GET') return r.abort();
-    return /island_edits/.test(url) ? r.fulfill({ json: [{ state: live }] }) : /buildings/.test(url) ? r.fulfill({ json: [row] }) : /gardens/.test(url) ? r.fulfill({ json: [] }) : r.abort();
+    return /island_edits/.test(url) ? r.fulfill({ json: [{ state: live }] }) : /buildings/.test(url) ? r.fulfill({ json: [row] }) : /gardens/.test(url) ? r.fulfill({ json: [] }) : /players/.test(url) ? r.fulfill({ json: [{ id: 'someone', name: 'Moss' }] }) : r.abort();
   });
   await studio.route(/studio-login\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: "document.body.classList.remove('locked'); document.querySelector('#gate').hidden = true; import('./editor.js');" }));   // no sign-in in the test
   const line = studio.waitForEvent('console', { predicate: (c) => c.text().startsWith('MIRROR '), timeout: 0 });
@@ -272,7 +272,7 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
   expect(drawn.bushes.length).toBeGreaterThan(15);
   expect(drawn.trees, 'only the trees in the open').toEqual(['-128.0,-28.0', '-140.0,-7.0', '-158.0,-4.0']);
   drawn.heights.forEach((h, i) => expect(Math.abs(h - game.heights[i]), 'the same ground at point ' + i).toBeLessThan(0.03));
-  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', 'The lantern tree', "A friend's home"]) expect(scenery).toContain(name);
+  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', 'The lantern tree', 'Moss’s home', 'Moss’s home sign']) expect(scenery).toContain(name);
   expect(errors).toEqual([]);
 });
 
@@ -344,7 +344,7 @@ for (const [island, live] of [['the Blender island', null], ['a Studio island', 
 test('stamina: chopping tires you, tired feet are slow, sitting, drinks and sleep help', async ({ page }) => {
   const { text, errors } = await openGame(page, 'staminatest', 'STAMINA ', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('STAMINA '.length));
-  expect(s.chopped, 'one tree costs 3').toEqual({ wood: 'wood', stamina: 97, hud: 'stamina 97' });
+  expect(s.chopped, 'one tree costs 3').toEqual({ wood: 'wood', stamina: 97, hud: 'Stamina 97' });
   expect(s.slower, 'tired you walk at about half speed').toBe(0.55);
   expect(s.refused, 'too tired to chop').toMatchObject({ task: false, chop: false });
   expect(s.refused.says).toContain('too tired');
@@ -394,6 +394,26 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(g, 'the robot fills its crate and sows while there are seeds').toMatchObject({ crate: 18, kept: 3, left: 0, flies: true, emptied: { crate: 3, basket: 18 } });
   expect(g.home, 'no home on top of a garden').toBe(true);
   expect(g.gone, 'half the price back').toEqual({ back: 85, gardens: 0, free: true });
+  expect(errors).toEqual([]);
+});
+
+test('garden thieves: signs show the names, you pick next door, the owner hears who it was', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'thieftest', 'THIEF ', require('./fixtures-live-island.json'));
+  const g = JSON.parse(text.slice('THIEF '.length));
+  expect(g.signs, 'your garden, the neighbour\'s garden, a neighbour\'s home').toEqual(['Tester\nGARDEN', 'Moss\nGARDEN', 'Juniper Copperpot\nHOME']);
+  expect(g, 'signs block walking, and all nine beds next door can be reached').toMatchObject({ solid: true, reach: 9 });
+  expect(g.names, 'you are told who was in your garden').toHaveLength(2);
+  expect(g.sheet.title).toBe('Garden thief! 4 things are gone');
+  expect(g.sheet.rows.join(' ')).toContain('Took 2 × carrots, 1 × boiler pumpkins.');
+  expect(g.sheet.rows.join(' ')).toContain('Took 1 × burger bush.');
+  expect(g.again, 'told once, not every time').toBe(null);
+  expect(g.took, 'you walk to the bed and take what is ripe').toMatchObject({ basket: { tomato: 1 }, bed: null });
+  expect(g.took.toast).toContain('You took Moss’s lantern tomatoes!');
+  expect(g.empty).toContain('Moss’s garden.');
+  expect(g.own).toBe('This is your own garden');
+  expect(g.live, 'it happens while you are here').toBe('Moss just took 1 × whistle corn from your garden!');
+  expect(g.renamed, 'a new name shows on the signs').toEqual(['Fern\nGARDEN', 'Mossy\nGARDEN', 'Juniper Copperpot\nHOME']);
+  expect(g.left, 'the sign goes with its garden or home: only your garden and its sign are left').toBe(2);
   expect(errors).toEqual([]);
 });
 

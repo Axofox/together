@@ -8,10 +8,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth } from './net.js';
-import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
+import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
+import { loadNameSign } from './namesign.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
-import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
+import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
 import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
@@ -2041,7 +2042,7 @@ async function editProfile() {
   try {
     const oldLook = WORLD.me.look;
     await WORLD.rename(v.name, v.look);
-    addTag(player, WORLD.me.name, true);
+    addTag(player, WORLD.me.name, true); renameSigns(WORLD.id);
     if (v.look !== oldLook) player.swapModel(await villager(v.look));
     $('meName').textContent = WORLD.me.name;
     lastSent = '';
@@ -2143,7 +2144,7 @@ function showHelp() {
     `Tap a stump to plant a seed. The tree grows for ${R.trees.growMs / 1000} seconds, and for ${R.trees.ownMs / 60000} minutes after that only you can cut it.`,
     `Tap the wood workshop to deliver: ${LOG_PRICES} coins for you and +1 wood for everyone. With a log in your hands you walk, teleport waits.`,
     ...(WORLD.stamina == null ? [] : [
-      `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The ring beside your coins shows it.`,
+      `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The Stamina bar under your coins shows how much you have.`,
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
     `The tavern sells drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
@@ -2151,6 +2152,8 @@ function showHelp() {
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
+    `Ripe things in a friend's garden can be picked too: tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
@@ -2450,7 +2453,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, fishHut?.obj, farm?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, fishHut?.obj, farm?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2824,7 +2827,25 @@ async function raiseHome(b) {
   homes.set(b.id, h);
   if (STUDIO) levelPlot(st);
   clearTreesFor(st);
+  putSign(h, homes, b, HOME_SIGN, 'home');
   await showHome(h);
+}
+// the sign with the owner's name: h is an entry of `all` (homes or gardens), row what the network knows about it
+const ownerName = (id) => WORLD.nameOf(id) || 'A friend';
+const possessive = (name) => name + '’s';
+async function putSign(h, all, row, at, what) {
+  const sign = await loadNameSign(homeTools).catch(e => console.warn('Name sign could not load', e));
+  if (!sign) return;
+  if (all.get(row.id) !== h) return sign.remove();                         // gone while loading
+  const [x, y] = siteToIsland(h.st, ...at);
+  sign.obj.position.set(x, h.st.level, -y); sign.obj.rotation.y = h.st.yaw;
+  sign.obj.userData.what = what; sign.obj.userData[what] = h;
+  h.sign = sign; h.owner = row.owner; nameSign(h, what);
+  scene.add(sign.obj);
+}
+const nameSign = (h, what) => h.sign?.set(ownerName(h.owner), what.toUpperCase());
+function renameSigns(id) {
+  for (const [all, what] of [[homes, 'home'], [gardens, 'garden']]) for (const h of all.values()) if (h.owner === id) nameSign(h, what);
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
@@ -2860,20 +2881,21 @@ function updateHomes(dt) {
       h.pop = 1;
       showHome(h).then(() => { if (h.b.owner === WORLD.id) { act(player, 'cheer', 1.2); toast(`Your ${RULES.homes[h.b.level - 1].name.toLowerCase()} is finished!`); } });
     }
-    const o = h.model?.obj;
+    const near = Math.hypot(h.st.x - player.x, h.st.y - player.y) < 70, o = h.model?.obj;
+    if (near) h.sign?.update(dt);
     if (!o) continue;
     if (h.pop && !h.frame) {                                              // it settles with a little bounce
       h.pop = Math.max(0, h.pop - dt * 1.6);
       const u = 1 - h.pop; o.scale.set(1, 1 + 0.12 * Math.sin(u * Math.PI * 3) * (1 - u), 1);
     }
-    if (Math.hypot(h.st.x - player.x, h.st.y - player.y) < 70) h.model.update(dt);
+    if (near) h.model.update(dt);
   }
 }
 function removeHome(id) {
   const h = homes.get(id);
   if (!h) return;
   homes.delete(id);
-  h.model?.remove(); h.frame?.removeFromParent();
+  h.model?.remove(); h.frame?.removeFromParent(); h.sign?.remove();
   removeObstacles(o => o[3] === 'home:' + id);
   if (STUDIO) levelPlot(h.st);
   treesBack(h.st);
@@ -2906,6 +2928,7 @@ async function raiseGarden(g) {
   for (const [x, y, r] of gardenSolid()) addObstacle(...siteToIsland(st, x, y), r, 'garden:' + g.id);
   buildNav();
   if (g.owner === WORLD.id && player) addPlace('My garden', ...gardenAt(h, ENTRANCE), { stone: false });
+  putSign(h, gardens, g, GARDEN_SIGN, 'garden');
   const model = await loadGarden(h.g, homeTools);
   if (gardens.get(g.id) !== h) return model.remove();                     // gone while loading
   h.model = model; model.set(h.g);
@@ -2917,7 +2940,7 @@ function removeGarden(id) {
   const h = gardens.get(id);
   if (!h) return;
   gardens.delete(id);
-  h.model?.remove();
+  h.model?.remove(); h.sign?.remove();
   removeObstacles(o => o[3] === 'garden:' + id);
   if (h.g.owner === WORLD.id) { const i = PLACES.findIndex(p => p.name === 'My garden'); if (i >= 0) PLACES.splice(i, 1); }
   if (STUDIO) levelPlot(h.st);
@@ -2935,7 +2958,8 @@ function updateGardens(dt) {
     if (!h.model) continue;
     const d = Math.hypot(h.st.x - player.x, h.st.y - player.y);
     h.model.obj.visible = d < 170 || camMode === 'free';
-    if (d < 60) h.model.update(dt);
+    if (h.sign) h.sign.obj.visible = h.model.obj.visible;
+    if (d < 60) { h.model.update(dt); h.sign?.update(dt); }
   }
   if ((gardenT += dt) < 1) return;
   gardenT = 0;
@@ -2949,7 +2973,7 @@ function updateGardens(dt) {
 }
 function tapGarden(h, point) {
   const part = gardenPart(...islandToSite(h.st, point.x, -point.z));
-  if (h.g.owner !== WORLD.id) return toast(`${peers.get(h.g.owner)?.name || 'A friend'}'s garden`);
+  if (h.g.owner !== WORLD.id) return tapFriendsGarden(h, part);
   if (part === null) return openGarden(h);
   const g = tend(h.g);
   if (part === 'crate') return countOf(g.crate) ? walkCrate(h) : openGarden(h);
@@ -2957,6 +2981,39 @@ function tapGarden(h, point) {
   if (!bed) return openSeeds(h, part);
   if (ripeAt(bed) > Date.now()) return openBed(h, part);
   walkBed(h, part);
+}
+function tapFriendsGarden(h, part) {          // ripe things are anyone's, but the owner will hear about it
+  const whose = possessive(ownerName(h.g.owner)), bed = tend(h.g).beds[part];
+  if (part === 'crate') return toast(h.g.robotAt ? `${PIP} keeps an eye on this crate. Only what is still on a bed can be picked.` : `${whose} crate. Nothing in it for you.`);
+  if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.`);
+  if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.`);
+  walkBed(h, part);
+}
+// what they took, as one line for each friend: [{ name, crop, basket, at }], the latest first
+function thiefList(thefts) {
+  const by = new Map();
+  for (const t of thefts) { const o = by.get(t.name) || by.set(t.name, { name: t.name, basket: {} }).get(t.name); o.basket[t.crop] = (o.basket[t.crop] || 0) + 1; o.crop = t.crop; o.at = t.at; }
+  return [...by.values()].sort((a, b) => b.at - a.at);
+}
+const agoText = (ms) => { const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24); return m < 2 ? 'just now' : h < 1 ? `${m} minutes ago` : d < 1 ? `${h} hour${h > 1 ? 's' : ''} ago` : `${d} day${d > 1 ? 's' : ''} ago`; };
+// You enter the game: who was in your garden while you were away? The list is forgotten once you close it.
+async function showThieves() {
+  const thefts = await WORLD.thefts();
+  if (!thefts.length) return;
+  const list = thiefList(thefts), names = list.map(t => t.name), n = thefts.length, h = myGarden();
+  const rows = list.slice(0, 6).map(t => sheetRow('crop_' + t.crop, t.name, `Took ${harvestText(t.basket)}. ${agoText(Date.now() - t.at).replace(/^./, c => c.toUpperCase())}.`));
+  if (list.length > 6) rows.push(sheetRow(null, `And ${list.length - 6} more`, 'A popular garden.'));
+  if (h) rows.push(sheetRow('garden', 'Your garden', h.g.robotAt ? `What ${PIP} puts in the crate is safe.` : `${PIP}, the garden robot, picks before the thieves do and guards the crate.`, sheetButton('Go and look', () => { closeShop(); goTo(...gardenAt(h, ENTRANCE)); })));
+  showSheet(`Garden thief! ${n} thing${n > 1 ? 's are' : ' is'} gone`, rows);
+  WORLD.thefts(thefts.at(-1).id);
+  return names;
+}
+// You are here while it happens: a short notice instead
+async function caughtThief() {
+  const thefts = await WORLD.thefts();
+  if (!thefts.length) return;
+  toast(`${thiefList(thefts).map(t => `${t.name} just took ${harvestText(t.basket)}`).join('. ')} from your garden!`, 6000);
+  WORLD.thefts(thefts.at(-1).id);
 }
 function walkBed(h, bed) {
   task = { kind: 'harvest', garden: h, bed, at: gardenAt(h, bedSpot(bed)), near: 1.2, look: gardenAt(h, BEDS[bed]) };
@@ -2967,13 +3024,14 @@ function walkCrate(h) {
   player.walkTo(...task.at);
 }
 function pickBed(h, i) {
-  const crop = tend(h.g).beds[i]?.crop;
+  const crop = tend(h.g).beds[i]?.crop, mine = h.g.owner === WORLD.id;
   if (!crop) return toast(h.g.robotAt ? `${PIP} was quicker.` : 'Nothing grows here.');
   WORLD.sendAct('bow');
   act(player, 'bow', 1.1, async () => {
     try {
-      await WORLD.pick(i, crop);
-      toast(`${CROPS[crop].name} picked. ${countOf(WORLD.me.basket)} in your basket, worth ${worthOf(WORLD.me.basket)} coins at the tavern.`);
+      if (mine) await WORLD.pick(i, crop); else await WORLD.steal(h.g.id, i, crop);
+      if (!mine) WORLD.sendAct('steal', { to: h.g.owner });
+      toast(`${mine ? `${CROPS[crop].name} picked.` : `You took ${possessive(ownerName(h.g.owner))} ${CROPS[crop].name.toLowerCase()}!`} ${countOf(WORLD.me.basket)} in your basket, worth ${worthOf(WORLD.me.basket)} coins at the tavern.`);
       refreshHud();
     } catch (e) { toast(e.message === 'Not ripe yet' && h.g.robotAt ? `${PIP} was quicker.` : e.message); }
   });
@@ -3201,6 +3259,7 @@ function hookNetwork() {
     if (p.act === 'say' && p.text) { say(w, String(p.text)); chatLine(w.name || 'friend', String(p.text)); }
     if (p.act === 'watch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', true);
     if (p.act === 'unwatch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', false);
+    if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
     if (p.act === 'fish') showFishing(w, p.spot, p);
     if (p.act === 'stopfish') fishing.stop(w);
     if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
@@ -3230,6 +3289,7 @@ function hookNetwork() {
   WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('garden', gardenNews);
   WORLD.on('ungarden', removeGarden);
+  WORLD.on('named', renameSigns);
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
@@ -3644,7 +3704,7 @@ function openHome(h) {
   clearPanels();
   const { b } = h, now = RULES.homes[b.level - 1], next = RULES.homes[b.level], mine = b.owner === WORLD.id;
   const row = (level, ...rest) => sheetRow(level ? 'home' + level : null, ...rest), button = sheetButton;
-  const who = mine ? 'Your home' : `${peers.get(b.owner)?.name || 'A friend'}'s home`;
+  const who = mine ? 'Your home' : `${possessive(ownerName(b.owner))} home`;
   $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
   const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug', [RULES.robots.gust.home]: 'Gust' };
   const rows = [row(b.level, now.name, building(h) ? 'The builders are busy. Come back in a moment.' : now.what)];
@@ -4402,6 +4462,8 @@ function tick(dt) {
 spawnPeople().finally(endLoading).then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
+  if (/demo=thief(test)?\b/.test(location.search)) return thiefTest(/demo=thieftest/.test(location.search));
+  if (!/[?&]demo/.test(location.search)) showThieves().catch(e => console.warn('Garden news could not load', e));
   if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
@@ -4902,6 +4964,42 @@ async function gardenTest(test) {
   log.gone = { back: WORLD.me.coins - before, gardens: gardens.size, free: !blocked(h.st.x, h.st.y, groundAt(h.st.x, h.st.y)) };
   console.log('GARDEN ' + JSON.stringify(log));
 }
+// ?demo=thief: a neighbour's home and garden with ripe crops to pick, and a neighbour who was in yours. Nothing is saved.
+// ?demo=thieftest: read the signs, pick next door, meet the thieves' list; logs what happened.
+async function thiefTest(test) {
+  const log = {}, wait = (ms) => new Promise(r => setTimeout(r, ms)), DAY = 864e5, name = WORLD.me.name;
+  const grown = (crops) => crops.map(crop => crop && { crop, at: Date.now() - DAY, n: 0 });
+  WORLD.heard('moss', 'Moss'); WORLD.heard('juniper', 'Juniper Copperpot');
+  async function put(kind, owner, beds) {
+    const fp = kind === 'garden' ? GARDEN : PLOT, at = freePlotNear(player.x, player.y, fp), row = { id: `${owner}-${kind}`, owner, x: at[0], y: at[1], yaw: Math.atan2(player.x - at[0], at[1] - player.y) };
+    if (kind === 'garden') { WORLD.saveGarden({ ...row, beds, crate: {}, seeds: {}, robotAt: null, rev: 0 }); await wait(0); return gardens.get(row.id); }
+    const b = { ...row, kind, level: 3, doneAt: 0 }; WORLD.buildings.push(b); await raiseHome(b); return homes.get(b.id);
+  }
+  const mine = await put('garden', WORLD.id, grown(['carrot', 'corn', 'carrot', 'pumpkin', 'beet', 'burger', 'strawberry', 'apple', 'grape']));
+  const moss = await put('garden', 'moss', grown(['carrot', 'beet', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
+  const all = [mine, moss, house];
+  for (let i = 0; i < 200 && !all.every(h => h.sign && h.model); i++) await wait(50);
+  for (const [who, bed] of [['moss', 0], ['moss', 2], ['moss', 3], ['juniper', 5]]) await WORLD.steal(mine.g.id, bed, null, who);
+  window.__thief = { WORLD, mine, moss, house, run, setMood, showThieves, look: (h, at, turn, up, far, high = 0.9) => { camMode = 'free'; const [x, y] = siteToIsland(h.st, ...at), a = h.st.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, h.st.level + high, -y); camera.position.set(x + Math.sin(a) * far, h.st.level + high + up, -y + Math.cos(a) * far); controls.update(); }, HOME_SIGN, GARDEN_SIGN };
+  if (!test) { await showThieves(); return; }
+  log.signs = all.map(h => h.sign.text);
+  log.solid = all.every(h => { const p = siteToIsland(h.st, ...(h === house ? HOME_SIGN : GARDEN_SIGN)); return blocked(...p, groundAt(...p)); });
+  log.reach = BEDS.map((_, i) => bedSpot(i)).filter(at => { const p = gardenAt(moss, at), path = findPath(player.x, player.y, ...p), end = path?.[path.length - 1]; return end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3; }).length;
+  log.names = await showThieves();
+  log.sheet = { title: $('shopTitle').textContent, rows: [...$('shopList').children].map(li => li.querySelector('small').textContent) };
+  closeShop(); log.again = await showThieves() ?? null;
+  const [tx, ty] = gardenAt(moss, BEDS[2]);
+  tapGarden(moss, new THREE.Vector3(tx, 0, -ty));
+  for (let t = 0; t < 90 && !countOf(WORLD.me.basket); t++) { await run(0.5); await wait(5); }
+  log.took = { basket: { ...WORLD.me.basket }, bed: moss.g.beds[2], toast: $('toast').textContent };
+  tapGarden(moss, new THREE.Vector3(tx, 0, -ty)); log.empty = $('toast').textContent;
+  log.own = await WORLD.steal(mine.g.id, 1, 'corn').then(() => 'taken', e => e.message);
+  await WORLD.steal(mine.g.id, 1, 'corn', 'moss'); await caughtThief(); log.live = $('toast').textContent;
+  WORLD.heard('moss', 'Mossy'); WORLD.me.name = 'Fern'; renameSigns(WORLD.id);
+  log.renamed = all.map(h => h.sign.text); WORLD.me.name = name;
+  removeGarden(moss.g.id); removeHome(house.b.id); log.left = scene.children.filter(o => o.userData.what && ['home', 'garden'].includes(o.userData.what)).length;
+  console.log('THIEF ' + JSON.stringify(log));
+}
 // ?demo=plant: only 12 trees are left, full pockets; plant and watch.
 // ?demo=planttest: cut down to the last 10, buy seeds, plant, let it grow, cut it; logs what happened.
 async function plantTest(test) {
@@ -5011,7 +5109,7 @@ async function staminaDemo(test) {
   for (const { sl } of treeById.values()) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && !needsAxe(sl) && d < best) { best = d; tree = sl; } }
   goChop(tree);
   for (let t = 0; t < 120 && !WORLD.me.carrying; t++) { await run(0.5); await wait(5); }
-  log.chopped = { wood: WORLD.me.carrying, stamina: full(), hud: $('staminaRing').title };
+  log.chopped = { wood: WORLD.me.carrying, stamina: full(), hud: $('staminaBar').innerText.replace(/\s+/g, ' ').trim() };
   WORLD.me.carrying = WORLD.me.log = null; setCarrying(player, false); WORLD.me.tools = ['axe']; tree = [...treeById.values()].find(t => t.sl !== tree && !t.sl.hidden).sl;
   await run(2);
   WORLD.setStamina(2); await run(0.1);

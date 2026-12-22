@@ -54,7 +54,7 @@ export function installHud({context,clearPanels,fitView}){
   root.id='islandHud';
   root.innerHTML=`
     <div id="hudBar">
-      <button id="resources" aria-label="Resources and friends">${icon('coin')}<span id="goldCount"></span>${icon('log')}<span id="logCount"></span><i id="treePart" hidden>${icon('tree')}<span id="treeCount"></span></i><span id="staminaRing" hidden>${icon('bolt')}</span></button>
+      <button id="resources" aria-label="Resources and friends"><span id="counts">${icon('coin')}<span id="goldCount"></span>${icon('log')}<span id="logCount"></span><i id="treePart" hidden>${icon('tree')}<span id="treeCount"></span></i></span><span id="staminaBar" hidden>${icon('bolt')}<span>Stamina</span><b></b></span></button>
       <nav id="shortcuts" aria-label="Island shortcuts">
         ${Object.entries(actions).map(([id,label])=>`<button data-action="${id}" title="${label}" aria-label="${label}">${icon(id)}<span>${label}</span></button>`).join('')}
       </nav>
@@ -200,14 +200,12 @@ export function installHud({context,clearPanels,fitView}){
   function update(){
     countTo($('goldCount'),parseInt($('coins').textContent,10)||0);
     countTo($('logCount'),+($('wood').textContent.match(/\d+/)?.[0]||0));
-    // the ring fills with your stamina; low, it turns red and beats
-    const ring=$('staminaRing'),energy=$('stamina').textContent;
-    ring.hidden=!energy;
-    if(energy!==ring.title){
-      ring.title=energy;
-      ring.style.setProperty('--full',energy.match(/\d+/)?.[0]||0);
-      ring.classList.toggle('low',$('stamina').classList.contains('low'));
-    }
+    // the bar under the coins fills with your stamina; low, it turns red and beats
+    const bar=$('staminaBar'),energy=$('stamina').textContent,full=energy.match(/\d+/)?.[0]||'';
+    bar.hidden=!energy;
+    bar.lastElementChild.textContent=full;
+    bar.style.setProperty('--full',full||0);
+    bar.classList.toggle('low',$('stamina').classList.contains('low'));
     const trees=$('trees').textContent.match(/\d+/)?.[0];
     $('treePart').hidden=!trees;
     if(trees)countTo($('treeCount'),+trees);

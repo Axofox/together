@@ -119,15 +119,51 @@ def picket_gate(k):
         k.cyl(.026, .12, M @ T(-w / 2 - .035, -.056, z - .06), 'iron', 7)
 
 
-def stone_wall(k):
-    """Low field stone wall with flat cover stones; the pillar on the left hides the joint with the next piece."""
-    k.plinth(-1.02, -.13, 1.02, .13, .56, .0)
-    r = k.rnd; x = -.80
-    for w in (.44, .52, .40, .44):
+def wall_body(k):
+    """Two metres of field stone, cut flat at both ends: the stones run on into the next piece without a gap."""
+    side = [(.16, -.35), (.13, .49), (.11, .54), (.06, .56)]
+    ring = [(-y, z) for y, z in side] + [(y, z) for y, z in side[::-1]]
+    up = [z / 2 for _, z in side[:3]] + [.31]; up += up[::-1]
+    n = len(ring)
+    verts = [(x, y, z) for x in (-1, 1) for y, z in ring]
+    faces, uvs = [], []
+    for i in range(n - 1):
+        faces.append((i, n + i, n + i + 1, i + 1))
+        v, w = (up[i], up[i + 1]) if i != 3 else (.31, .37)
+        uvs.append([(-.5, v), (.5, v), (.5, w), (-.5, w)])
+    faces += [tuple(range(n)), tuple(range(n, 2 * n))]
+    uvs += [[(y / 2, z / 2) for y, z in ring]] * 2
+    k.add('stone', verts, faces, uvs)
+
+
+def cover_stones(k, widths, x):
+    r = k.rnd
+    for w in widths:
         k.box((w - .015, .36, .11), T(x + w / 2, 0, .605, rz=r.uniform(-.03, .03), ry=r.uniform(-.015, .015)), 'block', .035, .010); x += w
-    k.block((.46, .46, .56), T(-1, 0, .10)); k.block((.42, .42, .46), T(-1, 0, .64)); k.block((.42, .42, .20), T(-1, 0, .94)); k.box((.54, .54, .12), T(-1, 0, 1.065), 'block', .04, .010)
+
+
+def pillar(k, x):
+    k.block((.46, .46, .56), T(x, 0, .10)); k.block((.42, .42, .46), T(x, 0, .64)); k.block((.42, .42, .20), T(x, 0, .94)); k.box((.54, .54, .12), T(x, 0, 1.065), 'block', .04, .010)
+
+
+def stone_wall(k):
+    """Low field stone wall with flat cover stones. This piece starts a row: its pillar stands on the left."""
+    wall_body(k); cover_stones(k, (.44, .52, .40, .44), -.80); pillar(k, -1)
     k.tuft(-.55, -.24, 0, .28, 6, 'grass'); k.tuft(.62, -.25, 0, .30, 6, 'broad'); k.tuft(.15, .26, 0, .28, 6, 'grass')
     k.flower(-.40, -.27, 0, .28, .06)
+
+
+def stone_wall_middle(k):
+    """No pillar: as many as you like between the two ends."""
+    wall_body(k); cover_stones(k, (.42, .54, .46, .58), -1)
+    k.tuft(-.30, -.25, 0, .27, 6, 'grass'); k.tuft(.45, .26, 0, .30, 6, 'broad')
+
+
+def stone_wall_right(k):
+    """Ends a row: its pillar stands on the right."""
+    wall_body(k); cover_stones(k, (.50, .40, .46, .44), -1); pillar(k, 1)
+    k.tuft(.52, -.25, 0, .30, 6, 'broad'); k.tuft(-.45, -.24, 0, .26, 6, 'grass'); k.tuft(.10, .26, 0, .28, 6, 'grass')
+    k.flower(.36, -.27, 0, .27, .06)
 
 
 # ------------------------------------------------------------------ benches, seat 42 cm high
@@ -256,7 +292,8 @@ def chest(k):
 THINGS = {'streetlight': street_light, 'streetlight2': street_light_double, 'pathlight': path_light,
           'picket': picket_fence, 'picketgate': picket_gate, 'stonewall': stone_wall,
           'bench': bench, 'parkbench': park_bench, 'logbench': log_bench,
-          'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest}
+          'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest,
+          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right}
 BUILD = {name: S.solo(200 + i, make) for i, (name, make) in enumerate(THINGS.items())}
 TALL = ('streetlight', 'streetlight2')
 VIEWS = {'hero': (-30, 16, 4.4), 'back': (150, 18, 4.4), 'side': (80, 12, 4.4), 'top': (-25, 58, 4.4)}

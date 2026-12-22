@@ -295,6 +295,27 @@ for (const [island, live] of [['the Blender island', null], ['a Studio island', 
   });
 }
 
+test('stamina: chopping tires you, tired feet are slow, sitting, drinks and sleep help', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'staminatest', 'STAMINA ', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('STAMINA '.length));
+  expect(s.chopped, 'one tree costs 3').toEqual({ wood: 'wood', stamina: 97, hud: 'stamina 97' });
+  expect(s.slower, 'tired you walk at about half speed').toBe(0.55);
+  expect(s.refused, 'too tired to chop').toMatchObject({ task: false, chop: false });
+  expect(s.refused.says).toContain('too tired');
+  expect(s.pill, 'without a home the next step is a rest').toBe('Rest');
+  expect(s.sat, '45 of 180 seconds give 25').toEqual({ rest: 'sit', stamina: 27 });
+  expect(s.up, 'walking ends the rest').toBe(null);
+  expect(s.bar).toEqual(['Drink · 2 coins', 'Drink · 5 coins']);
+  expect(s.drunk, 'the hot brew gives 60 for 5 coins').toEqual({ coins: 15, stamina: 65 });
+  expect(s.asleep, 'you are inside, Zzz over the door').toEqual({ hidden: true, rest: 'sleep', pill: 'Wake up', zzz: true });
+  expect(s.slept, 'a hut fills you up in 60 seconds').toBe(65);
+  expect(s.early, 'walking gets you up').toEqual({ asleep: false, visible: true, rest: null });
+  expect(s.morning, 'rested, you wake up by yourself').toEqual({ asleep: false, stamina: 100 });
+  expect(s.friend, 'a friend who sleeps is not on the lawn').toEqual({ hidden: true, slow: true });
+  expect(s.friendUp).toEqual({ hidden: false, slow: false });
+  expect(errors).toEqual([]);
+});
+
 test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   const { text, errors } = await openGame(page, 'home', 'HOME ', require('./fixtures-live-island.json'));
   const { spot, log, after } = JSON.parse(text.slice('HOME '.length));

@@ -13,6 +13,12 @@ body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#act
 #islandHud #resources{font-variant-numeric:tabular-nums;gap:5px}
 #resources svg:nth-of-type(2),#treePart{margin-left:7px}
 #treePart{display:inline-flex;align-items:center;gap:5px;font-style:normal}
+/* Stamina: a ring round a bolt, full at 100. */
+#staminaRing{--tone:#8fd18a;width:26px;height:26px;margin-left:5px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;color:var(--tone);
+ background:radial-gradient(closest-side,#123b36 74%,#0000 78%),conic-gradient(var(--tone) calc(var(--full,0)*1%),#ffffff2e 0)}
+#staminaRing.low{--tone:#ff8a66;animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.14)}}
+@media(prefers-reduced-motion:reduce){#staminaRing.low{animation:none}}
 #shortcuts{display:flex}
 #islandHud #hudWheel{display:none}
 /* Your next task, beside the coins (in the status row in the Original style). hud.js sets --task: the room up to the menu button. */

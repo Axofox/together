@@ -21,6 +21,7 @@
   .status span, .status #online { background: rgba(246, 239, 226, .92); color: #2e2a28; border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; }
   .status #trees:empty { display: none; }
   .status #coins { background: #e2b23c; }
+  .status #stamina.low { background: #b8432f; color: #fff6df; }
   .toast { position: fixed; inset-inline: 12px; width: fit-content; margin-inline: auto; top: calc(104px + env(safe-area-inset-top)); transform: translateY(-8px); box-sizing: border-box; max-width: min(100%, 420px); background: rgba(46, 42, 40, .9); color: #f6efe2; padding: 10px 16px; border-radius: 14px; font-size: 15px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
   .status #online { pointer-events: auto; cursor: pointer; border: 0; font: 600 13px system-ui, sans-serif; line-height: normal; }
   .edge { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 4px; background: rgba(46, 42, 40, .85); color: #f6efe2; border: 0; border-radius: 999px; padding: 5px 10px 5px 6px; font: 600 12px system-ui, sans-serif; cursor: pointer; pointer-events: auto; white-space: nowrap; }
@@ -133,7 +134,7 @@
   <button class="btn wide" id="placesBtn" aria-controls="placeSheet" aria-expanded="false">Places</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
 </div>
-<div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="wood">wood workshop 0 wood</span><span id="trees"></span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
+<div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="stamina" hidden></span><span id="wood">wood workshop 0 wood</span><span id="trees"></span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
 <section class="dock" aria-label="Island chat">
   <div id="chat" class="chat" role="log" aria-label="Messages"></div>
   <form class="sayform" id="sayForm"><label for="sayIn" class="vh">Say something</label><input id="sayIn" placeholder="Message the island…" autocomplete="off"><button type="submit">Send</button></form>

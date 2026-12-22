@@ -20,7 +20,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | water | feet on the banks, deep water blocks, fish swim |
 | paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again, no bush on a path or taller than a villager |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
-| tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
+| tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink in its sheet; the kettle speeds up, house, kettle and table block, the plot is level |
+| stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |

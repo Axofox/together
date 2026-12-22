@@ -106,6 +106,14 @@ export async function villager(look){
   const id=indexOfLook(look);
   return make((await load())[id%16],Math.floor(id/16));
 }
+export async function galleryModels(){
+  return (await load()).map(model=>{
+    const actor=make(model,0,true);
+    actor.name=model.name;
+    actor.userData.restYaw=model.angle;
+    return actor;
+  });
+}
 const $=id=>document.getElementById(id);
 function preview(signal){
   const canvas=$('turntable').cloneNode(false);
@@ -163,12 +171,17 @@ function preview(signal){
     scene.add(actor);
   };
 }
-export async function profileForm({first,name='',look=1,online}){
+export async function profileForm({first,name='',look=1,online,account=false,authenticate,notice}){
   const models=await load();
   const dialog=$('join'),input=$('nameIn'),form=$('joinForm');
   const controller=new AbortController(),signal=controller.signal;
   const id=indexOfLook(look);
   let who=id%16,tint=Math.floor(id/16);
+  const password=$('islandPassword'), modes=$('accountModes'), submit=$('joinGo');
+  let mode='guest',busy=false;
+  modes.hidden=!online||account;
+  $('logOut').hidden=!account;
+  input.readOnly=account;
   input.value=name;
   $('joinGo').textContent=first?'Join the island':'Save changes';
   $('joinCancel').hidden=first;
@@ -203,14 +216,55 @@ export async function profileForm({first,name='',look=1,online}){
   $('faces').children[who].focus({preventScroll:true});
   return new Promise(resolve=>{
     function clear(){input.removeAttribute('aria-invalid');$('nameErr').textContent=''}
-    function finish(v){controller.abort();dialog.close();dialog.hidden=true;clear();resolve(v)}
-    clear();
+    function finish(v){if(busy)return;password.value='';controller.abort();dialog.close();dialog.hidden=true;clear();resolve(v)}
+    const guestLabel=submit.textContent,guestNote=$('joinNote').textContent;
+    let guestName=name;
+    function select(next){
+      if(busy)return;
+      if(mode==='guest')guestName=input.value;
+      mode=next;
+      const login=mode==='login',create=mode==='create';
+      form.dataset.mode=mode;
+      input.value=login?'':guestName;
+      input.autocomplete=mode==='guest'?'nickname':'username';
+      password.value='';
+      password.autocomplete=create?'new-password':'current-password';
+      $('passwordRow').hidden=mode==='guest';
+      password.disabled=mode==='guest';
+      for(const b of modes.children)b.setAttribute('aria-current',String(b.dataset.mode===mode));
+      $('joinTitle').textContent=login?'Welcome back':create?'Save your villager':account?'Your villager':'Who will you be?';
+      form.querySelector('header p').textContent=login?'Bring back your character, outfit and progress.':create?'Keep this character and your progress on any device.':account?'Your outfit saves to your account.':'Pick a villager and make them yours.';
+      submit.textContent=login?'Log in':create?'Create account':guestLabel;
+      $('joinNote').textContent=login?'Logging in ends your previous session.':create?'Choose a password you only use here. There is no password reset.':account?'Signed in as '+name:guestNote;
+      clear();
+    }
+    select(notice?'login':'guest');
+    if(notice)$('nameErr').textContent=notice;
+    for(const b of modes.children)b.addEventListener('click',()=>{select(b.dataset.mode);if(mode==='login')input.focus()},{signal});
+    async function run(action){
+      if(busy)return;
+      busy=true;form.setAttribute('aria-busy','true');
+      const controls=Array.from(form.elements).filter(el=>!el.disabled);
+      const details={name:input.value.trim(),password:password.value,look:who+1+16*tint};
+      controls.forEach(el=>el.disabled=true);
+      try{
+        const result=await authenticate(action,details);
+        if(result){busy=false;finish(result)}
+      }catch(error){$('nameErr').textContent=error.message}
+      finally{busy=false;form.removeAttribute('aria-busy');controls.forEach(el=>el.disabled=false)}
+    }
+    $('logOut').addEventListener('click',()=>run('logout'),{signal});
+    password.addEventListener('input',clear,{signal});
     input.addEventListener('input',clear,{signal});
     dialog.addEventListener('cancel',e=>{e.preventDefault();if(!first)finish(null)},{signal});
     $('joinCancel').addEventListener('click',()=>finish(null),{signal});
     form.addEventListener('submit',e=>{
       e.preventDefault();
       if(!input.value.trim()){input.setAttribute('aria-invalid','true');$('nameErr').textContent='Enter a name your friends will see.';input.focus();return}
+      if(mode!=='guest'){
+        if(!password.value){$('nameErr').textContent='Enter a password.';password.focus();return}
+        return run(mode);
+      }
       finish({name:input.value.trim().slice(0,24),look:who+1+16*tint});
     },{signal});
   });

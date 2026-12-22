@@ -76,3 +76,32 @@
  #faces span{transition:scale .18s;transform-origin:top left}
  #joinForm button{transition:filter .15s,box-shadow .15s}
 }
+
+#joinForm [hidden]{display:none!important}
+#accountModes{display:flex;gap:4px;padding:4px;background:#d7ac6952;border-radius:16px}
+#joinForm #accountModes button,#joinForm #logOut{
+  font:750 clamp(14px,1.9dvh,18px)/1.2 system-ui,sans-serif;
+  min-height:40px;padding:6px;flex:auto;background:none;border:none;box-shadow:none
+}
+#joinForm #accountModes [aria-current=true]{background:#12574d;color:#fff4db;border-radius:12px}
+#joinForm #logOut{text-decoration:underline;text-underline-offset:4px}
+#joinForm[data-mode=login]{align-content:center;gap:clamp(12px,2.4vh,24px)}
+#joinForm[data-mode=login] :is(#faces,section){display:none}
+#joinForm[aria-busy=true]{cursor:progress;opacity:.8}
+#joinForm input[readonly]{border-style:dashed;background:#f7e0b8}
+@media(max-height:600px){#joinForm[data-mode=login]{align-content:start}}
+#openGallery{position:absolute;top:10px;left:12px;z-index:3;background:#104e47;color:#fff4dc;border:1px solid #e3b15b;border-radius:24px;padding:8px 14px;font:bold 14px system-ui;text-decoration:none}
+@media(max-width:600px){#openGallery{font-size:12px;padding:6px 9px;top:5px;left:5px}}
+@media(min-aspect-ratio: 1/1) and (min-height:570px){
+  #joinForm{gap:clamp(5px,.8dvh,12px);padding-block:1.6dvh}
+  #joinForm #faces button{height:clamp(46px,8.6dvh,124px)}
+  #joinForm[data-mode=create]{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,.8dvh,12px) 12px}
+  #joinForm[data-mode=create]>:not(label){grid-column:1/-1}
+  #joinForm[data-mode=create] #faces button{height:clamp(44px,7.9dvh,112px)}
+  #joinForm[data-mode=create] label{font-size:clamp(14px,2.1dvh,22px)}
+  #joinForm[data-mode=create] input{padding:0 9px;font-size:clamp(16px,2.3dvh,22px)}
+  #joinForm[data-mode=create] #joinNote{font-size:clamp(13px,1.8dvh,20px)}
+}
+@media(max-aspect-ratio:1/1){
+  #joinForm[data-mode=create] .confirm{position:sticky;bottom:0;background:#ffe8c5;z-index:2;border-radius:12px}
+}

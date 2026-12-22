@@ -1,8 +1,8 @@
 // Fishing: ten seconds from the cast to the fish in your hands (RULES.fishing.seconds). The same show runs for you and for every friend
 // who fishes, each on their own screen; what is caught is known from the start, so all see the same fish.
-// With the rod that is one fish, with the net from the hut two: thrown, it opens in the air, floats on its corks and closes around them.
+// With the rod that is one fish. The nets from the hut are thrown: they open in the air, float on their corks and close around two fish or a whole shoal.
 //   fishing = createFishing({ scene, kit, ring, headOf, say })
-//   fishing.start(walker, { bob, stand: [x, y], level, caught: [{ fish, size }], net: true or false, done })   fishing.stop(walker)   fishing.of(walker) -> { t } or undefined   fishing.update(dt)
+//   fishing.start(walker, { bob, stand: [x, y], level, caught: [{ fish, size }], net: its id or nothing, done })   fishing.stop(walker)   fishing.of(walker) -> { t } or undefined   fishing.update(dt)
 import * as THREE from 'three';
 import { RULES } from './net.js';
 import { kitShape } from './waterlife.js';
@@ -36,15 +36,23 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
   }
   // the net: a round mesh hanging from a rope with corks. shape(R, B, D): how wide it is open, how far it bulges, how deep it hangs
   const SPOKES = 18, RINGS = 6, CORKS = 9;
-  const mesh = (() => {
+  // wide: how far it opens, cord and corks: colours
+  const NETS = { net: { wide: 1.25, cord: '#ecd9a6', rope: '#c9a469', corks: ['#e0503c', '#c98f5a'] }, shoalnet: { wide: 1.65, cord: '#a9d6cf', rope: '#4f8f8c', corks: ['#fbf1dc', '#3f7f86'], fine: 1.2 },
+    goldnet: { wide: 1.35, cord: '#ffcf4a', rope: '#e0a530', corks: ['#ffd86b', '#b8792a'], glow: '#5a3a00' } };
+  const cords = (() => {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
     g.strokeStyle = '#fff'; g.lineWidth = 9;
     for (const [x, y] of [[0, 0], [64, 0], [-64, 0], [0, 64], [0, -64]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 64, y + 64); g.moveTo(x + 64, y); g.lineTo(x, y + 64); g.stroke(); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(SPOKES, RINGS); t.anisotropy = 4;
-    return new THREE.MeshStandardMaterial({ color: '#ecd9a6', map: t, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 });
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    return t;
   })();
-  const ropeMat = mat('#c9a469'), corkShape = new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.8, 1);
-  function makeNet() {
+  for (const n of Object.values(NETS)) {
+    const fine = n.fine || 1, map = cords.clone(); map.repeat.set(Math.round(SPOKES * fine), RINGS * fine);
+    n.mesh = new THREE.MeshStandardMaterial({ color: n.cord, emissive: n.glow || '#000000', map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 });
+    n.ropeMat = mat(n.rope, { emissive: n.glow || '#000000' }); n.corkMats = n.corks.map(c => mat(c));
+  }
+  const corkShape = new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.8, 1);
+  function makeNet({ mesh, ropeMat, corkMats }) {
     const net = new THREE.Group(), hem = SPOKES * 2, at = new Float32Array((SPOKES + 1) * (RINGS + 1) * 3), uv = [], index = [];
     for (let j = 0; j <= RINGS; j++) for (let i = 0; i <= SPOKES; i++) {
       uv.push(i / SPOKES, j / RINGS);
@@ -52,7 +60,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
     const bag = new THREE.Mesh(g, mesh), rim = Array.from({ length: hem }, () => new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 5), ropeMat));
-    const corks = Array.from({ length: CORKS }, (_, i) => { const m = new THREE.Mesh(corkShape, i % 3 ? cork : red); m.castShadow = true; return m; });
+    const corks = Array.from({ length: CORKS }, (_, i) => { const m = new THREE.Mesh(corkShape, corkMats[i % 3 ? 1 : 0]); m.castShadow = true; return m; });
     bag.frustumCulled = false; bag.castShadow = true; net.add(bag, ...rim, ...corks);
     const from = new THREE.Vector3(), to = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     net.shape = (R, B, D, t = 0, wave = 0) => {
@@ -104,16 +112,16 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     drops.visible = flying = any;
   }
 
-  const WIDE = 1.25, running = new Map(), tip = new THREE.Vector3(), hand = new THREE.Vector3(), P = 14;
+  const running = new Map(), tip = new THREE.Vector3(), hand = new THREE.Vector3(), P = 14;
   function start(w, { bob, stand, level, caught, net, done }) {
     stop(w);
-    const g = new THREE.Group(), rod = net ? null : makeRod(), bag = net ? makeNet() : null;
+    const g = new THREE.Group(), rod = net ? null : makeRod(), kindOf = NETS[net] || NETS.net, bag = net ? makeNet(kindOf) : null;
     const float = new THREE.Group(); float.add(new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), red), cyl(0.087, 0.087, 0.03, white, 0), cyl(0.012, 0.012, 0.16, white, 0.11));
     const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(P * 3), 3)), net ? hawser : lineMat);
     line.frustumCulled = false;
     const fish = caught.map(c => makeFish(FISH[c.fish], c.size)); fish.forEach(f => { f.visible = false; });
     g.add(line, ...fish, net ? bag : float); scene.add(g); if (rod) (w.parts.arm_R || w.obj).add(rod);
-    running.set(w, { t: 0, g, rod, net: bag, float, line, fish, water: new THREE.Vector3(bob[0], level + 0.03, -bob[1]), at: stand, done, bend: 0, pull: 0 });
+    running.set(w, { t: 0, g, rod, net: bag, float, line, fish, wide: kindOf.wide, many: fish.length > 3, water: new THREE.Vector3(bob[0], level + 0.03, -bob[1]), at: stand, done, bend: 0, pull: 0 });
   }
   function stop(w) {
     const F = running.get(w);
@@ -134,7 +142,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     p.needsUpdate = true;
   }
   function stepNet(w, F, dt) {
-    const was = F.t, t = F.t += dt, passed = (s) => was < s && t >= s, P1 = w.parts, water = F.water, net = F.net, c = net.position, a = w.yaw;
+    const was = F.t, t = F.t += dt, passed = (s) => was < s && t >= s, P1 = w.parts, water = F.water, net = F.net, WIDE = F.wide, c = net.position, a = w.yaw;
     const mix = (x, y, k) => x + (y - x) * k, held = new THREE.Vector3(Math.sin(a) * 0.5, 0.78, Math.cos(a) * 0.5).add(w.obj.position);
     let arm = -1.1, lean = 0, sag = 1;
     if (t < AT.swing) {                                                    // swing it back over the shoulder
@@ -154,7 +162,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
       arm = -1.25 + 0.4 * tug; lean = -0.20 + 0.05 * tug; sag = 0.05;
       c.copy(water).lerp(held.clone().setY(water.y), 0.42 * k); c.y += 0.02 + 0.04 * Math.sin(t * 21) * (1 - 0.5 * k); c.x += 0.05 * Math.sin(t * 17);
       net.shape(mix(WIDE, 0.34, k), 0.10 * k, -0.22 * k, t, 0.05); F.last = c.clone();
-      if ((F.pull -= dt) < 0) { F.pull = 0.26; splash(c.clone().setY(water.y).add({ x: Math.random() * 0.6 - 0.3, y: 0, z: Math.random() * 0.6 - 0.3 }), 4, 1.3); }
+      if ((F.pull -= dt) < 0) { F.pull = F.many ? 0.12 : 0.26; splash(c.clone().setY(water.y).add({ x: Math.random() * 0.6 - 0.3, y: 0, z: Math.random() * 0.6 - 0.3 }), 4, 1.3); }
     } else {
       const k = Math.min(1, (t - AT.leap) / (T - AT.leap));
       arm = -1.75 + 0.55 * k; lean = -0.20 * (1 - k); sag = 0.05;
@@ -162,9 +170,14 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
       net.shape(mix(0.34, 0.10, ease(k * 3)), 0.26 + 0.02 * Math.sin(t * 19), mix(0.05, 0.62, ease(k * 3)));
       if (k < 0.5 && (F.pull -= dt) < 0) { F.pull = 0.08; splash(c.clone().setY(c.y - 0.5), 2, 0.4); }
       const top = raise(w, t);
+      if (F.many) net.shape(mix(0.34, 0.10, ease(k * 3)), 0.33 + 0.02 * Math.sin(t * 19), mix(0.05, 0.66, ease(k * 3)));
+      if (F.many && t >= T) { c.copy(top); c.y += 0.52; net.rotation.y = a; }                              // too many to hold: you lift the full net
       F.fish.forEach((f, i) => {
         f.visible = true; wag(f, t + i);
-        if (t < T) { f.position.copy(c).add({ x: 0.05 * Math.sin(t * 15 + i * 3), y: -0.30 - 0.13 * i, z: 0 }); f.rotation.set(0, a + i * 1.4, (i ? -1 : 1) * 0.9 + 0.3 * Math.sin(t * 16 + i)); f.scale.setScalar(Math.min(f.size, 2.1)); }
+        if (F.many) {
+          const q = i * 2.4, r = 0.06 + 0.20 * ((i * 0.618) % 1);
+          f.position.copy(c).add({ x: Math.cos(q) * r + 0.03 * Math.sin(t * 13 + i), y: -0.22 - 0.34 * ((i * 0.377) % 1), z: Math.sin(q) * r }); f.rotation.set(0, q, 0.7 * Math.sin(i * 4) + 0.3 * Math.sin(t * 15 + i * 2)); f.scale.setScalar(Math.min(f.size, 1.2));
+        } else if (t < T) { f.position.copy(c).add({ x: 0.05 * Math.sin(t * 15 + i * 3), y: -0.30 - 0.13 * i, z: 0 }); f.rotation.set(0, a + i * 1.4, (i ? -1 : 1) * 0.9 + 0.3 * Math.sin(t * 16 + i)); f.scale.setScalar(Math.min(f.size, 2.1)); }
         else { f.position.copy(top); f.position.y += i * 0.30; f.rotation.set(0, a + i * Math.PI, 0.10 * Math.sin(t * 9 + i)); f.scale.copy(f.full); }
       });
     }
@@ -175,9 +188,9 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     }
     if (passed(AT.land)) for (let i = 0; i < 6; i++) splash(water.clone().add({ x: Math.cos(i * 1.047) * WIDE, y: 0, z: Math.sin(i * 1.047) * WIDE }), 3, 1.1);
     for (const s of AT.nibbles) if (passed(s)) ring(water.x, -water.z, water.y - 0.02, 0.6);
-    if (passed(AT.bite)) { say(w, F.fish.length > 1 ? 'Got them!' : 'Got one!'); splash(water, 8, 1.8); }
+    if (passed(AT.bite)) { say(w, F.many ? 'A whole shoal!' : F.fish.length > 1 ? 'Got them!' : 'Got one!'); splash(water, 8, 1.8); }
     if (passed(AT.leap)) splash((F.last || water).clone().setY(water.y), 14, 2.6);
-    net.visible = F.line.visible = t < T;
+    F.line.visible = t < T; net.visible = t < T || F.many;
     drawLine(F, held, tip.set(held.x - c.x, 0, held.z - c.z).setLength(t > AT.land && t < AT.bite ? WIDE : 0.1).add(c), sag);
   }
   function step(w, F, dt) {

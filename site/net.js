@@ -22,8 +22,13 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
   // seconds: from the cast to the fish in your hands (Tina, 2026-12-22). bag: so many fish fit in. The same numbers as fish_kinds() and cast_line in the database.
   // cm: smallest and biggest, w: how often it bites, pay: coins at the tavern
-  // net: from the hut; `brings` fish with every cast. Price in buy_tool, two fish in cast_line
-  fishing: { seconds: 10, bag: 12, net: { price: 40, brings: 2, name: 'Fishing net', what: 'Two fish with every cast instead of one, in the same ten seconds' }, kinds: [
+  // nets: from the hut, one level after the other. brings: fewest and most fish with one cast, bag: what fits in your bag then, w: how often each kind bites
+  // (without it: as with the rod). The same numbers as fish_nets(), _bites() and _fish_bag() in the database.
+  fishing: { seconds: 10, bag: 12, nets: [
+    { id: 'net', name: 'Fishing net', price: 40, brings: [2, 2], bag: 12, what: 'Two fish with every cast instead of one' },
+    { id: 'shoalnet', name: 'Shoal net', price: 120, brings: [5, 15], bag: 24, w: { perch: 85, trout: 15 }, what: 'Wide and fine: 5 to 15 small fish at once. With a bag for 24' },
+    { id: 'goldnet', name: 'Golden net', price: 350, brings: [2, 2], bag: 24, w: { perch: 12, trout: 23, carp: 25, pike: 30, 'golden fish': 10 }, what: 'Two fish with every cast. The golden one bites three times as often, pikes twice' },
+  ], kinds: [
     { name: 'perch', cm: [14, 30], w: 32, pay: 1 },
     { name: 'trout', cm: [22, 45], w: 30, pay: 2 },
     { name: 'carp', cm: [30, 70], w: 22, pay: 2 },
@@ -78,8 +83,10 @@ export const countOf = (basket) => Object.values(basket || {}).reduce((sum, n) =
 export const worthOf = (basket) => Object.entries(basket || {}).reduce((sum, [crop, n]) => sum + n * (RULES.garden.crops[crop]?.pay || 0), 0);
 export const fishPay = (name) => RULES.fishing.kinds.find(k => k.name === name)?.pay || 0;
 export const fishWorth = (fish) => (fish || []).reduce((sum, f) => sum + fishPay(f.name), 0);
-export function pickFish(rnd = Math.random) {
-  const { kinds } = RULES.fishing;
+export const netsOf = (me) => RULES.fishing.nets.filter(n => me?.tools?.includes(n.id));                  // yours, the best one last
+export const fishBag = (me) => netsOf(me).reduce((most, n) => Math.max(most, n.bag), RULES.fishing.bag);
+export function pickFish(rnd = Math.random, w = null) {      // w: a net's own chances
+  const kinds = RULES.fishing.kinds.map(k => (w ? { ...k, w: w[k.name] ?? 0 } : k)).filter(k => k.w);
   let r = rnd() * kinds.reduce((a, f) => a + f.w, 0), i = 0;
   while (i < kinds.length - 1 && (r -= kinds[i].w) >= 0) i++;
   const { name, cm: [a, b] } = kinds[i];
@@ -518,7 +525,8 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.code === 'PGRST202' ? 'Fishing opens again soon.' : 'That didn\'t go through. Try again.');
     return data;
   }
-  async castLine() { const hooked = await this.fishCall('cast_line'); return hooked && [].concat(hooked); }      // a list: two fish with the net
+  // net: which of your nets. A database from before the nets knows only the rod
+  async castLine(net) { const hooked = await this.fishCall('cast_line', net ? { p_net: net } : {}); return hooked && [].concat(hooked); }
   async landFish() {
     const fish = await this.fishCall('land_fish');
     if (fish) this.me.fish = fish;
@@ -630,8 +638,9 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   async buyTool(tool) {
-    const t = tool === 'net' ? RULES.fishing.net : RULES.tools[tool];
-    if (!t || this.me.coins < t.price || this.me.tools.includes(tool)) return null;
+    const t = RULES.fishing.nets.find(n => n.id === tool) || RULES.tools[tool], level = RULES.fishing.nets.indexOf(t);
+    if (!t || this.me.coins < t.price || this.me.tools.includes(tool) || (level > 0 && !this.me.tools.includes(RULES.fishing.nets[level - 1].id))) return null;
+    if (level >= 0) this.me.line = null;                                      // a new net starts empty
     this.me.coins -= t.price; this.me.tools = [...this.me.tools, tool]; this.persist();
     return this.me.coins;
   }
@@ -755,11 +764,11 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   // ---- fishing: the same rules as the database functions
-  async castLine() {
-    if (this.me.carrying || this.me.fish.length >= RULES.fishing.bag) return null;
-    const { bag, net } = RULES.fishing, want = this.me.tools.includes('net') ? Math.min(net.brings, bag - this.me.fish.length) : 1;
-    this.me.line = [].concat(this.me.line ?? []);                             // walk off and it is still on the hook next time
-    while (this.me.line.length < want) this.me.line.push(pickFish());
+  async castLine(id) {
+    const nets = netsOf(this.me), net = nets.find(n => n.id === id) ?? nets.at(-1), room = fishBag(this.me) - this.me.fish.length;
+    if (this.me.carrying || room <= 0) return null;
+    const [least, most] = net?.brings ?? [1, 1], n = least + Math.floor(Math.random() * (most - least + 1));
+    this.me.line = [].concat(this.me.line ?? Array.from({ length: n }, () => pickFish(Math.random, net?.w))).slice(0, room);      // walk off and they are still there next time
     this.persist();
     return this.me.line;
   }

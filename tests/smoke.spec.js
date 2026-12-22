@@ -455,13 +455,14 @@ test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for tw
   expect(r.walked.low, 'feet on the planks, above the water').toBeGreaterThan(1);
   expect(r.friend, 'a friend takes one rod, you get the other spot').toEqual({ rodTaken: true, other: 1, over: true });
   expect(r.second).toEqual({ spot: 1, seconds: 10, caught: 1 });
-  expect(r, 'walking off ends it, the fish are in the bag').toMatchObject({ left: true, bag: 2, place: true, hook: true, release: 2 });
+  expect(r, 'walking off ends it, the fish are in the bag').toMatchObject({ left: true, bag: 2, place: true, hook: true, release: true });
   expect(r.full, 'a full bag: sell first').toEqual({ task: null, pill: 'Sell fish' });
   expect(r.pill.text).toBe('Sell fish');
   expect(r.sold, 'the tavern buys the catch').toMatchObject({ right: true, bag: 0 });
   expect(r.both, 'two carrots and a golden fish in one tap').toBe(18);
-  expect(r.net, 'the net: 40 coins, two fish with one cast, the rods stay in their holders, friends see it; Pal stands on the left spot, so you go to the right one').toEqual({ offers: true, coins: 10, tools: true, yours: true,
-    spot: 1, seconds: 10, caught: 2, bag: 2, rods: true, lastPlace: 1, wrong: true, friend: true });
+  expect(r.net, 'three nets, one after the other; Pal stands on the left spot, so you go to the right one; friends see at most 15 fish').toEqual({
+    first: ['Fish', 'Buy · 40 coins'], second: ['Fish', 'Buy · 120 coins'], third: ['Fish', 'Use', 'Use', 'In use'], coins: 10, room: 24, picked: 'net',
+    spot: 1, seconds: 10, caught: 2, bag: 2, rods: true, lastPlace: 1, shoal: true, wrong: true, friend: 15 });
   expect(errors).toEqual([]);
 });
 

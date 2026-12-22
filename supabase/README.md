@@ -25,6 +25,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222220000_unique_names.sql` | No two players share a name (`_name_key`, index `one_player_per_name`), `name_free` for the name form; players who already shared one get a number. **Not applied yet**: waits for Tina. Test: `tests/names.sql` |
 | `20261222230000_garden_thieves.sql` | Picking in a friend's garden (`garden_steal`) and telling the owner who it was (`garden_thefts`, private table). **Not applied yet**: waits for Tina. Test: `tests/thieves.sql` |
 | `20261222233000_farm.sql` | The farm: table `farm` (one row: farmer, eggs, the tavern's kitchen, the farmer's jar), `eggs` on players, `farm_claim`, `farm_collect`, `farm_leave`, `sell_eggs`, `buy_omelette`, `my_eggs`, `farmer`. Applied 2026-12-22. Test: `tests/farm.sql` |
+| `20261223030000_forester.sql` | Hazel, everyone's planting robot: table `forester` (one row: jar, her next stump, when it is planted), private `forester_givers`, `forester` (what she is up to, and does what fell due), `forester_give`; `_forest` leaves her trees free for all. **Not applied yet**: waits for Tina. Test: `tests/forester.sql` |
 
 ## Island accounts
 

@@ -72,6 +72,17 @@ test('friends: three simulated friends show up', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('give: a tap on a friend, beside them, among flowers or while they walk hands over the bouquet', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'give', 'GIVE');
+  const g = JSON.parse(text.slice('GIVE '.length));
+  for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway']) {
+    expect(g[how].given, how + ': ' + text).toMatchObject({ to: 'g1', n: 3 });
+    expect(g[how].left, how + ': hands are empty after giving').toBe(0);
+    expect(g[how].apart, how + ': you stand in front of your friend').toBeLessThan(2);
+  }
+  expect(errors).toEqual([]);
+});
+
 // Skipped (2026-12-20): the village meshes are switched off (VILLAGE in site/main.js) while the
 // island comes from Blender. Turn these back on when the new buildings and spots are placed.
 

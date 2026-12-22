@@ -16,6 +16,8 @@ const paths = {
   buildBtn:'<path d="M13 3l8 8-4 4-8-8zM11 9l-9 10 3 3 10-10M9 7L6 4l4-2 3 1"/>',
   actBtn:'<path d="M6 13V6a1.5 1.5 0 013 0v5-8a1.5 1.5 0 013 0v8-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v8q0 8-7 8-4 0-7-6l-2-4q1-3 4 1zM20 3l2 4"/>',
   compass:'<circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M17 5l-3 9-7 5 3-9z"/>',
+  chat:'<path d="M4 5h16a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0120 16h-9l-5 4.5V16H4a1.5 1.5 0 01-1.5-1.5v-8A1.5 1.5 0 014 5zM8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
+  fold:'<path d="M6 9l6 6 6-6"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   settings:'<path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   coin:'<g stroke="none"><circle cx="12" cy="12.9" r="10" fill="#8f4f0e"/><circle cx="12" cy="11.6" r="10" fill="#f2b233"/><path fill="#ffe08a" d="M2 11.6a10 10 0 0 1 20 0 10 9 0 0 0-20 0z"/><circle cx="12" cy="11.8" r="7.6" fill="#c97a17"/><circle cx="12" cy="12.4" r="7.2" fill="#e59b25"/><path fill="#a65f10" d="M12 6.8l1.7 4 4 1.7-4 1.7-1.7 4-1.7-4-4-1.7 4-1.7z"/><path fill="#fff0b0" d="M12 5.8l1.7 4 4 1.7-4 1.7-1.7 4-1.7-4-4-1.7 4-1.7z"/><path fill="#ffd566" d="M12 5.8l1.7 4 4 1.7h-5.7zM12 11.5v5.7l-1.7-4-4-1.7z"/></g>',
@@ -56,6 +58,7 @@ export function installHud({context,clearPanels}){
       </nav>
     </div>
     <button id="hudWheel" aria-label="Quick actions" aria-expanded="false" aria-controls="shortcuts">${icon('compass')}</button>
+    <button id="chatShow" aria-label="Open the chat" title="Open the chat">${icon('chat')}<span id="chatNew"></span></button>
     <div id="notices"></div>
     <i id="hudEdges"></i>
     <button id="hudMenu" title="Menu and layout" aria-label="Menu and layout" aria-haspopup="dialog">${icon('menu')}</button>
@@ -92,6 +95,34 @@ export function installHud({context,clearPanels}){
     title.id ||= sheet.id+'Title';
     sheet.setAttribute('aria-labelledby',title.id);
   }
+  // The chat folds away to a round button that counts what you missed.
+  const fold=document.createElement('button');
+  fold.id='chatHide';fold.type='button';fold.title='Hide the chat';fold.setAttribute('aria-label','Hide the chat');
+  fold.innerHTML=icon('fold');
+  $('sayForm').prepend(fold);
+  const chatKey='together.chat.v1';
+  let missed=0;
+  const showMissed=()=>{
+    $('chatNew').textContent=missed?(missed>9?'9+':missed):'';
+    $('chatShow').setAttribute('aria-label',missed?`Open the chat, ${missed} new`:'Open the chat');
+  };
+  function setChat(open){
+    document.body.dataset.chat=open?'open':'closed';
+    if(open){missed=0;showMissed();$('chat').scrollTop=$('chat').scrollHeight}
+    try{localStorage.setItem(chatKey,open?'open':'closed')}catch{}
+    badge();placeOpen();measure();
+  }
+  fold.onclick=()=>{setChat(false);$('chatShow').focus({preventScroll:true})};
+  $('chatShow').onclick=()=>{setChat(true);fold.focus({preventScroll:true})};
+  new MutationObserver(list=>{
+    if(document.body.dataset.chat!=='closed')return;
+    missed+=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.className!=='mine').length;
+    showMissed();
+  }).observe($('chat'),{childList:true});
+  // Enter starts a message (main.js): unfold the chat first.
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&e.target===document.body&&document.body.dataset.chat==='closed'&&!document.querySelector('.join:not([hidden])'))setChat(true);
+  },true);
   const dialog=$('hudDialog'),wheel=$('hudWheel'),cards=$('layoutCards'),menu=$('menuItems');
   let menuFrom=$('hudMenu');
   const wheelOpen=on=>{
@@ -104,6 +135,7 @@ export function installHud({context,clearPanels}){
     $('layoutName').textContent=layout[1];
     wheelOpen(false);
     update();
+    badge();
     measure();
   }
   // Panels open next to the button that opened them.
@@ -139,7 +171,7 @@ export function installHud({context,clearPanels}){
     const bars=[$('hudBar'),$('hudMenu'),...document.querySelectorAll('.hud,.status')].filter(seen).map(e=>e.getBoundingClientRect());
     const side=$('shortcuts').getBoundingClientRect(),dock=document.querySelector('.dock').getBoundingClientRect();
     const tall=side.height>side.width&&side.left<=1&&document.body.dataset.layout==='tabs';
-    const tops=[dock.height&&dock.top,!tall&&side.top>innerHeight/2&&side.top].filter(Boolean);
+    const tops=[dock.height&&dock.top,seen($('chatShow'))&&$('chatShow').getBoundingClientRect().top,!tall&&side.top>innerHeight/2&&side.top].filter(Boolean);
     clear={left:(tall?side.right:0)+62,right:innerWidth-62,
       top:Math.max(0,...bars.map(r=>r.bottom))+24,bottom:Math.min(innerHeight,...tops)-24};
   }
@@ -158,9 +190,30 @@ export function installHud({context,clearPanels}){
   const obs=new MutationObserver(update);
   obs.observe(document.querySelector('.status'),{childList:true,subtree:true});
   for(const id of Object.keys(actions))obs.observe($(id),{attributes:true,attributeFilter:['hidden','aria-expanded']});
+  // Netlify puts its own button (an iframe) over the bottom of the page: lift the bottom row above it when they would meet.
+  // Opened, its card covers more: keep the room of the closed button then.
+  const frames=new ResizeObserver(badge);
+  function badge(){
+    let lift=0;
+    const row=[document.querySelector('.sayform'),$('chatShow'),$('hudWheel'),$('shortcuts'),$('buildbar'),$('actBtn')].filter(seen).map(e=>e.getBoundingClientRect()).filter(r=>r.top>innerHeight/2);
+    for(const f of document.querySelectorAll('iframe')){
+      const r=f.getBoundingClientRect();
+      if(!r.width||getComputedStyle(f).visibility==='hidden'||r.bottom<innerHeight-60||r.top>=innerHeight)continue;
+      if(r.height>110)return;
+      if(row.some(p=>p.right>r.left-6&&p.left<r.right+6))lift=Math.max(lift,innerHeight-r.top);
+    }
+    const px=Math.round(lift)+'px';
+    if(document.body.style.getPropertyValue('--badge')===px)return;
+    document.body.style.setProperty('--badge',px);
+    placeOpen();measure();
+  }
+  new MutationObserver(badge).observe($('buildbar'),{attributes:true,attributeFilter:['hidden']});
+  const watchFrames=()=>{for(const f of document.querySelectorAll('iframe'))frames.observe(f);badge()};
+  new MutationObserver(watchFrames).observe(document.documentElement,{childList:true});
+  new MutationObserver(watchFrames).observe(document.body,{childList:true});
   const opened=new MutationObserver(list=>{if(list.some(m=>!m.target.hidden))placeOpen()});
   for(const s of document.querySelectorAll('.sheet'))opened.observe(s,{attributes:true,attributeFilter:['hidden']});
-  window.addEventListener('resize',()=>{placeOpen();measure()});
+  window.addEventListener('resize',()=>{badge();placeOpen();measure()});
   const sizes=new ResizeObserver(measure);
   for(const e of [$('hudBar'),document.querySelector('.dock')])sizes.observe(e);
   // Phone keyboards cover the bottom of the page: lift the chat above them while you type.
@@ -178,7 +231,12 @@ export function installHud({context,clearPanels}){
   document.addEventListener('touchstart',()=>{},{passive:true});   // iPhones only show the press effect with a touch listener
   let saved;
   try{saved=localStorage.getItem(key)}catch{}
+  let chatWas;
+  try{chatWas=localStorage.getItem(chatKey)}catch{}
+  document.body.dataset.chat=chatWas==='closed'?'closed':'open';
   choose(saved);
+  watchFrames();
+  setInterval(badge,1000);          // it can slide in, or be hidden by its own menu
   setInterval(update,300);
   $('nearAction').onclick=()=>context()?.run();
   wheel.onclick=()=>{clearPanels();wheelOpen(!root.classList.contains('wheelOpen'))};

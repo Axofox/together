@@ -1,5 +1,5 @@
 /* Each layout uses the same game actions and bottom chat. */
-body[data-layout] {--ink:#103c36;--paper:#fff1d2;--brass:#e9b55b;--top:calc(14px + env(safe-area-inset-top));--bottom:calc(12px + env(safe-area-inset-bottom))}
+body[data-layout] {--ink:#103c36;--paper:#fff1d2;--brass:#e9b55b;--top:calc(14px + env(safe-area-inset-top));--bottom:calc(12px + env(safe-area-inset-bottom) + var(--badge,0px))}
 body[data-layout]:not([data-layout=classic]) :is(.hud,.status,.zoom,#bagBtn,#actBtn,#buildBtn){display:none}
 #islandHud [hidden],#nearAction[hidden],body:has(.join:not([hidden])) #islandHud,[data-layout=classic] :is(#hudBar,#hudWheel),[data-layout=quiet] #shortcuts{display:none}
 #islandHud button{font:650 14px/1.2 "Nunito Sans",system-ui;cursor:pointer;border:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;color:inherit;background:transparent;padding:0 12px}
@@ -25,6 +25,7 @@ body[data-layout] .dock #nearAction{display:flex;align-items:center;min-height:4
 [data-layout=tabs] #shortcuts{left:0;top:42%;transform:translateY(-50%);flex-direction:column;gap:6px}
 [data-layout=tabs] #shortcuts button{border-radius:0 24px 24px 0;border:1px solid #bb8745;justify-content:start;padding:0 22px 0 calc(12px + env(safe-area-inset-left))}
 [data-layout=tabs] #shortcuts button:before{content:'';border-radius:50%;background:#c78d36;width:6px;height:6px;margin-right:4px}
+body[data-layout] .dock{bottom:var(--bottom)}
 /* Center the compass and chat as one row. Both stay put as the chat log grows. */
 body[data-layout=compass]{
  --row-width:min(482px,100vw - 2 * var(--edge));
@@ -173,10 +174,6 @@ body[data-layout]:has(:is(.sheet,.modebar):not([hidden])) #nearAction{display:no
 .dock:not(:focus-within,:hover) .sayform{opacity:.9}
 .dock .sayform input:focus-visible{outline:2px solid #b87625;outline-offset:-3px}
 .dock .sayform input::placeholder{color:#68583e}
-@media(max-width:890px){
- /* Leave room below the row for the Netlify badge on narrow screens. */
- body[data-layout=compass]{--chat-bottom:calc(var(--bottom) + 56px);--panel-bottom:calc(var(--chat-bottom) + 62px)}
-}
 @media(max-width:850px){
  body[data-layout=tabs]{--panel-bottom:calc(var(--bottom) + 120px)}
  body[data-layout=tabs] .dock .chat{margin-bottom:60px}
@@ -247,6 +244,47 @@ body[data-layout=classic] .status #online:after{content:'';position:absolute;ins
  body[data-layout=classic] .dock .chat{margin-right:62px}
 }
 @media(max-width:510px){body[data-layout=rail]{--strip:62px}}
+/* ---- Chat: fold it away to a round button (#chatShow), and make room for Netlify's badge (--badge, hud.js) ---- */
+.dock{pointer-events:none}
+.dock>*{pointer-events:auto}
+.dock .sayform input{text-overflow:ellipsis}
+body[data-layout] .dock #chatHide{flex:0 0 44px;height:44px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#ffe7bf;cursor:pointer}
+#chatHide svg{width:22px;height:22px}
+#islandHud #chatShow{display:none;position:fixed;z-index:3;left:var(--left);bottom:var(--bottom);width:52px;height:52px;padding:0;border:2px solid var(--brass);border-radius:50%;background:#123b36f5;color:var(--paper);box-shadow:0 3px 10px #24160942}
+#chatNew{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;display:grid;place-items:center;border-radius:11px;background:#f4c572;color:#2e2a28;font-size:12px}
+#chatNew:empty{display:none}
+body[data-chat=closed] #islandHud #chatShow{display:grid;place-items:center}
+body[data-chat=closed] .dock :is(.chat,.sayform){display:none}
+body[data-chat=closed][data-layout] .dock #nearAction{margin-bottom:var(--row,60px)}
+body[data-layout=compass] #islandHud #chatShow{left:calc(var(--row-left) + 62px)}
+body[data-layout=belt] #islandHud #chatShow{bottom:calc(var(--bottom) + 75px)}
+body[data-layout=belt][data-chat=closed]{--row:8px}
+body[data-layout=belt] #islandHud #chatShow{background:linear-gradient(#814626,#472412)}
+body[data-layout=classic] #islandHud #chatShow{left:calc(50% - 220px)}
+body[data-layout=classic] :is(#actBtn,#bagBtn){bottom:var(--bottom)}
+body[data-layout=classic] .big{bottom:calc(var(--bottom) + 62px)}
+body[data-layout=classic] .zoom{bottom:calc(var(--bottom) + 122px)}
+body:has(.buildbar:not([hidden])) #islandHud #chatShow{display:none!important}
+@media(max-width:950px){
+ body[data-layout=classic] :is(#actBtn,#bagBtn){bottom:calc(var(--bottom) + 60px)}
+ body[data-layout=classic] #islandHud #chatShow{left:var(--left)}
+ body[data-layout=classic]{--row:122px}
+}
+@media(max-width:850px){
+ body[data-layout=tabs][data-chat=closed]{--panel-bottom:calc(var(--bottom) + 62px)}
+ body[data-layout=tabs][data-chat=closed] #shortcuts{bottom:calc(var(--bottom) + 4px)}
+ body[data-layout=tabs][data-chat=closed] #shortcuts button{padding:0 11px}
+}
+@media(max-width:510px){
+ /* The shortcuts drop into the empty row beside the chat button. */
+ body[data-layout=rail][data-chat=closed]{--panel-bottom:calc(var(--bottom) + 62px)}
+ body[data-layout=rail][data-chat=closed] #shortcuts{bottom:calc(var(--bottom) + 3px)}
+ body[data-layout=rail][data-chat=closed] #shortcuts button{padding:0 14px}
+}
+@media(max-height:500px) and (min-width:600px){
+ body[data-layout=belt] #islandHud #chatShow{bottom:calc(var(--bottom) + 8px)}
+ body[data-layout=belt][data-chat=closed]{--row:60px}
+}
 @media(max-height:500px){
  /* Low screens: notices go beside the panel, so the panel gets the full height. */
  body[data-layout] .sheet{max-height:calc(100dvh - var(--panel-top) - var(--panel-bottom))}
@@ -255,6 +293,8 @@ body[data-layout=classic] .status #online:after{content:'';position:absolute;ins
  .dock .chat{max-height:40px}
  [data-layout=compass] #shortcuts{left:max(var(--row-left),var(--left) + 128px)}
  body[data-layout=classic] .zoom{grid-template-columns:repeat(2,46px)}
+ body[data-layout=classic] #notices{right:calc(var(--edge) + 104px)}
+ body[data-layout=classic]:has(.toast.on,.modebar:not([hidden])) .dock .chat{display:none}
 }
 @media(max-width:950px){body[data-layout=classic]{--strip:70px}}
 @media(max-height:500px) and (min-width:800px){

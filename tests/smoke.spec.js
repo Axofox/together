@@ -270,12 +270,17 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
     await page.setViewportSize({ width, height });
     const clashes = await page.evaluate(async () => {
       const $ = (id) => document.getElementById(id), found = [];
-      const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button';
+      const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button, #chatShow, .netlify';
       $('chat').hidden = false;
       $('chat').textContent = 'Mia: Meet at the wood workshop?';
+      const netlify = document.createElement('iframe');      // the size and place of Netlify's own button on the live site
+      netlify.className = 'netlify';
+      netlify.style = 'position:fixed;right:0;bottom:0;width:201px;height:64px;border:0';
+      document.body.append(netlify);
       for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
         document.body.dataset.layout = layout;
-        for (const state of ['bag', 'watching', 'building']) {
+        for (const state of ['bag', 'watching', 'folded', 'building']) {
+          if ((state === 'folded') === (document.body.dataset.chat === 'open')) $(state === 'folded' ? 'chatHide' : 'chatShow').click();
           $('buildbar').hidden = state !== 'building';
           $('buildBtn').hidden = state === 'building';
           $('watchBar').hidden = state !== 'watching';
@@ -297,6 +302,7 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
           }
         }
       }
+      netlify.remove();
       return found;
     });
     expect(clashes).toEqual([]);

@@ -21,6 +21,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222190000_stamina.sql` | Stamina: `stamina`, `stamina_at` and `rest` on players, `rest` (sit, sleep, get up), `chop_tree` costs stamina, `buy_drink` sells cider and kettle brew. Test: `tests/stamina.sql` |
 | `20261222200000_roomier_landing.sql` | The plots of the shops and the stone paths after the landing was rearranged (`_shop_plots`), so the count of trees left fits. **Not applied yet**: waits for Tina |
 | `20261222210000_fish.sql` | Fish: `fish`, `line` and `line_at` on players, `fish_kinds` (chances and prices), `cast_line`, `land_fish` ten seconds later, `release_fish`, `sell_fish`, `my_fish`. Test: `tests/fish.sql` |
+| `20261222230000_garden_thieves.sql` | Picking in a friend's garden (`garden_steal`) and telling the owner who it was (`garden_thefts`, private table). **Not applied yet**: waits for Tina. Test: `tests/thieves.sql` |
 
 ## Island accounts
 

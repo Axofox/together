@@ -13,12 +13,13 @@ const CRATE = [-3.62, -3.4], DOCK = [-3.64, -2.54];
 export const bedSpot = (i) => [BEDS[i][0], BEDS[i][1] - 1.1];
 export const CRATE_SPOT = [-2.45, -3.2];
 export const ENTRANCE = [0, -5.4];
+export const GARDEN_SIGN = [2.15, -4.5];                 // the sign with the owner's name, right of the arch
 
 // circles that block walking: [x, y, radius]. A bed keeps you off its planks and no more, so the paths stay wide.
 export function gardenSolid() {
   const out = [[...CRATE, 0.35], [3.72, -3.42, 0.35], [...DOCK, 0.05]];
   for (const [x, y] of BEDS) for (const dx of [-0.25, 0, 0.25]) out.push([x + dx, y, 0.2]);
-  for (const [x0, y0, x1, y1] of [[-4.6, -4.1, -1.18, -4.1], [1.18, -4.1, 4.6, -4.1], [-4.6, 4.1, 4.6, 4.1], [-4.6, -4.1, -4.6, 4.1], [4.6, -4.1, 4.6, 4.1]]) {
+  for (const [x0, y0, x1, y1] of [[-4.6, -4.1, -1.18, -4.1], [1.18, -4.1, 4.6, -4.1], [-4.6, 4.1, 4.6, 4.1], [-4.6, -4.1, -4.6, 4.1], [4.6, -4.1, 4.6, 4.1], [GARDEN_SIGN[0] - 0.7, GARDEN_SIGN[1], GARDEN_SIGN[0] + 0.7, GARDEN_SIGN[1]]]) {
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.4);
     for (let i = 0; i <= n; i++) out.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 0.17]);
   }

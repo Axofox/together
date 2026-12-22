@@ -143,6 +143,10 @@ class Emitter {
 // me.stamina is null on a database without stamina: then nobody ever gets tired.
 export const chopCost = (wood) => RULES.stamina.chop[wood] ?? RULES.stamina.chop.pine;
 class World extends Emitter {
+  // ---- who is who: the names on the signs in front of homes and gardens, also of friends who are not here now
+  names = new Map();                  // player id -> name
+  nameOf(id) { return (id === this.id && this.me?.name) || this.names.get(id) || null; }
+  heard(id, name) { if (id && name && this.names.get(id) !== name) { this.names.set(id, name); this.emit('named', id); } }
   sleepLevel() {                      // the home you can sleep in: while the builders are busy it is the level before. 0: no bed yet
     const b = this.buildings.find(o => o.owner === this.id && o.kind === 'home');
     return b ? b.level - (b.doneAt > Date.now() ? 1 : 0) : 0;
@@ -168,6 +172,7 @@ export async function loadWorld() {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // everything grows 20 times faster
     return new TrialWorld(id, secret, 'trying out gardens');
   }
+  if (/[?&]demo=thief(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out garden thieves');
   if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
@@ -200,6 +205,14 @@ class OnlineWorld extends World {
     this.gardens = gardens && gardens.map(toGarden);
     this.me = null;
     this.peers = new Map();
+    this.askNames([...buildings, ...(gardens || [])].map(r => r.owner));
+  }
+  async askNames(ids) {
+    ids = [...new Set(ids)].filter(id => id !== this.id && !this.names.has(id));
+    for (let i = 0; i < ids.length; i += 50) {
+      const { data } = await this.sb.from('players').select('id,name').in('id', ids.slice(i, i + 50));
+      for (const p of data || []) this.heard(p.id, p.name);
+    }
   }
   savedName() { return store.get('name'); }
   savedLook() { return store.get('look',1); }
@@ -272,7 +285,7 @@ class OnlineWorld extends World {
     this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
-      .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
+      .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
       .on('presence', { event: 'sync' }, () => {
         const here = this.channel.presenceState();
@@ -280,6 +293,7 @@ class OnlineWorld extends World {
         for (const [pid, metas] of Object.entries(here)) {
           if (pid === this.id) continue;
           const m = metas[0];
+          this.heard(pid, m.name);
           if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
         }
         this.here = Object.keys(here).length;
@@ -297,7 +311,7 @@ class OnlineWorld extends World {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         if (this.buildings.some(b => b.id === r.id)) return;
         const b = toBuilding(r);
-        this.buildings.push(b); this.emit('building', b);
+        this.buildings.push(b); this.askNames([b.owner]); this.emit('building', b);
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         const b = this.buildings.find(o => o.id === r.id);
@@ -423,6 +437,7 @@ class OnlineWorld extends World {
   keepGarden(r) {                    // the newest state wins, whether it came as an answer or as news
     const g = toGarden(r), old = this.gardens.find(o => o.id === g.id);
     if (old && old.rev >= g.rev) return old;
+    if (!old) this.askNames([g.owner]);
     this.gardens = [...this.gardens.filter(o => o !== old), g];
     this.emit('garden', g);
     return g;
@@ -459,6 +474,19 @@ class OnlineWorld extends World {
     const r = await this.gardenCall('garden_pick', { p_bed: bed });
     this.me.basket = put(this.me.basket, crop);
     return this.keepGarden(r);
+  }
+  // ripe things in a friend's garden: yours if you take them, but they will hear about it
+  async steal(garden, bed, crop) {
+    const { data, error } = await this.sb.rpc('garden_steal', { p_id: this.id, p_secret: this.secret, p_garden: garden, p_bed: bed });
+    if (error) throw new Error(error.code === 'PGRST202' ? 'You can pick here soon.' : error.message);
+    this.me.basket = put(this.me.basket, crop);
+    return this.keepGarden(data);
+  }
+  // who took what from your garden: [{ id, name, crop, at }]. seen: the last id you have been shown, forgotten from then on
+  async thefts(seen = 0) {
+    if (!this.gardens) return [];
+    const { data } = await this.sb.rpc('garden_thefts', { p_id: this.id, p_secret: this.secret, p_seen: seen });
+    return (data || []).map(t => ({ ...t, at: Date.parse(t.at) }));
   }
   async clearBed(bed) { return this.keepGarden(await this.gardenCall('garden_clear', { p_bed: bed })); }
   async emptyCrate() {
@@ -683,6 +711,21 @@ class OfflineWorld extends World {
     const next = RULES.garden.crops[bed.crop].fruit ? { ...bed, at: Date.now(), n: bed.n + 1 } : null;
     return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? next : b)) });
   }
+  // Solo you are alone, so this is only for trying it out: the neighbour's garden, and what a neighbour took from yours
+  async steal(garden, i, crop, thief = this.id) {
+    const row = this.gardens.find(o => o.id === garden);
+    if (!row) throw new Error('This garden is gone');
+    if (row.owner === thief) throw new Error('This is your own garden');
+    const g = tend(row), bed = g.beds[i];
+    if (!bed) throw new Error('Nothing grows here');
+    if (ripeAt(bed) > Date.now()) throw new Error('Not ripe yet');
+    if (thief === this.id) this.me.basket = put(this.me.basket, bed.crop);
+    if (row.owner === this.id) this.stolen.push({ id: ++this.stolenId, name: this.nameOf(thief), crop: bed.crop, at: Date.now() });
+    const next = isFruit(bed.crop) ? { ...bed, at: Date.now(), n: bed.n + 1 } : null;
+    return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? next : b)) });
+  }
+  stolen = []; stolenId = 0;
+  async thefts(seen = 0) { return (this.stolen = this.stolen.filter(t => t.id > seen)).slice(); }
   async clearBed(i) { const g = this.myGarden(); return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? null : b)) }); }
   async emptyCrate() {
     const g = this.myGarden();

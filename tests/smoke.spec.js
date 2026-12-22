@@ -317,6 +317,26 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(errors).toEqual([]);
 });
 
+test('garden thieves: signs show the names, you pick next door, the owner hears who it was', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'thieftest', 'THIEF ', require('./fixtures-live-island.json'));
+  const g = JSON.parse(text.slice('THIEF '.length));
+  expect(g.signs, 'your garden, the neighbour\'s garden, a neighbour\'s home').toEqual(['Tester\nGARDEN', 'Moss\nGARDEN', 'Juniper Copperpot\nHOME']);
+  expect(g, 'signs block walking, and all nine beds next door can be reached').toMatchObject({ solid: true, reach: 9 });
+  expect(g.names, 'you are told who was in your garden').toHaveLength(2);
+  expect(g.sheet.title).toBe('Garden thief! 4 things are gone');
+  expect(g.sheet.rows.join(' ')).toContain('Took 2 × carrots, 1 × boiler pumpkins.');
+  expect(g.sheet.rows.join(' ')).toContain('Took 1 × burger bush.');
+  expect(g.again, 'told once, not every time').toBe(null);
+  expect(g.took, 'you walk to the bed and take what is ripe').toMatchObject({ basket: { tomato: 1 }, bed: null });
+  expect(g.took.toast).toContain('You took Moss’s lantern tomatoes!');
+  expect(g.empty).toContain('Moss’s garden.');
+  expect(g.own).toBe('This is your own garden');
+  expect(g.live, 'it happens while you are here').toBe('Moss just took 1 × whistle corn from your garden!');
+  expect(g.renamed, 'a new name shows on the signs').toEqual(['Fern\nGARDEN', 'Mossy\nGARDEN', 'Juniper Copperpot\nHOME']);
+  expect(g.left, 'the sign goes with its garden or home: only your garden and its sign are left').toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, friends bring theirs', async ({ page }) => {
   const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('ROBOTS '.length));

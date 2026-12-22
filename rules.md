@@ -75,7 +75,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
-- The ring beside your coins shows your stamina. It turns red when you are tired.
+- The bar under your coins shows your stamina and the number. It turns red when you are tired.
 
 ## Tools (tool shop)
 

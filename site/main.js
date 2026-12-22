@@ -2189,7 +2189,7 @@ function showHelp() {
     `Tap a stump to plant a seed. The tree grows for ${R.trees.growMs / 1000} seconds, and for ${R.trees.ownMs / 60000} minutes after that only you can cut it.`,
     `Tap the wood workshop to deliver: ${LOG_PRICES} coins for you and +1 wood for everyone. With a log in your hands you walk, teleport waits.`,
     ...(WORLD.stamina == null ? [] : [
-      `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The ring beside your coins shows it.`,
+      `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The Stamina bar under your coins shows how much you have.`,
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
     `The tavern sells drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
@@ -5065,7 +5065,7 @@ async function staminaDemo(test) {
   for (const { sl } of treeById.values()) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && !needsAxe(sl) && d < best) { best = d; tree = sl; } }
   goChop(tree);
   for (let t = 0; t < 120 && !WORLD.me.carrying; t++) { await run(0.5); await wait(5); }
-  log.chopped = { wood: WORLD.me.carrying, stamina: full(), hud: $('staminaRing').title };
+  log.chopped = { wood: WORLD.me.carrying, stamina: full(), hud: $('staminaBar').innerText.replace(/\s+/g, ' ').trim() };
   WORLD.me.carrying = WORLD.me.log = null; setCarrying(player, false); WORLD.me.tools = ['axe']; tree = [...treeById.values()].find(t => t.sl !== tree && !t.sl.hidden).sl;
   await run(2);
   WORLD.setStamina(2); await run(0.1);

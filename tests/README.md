@@ -19,7 +19,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are |
 | water | feet on the banks, deep water blocks, fish swim |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
-| tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
+| tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink in its sheet; the kettle speeds up, house, kettle and table block, the plot is level |
+| stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim and Lug, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |

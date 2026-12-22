@@ -143,3 +143,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 ## Balance (2026-12-22)
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds
 - [x] `rules.md` rewritten: the rules in the game now come first, with every number
+- [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free

@@ -1389,6 +1389,7 @@ const walkers = [];
 const BLOB_GEO = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: '#1e1b1a', transparent: true, opacity: 0.28, depthWrite: false,
   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const WALK = 3.4;                 // metres a second for you and your friends, slower when tired (staminaTick)
 class Walker {
   constructor(obj, x, y, speed = 3.2) {
     Object.assign(this, { obj, x, y, speed, target: null, yaw: 0, phase: 0, move: 0, lean: 0 });
@@ -1410,7 +1411,8 @@ class Walker {
       scene.add(this.blob);
     }
     this.blob.position.set(this.x, groundY(this.x, this.y) + 0.04, -this.y);
-    this.blob.visible = this.obj.parent === scene;
+    this.blob.visible = this.obj.parent === scene && !this.asleep;
+    if (this.asleep) this.obj.visible = false;                                 // in bed, behind the door
   }
   stopActing() {
     const P = this.parts;
@@ -1919,6 +1921,7 @@ function refreshHud() {
   $('coins').textContent = `${me.coins} coins`;
   $('carry').textContent = me.carrying === 'wood' ? `carrying ${me.log || 'wood'}` : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
   $('wood').textContent = `wood workshop ${WORLD.village.wood} wood`;
+  showStamina();
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
@@ -2051,11 +2054,14 @@ function showHelp() {
     'One finger turns the camera, pinch or + and − to zoom. ⟲ brings you back, Island shows everything.',
     `Tap a tree to chop it. You carry the log until you deliver it. Trees regrow after ${R.regrowMs / 60000} minutes, faster when more friends are on the island.`,
     `Tap the wood workshop to deliver: ${LOG_PRICES} coins for you and +1 wood for everyone. With a log in your hands you walk, teleport waits.`,
-    `Tap the tavern bar for a drink: ${R.drink} coins.`,
+    ...(WORLD.stamina == null ? [] : [
+      `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The ring beside your coins shows it.`,
+      `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
+    `The tavern sells drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
-    `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one buys a drink.`,
+    `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `The robot store sells ${PIP} and two robots that walk with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(' and ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
@@ -2209,6 +2215,7 @@ function goMeet(friend) {                                   // hand over your bo
 }
 const needsAxe = (sl) => treeWood(sl.item[2]) === 'oak' && !WORLD.me.tools?.includes('axe');
 function goChop(sl) {
+  if (!WORLD.canChop(treeWood(sl.item[2]))) return toast(tooTired());
   if (needsAxe(sl)) return toast(`Oak is hard wood. You need an axe: ${RULES.tools.axe.price} coins at the tool shop.`);
   const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
   task = { kind: 'chop', tree: sl.item[3], wood: treeWood(sl.item[2]), at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
@@ -2217,16 +2224,18 @@ function goChop(sl) {
 // Your next task, for the one-tap pill beside the coins (site/hud.js). null: no pill. The log in your hands is a task until it is delivered.
 // Not for flowers (Tina, 2026-12-22): you give them with a tap on your friend.
 function nextAction() {
+  if (player?.asleep) return { text: 'Wake up', run: wakeUp };
   if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${payOf(WORLD.me)}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing || drop || !player || (player.acting && !player.acting.loop)) return null;
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
   if (WORLD.me.carrying) return null;
+  if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
+  if (WORLD.tired && player.acting?.kind !== 'sit') return WORLD.sleepLevel() && myHome() ? { text: 'Sleep at home', run: () => goSleep(myHome()) } : { text: 'Sit and rest', run: () => emote('sit') };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
-  if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Buy a drink', coins: RULES.drink }), run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
     if (sl.hidden || cleared || stumps.has(id) || needsAxe(sl)) continue;
@@ -2238,7 +2247,7 @@ function nextAction() {
 
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
-  const people = [...peers.values()].filter(Boolean);
+  const people = [...peers.values()].filter(w => w && !w.asleep);
   const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame]), ...[...gardens.values()].map(h => h.model?.obj)].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
@@ -2340,7 +2349,7 @@ async function doTask(tk) {
     if (axe) holdTool(player, 'axe', secs);
     act(player, 'chop', secs, async () => {
       const ok = await WORLD.chop(tk.tree, tk.wood);
-      if (!ok) { toast('Someone was quicker, or this tree is still regrowing.'); return refreshHud(); }
+      if (!ok) { toast(WORLD.canChop(tk.wood) ? 'Someone was quicker, or this tree is still regrowing.' : tooTired()); return refreshHud(); }
       cutTree(tk.tree);
       setCarrying(player, true);
       WORLD.sendAct('carry', { tree: tk.tree });
@@ -2375,19 +2384,89 @@ async function doTask(tk) {
     const [hx, hy] = siteToIsland(ROBOTS, 0, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));
     return openRobots();
   }
+  if (tk.kind === 'sleep') return goToBed(tk.home);
   if (tk.kind === 'harvest') return pickBed(tk.garden, tk.bed);
   if (tk.kind === 'crate') return takeCrate(tk.garden);
   if (tk.kind === 'bar' && countOf(WORLD.me.basket)) return sellHarvest();
   if (tk.kind === 'bar') {
     if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }   // to the open bar
-    const coins = await WORLD.drink();
-    if (coins == null) return toast(`A drink costs ${RULES.drink} coins. Chop and deliver some wood first.`);
-    act(player, 'drink', 3.2);
-    WORLD.sendAct('drink');
-    tavern?.kick();                                                         // the kettle stirs faster
-    toast(`Cheers! -${RULES.drink} coins.`);
-    refreshHud();
+    openBar();
   }
+}
+
+// ---------------------------------------------------------------- stamina: drinks, sleep, tired feet
+// The numbers are in RULES.stamina and RULES.drinks (site/net.js); WORLD.stamina is null on a database without stamina, then all of this stays quiet.
+const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || WORLD.stamina != null);
+const howToRest = () => (WORLD.sleepLevel() ? 'Sleep at home, or get a drink at the tavern.' : 'Get a drink at the tavern, or sit down for a while (Actions).');
+const tooTired = () => `You are too tired to chop. ${howToRest()}`;
+function openBar() {
+  const me = WORLD.me;
+  showSheet(`Kettle & Keg   ·   ${me.coins} coins`, drinksOnSale().map(([id, d]) => sheetRow(null, d.name, `${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
+    sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `Drink · ${d.price} coins`, (e) => gardenDo(e, async () => {
+      if (await WORLD.drink(id) == null) throw new Error('That didn\'t go through. Try again.');
+    }, () => {
+      closeShop(); cheers(id); tavern?.kick();                              // the kettle stirs faster
+    }), me.coins < d.price))));
+}
+function cheers(id) {
+  act(player, 'drink', 3.2);
+  WORLD.sendAct('drink');
+  toast(`Cheers! -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}`);
+}
+const homeDoor = (h) => siteToIsland(h.st, -1, -2.9);
+function goSleep(h) {
+  closeShop();
+  task = { kind: 'sleep', home: h, at: homeDoor(h), near: 1 };
+  playerView();
+  player.walkTo(...task.at);
+}
+function goToBed(h) {
+  if (homes.get(h.b.id) !== h || !WORLD.sleepLevel()) return toast('There is no bed here yet.');
+  setAsleep(player, true);
+  bed = [player.x, player.y];
+  WORLD.rest('sleep');
+  const left = Math.ceil((1 - WORLD.stamina / RULES.stamina.full) * WORLD.fillSeconds());
+  toast(`Sweet dreams. You are fresh again in ${left} seconds. Tap to get up earlier.`, 5000);
+}
+function wakeUp() {
+  setAsleep(player, false);
+  WORLD.rest(null);
+  toast(WORLD.stamina >= RULES.stamina.full ? 'Good morning! You feel fresh again.' : `You get up. Stamina ${Math.floor(WORLD.stamina)}.`);
+}
+let zzzArt = null, bed = null;               // bed: where you stood when you fell asleep
+function setAsleep(w, on) {                 // inside, so you see only the Zzz over the doorstep
+  if (!!w.asleep === on) return;
+  w.asleep = on;
+  w.obj.visible = !on;
+  if (!on) { w.zzz?.removeFromParent(); return; }
+  if (!zzzArt) {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = 256; c.height = 128;
+    g.fillStyle = '#fff6df'; g.strokeStyle = '#2e4a63'; g.lineWidth = 9; g.lineJoin = 'round';
+    for (const [x, y, size] of [[40, 112, 52], [96, 88, 74], [172, 70, 92]]) { g.font = `800 ${size}px "Nunito Sans", system-ui, sans-serif`; g.strokeText('Z', x, y); g.fillText('Z', x, y); }
+    zzzArt = new THREE.CanvasTexture(c); zzzArt.colorSpace = THREE.SRGBColorSpace;
+  }
+  w.zzz ??= new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzArt, depthTest: false, transparent: true }));
+  w.zzz.scale.set(1.5, 0.75, 1); w.zzz.renderOrder = 11;
+  scene.add(w.zzz);
+}
+function showStamina() {
+  const s = WORLD.stamina, el = $('stamina'), text = s == null ? '' : `stamina ${Math.floor(s)}`;
+  if (el.textContent === text) return;
+  el.textContent = text; el.hidden = s == null; el.classList.toggle('low', !!WORLD.tired);
+}
+let wasTired = false;
+function staminaTick() {
+  for (const w of [player, ...peers.values()]) if (w?.asleep) w.zzz.position.set(w.x, w.obj.position.y + 2.7 + 0.12 * Math.sin(performance.now() / 700), -w.y);
+  if (WORLD.stamina == null) return;
+  if (player.asleep && (task || player.target || Math.hypot(player.x - bed[0], player.y - bed[1]) > 0.1 || player.acting || WORLD.stamina >= RULES.stamina.full || !WORLD.sleepLevel())) wakeUp();
+  const sits = player.acting?.kind === 'sit';
+  if (!player.asleep && sits !== (WORLD.me.rest === 'sit')) WORLD.rest(sits ? 'sit' : null);
+  const tired = WORLD.tired;
+  if (tired && !wasTired && !player.asleep && !sits) toast(`You are getting tired and walk slowly. ${howToRest()}`, 6000);
+  wasTired = tired;
+  player.speed = WALK * (tired ? RULES.stamina.slow : 1);
+  showStamina();
 }
 
 // ---------------------------------------------------------------- building
@@ -2841,7 +2920,7 @@ async function addPeer(p) {
   }
   if (pendingPeers.get(p.id) !== request) return;
   pendingPeers.delete(p.id);
-  const w = new Walker(model, p.x ?? 0, p.y ?? 0, 3.4);
+  const w = new Walker(model, p.x ?? 0, p.y ?? 0, WALK);
   w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
@@ -2855,7 +2934,7 @@ function removePeer(id) {
   edgeEls.get(key)?.remove();
   edgeEls.delete(key);
   const w = peers.get(id);
-  if (w) { buddies.remove(w); scene.remove(w.obj); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
+  if (w) { buddies.remove(w); scene.remove(w.obj); w.zzz?.removeFromParent(); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);
 }
 let heartT = 0, trackT = 0, placeT = 0;
@@ -2870,6 +2949,8 @@ function hookNetwork() {
     if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
     if (p.robots) buddies.set(w, p.robots);
+    if ('asleep' in p) setAsleep(w, !!p.asleep);
+    w.speed = WALK * (p.tired ? RULES.stamina.slow : 1);
   });
   WORLD.on('leave', (id) => {
     if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
@@ -2914,7 +2995,7 @@ function hookNetwork() {
 
 let sendT = 0, saveT = 0, regrowT = 0, lastSent = '';
 function separate() {                // villagers gently push apart instead of walking through each other
-  const ws = walkers.filter(w => w.obj.parent === scene);
+  const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep);
   for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
     const a = ws[i], b = ws[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
     if (d > 0.7 || d < 1e-4) continue;
@@ -3267,7 +3348,7 @@ function openShop() {
 }
 function renderStock() {
   $('shopTitle').textContent = `Tool shop   ·   ${WORLD.me.coins} coins`;
-  const stock = { ...RULES.tools, drink: { price: RULES.drink, name: 'Cider', what: 'Enjoy a drink at the counter' } };
+  const stock = { ...RULES.tools, drink: { ...RULES.drinks.cider, what: WORLD.stamina == null ? RULES.drinks.cider.what : `Gives ${RULES.drinks.cider.gives} stamina` } };
   $('shopList').replaceChildren(...Object.entries(stock).map(([id, t]) => {
     const row = document.createElement('li'), info = document.createElement('span');
     info.style.cssText = 'flex:1;min-width:120px';
@@ -3292,9 +3373,7 @@ function renderStock() {
         if (coins == null) return toast('Purchase unavailable. Check your balance and try again.');
         refreshHud();
         if (id === 'drink') {
-          act(player, 'drink', 3.2);
-          WORLD.sendAct('drink');
-          toast('Cheers! Enjoy your cider.');
+          cheers('cider');
         } else {
           toolShop?.kick();                                                // the clockwork sign whirls
           act(player, 'cheer', 1.2);
@@ -3324,6 +3403,10 @@ function openHome(h) {
   $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
   const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug' };
   const rows = [row(b.level, now.name, building(h) ? 'The builders are busy. Come back in a moment.' : now.what)];
+  if (mine && WORLD.stamina != null && WORLD.sleepLevel()) {
+    const fresh = WORLD.stamina >= RULES.stamina.full - 1;
+    rows.push(row(0, 'Your bed', `${fresh ? 'You are not tired.' : `Stamina ${Math.floor(WORLD.stamina)} of ${RULES.stamina.full}.`} Sleep is free and fills you up in ${WORLD.fillSeconds('sleep')} seconds at most.`, ...(fresh ? [] : [button('Sleep', () => goSleep(h))])));
+  }
   if (mine && next) {
     const coins = next.coins - WORLD.me.coins, wood = next.wood - WORLD.village.wood;
     const up = button('Upgrade', async (e) => {
@@ -3661,6 +3744,7 @@ function playTick(dt) {
     if (f.grow ? f.sl.grow >= 1 : f.sl.hidden) falling.splice(i, 1);
   }
   if (!player || !WORLD.me) return;
+  staminaTick();
   if (task?.to && (!player.acting || player.acting.loop)) {   // on the way to a friend: stop in front of them (you can't stand where they stand), follow if they move
     const w = task.to, d = Math.hypot(w.x - player.x, w.y - player.y);
     if (peers.get(w.netId) !== w) { task = null; player.target = null; player.path = []; toast(`${w.name || 'Your friend'} just left.`); }
@@ -3675,7 +3759,7 @@ function playTick(dt) {
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
-    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying };
+    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired };
     const k = JSON.stringify(msg);
     heartT += 0.15; trackT += 0.15;
     if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
@@ -3706,7 +3790,7 @@ async function spawnPeople() {
   const { name, look } = await askName(sx,sy);
   const me = await WORLD.join(name, look, sx, sy);
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
-  player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, 3.4);
+  player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, WALK);
   player.name = me.name;
   addTag(player, me.name, true);
   $('meName').textContent = me.name;
@@ -3795,7 +3879,7 @@ function enterEyes() {
 function leaveEyes() {
   if (!eyes) return;
   eyes = null; controls.enabled = true;
-  if (player) player.obj.visible = true;
+  if (player) player.obj.visible = !player.asleep;
   $('lookBar').hidden = true;
 }
 function setView(kind) {                     // Behind, Shoulder, Front, Eyes
@@ -3969,7 +4053,10 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', () => { lastMove = null; });
 addEventListener('blur', () => { fingers.clear(); press = null; });
-document.addEventListener('visibilitychange', () => { fingers.clear(); press = null; });
+document.addEventListener('visibilitychange', () => {
+  fingers.clear(); press = null;
+  if (!document.hidden && player && WORLD.me) WORLD.rest(WORLD.me.rest);       // the time the game was in the background counts as rest
+});
 
 // keyboard on desktop: WASD or arrows, relative to the camera
 const keys = new Set();
@@ -4086,6 +4173,7 @@ spawnPeople().finally(endLoading).then(async () => {
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
+  if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
     const seen = [];
@@ -4157,7 +4245,9 @@ spawnPeople().finally(endLoading).then(async () => {
     WORLD.me.coins = 20; refreshHud();
     const spot = barObj.userData.spot;
     task = { kind: 'bar', at: spot, near: 1.4 }; player.walkTo(...spot);
-    for (let t = 0; t < 80 && WORLD.me.coins === 20; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
+    for (let t = 0; t < 80 && $('shopSheet').hidden; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
+    $('shopList').querySelectorAll('button')[0].click();
+    await new Promise(r => setTimeout(r, 50));
     await run(0.5);
     const at = (lx, ly) => siteToIsland(TAVERN, lx, ly), hs = [];
     for (let lx = TAVERN.fp[0]; lx <= TAVERN.fp[2]; lx += 1) for (let ly = TAVERN.fp[1]; ly <= TAVERN.fp[3]; ly += 1) hs.push(groundAt(...at(lx, ly)) - barObj.position.y);
@@ -4496,6 +4586,7 @@ async function playTest() {
   task = { kind: 'bar', at: barObj.userData.spot, near: 1.6 };
   player.walkTo(...task.at);
   await run(25);
+  $('shopList').querySelector('button')?.click(); await run(0.5);
   say('drink');
   console.log('PLAY ' + JSON.stringify(log));
 }
@@ -4632,6 +4723,66 @@ async function robotTest(test) {
   const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));
+}
+// ?demo=stamina: a tired villager with a cottage and coins, yours to play with. ?demo=staminatest: chop, get tired, sit, drink, sleep; logs what happened.
+async function staminaDemo(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, full = () => Math.round(WORLD.stamina);
+  const at = freeRow(3)[1];                                                 // open ground on both sides
+  if (!test) {
+    const b = { id: 'trial', owner: WORLD.id, kind: 'home', level: 2, ...at, doneAt: 0 };
+    WORLD.buildings.push(b); await raiseHome(b);
+    const [x, y] = siteToIsland(homes.get('trial').st, -1, -4.4);
+    Object.assign(player, { x, y, yS: null, path: [], target: null, yaw: Math.atan2(at.x - x, -(at.y - y)) }); player.place(); playerView();
+    WORLD.me.coins = 60; WORLD.me.tools = ['axe', 'hammer']; WORLD.setStamina(26); refreshHud();
+    window.__stamina = { WORLD, player, run, homes, openHome, openBar };
+    return toast('Try it out: chop a few trees until you get tired, then tap your home to sleep or visit the tavern. Nothing is saved.', 9000);
+  }
+  const stroll = async () => { keys.add('ArrowUp'); await run(1); keys.clear(); await run(0.5); };
+  WORLD.me.coins = 20; refreshHud();
+  let tree = null, best = 1e9;
+  for (const { sl } of treeById.values()) { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && !needsAxe(sl) && d < best) { best = d; tree = sl; } }
+  goChop(tree);
+  for (let t = 0; t < 120 && !WORLD.me.carrying; t++) { await run(0.5); await wait(5); }
+  log.chopped = { wood: WORLD.me.carrying, stamina: full(), hud: $('staminaRing').title };
+  WORLD.me.carrying = WORLD.me.log = null; setCarrying(player, false); tree = [...treeById.values()].find(t => !t.sl.hidden && !needsAxe(t.sl)).sl;
+  await run(2);
+  WORLD.setStamina(2); await run(0.1);
+  log.slower = +(player.speed / WALK).toFixed(2);
+  goChop(tree);
+  log.refused = { task: !!task, says: $('toast').textContent, chop: await WORLD.chop(tree.item[3], 'pine') };
+  log.pill = nextAction()?.text;
+  emote('sit'); await run(0.2);
+  WORLD.me.staminaAt -= 45000; await run(0.1);
+  log.sat = { rest: WORLD.me.rest, stamina: full() };
+  await stroll();
+  log.up = WORLD.me.rest;
+  WORLD.setStamina(5);
+  openBar(); const [cider, brew] = $('shopList').querySelectorAll('button');
+  log.bar = [cider.textContent, brew.textContent];
+  brew.click(); await wait(50); await run(4);
+  log.drunk = { coins: WORLD.me.coins, stamina: full() };
+  const b = { id: 'trial', owner: WORLD.id, kind: 'home', level: 1, ...at, doneAt: 0 }, h = () => homes.get('trial');
+  WORLD.buildings.push(b); await raiseHome(b);
+  const [x, y] = siteToIsland(h().st, -1, -7); Object.assign(player, { x, y, yS: null, path: [], target: null });
+  WORLD.setStamina(40); openHome(h());
+  [...$('shopList').querySelectorAll('button')].find(e => e.textContent === 'Sleep').click();
+  for (let t = 0; t < 60 && !player.asleep; t++) { await run(0.5); await wait(5); }
+  log.asleep = { hidden: !player.obj.visible, rest: WORLD.me.rest, pill: nextAction()?.text, zzz: !!player.zzz.parent };
+  WORLD.me.staminaAt -= 15000; await run(0.1);
+  log.slept = Math.round(WORLD.stamina / 5) * 5;                             // 40 and 25 more in a quarter of a minute
+  await stroll();
+  log.early = { asleep: player.asleep, visible: player.obj.visible, rest: WORLD.me.rest };
+  goSleep(h());
+  for (let t = 0; t < 60 && !player.asleep; t++) { await run(0.5); await wait(5); }
+  WORLD.me.staminaAt -= 60000; await run(0.2);
+  log.morning = { asleep: player.asleep, stamina: full() };
+  addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y });
+  for (let t = 0; t < 200 && !peers.get('pal'); t++) await wait(50);
+  const pal = peers.get('pal'), news = (more) => { WORLD.emit('peer', { id: 'pal', x: player.x + 2, y: player.y, yaw: 0, ...more }); return run(0.1); };
+  await news({ asleep: true, tired: true }); log.friend = { hidden: !pal.obj.visible, slow: pal.speed < 2 };
+  await news({ asleep: false, tired: false }); log.friendUp = { hidden: !pal.obj.visible, slow: pal.speed < 2 };
+  renderer.render(scene, camera);
+  console.log('STAMINA ' + JSON.stringify(log));
 }
 function freeRow(n) {                      // a row of n free plots
   for (let r = 14; r < 200; r += 6) for (let k = 0; k < 24; k++) {

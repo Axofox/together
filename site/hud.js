@@ -21,6 +21,7 @@ const paths = {
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   settings:'<path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   coin:'<g stroke="none"><circle cx="12" cy="12.9" r="10" fill="#8f4f0e"/><circle cx="12" cy="11.6" r="10" fill="#f2b233"/><path fill="#ffe08a" d="M2 11.6a10 10 0 0 1 20 0 10 9 0 0 0-20 0z"/><circle cx="12" cy="11.8" r="7.6" fill="#c97a17"/><circle cx="12" cy="12.4" r="7.2" fill="#e59b25"/><path fill="#a65f10" d="M12 6.8l1.7 4 4 1.7-4 1.7-1.7 4-1.7-4-4-1.7 4-1.7z"/><path fill="#fff0b0" d="M12 5.8l1.7 4 4 1.7-4 1.7-1.7 4-1.7-4-4-1.7 4-1.7z"/><path fill="#ffd566" d="M12 5.8l1.7 4 4 1.7h-5.7zM12 11.5v5.7l-1.7-4-4-1.7z"/></g>',
+  bolt:'<path fill="currentColor" stroke-width="1.4" d="M13.4 5.6L7.6 13h3.7l-1 5.6 6.1-7.7h-3.8z"/>',
   log:'<path fill="#ad5b2c" stroke="#f4b670" d="M4 10l10-6c6-3 12 7 6 11l-10 6z"/><ellipse cx="7" cy="15.5" rx="5" ry="6" fill="#ffcd88" stroke="#97451d"/><path stroke="#b86932" d="M6 14l2 3"/>'
 };
 export function icon(key){
@@ -52,7 +53,7 @@ export function installHud({context,clearPanels}){
   root.id='islandHud';
   root.innerHTML=`
     <div id="hudBar">
-      <button id="resources" aria-label="Resources and friends">${icon('coin')}<span id="goldCount"></span>${icon('log')}<span id="logCount"></span></button>
+      <button id="resources" aria-label="Resources and friends">${icon('coin')}<span id="goldCount"></span>${icon('log')}<span id="logCount"></span><span id="staminaRing" hidden>${icon('bolt')}</span></button>
       <nav id="shortcuts" aria-label="Island shortcuts">
         ${Object.entries(actions).map(([id,label])=>`<button data-action="${id}" title="${label}" aria-label="${label}">${icon(id)}<span>${label}</span></button>`).join('')}
       </nav>
@@ -198,7 +199,15 @@ export function installHud({context,clearPanels}){
   function update(){
     countTo($('goldCount'),parseInt($('coins').textContent,10)||0);
     countTo($('logCount'),+($('wood').textContent.match(/\d+/)?.[0]||0));
-    $('resources').title=[$('coins'),$('wood'),$('carry'),$('online')].map(e=>e.textContent).join(' · ');
+    // the ring fills with your stamina; low, it turns red and beats
+    const ring=$('staminaRing'),energy=$('stamina').textContent;
+    ring.hidden=!energy;
+    if(energy!==ring.title){
+      ring.title=energy;
+      ring.style.setProperty('--full',energy.match(/\d+/)?.[0]||0);
+      ring.classList.toggle('low',$('stamina').classList.contains('low'));
+    }
+    $('resources').title=[$('coins'),$('stamina'),$('wood'),$('carry'),$('online')].filter(e=>e.textContent).map(e=>e.textContent).join(' · ');
     root.querySelector('[data-action="buildBtn"]').disabled=$('buildBtn').hidden;
     for(const b of root.querySelectorAll('#shortcuts button')){
       b.classList.toggle('current',$(b.dataset.action).getAttribute('aria-expanded')==='true');

@@ -126,3 +126,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
 - [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)
+- [x] Trees, step 1 (2026-12-22): a new oak in the locked style replaces all old oaks (`tools/trees.py`, `site/trees.js`), with sway, falling leaves and its own stump; birch, pine and fruit tree come next

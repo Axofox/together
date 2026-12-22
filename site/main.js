@@ -14,12 +14,14 @@ import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, l
 import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
-import { loadShop, loadCoin, setShopLight, easeShopLight, lampLevel } from './shops.js';
-import { HUT, LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
+import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
+import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
 import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
+import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
+import { letPigeons } from './pigeons.js';
 import { createSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
@@ -218,7 +220,12 @@ const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
-  STUDIO.land.restore(LIVE.land || {});
+  LIVE.land = { ...LIVE.land };                                  // the painted dirt path makes room for the stone paths of the landing (only here, not in the Studio)
+  for (const [n, e] of Object.entries(LIVE.land)) {
+    const x = (n % 769) - 384 - L.start[0], y = Math.floor(n / 769) - 320 - L.start[1];
+    if (e[1] === 'Path' && x > -9 && x < 21 && y > -9 && y < 6) LIVE.land[n] = [e[0], ''];
+  }
+  STUDIO.land.restore(LIVE.land);
   STUDIO.water.visible = false;                                  // the game draws its own sea
   L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot]);
 }
@@ -386,6 +393,7 @@ function addTri(a, b, c, col = null) {
   }
 }
 // ground height: the terrain, or the road surface where a road tile lies on it (feet stand on the road)
+let stonesAt = null;                      // (x, y) -> height of the paving above the ground (site/paving.js)
 function hutFloor(x, y) {
   const f = fishHut && floorAt(...islandToSite(HUT, x, y));
   return f == null ? null : hutLevel + f;
@@ -394,7 +402,7 @@ function groundAt(x, y) {
   const planks = hutFloor(x, y);
   if (planks != null) return planks;
   if (WATER && WATER.covers(x, y)) { const w = WATER.groundAt(x, y); if (w > -Infinity) return w; }   // a water tile brings its own ground (banks, bed)
-  const g = terrainGroundAt(x, y);
+  const g = terrainGroundAt(x, y) + (stonesAt ? stonesAt(x, y) : 0);
   return ROADS ? Math.max(g, ROADS.at(x, y)) : g;
 }
 function terrainGroundAt(x, y) {
@@ -977,12 +985,30 @@ function findCamp() {
 const WORLD = await loadWorld();          // shared state (online) or this browser's solo save
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
-// The tavern's plot in its own metres (front at -y). It stands where the Studio's warehouse was; what is on the plot makes room.
-const TAVERN = { x: CAMP.x - 4.7, y: CAMP.y + 9.9, yaw: 0, fp: [-5.6, -6.2, 8.2, 2.6], margin: 0 };
-// The greenhouse shop's plot, west of the wood workshop, looking at the landing.
-const GREENHOUSE = { x: CAMP.x - 12, y: CAMP.y - 8.5, yaw: Math.PI, fp: [-5.0, -3.3, 5.0, 2.4], margin: 1 };
-// The robot store's plot, east of the tool shop, in the same row.
-const ROBOTS = { x: CAMP.x + 23, y: CAMP.y - 8.5, yaw: Math.PI, fp: [-3.9, -3.2, 6.0, 2.4], margin: 1 };
+// The landing: a paved square where you arrive, and a path to every building. Tiles of 3 m, [east, north] of the start spot.
+const LANDING = {
+  // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
+  lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
+    ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
+  // wild bushes in loose groups: metres from the middle of the square, how many
+  bushes: [[-8.2, 5.6, 4], [3.4, 8.2, 3], [-7.6, -5.4, 3], [9.4, -5.0, 4], [4.2, -20.4, 3], [-4.6, -19.2, 2], [12.6, 5.2, 3], [21.6, 4.4, 2], [25.4, -3.6, 3], [-17.8, 5.2, 2]],
+  cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
+};
+for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
+for (const j of [2, 3]) LANDING.cells.push([-1, j]);                                                   // north to the tavern
+for (const i of [-2, -3]) LANDING.cells.push([i, 0]);                                                  // west to the greenhouse
+for (let j = -2; j >= -7; j--) LANDING.cells.push([0, j]);                                             // south past the workshop and the tool shop
+for (let i = 2; i <= 7; i++) LANDING.cells.push([i, 0]);                                               // east past the robot store to the old road
+// Every building's plot in its own metres (front at -y), its counter in line with an opening.
+const plot = (dx, dy, yaw, fp, margin = 1) => ({ x: CAMP.x + dx, y: CAMP.y + dy, yaw, fp, margin });
+const TAVERN = plot(-5.8, 16.7, 0, [-5.6, -6.2, 8.2, 2.6], 0);
+const GREENHOUSE = plot(-13.9, -2.45, Math.PI / 2, [-5.0, -3.3, 5.0, 2.4]);
+const WORKSHOP = plot(-5.6, -13.05, Math.PI / 2, [-4.2, -3.0, 4.2, 2.6]);
+const TOOLSHOP = plot(5.4, -10.98, -Math.PI / 2, [-3.6, -3.0, 4.0, 2.4]);
+const ROBOTS = plot(18, -5.5, Math.PI, [-3.9, -3.2, 6.0, 2.4]);
+const SHOPS = [TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS];
+// The paved ground as plots, so it is levelled and kept free like the ground under a building.
+const PAVED = VILLAGE ? [] : [[-1, -1, 1, 1], [-1, 2, -1, 3], [-3, 0, -2, 0], [0, -7, 0, -2], [2, 0, 7, 0]].map(([a, b, c, d]) => plot(0, 0, 0, [(a - 0.5) * TILE, (b - 0.5) * TILE, (c + 0.5) * TILE, (d + 0.5) * TILE], 0));
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1182,7 +1208,7 @@ function removeObstacles(test) {          // e.g. trees cleared for a new buildi
   for (const [k, list] of grid) grid.set(k, list.filter(o => !test(o)));
 }
 L.trees.forEach(([x, y, , id]) => addObstacle(x, y, 0.8, 'tree:' + id));
-const streetLights = [];
+const streetLights = [], pavedTiles = [];
 // Solid circles of a street or garden piece along its long side, in island coordinates. They stop 10 cm short of the
 // ends, so a gate between two fences stays wide enough.
 function solidSpots(o) {
@@ -1207,8 +1233,9 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && [TAVERN, GREENHOUSE, ROBOTS].some(s => outside(...islandToSite(s, o.x, o.y), s.fp) < wide)) continue;   // it stands on the plot of the tavern, the greenhouse or the robot store
+    if (!VILLAGE && [...SHOPS, ...PAVED].some(s => outside(...islandToSite(s, o.x, o.y), s.fp) < wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
+    if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
     if (/^(Street|Path) light/.test(o.type)) streetLights.push(m);
     if (box.max.y - box.min.y < 0.35 || /^(Lily pad|Fish |Pebble|Fence gate|Picket gate)/.test(o.type)) continue;   // low and small things don't block walking
     blocking++;
@@ -1216,6 +1243,7 @@ if (STUDIO) {                                                     // objects pla
     for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
   }
   scene.add(things);
+  stonesAt = pavingHeights(pavedTiles);
   console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
 }
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
@@ -1723,23 +1751,78 @@ async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
   }
   return shop;
 }
+// One level for the whole landing, then the stone paths. The buildings follow.
+async function buildLanding() {
+  const level = terrainGroundAt(CAMP.x, CAMP.y), all = [...PAVED, ...SHOPS];
+  if (STUDIO) { for (const s of all) s.level = level; levelPlot({ x: CAMP.x + 3, y: CAMP.y }, 36); }
+  all.forEach(clearTreesFor);
+  const paving = await layPaving({ cells: LANDING.cells, gates: LANDING.gates, at: CAMP, ground: terrainGroundAt, tools: { loader, renderer, prepare: () => {} } });
+  scene.add(paving.obj);
+  pavedTiles.push(...paving.tiles);
+  stonesAt = pavingHeights(pavedTiles);
+  // grass along the border and in a few joints, as a mesh of its own beside the wild flowers
+  if (FLOWERS) {
+    const grass = FLOWERS.add(verge(paving.tiles).map((g, k) => ({ kind: 'grass', i: k % 3, x: g.x, y: g.y, z: terrainGroundAt(g.x, g.y) + (g.inside ? 0.03 : -0.03), sc: g.scale, rot: g.rot })));
+    grass.name = 'landing grass';
+    scene.add(grass); flowerMeshes.push(grass); settle(grass);
+  }
+  await Promise.all(LANDING.lights.map(async ([name, dx, dy, turn]) => {
+    const m = await loadPiece(name, { loader, renderer, prepare: () => {} }), x = CAMP.x + dx, y = CAMP.y + dy;
+    m.position.set(x, terrainGroundAt(x, y) - 0.02, -y); m.rotation.y = turn * Math.PI / 180; m.name = 'landing light';
+    scene.add(m); streetLights.push(m);
+    addObstacle(x, y, 0.3, 'street light');
+  }));
+  return paving;
+}
+// Nothing in a row and nothing clipped: every group is a handful of different sizes. The same for every player. You walk around them.
+const bushes = [];
+function buildBushes() {
+  if (!NEW) return;
+  let s = 90210;
+  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, all = [], tufts = [];
+  for (const [gx, gy, n] of LANDING.bushes) {
+    const turn = rand() * 6.283, first = Math.floor(rand() * 3);
+    for (let k = 0; k < n; k++) {                         // the first one big in the middle, the others smaller around it, close or a step away
+      const a = turn + k * 2.0 + rand() * 0.8, r = k ? 1.1 + rand() * 1.4 : 0, size = k ? 0.62 + rand() * 0.30 : 0.90 + rand() * 0.10;
+      all.push({ x: CAMP.x + gx + Math.cos(a) * r, y: CAMP.y + gy + Math.sin(a) * r, size, kind: 1 + (first + k) % 3, rot: rand() * 6.283, tone: rand() });
+    }
+  }
+  const plots = [...homes.values(), ...gardens.values()].map(h => h.st);
+  const stands = all.filter(b => PAVED.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.3 + 0.95 * b.size) && SHOPS.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.5)
+    && plots.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 1) && !blocked(b.x, b.y, groundAt(b.x, b.y)));
+  for (const kind of [1, 2, 3]) {
+    const T = NEW['bush' + kind], items = stands.filter(b => b.kind === kind);
+    if (!items.length) continue;
+    const mesh = instance(T.geometry, items, b => ({ x: b.x, y: b.y, scale: [b.size, b.size, b.size], rotY: b.rot, foot: 0.25, shade: [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone] }), T.materials);
+    mesh.name = 'bushes'; bushes.push(mesh);
+  }
+  stands.forEach((b, i) => {
+    b.tag = 'tree:bush' + i;                              // like a tree: a home may be built here, the bush makes room
+    addObstacle(b.x, b.y, 0.6 * b.size, b.tag);
+    for (let k = 0; k < 4; k++) { const a = rand() * 6.283, r = b.size * (0.9 + rand() * 0.5); tufts.push({ kind: 'grass', i: k % 3, x: b.x + Math.cos(a) * r, y: b.y + Math.sin(a) * r, sc: 0.7 + rand() * 0.5, rot: a }); }
+  });
+  clearFlowers((x, y) => stands.some(b => Math.hypot(b.x - x, b.y - y) < 0.9 * b.size));
+  if (FLOWERS) { const grass = FLOWERS.add(tufts); scene.add(grass); flowerMeshes.push(grass); instanced.push(grass); settle(grass); }
+}
+let pigeons = null;                       // they need the finished landing: they never land where something stands
+async function buildPigeons() {
+  const flat = (x, y) => { const h = groundAt(x, y) - terrainGroundAt(x, y); return h > 0.03 && h < 0.1; };
+  const free = (x, y) => [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].every(([a, b]) => flat(x + a, y + b)) && !blocked(x, y, groundAt(x, y));
+  const spots = LANDING.cells.flatMap(([i, j]) => Array(Math.abs(i) < 2 && Math.abs(j) < 2 ? 3 : 1).fill([CAMP.x + i * TILE, CAMP.y + j * TILE]));   // mostly on the square
+  pigeons = await letPigeons({ scene, loader, spots, free, groundAt });
+}
 async function buildWoodShop() {
-  woodShop = await placeShop('workshop', CAMP.x, CAMP.y - 8.5, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]]);
+  woodShop = await placeShop('workshop', WORKSHOP.x, WORKSHOP.y, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]], WORKSHOP.yaw);
   storeObj = woodShop.obj;
   setShopLight(moodName);
   coinModel = await loadCoin({ loader, renderer, prepare: () => {} }).catch(() => null);
 }
 async function buildToolShop() {
-  toolShop = await placeShop('toolshop', CAMP.x + 11, CAMP.y - 8.5, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]]);
+  toolShop = await placeShop('toolshop', TOOLSHOP.x, TOOLSHOP.y, 'workshop', [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]], TOOLSHOP.yaw);
   workshopObj = toolShop.obj;
 }
 // Kettle & Keg, the tavern, looks over the landing. Its plot is TAVERN, next to CAMP.
 async function buildTavern() {
-  if (STUDIO) {                                                           // flat ground, flush with the terrace
-    TAVERN.level = groundAt(...siteToIsland(TAVERN, 3.2, -4));
-    levelPlot(TAVERN, 20);
-  }
-  clearTreesFor(TAVERN);
   tavern = await placeShop('tavern', TAVERN.x, TAVERN.y, 'bar', [
     [-3.9, -2.1, 0.9, 2.1], [1.4, -1.6, 5.1, 1.5], [6.4, -0.5, 7.5, 0.6],                      // house, tap room, kettle
     [4.15, -5.2, 5.4, -4.1], [-0.9, -2.8, 0.3, -2.8], [-4.9, 0.6, -4.6, 1.6], [2.13, -2.72, 2.13, -2.72], [4.57, -2.72, 4.57, -2.72],   // table, bench, kegs, stools
@@ -1748,22 +1831,12 @@ async function buildTavern() {
 }
 // Sprout & Sprocket, the greenhouse: garden plots and seeds.
 async function buildGreenhouse() {
-  if (STUDIO) {
-    GREENHOUSE.level = groundAt(...siteToIsland(GREENHOUSE, 2.45, -3));
-    levelPlot(GREENHOUSE, 16);
-  }
-  clearTreesFor(GREENHOUSE);
   greenhouse = await placeShop('greenhouse', GREENHOUSE.x, GREENHOUSE.y, 'greenhouse', [
     [-3.5, -1.4, 3.8, 1.6], [-4.35, -0.9, -4.3, 0.1], [-0.3, -2.3, 0.5, -2.3], [3.9, -2.2, 4.2, -2.1], [-3.3, -2.3, -2.7, -2.3]], GREENHOUSE.yaw);   // house, boiler, flower stand, sacks, pumpkins
 }
 
 // Bolt & Buddy, the robot store: Pip for your garden, Glim and Lug to walk with you.
 async function buildRobotStore() {
-  if (STUDIO) {
-    ROBOTS.level = groundAt(...siteToIsland(ROBOTS, 0, -3.4));
-    levelPlot(ROBOTS, 16);
-  }
-  clearTreesFor(ROBOTS);
   robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', [
     [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]], ROBOTS.yaw);   // house, wing, boiler, crate, sign post
 }
@@ -1773,9 +1846,9 @@ let hutLake = null;
 async function buildFishHut() {
   if (!RIVER) return;                                                     // the old island has no lake
   const level = RIVER.level(HUT.x, HUT.y);
-  LANDING.level = level + DECK - 0.03;
-  levelPlot(LANDING, 26);
-  clearTreesFor(LANDING);
+  HUT_LANDING.level = level + DECK - 0.03;
+  levelPlot(HUT_LANDING, 26);
+  clearTreesFor(HUT_LANDING);
   const hut = await placeShop('fishhut', HUT.x, HUT.y, 'fishhut', [], HUT.yaw);
   hut.obj.position.y = level;
   const planks = walkingFloor(); hut.obj.add(planks); floors.push(planks); hut.obj.updateMatrixWorld(true);
@@ -1827,7 +1900,7 @@ function startDrop(origin, pay) {
   const log = LOG.clone();
   log.castShadow = true;
   log.position.copy(origin);
-  log.rotation.y = Math.PI / 2;
+  log.rotation.y = WORKSHOP.yaw - Math.PI / 2;                             // along the rollers
   scene.add(log);
   // Solve the launch speed for contact with the tray at t = 0.62 seconds.
   const flight = .62, gravity = 9.81;
@@ -1843,7 +1916,7 @@ function updateDrop(dt) {
   if (d.age <= flight) {
     log.position.lerpVectors(origin, bed, t / flight);
     log.position.y = origin.y + d.vy * t - gravity * t * t / 2;
-    log.rotation.x = Math.PI * 2 * t / flight;
+    log.rotation.z = Math.PI * 2 * t / flight;
     return;
   }
   if (!coins.length) {
@@ -1861,12 +1934,13 @@ function updateDrop(dt) {
     speed *= .32;
   }
   log.position.y = bed.y + (speed > .1 ? speed * elapsed - gravity * elapsed ** 2 / 2 : 0);
-  log.rotation.x = 0;
+  log.rotation.z = 0;
   log.scale.setScalar(THREE.MathUtils.clamp((1.8 - d.age) * 3, 0, 1));
   coins.forEach((coin, i) => {
     const u = Math.max(0, d.age - flight - i * .065);
     coin.position.copy(bed);
-    coin.position.x += (i - (coins.length - 1) / 2) * u * .64;
+    const side = (i - (coins.length - 1) / 2) * u * .64;                   // they spread along the counter
+    coin.position.x += Math.cos(WORKSHOP.yaw) * side; coin.position.z -= Math.sin(WORKSHOP.yaw) * side;
     coin.position.y += .25 + 4.6 * u - gravity * u * u / 2;
     coin.rotation.set(.15, u * 9 + i, 0, 'YXZ');
     coin.scale.setScalar(THREE.MathUtils.clamp((.88 - u) * 5, 0, 1));
@@ -1879,6 +1953,7 @@ function updateDrop(dt) {
 
 async function buildCamp() {
   if (!VILLAGE) {
+    await buildLanding().catch(e => console.error('The stone paths could not load', e));
     await Promise.all([buildWoodShop(), buildLanternTree().catch(e => console.warn('No lantern tree', e)), buildToolShop().catch(error => {
       console.error('Tool shop could not load', error);
       toast('Tool shop unavailable. Reload to try again.');
@@ -1895,6 +1970,7 @@ async function buildCamp() {
       console.error('Fishing hut could not load', error);
       toast('Fishing hut unavailable. Reload to try again.');
     })]);
+    buildBushes();
     return;
   }
   const [tSite, hSite] = SITES;
@@ -2304,6 +2380,10 @@ function treesBack(st) {                 // the building is gone: its trees stan
     t.cleared = false; addObstacle(t.sl.x, t.sl.y, 0.8, 'tree:' + id);
     showTree(id, false);
   }
+  for (const m of bushes) for (const sl of m.userData.slots) {
+    if (!sl.hidden || [...treePlots].some(p => onPlot(p, sl.x, sl.y))) continue;
+    sl.hidden = false; addObstacle(sl.x, sl.y, 0.6 * sl.item.size, sl.item.tag); settle(m, q => q === sl);
+  }
   WORLD.countForest();
 }
 function clearTreesFor(st) {             // building sites: trees on them are cleared (rules: trees don't block building)
@@ -2314,7 +2394,8 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
     removeObstacles(o => o[3] === 'tree:' + id);
   }
   if (player) WORLD.countForest();
-  treeMeshes.forEach(m => settle(m));
+  for (const m of bushes) for (const sl of m.userData.slots) if (!sl.hidden && onPlot(st, sl.x, sl.y)) { sl.hidden = true; removeObstacles(o => o[3] === sl.item.tag); }
+  treeMeshes.concat(bushes).forEach(m => settle(m));
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
@@ -2673,7 +2754,9 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   for (const h of homes.values()) if (garden ? tooClose(st, h.st) : Math.hypot(h.st.x - x, h.st.y - y) < APART) return garden ? 'Too close to a home' : 'Too close to another home';
   for (const h of gardens.values()) if (tooClose(st, h.st)) return garden ? 'Too close to another garden' : 'Too close to a garden';
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
-  if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(LANDING, ...siteToIsland(st, ...c)), LANDING.fp) < 4)) return 'Too close to the fishing hut';
+  if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
+  if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
+  if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
@@ -2777,7 +2860,7 @@ async function raiseHome(b) {
 }
 function levelPlot(st, reach = 14) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [TAVERN, GREENHOUSE, ROBOTS, LANDING]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, (x, y, ground) => {
     let out = ground;
     for (const s of plots) {
@@ -3937,8 +4020,11 @@ async function spawnPeople() {
     console.error("Wood workshop unavailable", error);
     toast("The wood workshop could not load. Reload to try again.");
   }
-  streetGlow = lightStreet({ scene, lights: streetLights, groundAt });     // after the plots are level
+  // the sheets of light on the ground have a point every metre: over paving they lie just above the border, or the stones would hide them
+  const paved = (x, y) => [-1, 0, 1].some(i => [-1, 0, 1].some(j => stonesAt?.(x + i, y + j) > 0));
+  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
   buildNav();
+  if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
   for (const tree of WORLD.cut.keys()) showTree(tree, false);
@@ -4296,6 +4382,7 @@ function tick(dt) {
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
   woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); fishHut?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -4420,7 +4507,7 @@ spawnPeople().finally(endLoading).then(async () => {
     await new Promise(r => setTimeout(r, 50));
     await run(0.5);
     const at = (lx, ly) => siteToIsland(TAVERN, lx, ly), hs = [];
-    for (let lx = TAVERN.fp[0]; lx <= TAVERN.fp[2]; lx += 1) for (let ly = TAVERN.fp[1]; ly <= TAVERN.fp[3]; ly += 1) hs.push(groundAt(...at(lx, ly)) - barObj.position.y);
+    for (let lx = TAVERN.fp[0]; lx <= TAVERN.fp[2]; lx += 1) for (let ly = TAVERN.fp[1]; ly <= TAVERN.fp[3]; ly += 1) hs.push(terrainGroundAt(...at(lx, ly)) - barObj.position.y);
     const solid = [[-1.5, 0], [3.3, 0], [6.95, 0], [4.5, -4.5]].every(p => blocked(...at(...p), groundAt(...at(...p))));
     console.log('TAVERN ' + JSON.stringify({ coins: WORLD.me.coins, drinking: player.acting?.kind ?? null, gear: +tavern.speed.toFixed(2), solid,
       away: +Math.hypot(player.x - spot[0], player.y - spot[1]).toFixed(2), ground: [Math.min(...hs), Math.max(...hs)].map(v => +v.toFixed(2)) }));
@@ -4628,6 +4715,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=roads/.test(location.search)) { roadsTest(); return; }
   if (/demo=studio/.test(location.search)) { studioTest(); return; }
   if (/demo=street/.test(location.search)) { streetTest(); return; }
+  if (/demo=paths/.test(location.search)) { pathsTest(); return; }
   if (/demo=water/.test(location.search)) { waterTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
   if (/demo=give/.test(location.search)) { giveTest(); return; }
@@ -4880,7 +4968,7 @@ async function robotTest(test) {
   const press = async (row) => { $('shopList').children[row].querySelector('button').click(); await wait(60); };
   visitRobots();
   for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
-  log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, noGarden: $('shopList').children[0].querySelector('button').textContent, blocks: solid(ROBOTS.x, ROBOTS.y), gap: +(groundAt(ROBOTS.x, ROBOTS.y) - groundAt(...robotStore.obj.userData.spot)).toFixed(2) };
+  log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, noGarden: $('shopList').children[0].querySelector('button').textContent, blocks: solid(ROBOTS.x, ROBOTS.y), gap: +(terrainGroundAt(ROBOTS.x, ROBOTS.y) - terrainGroundAt(...robotStore.obj.userData.spot)).toFixed(2) };
   const gaze = async (x) => { const [gx, gy] = siteToIsland(ROBOTS, x, -4.5); Object.assign(player, { x: gx, y: gy, yS: null, path: [], target: null }); player.place(); for (let t = 0; t < 30; t++) robotStore.update(0.05, whoStandsAt(ROBOTS)); return robotStore.gaze.x; };
   const spot = [player.x, player.y];
   log.eyes = { left: await gaze(-5) < -0.3, right: await gaze(5) > 0.3 };
@@ -5106,6 +5194,38 @@ async function streetTest() {
   for (let i = 0; i < 40; i++) { const y = player.y; await run(0.1); if (y < gate.y && player.y >= gate.y) through = +(player.x - gate.x).toFixed(2); }
   console.log('STREET ' + JSON.stringify({ drawn: things.children.length, solid, lamps, posts: streetGlow.spots.length, lanterns: streetGlow.spots.flat().length, swinging: streetGlow.sways.length,
     through, left: +Math.hypot(player.x - gate.x - 2, player.y - gate.y - 3).toFixed(2) }));
+}
+
+// ---------------------------------------------------------------- landing test (?demo=paths)
+// From the square to every counter: the opening in the border lies in front of it, feet stand on the stones, and you arrive.
+async function pathsTest() {
+  const shops = { workshop: woodShop, toolshop: toolShop, tavern, greenhouse, robots: robotStore }, log = {}, high = (x, y) => groundAt(x, y) - terrainGroundAt(x, y);
+  const doors = LANDING.gates.map(([i, j, t]) => [CAMP.x + i * TILE + [0, 1.5, 0, -1.5][t], CAMP.y + j * TILE + [-1.5, 0, 1.5, 0][t]]);
+  for (const [name, shop] of Object.entries(shops)) {
+    const [sx, sy] = shop.obj.userData.spot;
+    Object.assign(player, { x: CAMP.x, y: CAMP.y, yS: null, target: null, path: [] }); player.place();
+    player.walkTo(sx, sy);
+    let paved = 0, all = 0, t = 0;
+    for (; t < 30 && Math.hypot(player.x - sx, player.y - sy) > 0.6; t += 0.25) { await run(0.25); all++; if (high(player.x, player.y) > 0.01) paved++; }
+    log[name] = { left: +Math.hypot(player.x - sx, player.y - sy).toFixed(2), paved: +(paved / all).toFixed(2), opening: +Math.min(...doors.map(([x, y]) => Math.hypot(x - sx, y - sy))).toFixed(2) };
+  }
+  // a pigeon keeps its distance: walk up to one and it is gone; it lands on the stones again
+  Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, target: null, path: [] }); player.place();
+  await run(20);
+  const bird = pigeons.birds.find(b => !b.fly), before = bird.flights;
+  Object.assign(player, { x: bird.x + 0.9, y: bird.y, yS: null }); player.place();
+  await run(0.3);
+  const scared = bird.flights - before, up = !!bird.fly;
+  Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, yS: null }); player.place();
+  await run(12);
+  const tall = (sl) => { const g = bushes.find(m => m.userData.slots.includes(sl)).geometry; g.computeBoundingBox(); return +(g.boundingBox.max.y * sl.scale[1]).toFixed(2); };
+  const street = { pigeons: pigeons.birds.length, scared, up, landed: pigeons.birds.every(b => !b.fly && high(b.x, b.y) > 0.03 && high(b.x, b.y) < 0.1),
+    lights: streetLights.filter(m => m.name === 'landing light').length, inTheWay: streetLights.filter(m => m.name === 'landing light' && high(m.position.x, -m.position.z) > 0).length,
+    bushes: bushes.flatMap(m => m.userData.slots).map(sl => [sl, tall(sl)]).reduce((o, [sl, top]) => ({ count: o.count + 1, tallest: Math.max(o.tallest, top), onStone: o.onStone + (high(sl.x, sl.y) > 0 ? 1 : 0) }), { count: 0, tallest: 0, onStone: 0 }),
+    grass: flowerMeshes[1]?.userData.slots.filter(sl => !sl.hidden).length };
+  const own = LIVE?.objects.find(o => PAVING[o.type]);
+  console.log('PATHS ' + JSON.stringify({ shops: log, street, floor: +high(CAMP.x, CAMP.y).toFixed(3), kerb: +high(CAMP.x + 2.6, CAMP.y + 4.35).toFixed(3), beside: +high(CAMP.x + 2.6, CAMP.y + 5).toFixed(3),
+    studio: own ? +high(own.x, own.y).toFixed(3) : null, home: siteProblem(CAMP.x + 13, CAMP.y + 3, 0), onPaths: LIVE ? LIVE.objects.filter(o => o.type === 'Bench' && scene.getObjectByName('studio objects').children.some(m => m.position.x === o.x && m.position.z === -o.y)).length : 0 }));
 }
 
 // ---------------------------------------------------------------- road test (?demo=roads)

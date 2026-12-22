@@ -140,6 +140,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)
 - [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)
 - [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)
+- [x] Roomier landing with stone paths (2026-12-22): a paved square, dark grey paths with a raised border and an opening for every building; the paving is a set in the Studio too (`tools/paving.py`, `site/paving.js`); street lights along it, grass at the border, wild bushes in loose groups and six pigeons, one of them a wind-up toy (`tools/pigeon.py`, `site/pigeons.js`)
 
 ## Balance (2026-12-22)
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds

@@ -167,7 +167,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);   // first: everything else on the page lies on top of it
 
-const picture = { top: 0, width: innerWidth, height: innerHeight, hidden: 0 };   // where the picture stands on the page, see fitView
+const picture = { width: innerWidth, height: innerHeight, hidden: 0, shift: 0 };   // where the picture stands on the page, see fitView
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -2072,18 +2072,20 @@ function speak(text) {
   text = String(text).trim();
   if (!text || !player) return;
   say(player, text);
-  WORLD.sendAct('say', { text });
-  WORLD.saveChat(text);
-  chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  const row = chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  WORLD.sendChat(text).then(sent => sent ? row.classList.add('sent') : notSent(row, text));
   closeSheet();
 }
 // The log holds what was said since your last login and everything new. Append only new lines for screen readers.
+let readingBack = false;                      // you scrolled up to read: new messages leave you there
 function scrollChatToBottom() {
   const box = $('chat');
   box.scrollTop = box.scrollHeight;
+  readingBack = false;
 }
+$('chat').addEventListener('scroll', () => { const box = $('chat'); readingBack = box.scrollHeight - box.scrollTop - box.clientHeight > 40; }, { passive: true });
 // The log shrinks when typing ends and changes size when the dock reappears.
-new ResizeObserver(scrollChatToBottom).observe($('chat'));
+new ResizeObserver(() => { if (!readingBack) scrollChatToBottom(); }).observe($('chat'));
 $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
@@ -2100,18 +2102,31 @@ function chatRow(name, text, mine, at = Date.now()) {
   if (mine) row.classList.add('mine');
   return row;
 }
+// No connection: your message says so and can be sent again.
+function notSent(row, text) {
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'Not sent. Try again';
+  again.addEventListener('mousedown', (e) => e.preventDefault());     // the keyboard stays open
+  again.addEventListener('click', (e) => { e.stopPropagation(); row.remove(); speak(text); });
+  row.classList.add('failed');
+  row.append(again);
+  if (!readingBack) scrollChatToBottom();
+}
 function chatHistory(messages) {
-  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); return row; });
+  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); if (m.mine) row.classList.add('sent'); return row; });
   $('chat').prepend(...rows);
   scrollChatToBottom();
 }
 function chatLine(name, text, mine = false) {
   const box = $('chat');
-  box.append(chatRow(name, text, mine));
+  const row = chatRow(name, text, mine);
+  box.append(row);
   if (box.childElementCount > CHAT_ROWS) box.firstElementChild.remove();
-  scrollChatToBottom();
+  if (mine || !readingBack) scrollChatToBottom();
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
   if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
+  return row;
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2140,6 +2155,8 @@ $('sayForm').addEventListener('submit', (e) => {
   }
   field.focus({ preventScroll: true });
  });
+// A tap on Send must not take the field's focus: the phone would fold its keyboard and open it again.
+$('sayForm').querySelector('[type=submit]').addEventListener('mousedown', (e) => e.preventDefault());
 $('meBtn').addEventListener('click', editProfile);
 
 // how to play: the rules as they are right now
@@ -3512,7 +3529,7 @@ function edgeArrow(key, pos3, label, onTap) {
   const text = el.querySelector('span');
   if (text.textContent !== label) { text.textContent = label; el.half = el.offsetWidth / 2; }
   const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left + el.half, room.right - el.half);
-  const py = THREE.MathUtils.clamp(picture.top + (1 - y) / 2 * picture.height, room.top, room.bottom);
+  const py = THREE.MathUtils.clamp((1 - y) / 2 * picture.height, room.top, room.bottom);
   el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
 }
@@ -4382,7 +4399,7 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math
 scene.add(marker);
 renderer.domElement.addEventListener('contextmenu', e => {
   if (!player) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - (e.clientY - picture.top) / picture.height * 2);
+  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / picture.height * 2);
   ray.setFromCamera(ndc, camera);
   if (!ray.intersectObject(player.obj, true).length) return;
   e.preventDefault();
@@ -4403,13 +4420,13 @@ addEventListener('pointerup', e => {
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = e.timeStamp - press.t < 1500;  // a still finger is a tap, even when the device is busy drawing
   press = null;
   if (moved <= 8 && (e.altKey || e.timeStamp - press0 > 650)) {   // hold (or Alt+click): look at whatever is there
-    ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(scene.children, true).filter(h => h.object.visible && h.object.type !== 'Sprite' && h.object !== marker);
     if (hits[0]) { startLookAt(hits[0].object, hits[0].point); return; }
   }
   if (moved > 8 || !quick) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects([...groundMeshes(), ...floors], false)[0];
   if (placing) { if (hit) movePlacement(hit.point.x, -hit.point.z); return; }
@@ -4467,6 +4484,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 // Second Life style: up/down walk forward and back, left/right turn, the camera stays behind you
 let keyDriving = 0;
+window.__screen = () => { const v = player.obj.position.clone().setY(player.obj.position.y + 1).project(camera); return (1 - v.y) / 2 * picture.height; };   // for the tests: how far down the page you stand
 window.__me = () => player && [+player.x.toFixed(1), +player.y.toFixed(1), +player.yaw.toFixed(2)];
 function keySteer(dt = 1 / 60) {
   if (!$('join').hidden || !keys.size || !player) return null;
@@ -4482,22 +4500,35 @@ function keySteer(dt = 1 / 60) {
   return [Math.sin(player.yaw) * f, -Math.cos(player.yaw) * f, true];
 }
 
-// The picture fills the window. While a phone keyboard is open (site/hud.js) it fills what the keyboard leaves free,
-// and looks a little lower so the chat (hidden: its height) does not cover your villager.
-function fitView(free = null) {
-  const top = free?.top ?? 0, height = Math.max(1, Math.round(free?.height ?? innerHeight)), hidden = Math.round(free?.hidden ?? 0);
-  if (picture.top === top && picture.width === innerWidth && picture.height === height && picture.hidden === hidden) return;
-  const sized = picture.width !== innerWidth || picture.height !== height;
-  Object.assign(picture, { top, width: innerWidth, height, hidden });
-  camera.aspect = innerWidth / height;
-  if (hidden) camera.setViewOffset(innerWidth, height, 0, hidden / 2, innerWidth, height); else camera.clearViewOffset();
-  camera.updateProjectionMatrix();
-  renderer.domElement.style.top = top + 'px';
-  if (!sized) return;
-  renderer.setSize(innerWidth, height);
+// The picture fills the window. While a phone keyboard is open it keeps its size (a new size would flash and make your
+// villager small) and slides up, so your villager stands in the part that is still free. hidden: how much of the picture's
+// height the keyboard and the chat take (site/hud.js).
+function fitView({ hidden = 0 } = {}) {
+  picture.hidden = hidden;
+  clearTimeout(fitView.later);
+  if (hidden && innerWidth === picture.width) return;
+  // The page is lower while a keyboard folds away (Chrome on iPhone): wait before making the picture smaller.
+  if (innerWidth === picture.width && innerHeight < picture.height) fitView.later = setTimeout(sizePicture, 600);
+  else sizePicture();
+}
+function sizePicture() {
+  if (picture.width === innerWidth && picture.height === innerHeight) return;
+  if (innerWidth === picture.width && innerHeight < picture.height && document.activeElement === $('sayIn') && matchMedia('(pointer:coarse)').matches) return;   // a keyboard is coming
+  Object.assign(picture, { width: innerWidth, height: innerHeight });
+  camera.aspect = innerWidth / innerHeight;
+  slideView(0);
+  renderer.setSize(innerWidth, innerHeight);
   WATER_LIFE.resize(renderer);
 }
-addEventListener('resize', () => { if (!document.body.classList.contains('typing')) fitView(); });
+const CALM = matchMedia('(prefers-reduced-motion:reduce)');
+function slideView(dt) {                     // you stand a little below the middle of the picture: a little more shows you above the chat
+  const to = picture.hidden && picture.hidden / 2 + picture.height * 0.035, was = picture.shift;
+  if (dt && was === to) return;
+  picture.shift = CALM.matches || Math.abs(to - was) < 0.5 ? to : was + (to - was) * (1 - Math.exp(-14 * dt));
+  if (picture.shift) camera.setViewOffset(picture.width, picture.height, 0, picture.shift, picture.width, picture.height); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { fitView({ hidden: picture.hidden }); });
 
 const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
@@ -4506,6 +4537,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   tick(dt);
   controls.update();
+  slideView(dt);
   renderer.render(scene, camera);
 });
 // fireflies and mist (site/air.js): they need to know where the trees and the water are

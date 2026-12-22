@@ -371,8 +371,17 @@ class OnlineWorld extends World {
   sendPos(p) {            // a few times a second while moving
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, robots: this.me.robots, ...p } });
   }
-  saveChat(text) { this.sb.rpc('save_chat', { p_id: this.id, p_secret: this.secret, p_text: text }).then(() => {}); }   // for the history
-  sendAct(act, extra = {}) { this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
+  // To friends at once, and into the history. True when it left this phone (status 0: no connection).
+  async sendChat(text) {
+    try {
+      const [sent, saved] = await Promise.all([
+        this.sendAct('say', { text }),
+        this.sb.rpc('save_chat', { p_id: this.id, p_secret: this.secret, p_text: text }),
+      ]);
+      return sent === 'ok' && saved.status !== 0;
+    } catch { return false; }
+  }
+  sendAct(act, extra = {}) { return this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
   savePos(x,y) {
     this.sb.rpc('save_position',{p_id:this.id,p_secret:this.secret,p_x:x,p_y:y}).then(()=>{});
     if(this.account && Date.now()>(this.nextSessionCheck||0)){
@@ -638,7 +647,7 @@ class OfflineWorld extends World {
   sendPos() {}
   retrack() {}
   sendAct() {}
-  saveChat() {}
+  async sendChat() { return true; }
   savePos(x, y) { if (this.me) { Object.assign(this.me, { x, y, seen: Date.now() }); this.setStamina(this.stamina); this.persist(); } }
   async rest(kind) {                 // the time you were away counts as rest, as in the database
     const now = Date.now(), away = (now - (this.me.seen ?? now)) / 1000;

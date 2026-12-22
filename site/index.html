@@ -96,6 +96,7 @@
 } }
 </script>
 <link rel="stylesheet" href="./hud.css">
+<link rel="stylesheet" href="./islanders.css">
 </head>
 <body>
 <div id="loading">Growing the island…</div>
@@ -118,23 +119,21 @@
   <p>Hut: 30 coins + 10 wood from the wood workshop. <span id="buildWhy"></span></p>
   <div class="row"><button id="turnBtn">Turn</button><button id="cancelBtn">Cancel</button><button id="placeBtn">Build here</button></div>
 </div>
-<div class="join" id="join" hidden>
+<dialog class="join" id="join" hidden aria-labelledby="joinTitle">
+  <section id="stage">
+    <canvas id="turntable" tabindex="0" aria-label="Rotate villager by dragging or using the left and right arrow keys"></canvas>
+    <div id="plaque" aria-live="polite"><b id="chosenName"></b><i id="chosenRole"></i></div>
+  </section>
   <form id="joinForm" novalidate>
-    <h1 id="joinTitle">Together</h1>
+    <header><h1 id="joinTitle">Who will you be?</h1><p>Pick a villager and make them yours.</p></header>
+    <div id="faces" role="group" aria-label="Villagers"></div>
+    <section><h2>Outfit color</h2><div id="dyes" role="group" aria-label="Outfit color"></div></section>
+    <label for="nameIn">Your island name<input id="nameIn" maxlength="24" autocomplete="nickname" placeholder="Enter your name" aria-describedby="nameErr"></label>
+    <div id="nameErr" role="alert"></div>
+    <div class="confirm"><button type="button" id="joinCancel" hidden>Cancel</button><button type="submit" id="joinGo">Join the island</button></div>
     <p id="joinNote"></p>
-    <label for="nameIn">Your name<input id="nameIn" maxlength="24" autocomplete="nickname" aria-describedby="nameErr"></label>
-    <div id="nameErr"></div>
-    <div><p style="font-weight:600;margin-bottom:6px">Your villager</p>
-      <div class="looks">
-        <button type="button" class="look" data-look="1" style="background:#d9a63a">Straw hat</button>
-        <button type="button" class="look" data-look="2" style="background:#8fae6a">Ginger</button>
-        <button type="button" class="look" data-look="3" style="background:#e0907a">Blue cap</button>
-        <button type="button" class="look" data-look="4" style="background:#8fa7c4">Hood</button>
-      </div></div>
-    <button class="go" type="submit" id="joinGo">Join the island</button>
-    <button class="ghost" type="button" id="joinCancel" hidden>Cancel</button>
   </form>
-</div>
+</dialog>
 <div class="sheet friends" id="friendSheet" hidden>
   <b style="font:600 15px system-ui, sans-serif">On the island</b>
   <ul id="friendList"></ul>

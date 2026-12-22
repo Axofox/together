@@ -1,3 +1,4 @@
+import {profileForm,villager} from './islanders.js';
 import {installHud,icon as hudIcon} from './hud.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
 // Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
@@ -1395,6 +1396,7 @@ class Walker {
   }
   swapModel(obj) {                 // a new villager look, same place, same tags
     const old = this.obj;
+    obj.visible = old.visible;
     for (const c of [...old.children]) if (c.isSprite || c === this.log) obj.add(c);
     scene.remove(old);
     this.obj = obj;
@@ -1828,61 +1830,22 @@ function refreshHud() {
 }
 
 // ask for a name the first time (remembered in this browser); tap your name to change it later
-function profileForm({ first, name = '', look = 1 }) {
-  return new Promise(res => {
-    const panel = $('join'), input = $('nameIn');
-    $('joinTitle').textContent = first ? 'Together' : 'Your villager';
-    $('joinGo').textContent = first ? 'Join the island' : 'Save';
-    $('joinCancel').hidden = first;
-    $('joinNote').textContent = !first ? 'Change your name or your villager. Friends see it right away.'
-      : WORLD.online ? 'Pick a name your friends will see. Your villager is kept in this browser.'
-      : 'Solo mode: this page can\'t reach the island server, so you play alone and your progress stays in this browser. On the live site, friends join you.';
-    input.value = name;
-    let pick = look;
-    const mark = (n) => { pick = n; panel.querySelectorAll('.look').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.look === n))); };
-    mark(look);
-    const looks = [...panel.querySelectorAll('.look')];
-    const onLook = (e) => mark(+e.currentTarget.dataset.look);
-    looks.forEach(b => b.addEventListener('click', onLook));
-    panel.hidden = false;
-    input.focus();
-    if (!first) input.select();             // typing replaces the old name
-    const close = (val) => {
-      panel.hidden = true;
-      looks.forEach(b => b.removeEventListener('click', onLook));
-      $('joinForm').removeEventListener('submit', go);
-      $('joinCancel').removeEventListener('click', cancel);
-      input.removeEventListener('input', clear);
-      res(val);
-    };
-    const go = (e) => {
-      e?.preventDefault();
-      const v = input.value.trim();
-      if (!v) { input.setAttribute('aria-invalid', 'true'); $('nameErr').textContent = 'Type a name first, so friends know who you are.'; return; }
-      close({ name: v.slice(0, 24), look: pick });
-    };
-    const cancel = () => close(null);
-    const clear = () => { input.removeAttribute('aria-invalid'); $('nameErr').textContent = ''; };
-    $('joinForm').addEventListener('submit', go);
-    $('joinCancel').addEventListener('click', cancel);
-    input.addEventListener('input', clear);
-  });
-}
 function askName() {
   const saved = WORLD.savedName();
-  let look = (() => { try { return +JSON.parse(localStorage.getItem('together.look')) || 1; } catch { return 1; } })();
+  const look = WORLD.savedLook();
   if (saved || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
-  return profileForm({ first: true, look });
+  return profileForm({ online:WORLD.online, first: true, look });
 }
 async function editProfile() {
   if (!player || !WORLD.me) return;
-  const v = await profileForm({ first: false, name: WORLD.me.name, look: WORLD.me.look });
+  keys.clear();
+  const v = await profileForm({ online:WORLD.online, first: false, name: WORLD.me.name, look: WORLD.me.look });
   if (!v) return;
   try {
     const oldLook = WORLD.me.look;
     await WORLD.rename(v.name, v.look);
     addTag(player, WORLD.me.name, true);
-    if (v.look !== oldLook) player.swapModel(await loadGLB(`./assets/characters/villager_${v.look}.json`));
+    if (v.look !== oldLook) player.swapModel(await villager(v.look));
     $('meName').textContent = WORLD.me.name;
     lastSent = '';
     toast(`You're ${WORLD.me.name} now.`);
@@ -1970,7 +1933,7 @@ function showHelp() {
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
-    'Tap your name at the top to change your name or villager.',
+    'Open the island menu, then Social and My profile to change your villager.',
     WORLD.online ? 'Everyone on this link shares the same island.' : 'Solo mode right now: on the live site, friends share the island with you.',
   ];
   const ul = $('rulesList');
@@ -2355,7 +2318,7 @@ const pendingPeers = new Map();
 async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
-  const request = loadGLB(`./assets/characters/villager_${Math.min(4, Math.max(1, p.look || 1))}.json`);
+  const request = villager(p.look);
   pendingPeers.set(p.id, request);
   let model;
   try { model = await request; }
@@ -2390,7 +2353,7 @@ function hookNetwork() {
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
     if (p.name && p.name !== w.name) addTag(w, p.name);
-    if (p.look && w.look && p.look !== w.look) { w.look = p.look; loadGLB(`./assets/characters/villager_${p.look}.json`).then(o => w.swapModel(o)); }
+    if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
   });
   WORLD.on('leave', (id) => {
@@ -3205,7 +3168,7 @@ async function spawnPeople() {
   const { name, look } = await askName();
   const me = await WORLD.join(name, look, sx, sy);
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
-  player = new Walker(await loadGLB(`./assets/characters/villager_${look}.json`), back ? me.x : sx, back ? me.y : sy, 3.4);
+  player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, 3.4);
   player.name = me.name;
   addTag(player, me.name, true);
   $('meName').textContent = me.name;
@@ -3484,6 +3447,7 @@ const typing = (e) => {                    // typing a name or a message: the ke
   return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 };
 addEventListener('keydown', e => {
+  if (!$('join').hidden) return;
   if (typing(e)) {
     if (e.target === $('sayIn') && e.key === 'Escape' && !e.isComposing) e.target.blur();
     return;
@@ -3502,7 +3466,7 @@ addEventListener('keyup', e => keys.delete(e.code));
 let keyDriving = 0;
 window.__me = () => player && [+player.x.toFixed(1), +player.y.toFixed(1), +player.yaw.toFixed(2)];
 function keySteer(dt = 1 / 60) {
-  if (!keys.size || !player) return null;
+  if (!$('join').hidden || !keys.size || !player) return null;
   const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 0.6 : 0);
   const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   if (!f && !r) return null;

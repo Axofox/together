@@ -11,7 +11,16 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261218135503_remove_building.sql` | `remove_building`: remove your own hut, 15 coins back |
 | `20261221140000_studio_developers.sql` | Island Studio sign-in: who may open the Studio (was made by hand, now recorded) |
 | `20261221141000_island_edits.sql` | Studio edits in the database: `draft` (saved as you work), `live` (after Publish, everyone reads it), `publish_island` |
+| `20261222003844_island_accounts.sql` | Optional registered players, password hashes, session rotation and 128 appearances |
 | `20261222010000_homes_five_levels.sql` | Homes with five levels: `level` on buildings, one home per player, `home_costs`, `upgrade_home`, half the coins back. Tested on a local Postgres. **Not on the live database yet: apply it when the pull request is merged** |
+
+## Island accounts
+
+Registered island names are case-insensitive. Guest names are unreserved. A player can register an existing guest on the same browser to preserve online inventory and ownership. Solo saves stay on their original device. Accounts are separate from Studio developer access.
+
+The picker sends credentials only to the island_account RPC. Passwords are never stored in the browser by the game. The tab keeps a random token in session storage. Login and logout rotate the credential used by the game RPCs. Signing in on another device ends the previous session. Five wrong attempts pause login for a minute. There is no email or password recovery.
+
+Run tests/accounts.sql in an isolated migrated database as anon to check registration, session rotation, inventory, outfits and throttling. The test rolls back.
 
 ## Changing the database
 1. Write the change as a new file `migrations/<yyyymmddhhmmss>_<name>.sql`.

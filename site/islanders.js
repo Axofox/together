@@ -1,0 +1,271 @@
+import * as T from 'three';
+const titles=['tinkerer','fisher','courier','forager','aviator','blacksmith','gardener','sailor','lantern keeper','chimney sweep','alchemist','musician','tailor','carpenter','baker','clockmaker'];
+const colors=['Teal','Coral','Honey','Leaf','Blue','Plum','Rose'];
+const dyes=['148681','ed6244','ffae1a','7e992c','547ac0','844475','df596a'];
+// IDs 1–16 preserve each artist palette. Subsequent rows are player dyes.
+const indexOfLook=n=>Number.isInteger(n)&&n>=1&&n<=128?n-1:0;
+const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.72});
+const fabrics=new Map();
+const wornMaterials=new Map();
+let trail;
+function weathered(base){
+  if(!trail)return base;
+  if(!wornMaterials.has(base)){
+    const m=base.clone();
+    m.map=trail;
+    // Blender's non-color map packs thread height, dry earth, and road dust.
+    // Negative wear marks non-cloth triangles sharing the same draw call.
+    m.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute float panelWear; varying float vWear;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWear=panelWear;');
+      shader.fragmentShader='varying float vWear;\n'+shader.fragmentShader
+        .replace('#include <map_fragment>', '')
+        .replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec3 fabric=texture2D(map,vMapUv).rgb;
+          if(vWear>=0.0){
+            diffuseColor.rgb*=0.82+0.36*fabric.r;
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.046,.017),fabric.g*vWear*.31);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.356,.161),fabric.b*vWear*.15);
+          }
+        `);
+    };
+    wornMaterials.set(base,m);
+  }
+  return wornMaterials.get(base);
+}
+let assets;
+function load(){
+  return assets??=fetch('./islanders.json').then(r=>{
+    if(!r.ok)throw Error('Villagers unavailable');
+    return Promise.all([r.json(),new T.TextureLoader().loadAsync('./trail-linen.png').catch(()=>null)]).then(([models,texture])=>{
+      trail=texture;
+      return models;
+    });
+  }).catch(e=>{assets=null;throw e});
+}
+function geometry(model){
+  const palette=model.palette.map(c=>c==='cloth'?null:new T.Color('#'+c));
+  const parts=[];
+  for(const [name,[pivot,verts,faces,ao]] of Object.entries(model.parts)){
+    const pos=[],rgb=[],fixed=[],cloth=[],uv=[];
+    const panels=model.textiles?.[name], wear=[];
+    let cursor=0;
+    for(let i=0;i<faces.length;i+=4){
+      const color=palette[faces[i+3]];
+      const textile=panels?.[cursor]===i/4;
+      if(textile)cursor++;
+      for(let j=0;j<3;j++){
+        const k=3*faces[i+j];
+        (color?fixed:cloth).push(pos.length/3);
+        pos.push(verts[k]/10000,verts[k+1]/10000,verts[k+2]/10000);
+        if(panels){
+          if(textile){
+            uv.push(panels[cursor++]/4096,panels[cursor++]/4096);
+            wear.push(panels[cursor++]/255);
+          }else{
+            uv.push(0,0);
+            wear.push(-1);
+          }
+        }
+        const light=(ao?.[k/3]??255)/255;
+        if(color)rgb.push(color.r*light,color.g*light,color.b*light);else rgb.push(light,light,light);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    if(panels){
+      geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      geo.setAttribute('panelWear',new T.Float32BufferAttribute(wear,1));
+    }
+    geo.setIndex(fixed.concat(cloth));
+    if(fixed.length)geo.addGroup(0,fixed.length,0);
+    if(cloth.length)geo.addGroup(fixed.length,cloth.length,1);
+    geo.computeVertexNormals();
+    parts.push({name,geo,pivot});
+  }
+  return parts;
+}
+function make(model,tint,preview=false){
+  const group=new T.Group();
+  const color=dyes[tint-1]||model.base;
+  if(!fabrics.has(color))fabrics.set(color,new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84}));
+  model.meshes??=geometry(model);
+  for(const {name,geo,pivot} of model.meshes){
+    if(name==='prop'&&!preview)continue;
+    const materials=[material,fabrics.get(color)];
+    const mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
+    mesh.name=name;mesh.position.fromArray(pivot).multiplyScalar(.0001);
+    mesh.castShadow=mesh.receiveShadow=true;
+    group.add(mesh);
+  }
+  return group;
+}
+export async function villager(look){
+  const id=indexOfLook(look);
+  return make((await load())[id%16],Math.floor(id/16));
+}
+export async function galleryModels(){
+  return (await load()).map(model=>{
+    const actor=make(model,0,true);
+    actor.name=model.name;
+    actor.userData.restYaw=model.angle;
+    return actor;
+  });
+}
+const $=id=>document.getElementById(id);
+function preview(signal){
+  const canvas=$('turntable').cloneNode(false);
+  $('turntable').replaceWith(canvas);
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,30);
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+  camera.position.set(0,1.42,6);camera.lookAt(0,.86,0);
+  scene.add(new T.HemisphereLight(0xfff5e8,0xffd6c6,1.61));
+  const sun=new T.DirectionalLight(0xffedd5,2.1),rim=new T.DirectionalLight(0xffd686,3.2);
+  sun.castShadow=true;
+  Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});
+  sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.007;
+  sun.shadow.mapSize.set(1024,1024);
+  sun.position.set(4,6,4);rim.position.set(-4,3,-4);scene.add(sun,rim);
+  const resize=new ResizeObserver(()=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+    const aspect=w/h,half=Math.max(1.09,.79/aspect);
+    Object.assign(camera,{left:-aspect*half,right:aspect*half,top:half,bottom:-half});
+    camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+  });
+  resize.observe(canvas);
+  let actor,angle=.47,drag=null,start=0,frame;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  canvas.addEventListener('pointerdown',e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId)},{signal});
+  canvas.addEventListener('pointermove',e=>{if(drag!==null){angle+=(e.clientX-drag)*.014;drag=e.clientX}},{signal});
+  canvas.addEventListener('lostpointercapture',()=>drag=null,{signal});
+  canvas.addEventListener('keydown',e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){angle+=e.key==='ArrowRight'?.35:-.35;e.preventDefault()}},{signal});
+  function render(now){
+    if(actor){
+      const t=reduced.matches?0:(now-start)/1000;
+      const bob=.012*Math.sin(3*t);
+      actor.rotation.y=angle+(drag===null?.07*Math.sin(t*1.6):0);
+      for(const m of actor.children)if(!m.name.startsWith('leg'))m.position.y=m.userData.rest+bob;
+      const head=actor.getObjectByName('head');
+      head.rotation.z=.047*Math.sin(t*2.35);
+      head.rotation.y=.105*Math.sin(t*1.9);
+      const hand=actor.getObjectByName(['Pip','Nell'].includes(actor.name)?'arm_L':'arm_R');
+      const wave=(t+6)%8;
+      const lift=actor.name!=='Rio' && wave<1.8?Math.sin(Math.PI*wave/1.8)**2:0;
+      hand.rotation.z=(hand.name==='arm_L'?1:-1)*lift*(2.3+.24*Math.sin(15*t));
+      hand.rotation.x=-lift*.5;
+      renderer.render(scene,camera);
+    }
+    frame=requestAnimationFrame(render);
+  }
+  frame=requestAnimationFrame(render);
+  signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);resize.disconnect();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss()});
+  return (model,tint)=>{
+    if(actor)scene.remove(actor);
+    if(actor?.name!==model.name){start=performance.now();angle=model.angle}
+    actor=make(model,tint,true);actor.name=model.name;
+    for(const m of actor.children)m.userData.rest=m.position.y;
+    scene.add(actor);
+  };
+}
+export async function profileForm({first,name='',look=1,online,account=false,authenticate,notice}){
+  const models=await load();
+  const dialog=$('join'),input=$('nameIn'),form=$('joinForm');
+  const controller=new AbortController(),signal=controller.signal;
+  const id=indexOfLook(look);
+  let who=id%16,tint=Math.floor(id/16);
+  const password=$('islandPassword'), modes=$('accountModes'), submit=$('joinGo');
+  let mode='guest',busy=false;
+  modes.hidden=!online||account;
+  $('logOut').hidden=!account;
+  input.readOnly=account;
+  input.value=name;
+  $('joinGo').textContent=first?'Join the island':'Save changes';
+  $('joinCancel').hidden=first;
+  $('joinNote').textContent=online?'You can change your look anytime.':'Solo mode · Changes stay on this device.';
+  const draw=preview(signal);
+  function paint(){
+    const m=models[who];
+    $('chosenName').textContent=m.name;
+    $('chosenRole').textContent='The '+titles[who];
+    $('originalDye').style.backgroundColor='#'+m.base;
+    for(const [parent,key] of [['faces',who],['dyes',tint]]){
+      Array.from($(parent).children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===key)));
+    }
+    draw(m,tint);
+  }
+  function button(label,fn){
+    const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);
+    b.addEventListener('click',fn,{signal});return b;
+  }
+  $('faces').replaceChildren(...models.map((m,i)=>{
+    const b=button(m.name+', the '+titles[i],()=>{who=i;paint()});
+    const portrait=document.createElement('span');
+    portrait.style.transform='translate('+(-13.1-24.65*(i%4))+'%,'+(-7.3-24.85*Math.floor(i/4))+'%)';
+    b.append(portrait);return b;
+  }));
+  $('dyes').replaceChildren(...['Original',...colors].map((c,i)=>{
+    const b=button(c,()=>{tint=i;paint()});
+    if(i)b.style.backgroundColor='#'+dyes[i-1];else b.id='originalDye';
+    return b;
+  }));
+  dialog.hidden=false;dialog.showModal();form.scrollTop=0;paint();
+  $('faces').children[who].focus({preventScroll:true});
+  return new Promise(resolve=>{
+    function clear(){input.removeAttribute('aria-invalid');$('nameErr').textContent=''}
+    function finish(v){if(busy)return;password.value='';controller.abort();dialog.close();dialog.hidden=true;clear();resolve(v)}
+    const guestLabel=submit.textContent,guestNote=$('joinNote').textContent;
+    let guestName=name;
+    function select(next){
+      if(busy)return;
+      if(mode==='guest')guestName=input.value;
+      mode=next;
+      const login=mode==='login',create=mode==='create';
+      form.dataset.mode=mode;
+      input.value=login?'':guestName;
+      input.autocomplete=mode==='guest'?'nickname':'username';
+      password.value='';
+      password.autocomplete=create?'new-password':'current-password';
+      $('passwordRow').hidden=mode==='guest';
+      password.disabled=mode==='guest';
+      for(const b of modes.children)b.setAttribute('aria-current',String(b.dataset.mode===mode));
+      $('joinTitle').textContent=login?'Welcome back':create?'Save your villager':account?'Your villager':'Who will you be?';
+      form.querySelector('header p').textContent=login?'Bring back your character, outfit and progress.':create?'Keep this character and your progress on any device.':account?'Your outfit saves to your account.':'Pick a villager and make them yours.';
+      submit.textContent=login?'Log in':create?'Create account':guestLabel;
+      $('joinNote').textContent=login?'Logging in ends your previous session.':create?'Choose a password you only use here. There is no password reset.':account?'Signed in as '+name:guestNote;
+      clear();
+    }
+    select(notice?'login':'guest');
+    if(notice)$('nameErr').textContent=notice;
+    for(const b of modes.children)b.addEventListener('click',()=>{select(b.dataset.mode);if(mode==='login')input.focus()},{signal});
+    async function run(action){
+      if(busy)return;
+      busy=true;form.setAttribute('aria-busy','true');
+      const controls=Array.from(form.elements).filter(el=>!el.disabled);
+      const details={name:input.value.trim(),password:password.value,look:who+1+16*tint};
+      controls.forEach(el=>el.disabled=true);
+      try{
+        const result=await authenticate(action,details);
+        if(result){busy=false;finish(result)}
+      }catch(error){$('nameErr').textContent=error.message}
+      finally{busy=false;form.removeAttribute('aria-busy');controls.forEach(el=>el.disabled=false)}
+    }
+    $('logOut').addEventListener('click',()=>run('logout'),{signal});
+    password.addEventListener('input',clear,{signal});
+    input.addEventListener('input',clear,{signal});
+    dialog.addEventListener('cancel',e=>{e.preventDefault();if(!first)finish(null)},{signal});
+    $('joinCancel').addEventListener('click',()=>finish(null),{signal});
+    form.addEventListener('submit',e=>{
+      e.preventDefault();
+      if(!input.value.trim()){input.setAttribute('aria-invalid','true');$('nameErr').textContent='Enter a name your friends will see.';input.focus();return}
+      if(mode!=='guest'){
+        if(!password.value){$('nameErr').textContent='Enter a password.';password.focus();return}
+        return run(mode);
+      }
+      finish({name:input.value.trim().slice(0,24),look:who+1+16*tint});
+    },{signal});
+  });
+}

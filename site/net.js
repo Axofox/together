@@ -70,11 +70,65 @@ class OnlineWorld extends Emitter {
     this.peers = new Map();
   }
   savedName() { return store.get('name'); }
+  savedLook() { return store.get('look',1); }
+  async accountRequest(action,{name=null,password=null,look=null,x=0,y=0}={},session=this) {
+    const {data,error}=await this.sb.rpc('island_account',{
+      p_action:action,p_name:name,p_password:password,p_look:look,p_x:x,p_y:y,
+      p_id:session.id,p_secret:session.secret
+    });
+    if(error)throw new Error(error.code==='PGRST202'?'Accounts are not available yet. You can play as a guest.':'Could not reach island accounts. Try again.');
+    const messages={
+      taken:'That island name is taken. Choose another or log in.',
+      credentials:'Check your island name and password.',
+      wait:'Too many attempts. Try again in a minute.',
+      expired:'This session has ended. Log in again.',
+      invalid:'Enter an island name and password.'
+    };
+    if(data.error)throw Object.assign(new Error(messages[data.error]||'Please try again.'),{code:data.error});
+    return data;
+  }
+  async resumeAccount() {
+    let saved;
+    try{saved=JSON.parse(sessionStorage.getItem('together.account'))}catch{}
+    if(!saved)return null;
+    try{
+      const data=await this.accountRequest('resume',{},saved);
+      this.account=true;this.id=data.id;this.secret=saved.secret;
+      return data;
+    }catch(error){
+      if(error.code==='expired')sessionStorage.removeItem('together.account');
+      return {error:error.message};
+    }
+  }
+  async authenticate(action,details) {
+    if(action==='logout'){
+      await this.accountRequest('logout');
+      sessionStorage.removeItem('together.account');
+      location.reload();
+      return;
+    }
+    try{sessionStorage.setItem('together.probe','1');sessionStorage.removeItem('together.probe')}
+    catch{throw new Error('Enable browser storage to log in.')}
+    const data=await this.accountRequest(action,details);
+    sessionStorage.setItem('together.account',JSON.stringify({id:data.id,secret:data.token}));
+    // A converted guest can no longer be joined with its old local secret.
+    if(action==='create'){
+      for(const field of ['id','secret','look','name'])store.set(field,field==='look'?1:null);
+    }
+    if(this.me){
+      // Reconnect with the new presence key instead of mutating the old channel.
+      location.reload();
+      return;
+    }
+    this.account=true;this.id=data.id;this.secret=data.token;
+    return {name:data.name,look:data.look};
+  }
   async join(name, look, x, y) {
-    store.set('name', name); store.set('look', look);
-    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: x, p_y: y });
+    if(!this.account){store.set('name', name); store.set('look', look);}
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: x, p_y: y });
     if (error) throw new Error(error.message);
-    this.me = data[0];
+    // Guests remain compatible with pre-account databases.
+    this.me = { ...data[0], look };
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
@@ -114,10 +168,10 @@ class OnlineWorld extends Emitter {
     return this.me;
   }
   async rename(name, look) {        // change your name or villager; friends see it right away
-    store.set('name', name); store.set('look', look);
-    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: this.me.x, p_y: this.me.y });
+    if(!this.account){store.set('name', name); store.set('look', look);}
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: this.me.x, p_y: this.me.y });
     if (error) throw new Error(error.message);
-    Object.assign(this.me, { name: data[0].name, look: data[0].look });
+    Object.assign(this.me, { name: data[0].name, look });
     await this.channel?.track({ name: this.me.name, look: this.me.look, x: this.me.x, y: this.me.y });
     return this.me;
   }
@@ -126,7 +180,15 @@ class OnlineWorld extends Emitter {
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, ...p } });
   }
   sendAct(act, extra = {}) { this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
-  savePos(x, y) { this.sb.rpc('save_position', { p_id: this.id, p_secret: this.secret, p_x: x, p_y: y }).then(() => {}); }
+  savePos(x,y) {
+    this.sb.rpc('save_position',{p_id:this.id,p_secret:this.secret,p_x:x,p_y:y}).then(()=>{});
+    if(this.account && Date.now()>(this.nextSessionCheck||0)){
+      this.nextSessionCheck=Date.now()+30000;
+      this.accountRequest('resume').catch(error=>{
+        if(error.code==='expired')location.reload();
+      });
+    }
+  }
   async chop(tree) {
     const { data, error } = await this.sb.rpc('chop_tree', { p_id: this.id, p_secret: this.secret, p_tree: tree });
     if (!error && data) { this.me.carrying = 'wood'; this.cut.set(tree, Date.now()); }
@@ -186,6 +248,7 @@ class OfflineWorld extends Emitter {
     this.peers = new Map();
   }
   savedName() { return store.get('name'); }
+  savedLook() { return store.get('look',1); }
   persist() {
     store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, me: this.me });
   }

@@ -289,6 +289,20 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   expect(errors).toEqual([]);
 });
 
+test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('FISHHUT '.length));
+  expect(r.solid, 'fish, ropes and lake block').toEqual({ fish: true, rope: true, beside: true, lake: true });
+  expect(r.free, 'bridge, deck and both spots are for walking').toEqual({ bridge: true, deck: true, left: true, right: true });
+  expect(r.first, 'ten seconds, one fish').toEqual({ spot: 0, seconds: 10, caught: 1 });
+  expect(r.walked.wet, 'nobody wades').toBe(0);
+  expect(r.walked.low, 'feet on the planks, above the water').toBeGreaterThan(1);
+  expect(r.friend, 'a friend takes one rod, you get the other spot').toEqual({ rodTaken: true, other: 1, over: true });
+  expect(r.second).toEqual({ spot: 1, seconds: 10, caught: 1 });
+  expect(r, 'walking off ends it, the fish are in the bag').toMatchObject({ left: true, bag: 2, place: true });
+  expect(errors).toEqual([]);
+});
+
 test('trees: every kind is drawn, chopping leaves a stump, the tree grows back', async ({ page }) => {
   const { text, errors } = await openGame(page, 'oak', 'OAK');
   const o = JSON.parse(text.slice('OAK '.length));

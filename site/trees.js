@@ -14,6 +14,11 @@ const SPECIES = {
 };
 SPECIES.oak2 = SPECIES.oak;
 SPECIES.giant = { ...SPECIES.oak, own: 'giant', bend: [6, 20] };     // the lantern tree (site/lanterntree.js): only its high crown moves
+// wild bushes (BUSHES in site/main.js): the leaves of the trees, smaller, and they give way from low down
+const BUSH = { set: 'bush', wood: [1.40, 1.25, 1.05], moss: 0.5, bend: [0.25, 3.2] };
+SPECIES.bush1 = { ...SPECIES.birch, ...BUSH, bark: 'bark', deep: [0.72, 0.98, 0.72], sunny: [1.12, 1.16, 0.70] };
+SPECIES.bush2 = { ...SPECIES.apple, ...BUSH };
+SPECIES.bush3 = { ...SPECIES.oak, ...BUSH, wood: [1.40, 1.25, 1.05] };
 // the kinds of the island and of the Studio: which model draws them, and how big
 const KINDS = {
   oak_A: ['oak', 0.86], oak_B: ['oak2', 0.95], oak_C: ['oak', 0.80], oak_D: ['oak2', 1.06],
@@ -99,8 +104,9 @@ export async function loadTrees({ loader, renderer, prepare }) {
   await Promise.all(Object.entries(SPECIES).map(async ([name, look]) => {
     const [[map, normalMap, roughnessMap], leafMap, model] = await Promise.all([
       barkMaps(look.bark), shared('leaf ' + look.leaves, () => tex(`trees/leaves_${look.leaves}.webp`, true)), loader.loadAsync(`${DIR}trees/${name}.glb`)]);
-    const bark = shared('bark of ' + (look.own ?? look.leaves), () => barkMaterial(look, { map, normalMap, roughnessMap }, prepare));
-    const leaf = shared('leaf of ' + (look.own ?? look.leaves), () => leafMaterial(look, leafMap, prepare));
+    const clear = look.set ? () => {} : prepare;             // a bush is too low to hide anyone: it never fades
+    const bark = shared('bark of ' + (look.own ?? (look.set ?? '') + look.leaves), () => barkMaterial(look, { map, normalMap, roughnessMap }, clear));
+    const leaf = shared('leaf of ' + (look.own ?? (look.set ?? '') + look.leaves), () => leafMaterial(look, leafMap, clear));
     const part = (n) => model.scene.getObjectByName(`${name}_${n}`)?.geometry;
     trees[name] = {
       geometry: join(part('bark'), part('leaf'), look.own), materials: [bark, leaf], sheds: name !== 'pine', foot: look.leaves === 'oak' ? 1.0 : 0.6,
@@ -115,7 +121,7 @@ function barkMaterial(look, maps, prepare) {
   const m = new THREE.MeshStandardMaterial({ name: 'bark', ...maps, vertexColors: true, roughness: 1, metalness: 0 });
   m.normalScale.set(1.2, -1.2);
   prepare(m);
-  hook(m, 'tree-bark', (sh) => {
+  hook(m, m.customProgramCacheKey() + '-tree-bark', (sh) => {
     NUMBERS(sh); moving(sh, false, look.bend);
     Object.assign(sh.uniforms, { uWood: vec(look.wood), uMoss: { value: look.moss } });
     sh.fragmentShader = sh.fragmentShader
@@ -130,7 +136,7 @@ function barkMaterial(look, maps, prepare) {
 function leafMaterial(look, map, prepare) {
   const m = new THREE.MeshStandardMaterial({ name: 'leaf', map, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   prepare(m);
-  hook(m, 'tree-leaf', (sh) => {
+  hook(m, m.customProgramCacheKey() + '-tree-leaf', (sh) => {
     NUMBERS(sh); moving(sh, true, look.bend);
     Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
     sh.fragmentShader = sh.fragmentShader

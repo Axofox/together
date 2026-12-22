@@ -227,6 +227,9 @@ test('paths: the paved landing leads to every counter', async ({ page }) => {
   expect(s.studio, 'a path tile placed in the Studio is walkable too').toBeCloseTo(0.065, 2);
   expect(s.home, 'no home on the paths').toBe('Keep the paths free');
   expect(s.street, 'street lights stand beside the paths, pigeons flutter off and land on the stones again').toMatchObject({ pigeons: 6, scared: 1, up: true, landed: true, lights: 9, inTheWay: 0 });
+  expect(s.street.bushes.count, 'wild bushes around it').toBeGreaterThan(15);
+  expect(s.street.bushes.onStone, 'none on the paths').toBe(0);
+  expect(s.street.bushes.tallest, 'lower than a villager').toBeLessThan(1.35);
   expect(s.street.grass, 'grass along the border').toBeGreaterThan(80);
   expect(s.onPaths, 'the old bench on the square is gone').toBe(0);
   expect(errors).toEqual([]);

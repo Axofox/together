@@ -990,6 +990,8 @@ const LANDING = {
   // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
   lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
     ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
+  // wild bushes in loose groups: metres from the middle of the square, how many
+  bushes: [[-8.2, 5.6, 4], [3.4, 8.2, 3], [-7.6, -5.4, 3], [9.4, -5.0, 4], [4.2, -20.4, 3], [-4.6, -19.2, 2], [12.6, 5.2, 3], [21.6, 4.4, 2], [25.4, -3.6, 3], [-17.8, 5.2, 2]],
   cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
 };
 for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
@@ -1770,6 +1772,36 @@ async function buildLanding() {
   }));
   return paving;
 }
+// Nothing in a row and nothing clipped: every group is a handful of different sizes. The same for every player. You walk around them.
+const bushes = [];
+function buildBushes() {
+  if (!NEW) return;
+  let s = 90210;
+  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, all = [], tufts = [];
+  for (const [gx, gy, n] of LANDING.bushes) {
+    const turn = rand() * 6.283, first = Math.floor(rand() * 3);
+    for (let k = 0; k < n; k++) {                         // the first one big in the middle, the others smaller around it, close or a step away
+      const a = turn + k * 2.0 + rand() * 0.8, r = k ? 1.1 + rand() * 1.4 : 0, size = k ? 0.62 + rand() * 0.30 : 0.90 + rand() * 0.10;
+      all.push({ x: CAMP.x + gx + Math.cos(a) * r, y: CAMP.y + gy + Math.sin(a) * r, size, kind: 1 + (first + k) % 3, rot: rand() * 6.283, tone: rand() });
+    }
+  }
+  const plots = [...homes.values(), ...gardens.values()].map(h => h.st);
+  const stands = all.filter(b => PAVED.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.3 + 0.95 * b.size) && SHOPS.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 0.5)
+    && plots.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 1) && !blocked(b.x, b.y, groundAt(b.x, b.y)));
+  for (const kind of [1, 2, 3]) {
+    const T = NEW['bush' + kind], items = stands.filter(b => b.kind === kind);
+    if (!items.length) continue;
+    const mesh = instance(T.geometry, items, b => ({ x: b.x, y: b.y, scale: [b.size, b.size, b.size], rotY: b.rot, foot: 0.25, shade: [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone] }), T.materials);
+    mesh.name = 'bushes'; bushes.push(mesh);
+  }
+  stands.forEach((b, i) => {
+    b.tag = 'tree:bush' + i;                              // like a tree: a home may be built here, the bush makes room
+    addObstacle(b.x, b.y, 0.6 * b.size, b.tag);
+    for (let k = 0; k < 4; k++) { const a = rand() * 6.283, r = b.size * (0.9 + rand() * 0.5); tufts.push({ kind: 'grass', i: k % 3, x: b.x + Math.cos(a) * r, y: b.y + Math.sin(a) * r, sc: 0.7 + rand() * 0.5, rot: a }); }
+  });
+  clearFlowers((x, y) => stands.some(b => Math.hypot(b.x - x, b.y - y) < 0.9 * b.size));
+  if (FLOWERS) { const grass = FLOWERS.add(tufts); scene.add(grass); flowerMeshes.push(grass); instanced.push(grass); settle(grass); }
+}
 let pigeons = null;                       // they need the finished landing: they never land where something stands
 async function buildPigeons() {
   const flat = (x, y) => { const h = groundAt(x, y) - terrainGroundAt(x, y); return h > 0.03 && h < 0.1; };
@@ -1936,6 +1968,7 @@ async function buildCamp() {
       console.error('Fishing hut could not load', error);
       toast('Fishing hut unavailable. Reload to try again.');
     })]);
+    buildBushes();
     return;
   }
   const [tSite, hSite] = SITES;
@@ -2271,7 +2304,8 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
       removeObstacles(o => o[3] === 'tree:' + id);
     }
   }
-  treeMeshes.forEach(m => settle(m));
+  for (const m of bushes) for (const sl of m.userData.slots) if (outside(...islandToSite(st, sl.x, sl.y), st.fp) < st.margin + 1) { sl.hidden = true; removeObstacles(o => o[3] === sl.item.tag); }
+  treeMeshes.concat(bushes).forEach(m => settle(m));
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
@@ -4824,8 +4858,10 @@ async function pathsTest() {
   const scared = bird.flights - before, up = !!bird.fly;
   Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, yS: null }); player.place();
   await run(12);
+  const tall = (sl) => { const g = bushes.find(m => m.userData.slots.includes(sl)).geometry; g.computeBoundingBox(); return +(g.boundingBox.max.y * sl.scale[1]).toFixed(2); };
   const street = { pigeons: pigeons.birds.length, scared, up, landed: pigeons.birds.every(b => !b.fly && high(b.x, b.y) > 0.03 && high(b.x, b.y) < 0.1),
     lights: streetLights.filter(m => m.name === 'landing light').length, inTheWay: streetLights.filter(m => m.name === 'landing light' && high(m.position.x, -m.position.z) > 0).length,
+    bushes: bushes.flatMap(m => m.userData.slots).map(sl => [sl, tall(sl)]).reduce((o, [sl, top]) => ({ count: o.count + 1, tallest: Math.max(o.tallest, top), onStone: o.onStone + (high(sl.x, sl.y) > 0 ? 1 : 0) }), { count: 0, tallest: 0, onStone: 0 }),
     grass: flowerMeshes[1]?.userData.slots.filter(sl => !sl.hidden).length };
   const own = LIVE?.objects.find(o => PAVING[o.type]);
   console.log('PATHS ' + JSON.stringify({ shops: log, street, floor: +high(CAMP.x, CAMP.y).toFixed(3), kerb: +high(CAMP.x + 2.6, CAMP.y + 4.35).toFixed(3), beside: +high(CAMP.x + 2.6, CAMP.y + 5).toFixed(3),

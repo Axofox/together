@@ -9,18 +9,16 @@ Tina's ideas, not started and not decided. When one is picked, it moves to `road
 
 ## Scarce trees, jobs and relying on each other (Tina, 2026-12-22)
 
-Not in the game yet. The boxes are Tina's ideas, Decided is what Tina has chosen, the lines marked Proposal are Claude's numbers to confirm or change.
+Only the planting is in the game. The boxes are Tina's ideas, Decided is what Tina has chosen, the lines marked Proposal are Claude's numbers to confirm or change.
 
 ### Trees run out
-- [ ] Players cut the trees down. Once only 10 are left, the greenhouse sells tree seeds and players plant new ones
+- [x] Players cut the trees down. Once only 10 are left, the greenhouse sells tree seeds and players plant new ones (in the game, numbers in `rules.md`)
 - [ ] The number of trees fits the number of players, so everyone runs out of wood at about the same level and has to plant to get further
   - Decided (Tina, 2026-12-22): a cut tree no longer grows back by itself, only its stump stays. Players buy seeds and plant to get wood again. This replaces today's regrowth
   - Decided (Tina, 2026-12-22): the last 10 trees are protected, nobody can cut them. The island never looks empty
   - Proposal: 50 trees for each player plus the 10 protected ones. The island has 210 today, so it fits exactly 4 players. Everyone then gets to a level 2 home and Pip, and runs out on the way to level 3
   - Proposal: with more than 4 players, new trees come in with each newcomer (a patch of 50 saplings). 10 players would need 510 trees, and it has to be tested first if phones can draw that many
-  - Proposal: seeds cost 1 coin (pine, apple), 2 (birch) and 3 (oak). A tree is grown after one island day (48 minutes), an oak after two. A friend who waters it halves the time
-  - Proposal: everyone gets 3 free pine seeds a day once the wood has run out, so a newcomer without coins is never stuck
-  - Proposal: for one island day only the person who planted a grown tree can cut it, after that everyone can
+  - Decided (Tina, 2026-12-22): a planted tree grows for 50 seconds, slowly and visibly, before it can be cut
 
 | Players | Trees each today (200 to cut) | Where they run out | Trees needed for 50 each |
 |---|---|---|---|
@@ -81,7 +79,7 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 - [ ] Marketplace: order from friends, buy goods for farms and houses, and clothing to change your look
 
 ## Nature
-- [ ] If trees get scarce, seeds appear around the island; pick them up and plant trees to bring nature back
+- [x] If trees get scarce, plant trees to bring nature back (seeds come from the greenhouse)
 - [ ] Weather: rain, snow, wind
 - [ ] Seasons, and with each change of season a giant passes by: so big you only see its legs, the rest hidden in the clouds. Each step shakes the ground (camera shake, rumble), and it walks off into the sea
   - A distant rumble a few seconds before it appears, so people look up

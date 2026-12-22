@@ -35,10 +35,28 @@ You carry one log at a time. Deliver it to the wood workshop: coins for you, 1 v
 | Oak | 8 | an axe |
 
 - **Decided (Tina, 2026-12-22):** the prices above, and that an oak needs an axe.
-- **Decided (Tina, 2026-12-22):** a stump grows back after 20 minutes divided by the number of players on the island, at least 2 minutes. Friends don't cost each other income. The time is fixed at the moment the tree is cut.
+- **Decided (Tina, 2026-12-22):** a cut tree stays a stump. It doesn't grow back by itself, somebody has to plant there.
+- **Decided (Tina, 2026-12-22):** everyone sees how many trees are left (the tree in the pill at the top). The database counts, so the number is the same for all.
+- **Decided (Tina, 2026-12-22):** the last 10 trees are protected. The first time it gets that far, the greenhouse starts to sell tree seeds, and keeps selling them.
 - **Decided (Tina, 2026-12-22):** with a log in your hands you can't teleport.
 - The giant lantern tree can't be chopped.
 - Trees never block building: they are cleared from the plot.
+
+### Planting
+
+Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the kind, whatever stood there before.
+
+| Seed | Coins | The log pays |
+|---|---|---|
+| Pine | 1 | 5 |
+| Apple | 1 | 5 |
+| Birch | 2 | 6 |
+| Oak | 3 | 8 |
+
+- **Decided (Tina, 2026-12-22):** the tree grows slowly before your eyes, 50 seconds from seed to tree. Before that it can't be cut.
+- **Proposal:** the seed prices. Planting only works where a stump is, so the island never gets more trees than Tina put there.
+- **Proposal:** for 5 minutes after it has grown only the planter may cut it, then it is free for everyone. A planted tree doesn't open up the protected ones.
+- **Proposal:** with no coins and no seeds, the gardener gives you a pine seed for free, so nobody is ever stuck.
 
 ## Tools (tool shop)
 
@@ -178,7 +196,7 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 - **Decided:** Day and night pass slowly by themselves, the same for all friends. **Working length (Claude's pick, change any time):** one island day is 48 real minutes, about 8 of them night.
 - **Decided:** Nothing symmetric. The island is lopsided and organic: irregular coast, bays, scattered features.
 - **Decided:** No fixed plots and no pre-placed village. Players **build wherever they like**.
-- **Decided:** No forest zone. Trees grow in **scattered natural clumps** and **regrow** after cutting.
+- **Decided:** No forest zone. Trees grow in **scattered natural clumps**. They used to regrow after cutting; since 2026-12-22 players plant them.
 - **Decided:** **Tina defines the roads and mountains** herself (old map archived in `archive/island-v4/tina_map.json`; island restart 2026-12-20). The generator makes the coast, tree clumps, rocks, meadows, streams and islets around them. Current roads and mountains are placeholders.
 - **Decided:** Players can **place roads** too, wherever they like. Tina's roads are only the starting ones.
 - **Decided:** Trees **don't block building**. Players can build where trees stand, and the trees get cleared.
@@ -214,7 +232,7 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 - **Decided:** Players can **cut trees and break rocks** to get materials for building.
 - **Decided:** Resources work so that **a missing player doesn't block anything**. It just takes longer.
 - **Proposal:** All gathered materials go into a **shared pool** that anyone can deliver to and build from. No role is required for progress.
-- **Proposal:** Trees and rocks grow back over time. Players can plant trees.
+- **Proposal:** Rocks grow back over time. Trees are planted by players (in the game).
 - **Proposal:** Gathering is the free alternative to buying materials. Earn coins at a job, or collect wood and stone yourself.
 
 ## The castle (shared goal)

@@ -289,11 +289,32 @@ def chest(k):
     k.lathe([(.018, 0), (.018, .012), (.0005, .013)], T(0, -d / 2 - .028, h - .092, rx=pi / 2), 'dark', 6, False)
 
 
+# ------------------------------------------------------------------ name sign, in front of every home and garden
+def name_sign(k):
+    """Teal planks between two posts under a small board roof, a brass gear on the ridge. The game writes the owner's name on
+    both sides (site/namesign.js): keep the planks at 1.20 x .51 around z .90 and .035 in front of and behind the middle."""
+    for s in (-1, 1):
+        k.block((.30, .30, .26), T(s * .68, 0, .02))
+        k.box((.13, .13, 1.30), T(s * .68, 0, .60), ch=.035)
+        k.beam((s * .68, 0, 1.02), (s * .46, 0, 1.235), .07, .07, out=(0, -1, 0))
+        for t in (-1, 1): k.lathe([(.034, 0), (.034, .012), (.016, .026), (.0005, .028)], T(s * .68, t * .054, .90, rx=-t * pi / 2), 'brass', 6, False)
+    for i in range(3): k.box((1.27, .07, .165), T(0, 0, .90 + (i - 1) * .172, rz=pi * (i % 2)), 'paint', .014, .002)
+    k.box((1.50, .11, .14), T(0, 0, 1.272), ch=.022)
+    for t in (-1, 1): k.box((1.72, .27, .045), T(0, t * .105, 1.315, rx=-t * .52), 'boards', .014, .006)
+    k.cyl(.034, 1.76, T(-.88, 0, 1.385, ry=pi / 2), 'softcopper', 7)
+    for s in (-1, 1): k.lathe([(.034, 0), (.055, .015), (.055, .045), (.02, .07), (.0005, .075)], T(s * .87, 0, 1.385, ry=s * pi / 2), 'brass', 7)
+    k.moving('gear', (0, 0, 1.47))
+    k.gear(.155, 8, .06, T(0, -.03, 1.47), 'brass')
+    k.cyl(.045, .10, T(0, .05, 1.47, rx=pi / 2), 'softcopper', 7)
+    still(k)
+    k.tuft(-.86, -.14, 0, .28, 6, 'grass'); k.tuft(.56, -.20, 0, .26, 6, 'broad'); k.tuft(.86, .16, 0, .24, 5, 'grass'); k.flower(-.52, -.18, 0, .24, .06)
+
+
 THINGS = {'streetlight': street_light, 'streetlight2': street_light_double, 'pathlight': path_light,
           'picket': picket_fence, 'picketgate': picket_gate, 'stonewall': stone_wall,
           'bench': bench, 'parkbench': park_bench, 'logbench': log_bench,
           'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest,
-          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right}
+          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign}
 BUILD = {name: S.solo(200 + i, make) for i, (name, make) in enumerate(THINGS.items())}
 TALL = ('streetlight', 'streetlight2')
 VIEWS = {'hero': (-30, 16, 4.4), 'back': (150, 18, 4.4), 'side': (80, 12, 4.4), 'top': (-25, 58, 4.4)}

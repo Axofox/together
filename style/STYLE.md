@@ -131,13 +131,15 @@ Rules:
 
 | Mood | Sky (horizon, middle, top) | Sun | Feel |
 |---|---|---|---|
-| Golden (default) | #f6cfae, #d2b8d0, #8ea7cc | #ffb066, 20 degrees, from behind | long soft shadows, lavender shade |
-| Day | #e4e9ec to #8fb0d4 | #fff0dc, 48 degrees | clear and readable |
-| Dusk | #f2ab8c to #5b6a9e | #ff9a62, 8 degrees | lights start to glow |
-| Night | #7c5aa8 to #262463 | moon #b3b0ff, weak | warm pools of lamplight |
+| Golden (default) | #ffd2a0, #dfb7c6, #8c9fd0 | #ffb066, 20 degrees, from behind | long soft shadows, lavender shade |
+| Day | #e3eef2, #a8cdea, #6a9fd8 | #fff0d6, 42 degrees, lights the shop fronts | clear and readable |
+| Dusk | #f8b193, #b394c4, #56649f | #ff9a68, 8 degrees | lights start to glow |
+| Night | #544f8a, #302f68, #171a42 | moon #aab4ff, weak | stars, warm pools of lamplight |
 
-- Defined in `MOODS` (`tools/lowpoly.py`), mirrored in `site/main.js`. Light button and `#golden` / `#day` / `#dusk` / `#night`.
-- Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour.
+- Defined in `MOODS` in `site/sky.js` (2026-12-22; `tools/lowpoly.py` holds the old values). Light button and `#golden` / `#day` / `#dusk` / `#night`.
+- Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour. The sea mirrors the sky toward the horizon and melts into it.
+- View curve: AgX with extra contrast, close to the Blender renders' Medium High Contrast (`CONTRAST`, `SATURATION` in `site/sky.js`). Don't go back to plain AgX: it looks grey.
+- Changing the mood takes 2.4 seconds: the old sun fades out before the new one comes up, lamps ease on.
 - Blender renders: Cycles, AgX, small depth of field for the miniature look. In the game: no blur.
 - **Proposal:** stronger haze between far layers (not near your villager), a few cheap sunbeam meshes through tree gaps, a cool glow inside the cave with readable paths. Phones first: if it's slow, simplify.
 

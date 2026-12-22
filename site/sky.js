@@ -21,10 +21,10 @@ const CONTRAST = 1.16, SATURATION = 1.08;
 export const MOODS = {
   golden: { label: 'Golden', sky: ['#ffd2a0', '#dfb7c6', '#8c9fd0'], key: ['#ffb066', 4.3, 20, 150], fill: ['#8f92f0', 0.8], hemi: ['#c3b2dc', '#7a6a40', 1.0], exp: 1.3,
     glow: ['#ff9d4a', 0.75], cloud: ['#ffe3c4', 0.75], sea: '#5f9fb4', stars: 0, haze: 1.15, soft: 3 },
-  day: { label: 'Day', sky: ['#e3eef2', '#a8cdea', '#6a9fd8'], key: ['#fff0d6', 3.5, 48, 135], fill: ['#cfdcff', 0.5], hemi: ['#c4dcf6', '#6c7a48', 1.05], exp: 1.05,
+  day: { label: 'Day', sky: ['#e3eef2', '#a8cdea', '#6a9fd8'], key: ['#fff0d6', 3.5, 42, 135], fill: ['#cfdcff', 0.5], hemi: ['#c4dcf6', '#6c7a48', 1.05], exp: 1.05,
     glow: ['#fff1cf', 0.3], cloud: ['#ffffff', 0.9], sea: '#4f9fb8', stars: 0, haze: 0.8, soft: 2 },
   dusk: { label: 'Dusk', sky: ['#f8b193', '#b394c4', '#56649f'], key: ['#ff9a68', 2.4, 8, -60], fill: ['#8c86d6', 0.7], hemi: ['#a58fd0', '#5e4c48', 0.85], exp: 1.15,
-    glow: ['#ff8752', 0.75], cloud: ['#ffb9a4', 0.6], sea: '#5a7ba6', stars: 0.25, haze: 1.2, soft: 3.5 },
+    glow: ['#ff9560', 0.6], cloud: ['#ffb9a4', 0.6], sea: '#5a7ba6', stars: 0.25, haze: 1.2, soft: 3.5 },
   night: { label: 'Night', sky: ['#544f8a', '#302f68', '#171a42'], key: ['#aab4ff', 1.05, 40, 125], fill: ['#7a4fb8', 0.3], hemi: ['#6464ae', '#2a2e44', 0.95], exp: 1.2,
     glow: ['#8f9cff', 0.12], cloud: ['#6563a0', 0.22], sea: '#2c4068', stars: 1, haze: 1, soft: 4 },
 };
@@ -70,13 +70,13 @@ const DOME_FRAG = `varying vec3 vDir;
     float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
     vec3 col = mix(uLow, uMid, smoothstep(0.0, 0.26, h));
     col = mix(col, uTop, smoothstep(0.16, 0.8, h));
-    col = mix(col, uGlow, min(1.0, uGlowAmt * uShow * (0.40 * pow(s, 5.0) + 0.5 * pow(s, 48.0))));
+    col = mix(col, uGlow, min(1.0, uGlowAmt * uShow * (0.40 * pow(s, 5.0) + 0.6 * pow(s, 90.0))));
     vec2 uv = d.xz / (h + 0.22);
     float n = texture2D(uNoise, uv * 0.13 + vec2(uTime * 0.0011, uTime * 0.0004)).r * 0.72
             + texture2D(uNoise, uv * 0.41 - vec2(uTime * 0.0007, 0.0)).r * 0.28;
     float body = smoothstep(0.52, 0.68, n) * smoothstep(0.03, 0.16, h);
     vec3 lit = mix(mix(uMid, uCloud, 0.55), uCloud, smoothstep(0.52, 0.72, n));
-    float disc = smoothstep(cos(uMoon), cos(uMoon * 0.86), s);
+    float disc = smoothstep(cos(uMoon), cos(uMoon * 0.6), s);
     col = mix(col, uDisc, disc * uShow);
     col = mix(col, lit, body * uCloudAmt);
     col = mix(uHaze, col, smoothstep(0.0, 0.09, d.y));      // the horizon is exactly the haze colour: the sea melts into it
@@ -92,7 +92,7 @@ function starField(count = 420) {
     const v = new THREE.Vector3(rnd() * 2 - 1, rnd(), rnd() * 2 - 1);
     if (v.length() > 1 || v.length() < 0.1 || v.normalize().y < 0.06) continue;
     pos.push(v.x * 900, v.y * 900, v.z * 900);
-    look.push(0.35 + Math.pow(rnd(), 5) * 0.65, rnd() * 6.28);
+    look.push(0.5 + Math.pow(rnd(), 4) * 0.5, rnd() * 6.28);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -103,7 +103,7 @@ function starField(count = 420) {
       void main() {
         vA = uAmt * look.x * (0.8 + 0.2 * sin(uTime * 1.3 + look.y * 7.0)) * smoothstep(0.05, 0.35, position.y / 900.0);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = (1.6 + 2.0 * look.x) * uPx;
+        gl_PointSize = (1.9 + 2.2 * look.x) * uPx;
       }`,
     fragmentShader: `varying float vA;
       void main() { float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(vec3(1.0, 0.95, 0.86) * a * vA, 1.0); }`,
@@ -156,7 +156,7 @@ export function createSky({ scene, renderer, camera, sun, fill, hemi }) {
   let name = null, now = null, from = null, to = null, k = 1, turned = true, time = 0;
   function aim(M) {                                          // where the sun (or moon) stands
     U.uSun.value.copy(sunDir(M.key[2], M.key[3]));
-    U.uMoon.value = M === MOODS.night ? 0.040 : 0.052;
+    U.uMoon.value = M === MOODS.night ? 0.030 : 0.040;
     offset.copy(sunDir(Math.max(M.key[2], 14), M.key[3], 420));   // keep game shadows from getting endless
     fill.position.copy(sunDir(35, M.key[3] + 170, 420));
     turned = true;
@@ -189,7 +189,7 @@ export function createSky({ scene, renderer, camera, sun, fill, hemi }) {
       renderer.toneMappingExposure = S.exp;
       if (api.sea) api.sea.material.color.copy(S.sea);
       U.uLow.value.copy(S.low); U.uMid.value.copy(S.mid); U.uTop.value.copy(S.top); U.uGlow.value.copy(S.glow); U.uCloud.value.copy(S.cloud);
-      U.uDisc.value.copy(S.key).lerp(WHITE, 0.6);
+      U.uDisc.value.copy(S.key).lerp(WHITE, 0.75);
       U.uGlowAmt.value = S.glowAmt; U.uCloudAmt.value = S.cloudAmt; U.uShow.value = show; U.uTime.value = time;
       stars.visible = S.stars > 0.01;
       stars.material.uniforms.uAmt.value = S.stars; stars.material.uniforms.uTime.value = time; stars.material.uniforms.uPx.value = renderer.getPixelRatio();

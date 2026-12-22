@@ -530,6 +530,7 @@ function buildSea(bounds) {
   rim.holes.push(new THREE.Path([[-x, -z], [-x, z], [x, z], [x, -z]].map(q => new THREE.Vector2(...q))));
   const open = new THREE.Mesh(new THREE.ShapeGeometry(rim).rotateX(-Math.PI / 2), sea.material);
   sea.add(open);
+  sea.renderOrder = open.renderOrder = -1;                       // before smoke and other see-through things, or it paints over them
   scene.add(sea);
   return sea;
 }
@@ -3568,6 +3569,18 @@ function tick(dt) {
 spawnPeople().then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
+  if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      $('mood').click();
+      await run(1.2); const half = sun.intensity;                          // halfway: one sun fades out before the next comes up
+      await run(3);
+      renderer.render(scene, camera);
+      seen.push({ mood: moodName, half: +half.toFixed(2), sun: +sun.intensity.toFixed(2), sameAsMood: sun.intensity === MOODS[moodName].key[1] });
+    }
+    console.log('LIGHT ' + JSON.stringify({ seen, curve: THREE.ShaderChunk.tonemapping_pars_fragment.includes('vec3 CustomToneMapping( vec3 color ) { return color; }') ? 'plain' : 'ours' }));
+    return;
+  }
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop

@@ -123,3 +123,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Shops, third version: company names, goods in the window, plants, movement, smoke, night glow, new coins; Tina locked the building style (`style/SHOPS_STYLE.md`)
 - [x] Five homes, poorest to richest: hut, cottage, timber house, stone house, manor. Build one, upgrade it on its plot with coins and village wood, friends see it grow
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
+- [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)

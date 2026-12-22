@@ -1,5 +1,5 @@
-// The robots from the robot store that follow their owner: Glim, a firefly with a lantern, and Lug, a barrel on legs that carries
-// a second log. Models: tools/robotstore.py. Prices and what they do: RULES.robots in site/net.js. Friends see them too.
+// The robots from the robot store that follow their owner: Glim, a firefly with a lantern, Lug, a barrel on legs that carries
+// a second log, and Gust, a flying bellows that blows its owner along (the speed itself: paceOf in site/net.js). Models: tools/robotstore.py. Prices and what they do: RULES.robots in site/net.js. Friends see them too.
 import * as THREE from 'three';
 import { loadPiece, lampLevel, haloMap } from './shops.js';
 import { RULES } from './net.js';
@@ -8,7 +8,7 @@ export const BUDDIES = Object.keys(RULES.robots);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), near = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const BEHIND = 1.5, JUMP = 7;                       // Lug's distance on your trail; a longer jump is a teleport
 
-// Each returns { obj, update(dt, owner), remove() }. owner: a Walker (x, y, yaw, obj, carrying).
+// Each returns { obj, update(dt, owner), remove() }. owner: a Walker (x, y, yaw, obj, carrying, tired).
 const MAKE = {
   async glim({ tools, scene, groundAt, mine }) {
     const model = await loadPiece('glim', tools), obj = new THREE.Group(), body = model.getObjectByName('glim');
@@ -99,6 +99,41 @@ const MAKE = {
       },
       remove() { obj.removeFromParent(); },
       get at() { return [at.x, at.y]; },
+    };
+  },
+  async gust({ tools, scene, groundAt }) {
+    const model = await loadPiece('gust', tools), obj = new THREE.Group(), node = (n) => model.getObjectByName(n);
+    model.position.y = -node('folds').position.y;      // the hinge is the zero point
+    obj.add(model); scene.add(obj);
+    const boards = [node('board_a'), node('board_b')], folds = node('folds'), rotors = [node('rotor_a'), node('rotor_b')], REST = 17 * Math.PI / 180;     // the boards' opening in the model, A in tools/robotstore.py
+    const breath = Array.from({ length: 3 }, () => new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap(), color: '#f4f7ff', depthWrite: false, transparent: true, opacity: 0 })));   // the wind you can see
+    obj.add(...breath);
+    let t = Math.random() * 9, yaw = 0, lean = 0, blow = 0, pump = 0, placed = false;
+    const at = new THREE.Vector3(), to = new THREE.Vector3(), old = new THREE.Vector3();
+    return {
+      obj,
+      update(dt, w) {
+        t += dt;
+        const c = Math.cos(w.yaw), s = Math.sin(w.yaw), side = -0.72 + 0.05 * Math.sin(t * 0.8), back = -0.72 + 0.05 * Math.sin(t * 0.6 + 1);
+        to.set(w.obj.position.x + c * side + s * back, w.obj.position.y + (w.tired ? 0.72 : 0.95) + 0.05 * Math.sin(t * 2.1), w.obj.position.z - s * side + c * back);
+        to.y = Math.max(to.y, groundAt(to.x, -to.z) + 0.55);
+        if (!placed || at.distanceTo(to) > JUMP) { at.copy(to); yaw = w.yaw; placed = true; }
+        old.copy(at);
+        at.lerp(to, 1 - Math.exp(-dt * 11));
+        const pace = dt > 0 ? Math.hypot(at.x - old.x, at.z - old.z) / dt : 0;
+        yaw += near(yaw, Math.atan2(w.obj.position.x - at.x, w.obj.position.z - at.z)) * Math.min(1, dt * 7);      // the nose points at your back
+        lean += (clamp(pace * 0.05, 0, 0.2) - lean) * Math.min(1, dt * 5);
+        obj.position.copy(at); obj.rotation.set(lean, yaw, 0.05 * Math.sin(t * 1.5), 'YXZ');
+        blow += ((pace > 1 && !w.tired ? 1 : 0) - blow) * Math.min(1, dt * 5);
+        pump += dt * (1.6 + 7.4 * blow);
+        const open = REST * (1 + (0.10 + 0.32 * blow) * Math.sin(pump));                 // it breathes, and pumps while you walk
+        boards[0].rotation.x = REST - open; boards[1].rotation.x = open - REST;
+        folds.scale.y = Math.tan(open) / Math.tan(REST);
+        rotors[0].rotation.y += dt * 24; rotors[1].rotation.y -= dt * 24;
+        breath.forEach((b, i) => { const k = (pump / (2 * Math.PI) + i / 3) % 1; b.position.set(0.05 * Math.sin(i * 2 + pump), 0.02, 0.44 + 0.6 * k); b.scale.setScalar(0.16 + 0.42 * k); b.material.opacity = 0.9 * blow * Math.sin(Math.PI * k); });
+      },
+      remove() { obj.removeFromParent(); for (const b of breath) b.material.dispose(); },
+      get blow() { return blow; },
     };
   },
 };

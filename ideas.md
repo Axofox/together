@@ -44,12 +44,10 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 ### People need each other
 - [ ] Nobody can do everything alone, players rely on others
 - [ ] Food gives stamina, or lets you walk faster for a while
-- [ ] Farmers have more plots for food than other players. At most two farmers for now
+- [x] Farmers have more plots for food than other players. At most two farmers for now (2026-12-22: a field with 9 beds each, on top of the garden)
 - [ ] Farm houses need a design. The first one stands: Cluck & Cog, the mechanical hen (2026-12-22)
-  - In the game since 2026-12-22: one player claims it, collects eggs and sells them to the tavern, which cooks omelettes. A second farm is still open
-  - Proposal: everyone keeps a small garden with 3 beds. A farmer has 18 beds and a barn for 60 pieces of food. Nobody owns a garden in the live game yet, so nobody would lose beds
+  - In the game since 2026-12-22: two farmers share it, each with a field and six nests; the tavern cooks omelettes from the eggs. A second farm house is still open
   - Proposal: two different farms, a vegetable farm and an orchard, so the two farmers don't sell the same things. Each needs its own farm house, barn and field in the locked building style
-  - Proposal: becoming a farmer takes a level 2 home and 150 coins, first come, first served
   - Proposal: the circle is farmers sell to the tavern, the tavern cooks meals, meals give woodcutters stamina, woodcutters bring the wood that homes and robots are made of
   - Proposal: drinks give stamina, a cooked meal also makes you walk a quarter faster for 10 minutes. Raw food gives only a little
 

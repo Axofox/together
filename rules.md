@@ -75,7 +75,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
-- The ring beside your coins shows your stamina. It turns red when you are tired.
+- The bar under your coins shows your stamina and the number. It turns red when you are tired.
 
 ## Tools (tool shop)
 
@@ -133,6 +133,9 @@ Bought once, kept forever.
 - **Proposal:** the numbers. The plot costs 20 coins and the fence 5 village wood, one garden per player: six vegetable beds and three fruit beds. Taking it down gives back 10 coins, and 75 for Pip.
 - One seed fills one bed. Vegetables are sown anew after picking. Fruit is planted once and grows again. Digging up a bed loses the seed.
 - Sell the harvest at the tavern.
+- **Decided (Tina, 2026-12-22):** you can harvest from someone else's garden. The owner is told when they enter the game.
+- **Proposal:** the owner reads who took what, and gets a short notice at once if they are on the island. Anything ripe on a bed can be taken, one bed at a time, with no limit. Pip's crate is safe. A fruit plant stays and grows again.
+- **Decided (Tina, 2026-12-22):** every garden and every home has a sign with its owner's name.
 
 | Crop | Seed | Ripe after | Sells for |
 |---|---|---|---|

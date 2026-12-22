@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 // Metres from the middle of the first room, the front door looks to -y. Every level fits on the same plot.
 export const PLOT = [-4.6, -3.4, 5.4, 2.6];
+export const HOME_SIGN = [0.85, -3.4];            // the sign with the owner's name, right of the garden path
 export const APART = 13;                          // between two homes, middle to middle
 const ROOM = [-1.9, -1.5, 1.9, 1.5], LAUNDRY = [2.95, 0.6, 4.8, 0.6], WING = [2.2, -0.9, 4.9, 1.3], TOWER = [-3.7, -0.7, -2.5, 0.8];
 const FENCE = [[-4.1, -3, -1.9, -3], [-0.1, -3, 4.6, -3]];
@@ -16,7 +17,7 @@ const SOLID = [
 ];
 // circles that block walking: [x, y, radius] in the home's own metres
 export function solidParts(level) {
-  return SOLID[level - 1].flatMap(([x0, y0, x1, y1]) => {
+  return [...SOLID[level - 1], [HOME_SIGN[0] - 0.7, HOME_SIGN[1], HOME_SIGN[0] + 0.7, HOME_SIGN[1]]].flatMap(([x0, y0, x1, y1]) => {
     const thin = x0 === x1 || y0 === y1, r = thin ? 0.15 : 0.42, step = thin ? 0.4 : 0.7;
     const nx = Math.max(1, Math.round((x1 - x0) / step)), ny = Math.max(1, Math.round((y1 - y0) / step)), out = [];
     for (let i = 0; i <= (x1 > x0 ? nx : 0); i++) for (let j = 0; j <= (y1 > y0 ? ny : 0); j++) out.push([x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, r]);

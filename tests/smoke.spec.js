@@ -72,6 +72,7 @@ test('names: a taken name is refused in the form, also when someone else was fas
   await name.fill('Moss'); await expect(error).toBeEmpty(); await go.click();
   await expect(error).toContainText('That name is taken', { timeout: 30_000 });
   await expect(name).toHaveValue('Moss');
+  await expect(error, 'on a phone too').toBeInViewport();
   await page.screenshot({ path: test.info().outputPath('taken.png') });
   await name.fill('Fern'); await go.click();
   await expect.poll(() => joined, { timeout: 30_000 }).toEqual(['Moss', 'Fern']);

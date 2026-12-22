@@ -242,7 +242,7 @@ export async function profileForm({first,name='',look=1,online,account=false,aut
     if(notice)$('nameErr').textContent=notice;
     if(name&&first)refuse();                                   // the name you asked for went to someone else
     for(const b of modes.children)b.addEventListener('click',()=>{select(b.dataset.mode);if(mode==='login')input.focus()},{signal});
-    function refuse(){input.setAttribute('aria-invalid','true');$('nameErr').textContent='That name is taken. Choose another one'+(online&&!account?', or log in if it is yours.':'.')}
+    function refuse(){input.setAttribute('aria-invalid','true');$('nameErr').textContent='That name is taken. Choose another one'+(online&&!account?', or log in if it is yours.':'.');$('nameErr').scrollIntoView({block:'center'})}
     async function run(action){
       if(busy)return;
       busy=true;form.setAttribute('aria-busy','true');

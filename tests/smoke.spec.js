@@ -274,7 +274,7 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
   expect(drawn.bushes.length).toBeGreaterThan(15);
   expect(drawn.trees, 'only the trees in the open').toEqual(['-128.0,-28.0', '-140.0,-7.0', '-158.0,-4.0']);
   drawn.heights.forEach((h, i) => expect(Math.abs(h - game.heights[i]), 'the same ground at point ' + i).toBeLessThan(0.03));
-  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', 'The lantern tree', 'Moss’s home', 'Moss’s home sign']) expect(scenery).toContain(name);
+  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', "A farmer's field", 'The lantern tree', 'Moss’s home', 'Moss’s home sign']) expect(scenery).toContain(name);
   expect(errors).toEqual([]);
 });
 
@@ -438,7 +438,7 @@ test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs
   expect(errors).toEqual([]);
 });
 
-test('farm: walk there from the end of the stone path, become the farmer, collect every egg, sell them, and the tavern cooks omelettes', async ({ page }) => {
+test('farm: walk there from the end of the stone path, become a farmer, sow and pick in the field, collect every egg, sell them, and the tavern cooks omelettes', async ({ page }) => {
   const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FARM '.length));
   expect(r.arrived, text).toBeLessThan(1.7);
@@ -449,15 +449,18 @@ test('farm: walk there from the end of the stone path, become the farmer, collec
   expect(r.home, 'no home in the yard').toBe('Too close to the farm');
   expect(r.offer, 'the sheet says why it is a good idea').toBe(true);
   expect(r.claimed).toEqual({ mine: true, coins: -120, wood: -25 });
-  expect(r.pill).toBe('Collect 12 eggs');
-  expect(r.eggs, 'one round reaches all twelve nests: ' + text).toBe(12);
+  expect(r.pill).toBe('Collect 6 eggs');
+  expect(r.noHome, 'your own home comes first').toEqual({ button: 'Needs a level 2 home', rule: 'The farm needs a home of level 2' });
+  expect(r.field, 'nine beds in each field can be reached, sown and picked').toEqual({ reach: [9, 9], place: true, home: 'Too close to the farm', level: 0, sown: 7, wrong: 'That does not grow in this bed', picked: { carrot: 1 }, left: null });
+  expect(r.eggs, 'one round reaches all six nests: ' + text).toBe(6);
   expect(r.hens).toMatchObject({ n: 5, home: true });
   expect(r.hens.walked, 'the hens walk around').toBeGreaterThan(1);
   expect(r.soldOut, 'no eggs, no omelette').toBe(true);
-  expect(r.sold).toEqual({ coins: 36, kitchen: 12 });
-  expect(r.omelette).toEqual({ stamina: 100, coins: -6, left: 11 });
+  expect(r.sold).toEqual({ coins: 18, kitchen: 6 });
+  expect(r.omelette).toEqual({ stamina: 100, coins: -6, left: 5 });
+  expect(r.fern, 'the eggs of the other farmer stay there').toEqual({ task: null, says: 'These eggs belong to Fern.' });
   expect(r.thief.task, 'nobody else takes the eggs').toBe(null);
-  expect(r).toMatchObject({ jar: 2, taken: true });
+  expect(r).toMatchObject({ jar: [2, 0], taken: true });
   expect(errors).toEqual([]);
 });
 

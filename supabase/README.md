@@ -24,8 +24,8 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222220000_unique_names.sql` | No two players share a name (`_name_key`, index `one_player_per_name`), `name_free` for the name form; players who already shared one get a number. **Not applied yet**: waits for Tina. Test: `tests/names.sql` |
 | `20261222230000_garden_thieves.sql` | Picking in a friend's garden (`garden_steal`) and telling the owner who it was (`garden_thefts`, private table). On the live database since 2026-12-22. Test: `tests/thieves.sql` |
 | `20261222233000_farm.sql` | The farm: table `farm` (one row: farmer, eggs, the tavern's kitchen, the farmer's jar), `eggs` on players, `farm_claim`, `farm_collect`, `farm_leave`, `sell_eggs`, `buy_omelette`, `my_eggs`, `farmer`. Applied 2026-12-22. Test: `tests/farm.sql` |
-| `20261223000000_tree_numbers.sql` | Permanent tree numbers: `publish_island` writes each tree's number into the live island and keeps it, so stumps and planted trees stay with their tree when others are deleted in the Studio. Changes functions only, no data. Test: `tests/tree_numbers.sql` |
-| `20261223010000_chat_since_login_only.sql` | Replaces the 30 days: `tidy_chat` deletes a message once everyone who was here in the last 7 days has seen it, 7 days at most. On the live database since 2026-12-22. Test: `tests/chat.sql` |
+| `20261222234000_two_farmers.sql` | Two farmers at the farm: a second row in `farm`, a level 2 home first, six nests each, the field (`beds`, `field_plant`, `field_pick`, `field_clear`), `farmers` instead of `farmer`. Comes after `20261222233000_farm.sql`. Applied 2026-12-22. Test: `tests/farm.sql` |
+| `20261223000000_tree_numbers.sql` | Permanent tree numbers: `publish_island` writes each tree's number into the live island and keeps it, so stumps and planted trees stay with their tree when others are deleted in the Studio. Changes functions only, no data. Applied 2026-12-22. Test: `tests/tree_numbers.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
 
 ## Island accounts

@@ -24,7 +24,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Storybook pass 2: beach area with beach buildings, fixed building plots, more hidden places to discover
 - [ ] UX: labels on tappable things, sound
 - [ ] Help a friend build, decorate your hut, friendship meter, village goal (ideas in `rules.md`)
-- [ ] More art: clothes, interior kit, more trees to chop (pines vs leafy)
+- [ ] More art: clothes, interior kit
 
 ## How work lands
 One task per `claude/` branch and pull request. The GitHub checks (smoke tests, build check) must be green, Tina checks the Netlify preview, then it's merged. Tick the item, move it to `done.md`.

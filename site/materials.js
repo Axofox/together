@@ -115,6 +115,7 @@ export function finishIsland(renderer,land,water,depot,trees){
   float patchShade=texture2D(fleck,groundUV/31.).r-.5;
   diffuseColor.rgb*=max(vec3(.38),vec3(.99+patchShade*.82)+(mix(grit,blades,meadow)-.5)*1.8+(fine-.5)*.57);
   diffuseColor.rgb+=meadow*smoothstep(.79,.98,blades.r)*vec3(.49,.27,.055);
+  diffuseColor.rgb*=mix(vec3(.62,.60,.60),vec3(1.),smoothstep(-.32,.06,studioPos.y+(fine.r-.5)*.25));   // sand the waves have wet
  `)
  shade(trees,'canopy',{leaves,wood},`
   vec2 uvLeaf=studioPos.xy+studioPos.z*vec2(.6,-.65);

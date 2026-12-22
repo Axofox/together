@@ -910,7 +910,25 @@ def coin():
     return k
 
 
-BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin, 'fence': solo(71, rail_fence), 'gate': solo(72, gate)}
+def lantern():
+    """The lantern of the giant tree: a swooping copper cap, six iron ribs around the glass. It hangs from its own zero point."""
+    k = Kit(8); Z = 5
+    k.moving('lantern', (0, 0, Z)); del k.pivots['shell']
+    M = T(0, 0, Z)
+    k.lathe([(.022, .01), (.05, -.02), (.05, -.06), (.022, -.09)], M, 'brass', 6)
+    k.lathe([(.05, -.07), (.085, -.13), (.15, -.19), (.315, -.29), (.325, -.33), (.20, -.33)], M, 'softcopper', 8, False)
+    k.lathe([(.19, -.32), (.225, -.42), (.225, -.58), (.165, -.71)], M, 'glow', 6)
+    k.lathe([(.14, -.69), (.21, -.71), (.20, -.76), (.07, -.80), (.0005, -.865)], M, 'brass', 8, False)
+    k.lathe([(.228, -.485), (.252, -.51), (.228, -.535)], M, 'brass', 8, False)
+    for i in range(6):
+        a = i * pi / 3; p = lambda r, z: M @ Vector((cos(a) * r, sin(a) * r, z))
+        for (r0, z0), (r1, z1) in (((.205, -.31), (.236, -.42)), ((.236, -.41), (.236, -.59)), ((.236, -.58), (.178, -.71))):
+            A, B = p(r0, z0), p(r1, z1); Q = (B - A).to_track_quat('Z', 'X').to_matrix().to_4x4(); Q.translation = (A + B) / 2
+            k.plain((.034, .034, (B - A).length + .01), Q, 'iron')
+    return k
+
+
+BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin, 'lantern': lantern, 'fence': solo(71, rail_fence), 'gate': solo(72, gate)}
 
 
 # ------------------------------------------------------------------ into Blender

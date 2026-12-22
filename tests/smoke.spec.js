@@ -77,10 +77,15 @@ test('friends: three simulated friends show up', async ({ page }) => {
 
 // ---------------------------------------------------------------- fragile spots (each was broken once)
 
-test.skip('water: picking flowers never walks you into a stream', async ({ page }) => {
+test('flowers: patches grow on the grass, you pick a bouquet, none stand inside a shop', async ({ page }) => {
   const { text, errors } = await openGame(page, 'flowers', 'FLOWERS');
-  expect(text).toMatch(/bouquet 3 /);
-  expect(text, 'steps taken in water').toMatch(/steps in water 0$/);
+  const f = JSON.parse(text.slice('FLOWERS '.length));
+  expect(f.bouquet, 'three flowers picked').toBe(3);
+  expect(f.tap, 'a tap a little beside a bloom still finds a flower').toBeTruthy();
+  expect(f.patches).toBeGreaterThan(20);
+  expect(f.kinds, 'six flowers and the grass between them').toBe(7);
+  expect(f.floating, 'clumps above the ground').toBe(0);
+  expect(f.inTheWay, 'clumps inside a shop').toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -197,6 +202,33 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   expect(log.map(l => l.wood), 'and with village wood').toEqual([190, 175, 150, 110, 50]);
   for (const l of log) expect(l, 'walls block, the doorstep is free, the house stands on level ground').toMatchObject({ solid: true, free: true, gap: 0 });
   expect(after, 'gone, half the coins back').toEqual({ homes: 0, coins: 585 });
+  expect(errors).toEqual([]);
+});
+
+test('trees: every kind is drawn, chopping leaves a stump, the tree grows back', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'oak', 'OAK');
+  const o = JSON.parse(text.slice('OAK '.length));
+  expect(o.kinds, 'two oaks, birch, apple tree, pine').toBe(5);
+  expect(o.trees, 'every planted tree is drawn').toBe(o.planted);
+  expect(o.triangles, 'light enough for phones').toBeLessThan(2500);
+  expect(o.chopped, 'the tree is gone and a stump stays').toBe(true);
+  expect(o.carrying).toBe('wood');
+  expect(o.regrown, 'the tree is back, the stump is gone').toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('lantern tree: it stands free, its lanterns light up at night, you walk around the trunk', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'lantern', 'LANTERN', require('./fixtures-live-island.json'));
+  const t = JSON.parse(text.slice('LANTERN '.length));
+  expect(t.lanterns).toBeGreaterThan(20);
+  expect(t.low, 'you fit under every lantern').toBeGreaterThan(2);
+  expect(t.lamps[1], 'brighter at night than by day').toBeGreaterThan(t.lamps[0] + 0.5);
+  expect(t.triangles, 'light enough for phones').toBeLessThan(30000);
+  expect(t.nearest, 'the trunk is solid').toBeGreaterThan(3.6);
+  expect(t.left, 'the path leads around it').toBeLessThan(1.5);
+  expect(t.others, 'no tree stands in it').toBe(0);
+  expect(t.home, 'no home under the crown').toBe('Too close to the lantern tree');
+  expect(t.place, 'it is in Places').toBe(true);
   expect(errors).toEqual([]);
 });
 

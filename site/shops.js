@@ -150,6 +150,14 @@ export async function loadCoin(tools) {
   return coin;
 }
 
+// The hanging lantern of the giant tree (site/lanterntree.js): one { geometry, material } per material, hanging from its zero point.
+export async function loadLantern(tools) {
+  const parts = [];
+  (await loadModel('lantern', tools)).traverse(o => { if (o.isMesh) parts.push(o); });
+  return parts;
+}
+export const lampLevel = () => level;     // how bright lamps are right now, 0 to 1
+
 // Returns { obj, hook(name) -> world position, kick(), update(dt) }.
 export async function loadShop(name, tools) {
   const obj = await loadModel(name, tools);

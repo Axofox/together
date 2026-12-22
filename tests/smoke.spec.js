@@ -77,10 +77,15 @@ test('friends: three simulated friends show up', async ({ page }) => {
 
 // ---------------------------------------------------------------- fragile spots (each was broken once)
 
-test.skip('water: picking flowers never walks you into a stream', async ({ page }) => {
+test('flowers: patches grow on the grass, you pick a bouquet, none stand inside a shop', async ({ page }) => {
   const { text, errors } = await openGame(page, 'flowers', 'FLOWERS');
-  expect(text).toMatch(/bouquet 3 /);
-  expect(text, 'steps taken in water').toMatch(/steps in water 0$/);
+  const f = JSON.parse(text.slice('FLOWERS '.length));
+  expect(f.bouquet, 'three flowers picked').toBe(3);
+  expect(f.tap, 'a tap a little beside a bloom still finds a flower').toBeTruthy();
+  expect(f.patches).toBeGreaterThan(20);
+  expect(f.kinds, 'six flowers and the grass between them').toBe(7);
+  expect(f.floating, 'clumps above the ground').toBe(0);
+  expect(f.inTheWay, 'clumps inside a shop').toBe(0);
   expect(errors).toEqual([]);
 });
 

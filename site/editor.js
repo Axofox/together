@@ -2,7 +2,7 @@ import {lights,utilities,rocks,sets} from './inventory.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {villager as makeVillager} from './islanders.js'
-import {studioWorld,seasonColors,shapes,street} from './world.js'
+import {studioWorld,seasonColors,shapes,street,paving} from './world.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {loadTrees,treeModel} from './trees.js'
 import {setShopLight,easeShopLight} from './shops.js'
@@ -224,7 +224,7 @@ function preview(name){
 const labelName=n=>plainName(n).replace(/^./,c=>c.toUpperCase())
 function inventory(){
  const saved=state.groups.map((_,i)=>'Set '+(i+1))
- const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Street:Object.keys(street),Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post','Street light','Street light double','Path light'],Utilities:[...utilities,'Bench','Fence','Fence gate','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
+ const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Street:Object.keys(street),Paving:paving,Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post','Street light','Street light double','Path light'],Utilities:[...utilities,'Bench','Fence','Fence gate','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}
  const search=el('input');search.type='search';search.placeholder='Search the inventory';search.value=query
  const categories=el('div');categories.className='categories'
  for(let k in all)btn(k,()=>{category=k;query='';inventoryScroll=0;ui()},!query&&category===k,categories)
@@ -361,7 +361,7 @@ function ui(){
  }
 }
 function addAt(x,y){
- if(snap){x=Math.round(x);y=Math.round(y)}
+ if(snap||(mode==='Add'&&paving.includes(choice))){x=Math.round(x);y=Math.round(y)}
  const single=brush==='Single'||mode==='Shapes'
  if(!single&&brush==='Erase'){
   state.objects=state.objects.filter(o=>!((mode==='Trees'?isTree(o):o.type===choice)&&Math.hypot(o.x-x,o.y-y)<radius));return

@@ -6,6 +6,8 @@ import {collection,lights,utilities,rocks,furnish} from './inventory.js'
 import {finishIsland} from './materials.js'
 import {terrain} from './land.js'
 import {loadPiece} from './shops.js'
+import {PAVING,loadPavingPieces} from './paving.js'
+export const paving=Object.keys(PAVING)                 // stone paths (tools/paving.py), tiles of 3 m
 export const seasonColors={Summer:'#ffffff',Spring:'#d4ffae',Autumn:'#ff9943',Winter:'#aed8fd'}
 export const shapes=['Box','Cylinder','Sphere','Cone','Wedge','Half pipe','Ring']
 // kit models (tools/shops.py, tools/street.py): name in the inventory, file in assets/shops
@@ -23,7 +25,8 @@ export async function studioWorld(scene,renderer,L,get,used=null){
  // the sunny side throws the shadow, so it starts at the foot of a box and not half a metre behind it
  const kit=new Map(),kitTools={loader:new GLTFLoader(),renderer,prepare:m=>{m.shadowSide=T.FrontSide}}
  await Promise.all(Object.entries(street).filter(([type])=>!used||used.has(type)).map(async([type,file])=>{try{const g=await loadPiece(file,kitTools);g.traverse(n=>{if(n.name.startsWith('hook_light'))n.userData.bulb=true});kit.set(type,g)}catch(e){console.warn('Kit part could not load',file,e)}}))
- const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Barrel',...Object.keys(street),'Warehouse']
+ if(!used||paving.some(type=>used.has(type)))try{for(const [type,g] of await loadPavingPieces(kitTools))kit.set(type,g)}catch(e){console.warn('Kit part could not load','paving',e)}
+ const props=[...Object.entries(catalog).filter(([n])=>n!=='Trees').flatMap(([,a])=>a),...rocks,...utilities,...Object.keys(lights),'Barrel',...Object.keys(street),...paving,'Warehouse']
  const matCache=new Map(),templates=new Map(),instances=new Map()
 function mat(color){
  if(!matCache.has(color))matCache.set(color,new T.MeshStandardMaterial({color,flatShading:true,roughness:.85}))

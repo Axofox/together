@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // garden crops that shine in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
@@ -66,7 +66,7 @@ function reflections(renderer) {
 }
 // Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
 function weather(m, macro) {
-  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
+  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass' && m.name !== 'paving' && m.name !== 'kerb', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
   m.onBeforeCompile = (sh, rd) => {
     prev(sh, rd);
     sh.uniforms.uMacro = { value: macro };

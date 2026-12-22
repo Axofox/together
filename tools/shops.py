@@ -30,6 +30,7 @@ MATS = {
     'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'greensign': ('greensign', (1, 1, 1)), 'robotsign': ('robotsign', (1, 1, 1)), 'fishsign': ('fishsign', (1, 1, 1)), 'glass': (None, (.62, .86, .84)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
+    'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
     'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
     'pumpkin': (None, (.80, .22, .015)), 'berry': (None, (.70, .020, .025)), 'tomato': (None, (.80, .060, .015)), 'grape': (None, (.30, .085, .56)),
@@ -1003,7 +1004,7 @@ def materials(mode, name=''):
             continue
         if mat in PLANTS: shade = mix(.5, shade, (1, 1, 1, 1))                # leaves let light through and stay clean
         else: col = mix(times(rgb.outputs[1], DIRT_AMOUNT), col, (*DIRT, 1))
-        if mat not in PLANTS + ('gold', 'lit'):
+        if mat not in PLANTS + ('gold', 'lit', 'paving', 'kerb'):
             up = node('SeparateXYZ'); L.new(node('NewGeometry').outputs['Normal'], up.inputs[0])
             lie = node('MapRange', interpolation_type='SMOOTHSTEP')
             for i, x in enumerate((up.outputs[2], .55, .98, 0, DUST_AMOUNT)):

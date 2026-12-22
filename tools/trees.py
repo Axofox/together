@@ -1,5 +1,5 @@
 """Trees in the locked style (style/SHOPS_STYLE.md), made in Blender: two oaks, a birch, a pine, an apple tree
-and the giant lantern tree (one on the whole island).
+the giant lantern tree (one on the whole island) and three wild bushes with the trees' leaves.
 
 A tree is two surfaces: bark (sculpted and baked like the shop wood, 'bark' in tools/shop_textures.py) and leaves.
 The leaves are modelled one by one on a twig, rendered flat into a small atlas of four twigs, and the crown
@@ -575,7 +575,51 @@ def giant():
     return t
 
 
-BUILD = {'oak': oak, 'oak2': oak2, 'birch': birch, 'apple': apple, 'pine': pine, 'giant': giant}
+def bush(seed, clumps, shoots, size=.62, density=19):
+    """A wild bush, never clipped: thin stems from one foot, uneven clumps down to the grass and a few long shoots that stick out.
+    clumps: [(x, y, z, r)]. shoots: [(x, y, z)] where they end. Lower than a villager (1.35 m)."""
+    t = Tree(seed); rng = t.rng; t.big = .4
+    for x, y, z, r in clumps:
+        foot = Vector((x, y, 0)) * .22 + Vector((*rng.uniform(-.05, .05, 2), -.10))
+        t.limb(foot, (x, y, z), .034, .012, sag=-.10, sides=4, rings=3)
+    t.crown(clumps, size=size, density=density, tall=.85)
+    P = t.parts['leaf']
+    for tip in map(Vector, shoots):
+        foot = Vector((tip.x * .25, tip.y * .25, .10))
+        way = t.limb(foot, tip, .022, .006, sag=-.22, sides=4, rings=4)
+        for p, big in ((way[2].lerp(way[3], .35), .34), (way[3], .30)):         # small sprays of leaves along the end
+            d = (tip - foot).normalized(); a = d.cross(Vector((0, 0, 1))).normalized()
+            for w in (a, a.cross(d)):                                         # two crossed cards
+                k = len(P['v']); cell = int(rng.integers(4)); hue = rng.random()
+                for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    P['v'].append(p + (w * x + d * y) * big * .5); P['uv'].append(((cell % 2) / 2 + .25 + x * .245, (cell // 2) / 2 + .25 + y * .245))
+                    P['n'].append((p.normalized() + Vector((0, 0, .6))).normalized()); P['c'].append([1, .85, hue])
+                P['f'] += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+    t.shade()
+    top = max(v.z for part in t.parts.values() for v in map(Vector, part['v']))
+    print(f'bush: {top:.2f} m high')
+    return t
+
+
+def bush1():
+    """Broad and rambling, light leaves."""
+    return bush(41, [(-.55, .08, .46, .49), (.44, -.16, .40, .45), (.08, .40, .56, .47), (.95, .20, .26, .32), (-.16, -.46, .30, .36)],
+                [(-.85, .30, 1.06), (.55, .28, 1.08), (-1.20, -.32, .60), (1.30, -.12, .52)])
+
+
+def bush2():
+    """Taller on one side, darker, with berries."""
+    return bush(43, [(-.18, .06, .66, .46), (.40, .13, .42, .46), (-.56, -.24, .36, .40), (.14, -.45, .32, .37)],
+                [(-.34, .20, 1.12), (.86, .28, .86), (-1.04, -.12, .74)], size=.58, density=20)
+
+
+def bush3():
+    """Low, it creeps over the grass."""
+    return bush(47, [(-.40, 0, .27, .40), (.34, .16, .34, .42), (.90, -.14, .19, .29), (-.07, -.46, .19, .30)],
+                [(.48, .38, .84), (-.94, .20, .56), (1.26, .06, .40)], size=.54, density=22)
+
+
+BUILD = {'oak': oak, 'oak2': oak2, 'birch': birch, 'apple': apple, 'pine': pine, 'giant': giant, 'bush1': bush1, 'bush2': bush2, 'bush3': bush3}
 
 
 if __name__ == '__main__':

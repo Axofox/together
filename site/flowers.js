@@ -74,25 +74,23 @@ function plan(patches, { start, bounds, ground, trees }) {
   return { clumps: out, centres };
 }
 
-export async function growFlowers(where) {
-  const data = await (await fetch('./assets/flowers/flowers.json')).json(), mat = material();
-  const { clumps, centres } = plan(data.patches, where), shapes = {};
+// clumps: [{ kind, i, x, y, sc, rot, z }], z only where the height is already known
+function plant(clumps, kinds, mat) {
+  const shapes = {}, used = new Set(clumps.map(c => c.kind));
   let verts = 0, index = 0;
-  for (const [n, list] of Object.entries(data.kinds)) shapes[n] = list.map(pair => pair.map(k => { const g = shape(k); verts += k.b.length; index += k.i.length; return g; }));
+  for (const [n, list] of Object.entries(kinds)) if (used.has(n)) shapes[n] = list.map(pair => pair.map(k => { const g = shape(k); verts += k.b.length; index += k.i.length; return g; }));
   const mesh = new THREE.BatchedMesh(clumps.length, verts, index, mat);
   const ids = Object.fromEntries(Object.entries(shapes).map(([n, list]) => [n, list.map(pair => pair.map(g => mesh.addGeometry(g)))]));
   mesh.sortObjects = false;
   mesh.receiveShadow = true;                               // no shadows of their own: too many small ones for a phone
-  mesh.userData.slots = clumps.map(({ kind, i, x, y, sc, rot }) => {
+  mesh.userData.slots = clumps.map(({ kind, i, x, y, sc, rot, z = null }) => {
     const pair = ids[kind][i];
     mesh.addInstance(pair[1]);
-    return { x, y, z: null, scale: [sc, sc, sc], rotY: rot, foot: 0.2, hidden: false, kind, pair, near: false };
+    return { x, y, z, scale: [sc, sc, sc], rotY: rot, foot: 0.2, hidden: false, kind, pair, near: false };
   });
   const p = new THREE.Vector3();
   let wait = 0;
-  function update(dt, camera, me) {
-    wind.value += dt;
-    if (me) walker.value.copy(me);
+  function update(dt, camera) {
     if ((wait -= dt) > 0) return;
     wait = 0.25;
     mesh.userData.slots.forEach((sl, i) => {
@@ -101,6 +99,21 @@ export async function growFlowers(where) {
       if (near !== sl.near) { sl.near = near; mesh.setGeometryIdAt(i, sl.pair[near ? 0 : 1]); }
     });
   }
+  return { mesh, update };
+}
+
+export async function growFlowers(where) {
+  const data = await (await fetch('./assets/flowers/flowers.json')).json(), mat = material();
+  const { clumps, centres } = plan(data.patches, where);
+  const { mesh, update: sway } = plant(clumps, data.kinds, mat), beds = [], p = new THREE.Vector3();
+  function update(dt, camera, me) {
+    wind.value += dt;
+    if (me) walker.value.copy(me);
+    sway(dt, camera);
+    for (const b of beds) b.update(dt, camera);
+  }
+  // More clumps in a mesh of their own (the grass along the stone paths), so the numbers friends send for a picked flower stay the same.
+  function add(list) { const bed = plant(list, data.kinds, mat); beds.push(bed); return bed.mesh; }
   // What a tap means: the nearest bloom within a finger's width of the ray. Petals are too thin to hit exactly.
   function tapped(ray) {
     let best = null;
@@ -112,5 +125,5 @@ export async function growFlowers(where) {
     });
     return best;
   }
-  return { mesh, update, tapped, centres, posy: new THREE.Mesh(shape(data.posy), mat) };
+  return { mesh, update, add, tapped, centres, posy: new THREE.Mesh(shape(data.posy), mat) };
 }

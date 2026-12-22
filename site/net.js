@@ -58,11 +58,13 @@ class OnlineWorld extends Emitter {
     this.peers = new Map();
   }
   savedName() { return store.get('name'); }
+  savedLook() { return store.get('look',1); }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
-    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: x, p_y: y });
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: 1 + (look - 1) % 4, p_x: x, p_y: y });
     if (error) throw new Error(error.message);
-    this.me = data[0];
+    // The existing RPC accepts four legacy looks. Presence carries the full browser selection.
+    this.me = { ...data[0], look };
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
@@ -98,9 +100,9 @@ class OnlineWorld extends Emitter {
   }
   async rename(name, look) {        // change your name or villager; friends see it right away
     store.set('name', name); store.set('look', look);
-    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: look, p_x: this.me.x, p_y: this.me.y });
+    const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: 1 + (look - 1) % 4, p_x: this.me.x, p_y: this.me.y });
     if (error) throw new Error(error.message);
-    Object.assign(this.me, { name: data[0].name, look: data[0].look });
+    Object.assign(this.me, { name: data[0].name, look });
     await this.channel?.track({ name: this.me.name, look: this.me.look, x: this.me.x, y: this.me.y });
     return this.me;
   }
@@ -162,6 +164,7 @@ class OfflineWorld extends Emitter {
     this.peers = new Map();
   }
   savedName() { return store.get('name'); }
+  savedLook() { return store.get('look',1); }
   persist() {
     store.set('solo', { wood: this.village.wood, cut: [...this.cut], buildings: this.buildings, me: this.me });
   }

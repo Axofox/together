@@ -1,0 +1,78 @@
+#join[open]{
+ --pine:#103b35;--rim:#c88a37;--butter:#fff0d6;
+ display:grid;grid-template-columns:1fr clamp(390px,46vw,67dvh);
+ width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;border:0;margin:0;
+ background:#675035 url('./dock.png') left center/cover no-repeat;
+ color:var(--pine);padding:0;box-sizing:border-box;overflow:hidden;
+ font:600 16px/1.2 "Nunito Sans",system-ui,sans-serif;
+}
+#stage{position:relative;width:100%;height:100%;background:url('./dock.png') center/cover;isolation:isolate;overflow:hidden}
+#turntable{position:absolute;inset:2% 0 auto;width:100%;height:88%;cursor:grab;touch-action:none}
+#turntable:active{cursor:grabbing}
+#stage:before{content:"";position:absolute;top:78%;left:50%;width:min(60%,44vh);height:7%;transform:translateX(-50%);background:radial-gradient(ellipse,#431d0eb0,transparent 70%)}
+#plaque{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);text-align:center;min-width:36%;white-space:nowrap;padding:.45em 1.65em;color:#ffefcd;border:3px solid #ffc968;box-shadow:0 4px 8px #36170780,inset 0 0 0 2px #866133;border-radius:20px;background:linear-gradient(#1a5a51,#0c3835)}
+#plaque b{display:block;font:850 clamp(22px,4.6vh,52px)/1.07 Bitter,Georgia,serif}
+#plaque i{font-size:clamp(14px,2.1vh,25px)}
+#joinForm{
+ width:100%;height:calc(100dvh - 16px);min-height:0;overflow:auto;overscroll-behavior:contain;
+ align-content:space-between;grid-template-columns:minmax(0,1fr);
+ padding:clamp(12px,2.1dvh,26px) clamp(18px,3vw,4.5dvh);gap:clamp(6px,1.05vh,15px);
+ background:linear-gradient(112deg,#fff7e6,#ffe7bf);border:4px double var(--rim);border-radius:30px 0 0 30px;
+ box-shadow:inset 0 0 18px #e9903440,-6px 6px 20px #4119045c;color:var(--pine)
+}
+#joinForm header,#joinNote{text-align:center}
+#joinForm header{position:relative}
+#joinForm header:before,#joinForm header:after{content:'';position:absolute;top:3px;width:11px;height:11px;border-radius:50%;background:radial-gradient(at 35% 20%,#fff5b4,#e59723 45%,#793907);box-shadow:0 2px 3px #6435086b}
+#joinForm header:before{left:-10px}
+#joinForm header:after{right:-10px}
+#joinForm :is(h1,h2,label),#joinForm button{font:850 clamp(16px,2.65dvh,32px)/1.12 Bitter,Georgia,serif;margin:0;color:var(--pine)}
+#joinForm h1{font-size:min(5.55dvh,4.3vw);letter-spacing:-.04em}
+#joinForm p{font-size:clamp(13px,2.12dvh,24px);line-height:1.25;margin-top:3px}
+#faces{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(4px,.75vh,10px)}
+#joinForm button{position:relative;cursor:pointer;border:1px solid #dcb987;background:#fff2dc;border-radius:14px;padding:0}
+#faces button{height:clamp(52px,10.15dvh,145px);overflow:hidden;background:#fff3dd}
+#faces span{position:absolute;top:50%;left:50%;width:400%;aspect-ratio:1122/1402;background:url('./villagers.png') center/contain;pointer-events:none}
+#joinForm [aria-pressed=true]{border-color:#087773;box-shadow:0 0 0 2px #087773}
+#joinForm [aria-pressed=true]:after{content:'✓';position:absolute;right:2px;bottom:2px;background:#087773;border:2px solid white;color:white;width:1.32em;height:1.32em;display:grid;place-items:center;border-radius:50%;font:bold 14px system-ui}
+#joinForm button:hover{filter:brightness(.95)}
+#join :focus-visible{outline:3px solid #ae4c16;outline-offset:2px}
+#dyes{display:flex;justify-content:space-between;gap:4px;margin:9px 2px 2px}
+#dyes button{flex:1;max-width:5.2dvh;min-width:26px;aspect-ratio:1;border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #caab79,inset 0 3px 4px #fff4}
+#dyes button[aria-pressed=true]:after{inset:0;width:100%;height:100%;border:0;background:#0001;text-shadow:0 1px 3px #312012}
+#originalDye:before{content:'✦';color:#fff7d9}
+#originalDye[aria-pressed=true]:before{visibility:hidden}
+#joinForm input{width:100%;min-width:0;padding:0 14px;height:clamp(40px,6dvh,68px);font:650 clamp(16px,2.6dvh,32px) "Nunito Sans",sans-serif;color:var(--pine);border-color:#a47749;background:#fffaf0}
+#nameErr:empty{display:none}
+.confirm{display:flex;gap:8px}
+#joinForm .confirm button{padding:0 12px;min-height:clamp(44px,7dvh,80px)}
+#joinForm #joinGo{flex:1;background:linear-gradient(#126257,#073c36);color:#fff0d6;border:2px solid #cc8e37;font-size:clamp(18px,3.55dvh,40px);box-shadow:0 3px 4px #72431b30}
+@media(max-aspect-ratio:1/1),(max-width:740px) and (orientation:portrait){
+ #join[open]{grid-template-columns:100%;grid-template-rows:32dvh 68dvh}
+ #joinForm{height:100%;border-radius:22px 22px 0 0;padding:10px max(16px,calc((100vw - 460px)/2)) max(12px,env(safe-area-inset-bottom));gap:7px}
+ #stage{background-position:center 72%}
+ #turntable{height:100%;top:0}
+ #stage:before{top:86%}
+ #plaque{font-size:11px;padding:5px 10px;left:auto;right:8px;transform:none;min-width:0;border-radius:12px}
+ #plaque b{font-size:18px}
+ #plaque i{font-size:12px}
+ #joinForm h1{font-size:clamp(23px,3.3dvh,34px)}
+ #joinForm :is(h2,label){font-size:16px}
+ #joinForm p{font-size:13px}
+ #faces button{height:clamp(45px,6.65dvh,82px)}
+ #dyes button{max-width:36px}
+ #joinForm input{height:40px}
+ #joinForm #joinGo{font-size:20px}
+ #joinForm .confirm button{min-height:44px}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #join[open]{grid-template-columns:1fr min(52vw,420px)}
+ #joinForm{padding:12px 16px}
+ #joinForm h1{font-size:24px}
+ #plaque{padding:3px 16px;bottom:1%}
+ #turntable{height:82%}
+ #stage:before{top:74%}
+}
+@media(prefers-reduced-motion:no-preference){
+ #faces span{transition:scale .18s;transform-origin:top left}
+ #joinForm button{transition:filter .15s,box-shadow .15s}
+}

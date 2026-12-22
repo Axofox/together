@@ -629,19 +629,19 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   expect(errors).toEqual([]);
 });
 
-test('forester: everyone fills one jar, Hazel gathers seeds and plants the stumps, one a minute, also while nobody is there', async ({ page }) => {
-  const { text, errors } = await openGame(page, 'hazeltest', 'HAZEL ');
-  const h = JSON.parse(text.slice('HAZEL '.length));
-  expect(h.start, 'she sleeps beside the store until she is paid').toEqual({ stumps: 30, job: null, home: true, free: true });
+test('forester: everyone fills one jar, Clover gathers seeds, plants and waters the stumps, one a minute, also while nobody is there', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'clovertest', 'CLOVER ');
+  const h = JSON.parse(text.slice('CLOVER '.length));
+  expect(h.start, 'it stands beside the store until it is paid').toEqual({ stumps: 30, job: null, home: true, free: true });
   expect(h.jar).toMatchObject({ jar: 100, coins: 290 });
   expect(h.jar.text, 'the row says how much is in the jar').toMatch(/100 of 400 coins.*So far: .* 100/);
   expect(h.poor, 'never more than you have').toBe(390);
   expect(h.paid).toEqual({ jar: 400, coins: 490, job: true, over: 'The jar is full already' });
-  expect(h.job, 'to a tree, gather, to the stump, dig, without a jump').toMatchObject({ seen: ['walk', 'gather', 'walk', 'dig'], early: true });
-  expect(h.job.jump, 'she hops, she never flies').toBeLessThan(0.6);
-  expect(h.job.there, 'and digs beside the stump').toBeLessThan(1.7);
+  expect(h.job, 'to a tree, gather, to the stump, sink down and plant in time, water').toMatchObject({ seen: ['fly', 'gather', 'fly', 'lower', 'water'], early: true });
+  expect(h.job.jump, 'it flies there, it never jumps').toBeLessThan(0.6);
+  expect(h.job.there, 'and waters from beside the stump').toBeLessThan(1.7);
   expect(h.planted, 'the same kind grows again').toEqual({ n: 1, growing: true, stump: false, same: true, next: true, left: 29 });
-  expect(h.free, 'her trees are for everyone at once').toEqual({ state: 'tree', owner: null, why: null });
+  expect(h.free, 'its trees are for everyone at once').toEqual({ state: 'tree', owner: null, why: null });
   expect(h.night, 'after a night every stump is planted').toMatchObject({ planted: 30, stumps: 0, drawn: 0, job: null });
   expect(h.night.says).toMatch(/30 trees planted so far\. No stumps left/);
   expect(errors).toEqual([]);

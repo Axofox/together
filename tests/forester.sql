@@ -11,7 +11,7 @@ begin
   update players set coins = 300, stamina = 100 where id in (me, pal);
   assert forester() = '{"jar": 0, "tree": null, "ms": null, "planted": 0, "givers": []}', forester()::text;
   assert chop_tree(me, k, 3); perform deliver(me, k); assert chop_tree(me, k, 9); perform deliver(me, k); assert chop_tree(me, k, 4); perform deliver(me, k);
-  assert (forester() ->> 'tree') is null, 'she only works once she is paid';
+  assert (forester() ->> 'tree') is null, 'it only works once it is paid';
 
   -- one jar for everyone
   update players set coins = 300 where id = me;
@@ -28,25 +28,25 @@ begin
   assert (forest() ->> 'stumps')::int = 3, 'not planted yet';
   update forester set due = now() - interval '5 seconds';
   s := forester(); assert s ->> 'tree' = '4' and s ->> 'ms' = '55000' and s ->> 'planted' = '1', s::text;
-  assert (select regrow_at = now() + interval '45 seconds' and planted_by = 'hazel' from cut_trees where tree = 3);
+  assert (select regrow_at = now() + interval '45 seconds' and planted_by = 'forester' from cut_trees where tree = 3);
   assert not chop_tree(pal, k2, 3), 'still growing';
   update cut_trees set regrow_at = now() where tree = 3;
   assert (forest() ->> 'free')::int = 18, 'free for everyone at once';
   assert chop_tree(pal, k2, 3); assert my_log(pal, k2) = 'birch', 'a birch again where a birch stood'; perform deliver(pal, k2);
 
-  -- somebody plants the stump she is on her way to: she takes another one
+  -- somebody plants the stump it is on its way to: it takes another one
   update players set shed = '{"tree_pine": 1}' where id = me;
   perform plant_tree(me, k, 4, 'pine');
   s := forester(); assert s ->> 'tree' = '3' and s ->> 'ms' = '60000' and s ->> 'planted' = '1', s::text;
   assert (select own from _forest() where tree = 4) is not null, 'and that tree is still its planter''s';
 
-  -- nobody was here for a night: all done, in order, and she waits
+  -- nobody was here for a night: all done, in order, and it waits
   update forester set due = now() - interval '8 hours';
   s := forester(); assert s = jsonb_build_object('jar', 400, 'tree', null, 'ms', null, 'planted', 3, 'givers', s -> 'givers'), s::text;
   assert (select regrow_at from cut_trees where tree = 9) = now() - interval '8 hours' + interval '1 minute 50 seconds';
   assert forest() ->> 'left' = '19' and forest() ->> 'stumps' = '0', forest()::text;
   assert chop_tree(pal, k2, 9); assert forester() ->> 'tree' = '9' and forester() ->> 'ms' = '60000', 'a new stump, a new minute';
-  -- a home on her stump: nothing to plant there
+  -- a home on its stump: nothing to plant there
   insert into buildings (owner, kind, x, y, yaw) values (me, 'home', 190, 100, 0);
   update forester set due = now(); assert forester() ->> 'tree' is null and forester() ->> 'planted' = '3', forester()::text;
 

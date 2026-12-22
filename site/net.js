@@ -20,9 +20,9 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
-  // Hazel, the robot who plants the stumps: everyone puts coins into one jar, she belongs to the whole island. workMs: gathering a seed and planting it.
-  // She plants what stood there before, and her trees are free for everyone at once. Same numbers in the forester migration.
-  forester: { name: 'Hazel', price: 400, workMs: 60 * 1000 },
+  // Clover, the robot that plants the stumps: everyone puts coins into one jar, it belongs to the whole island. workMs: gathering a seed and planting it.
+  // It plants what stood there before, and its trees are free for everyone at once. Same numbers in the forester migration.
+  forester: { name: 'Clover', price: 400, workMs: 60 * 1000 },
   // seconds: from the cast to the fish in your hands (Tina, 2026-12-22). bag: so many fish fit in. The same numbers as fish_kinds() and cast_line in the database.
   // cm: smallest and biggest, w: how often it bites, pay: coins at the tavern
   fishing: { seconds: 10, bag: 12, kinds: [
@@ -76,9 +76,9 @@ function countTrees(world) {
   const all = world.standing().map(tree => world.cut.get(tree)), n = (state) => all.filter(c => treeState(c) === state).length, left = n('tree');
   return { left, free: left - all.filter(c => treeState(c) === 'tree' && treeOwner(c)).length, growing: n('growing'), stumps: n('stump'), open: false };
 }
-export const HAZEL = 'hazel';                        // `by` of a tree the forester planted
+export const FORESTER = 'forester';                    // `by` of a tree the forester planted
 // whoever planted a tree cuts it first. Returns the planter while that lasts
-export const treeOwner = (c, now = Date.now()) => (c?.by && c.by !== HAZEL && c.at + RULES.trees.ownMs > now ? c.by : null);
+export const treeOwner = (c, now = Date.now()) => (c?.by && c.by !== FORESTER && c.at + RULES.trees.ownMs > now ? c.by : null);
 export const payOf = (me) => (RULES.wood[me.log] ?? RULES.wood.pine) * logsOf(me);         // coins for the log in your hands
 export const logsOf = (me) => (me.robots?.includes('lug') ? RULES.robots.lug.logs : 1);     // logs in one delivery
 // how fast someone walks, 1 is normal: Gust helps while you are fresh, tired people are slow with or without it
@@ -190,14 +190,14 @@ export async function loadWorld() {
   }
   if (/[?&]demo=thief(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out garden thieves');
   if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
-  if (/[?&]demo=hazel(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the forester');
+  if (/[?&]demo=clover(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the forester');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the farm');
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
-    const forester = sb.rpc('forester');                       // first she plants what fell due while nobody was here, then we look at the trees
+    const forester = sb.rpc('forester');                       // first it plants what fell due while nobody was here, then we look at the trees
     const [v, c, b, g, f, h] = await withTimeout(Promise.all([
       sb.from('village').select('wood').eq('id', 1).single(),
       forester.then(() => sb.from('cut_trees').select('*')),
@@ -225,7 +225,7 @@ class OnlineWorld extends World {
     this.cut = new Map(cut.map(r => [r.tree, toCut(r)]));
     this.buildings = buildings.map(toBuilding);
     this.gardens = gardens && gardens.map(toGarden);
-    this.forester = forester && toForester(forester); // null: a database from before Hazel
+    this.forester = forester && toForester(forester); // null: a database from before Clover
     this.farm = farm && toFarm(farm);                 // null: a database from before the farm
     this.me = null;
     this.peers = new Map();
@@ -369,9 +369,9 @@ class OnlineWorld extends World {
     const { data } = await this.sb.rpc('forest');
     this.forest = data ?? countTrees(this);                                   // no data: a database from before planting
     if (this.forest) this.emit('forest', this.forest);
-    if (this.forester?.jar >= RULES.forester.price && this.forester.tree == null && this.forest?.stumps) this.askForester();      // she was resting: now there is something to plant
+    if (this.forester?.jar >= RULES.forester.price && this.forester.tree == null && this.forest?.stumps) this.askForester();      // it was resting: now there is something to plant
   }
-  // What Hazel is up to. Asking is also what makes her plant: whoever asks first when her minute is over does it for everyone.
+  // What Clover is up to. Asking is also what makes it plant: whoever asks first when its minute is over does it for everyone.
   // Asked while an answer is on its way: one more question after it, so what you get is never older than your call.
   askForester() {
     if (!this.forester) return Promise.resolve();
@@ -385,7 +385,7 @@ class OnlineWorld extends World {
     if (this.forester.due) this.nextSeed = setTimeout(() => this.askForester(), data ? Math.max(1000, this.forester.due - Date.now() + 100 + Math.random() * 900) : 15000);     // not all friends in the same moment
   }
   async giveForester(n) {
-    if (!this.forester) throw new Error('Hazel is still being built');
+    if (!this.forester) throw new Error('Clover is still being built');
     const { data, error } = await this.sb.rpc('forester_give', { p_id: this.id, p_secret: this.secret, p_coins: n });
     if (error) throw new Error(error.message);
     this.me.coins = data; await this.askForester();
@@ -706,7 +706,7 @@ class OfflineWorld extends World {
     const stumps = new Set(this.standing().filter(t => treeState(this.cut.get(t)) === 'stump')), grown = [];
     while (h.tree == null || !stumps.has(h.tree) || h.due <= now) {
       const from = h.tree == null ? null : this.treeAt(h.tree), far = (t) => { const [x, y] = this.treeAt(t); return from ? Math.hypot(x - from[0], y - from[1]) : t; };
-      if (stumps.delete(h.tree)) { this.cut.set(h.tree, { ...this.cut.get(h.tree), at: h.due + RULES.trees.growMs, by: HAZEL }); h.planted++; grown.push(h.tree); }
+      if (stumps.delete(h.tree)) { this.cut.set(h.tree, { ...this.cut.get(h.tree), at: h.due + RULES.trees.growMs, by: FORESTER }); h.planted++; grown.push(h.tree); }
       h.tree = [...stumps].reduce((best, t) => (best == null || far(t) < far(best) ? t : best), null);
       h.due = h.tree == null ? null : Math.min(h.due ?? now, now) + workMs;
       if (h.tree == null) break;
@@ -929,7 +929,7 @@ class OfflineWorld extends World {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=hazel, ?demo=stamina, ?demo=fish and ?demo=farm: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=clover, ?demo=stamina, ?demo=fish and ?demo=farm: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false; this.forester = { jar: 0, tree: null, due: null, planted: 0, givers: [] };
     this.farm = { owner: null, laidAt: 0, taken: 0, kitchen: 0, jar: 0, rev: 0 };

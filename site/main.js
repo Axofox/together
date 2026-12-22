@@ -14,7 +14,7 @@ import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, 
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
 import { createBuddies } from './buddies.js';
-import { createHazel } from './hazel.js';
+import { createForester } from './forester.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
@@ -2166,7 +2166,7 @@ function showHelp() {
     `Ripe things in a friend's garden can be picked too: tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
-    `${R.forester.name}, the squirrel beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then she gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut her trees.`,
+    `${R.forester.name}, the flying clover beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
@@ -2472,7 +2472,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, hazel?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, clover?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2508,7 +2508,7 @@ function onTapThing(ray, groundHit) {
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
-  if (o === hazel?.obj) { if (hazelPaid()) showSheet('Hazel, the forester', [hazelRow()]); else visitRobots(); return true; }
+  if (o === clover?.obj) { if (foresterPaid()) showSheet('Clover, the forester', [foresterRow()]); else visitRobots(); return true; }
   if (o.userData.what === 'garden') { tapGarden(o.userData.garden, h.point); return true; }
   if (o === lanternTree?.tree) { toast('The lantern tree · Older than the island’s first cottage. Nobody chops this one.'); return true; }
   if (o === fishHut?.obj) {                                 // the planks are for walking: only the fish and its fishing spots start fishing
@@ -3287,7 +3287,7 @@ function openRobots() {
     : garden.g.robotAt ? sheetRow('robot', `${PIP} · yours`, 'Busy in your garden.', sheetButton('See the crate', () => openGarden(garden)))
     : locked(R.robot) ? sheetRow('robot', `${PIP} · ${R.robot.price} coins`, about + locked(R.robot))
     : sheetRow('robot', PIP, about, buy(R.robot.price, () => WORLD.buyRobot(), `${PIP} flies ahead to your garden and gets to work.`))];
-  rows.unshift(hazelRow());
+  rows.unshift(foresterRow());
   for (const [id, r] of Object.entries(RULES.robots)) {
     const mine = me.robots?.includes(id);
     rows.push(sheetRow(id, r.name + (mine ? ' · yours' : locked(r) ? ` · ${r.price} coins` : ''), `${r.what}.${!me.robots ? ' On sale soon.' : mine ? '' : locked(r)}`, ...(mine || !me.robots || locked(r) ? []
@@ -3303,52 +3303,52 @@ function openBed(h, i) {                    // still growing: how long, or make 
   }))]);
 }
 
-// ---------------------------------------------------------------- Hazel, the forester (site/hazel.js): everyone's robot, she plants the stumps
-// WORLD.forester: { jar, tree (the stump she works for), due, planted, givers }, null on a database without her.
-const HAZEL_HOME = (([x, y]) => ({ x, y, yaw: ROBOTS.yaw - 0.35 }))(siteToIsland(ROBOTS, -4.7, -2.3));      // beside the robot store
-let hazel = null, hazelJob = null;
-async function buildHazel() {
+// ---------------------------------------------------------------- Clover, the forester (site/forester.js): everyone's robot, it plants the stumps
+// WORLD.forester: { jar, tree (the stump it works for), due, planted, givers }, null on a database without it.
+const CLOVER_HOME = (([x, y]) => ({ x, y, yaw: ROBOTS.yaw - 0.35 }))(siteToIsland(ROBOTS, -4.7, -2.3));      // beside the robot store
+let clover = null, foresterJob = null;
+async function buildForester() {
   if (VILLAGE || !robotStore || !WORLD.forester) return;
-  hazel = await createHazel({ tools: { ...homeTools, prepare: () => {} }, scene, groundAt, findPath, home: HAZEL_HOME });
-  hazelNews(WORLD.forester);
+  clover = await createForester({ tools: { ...homeTools, prepare: () => {} }, scene, groundAt, findPath, home: CLOVER_HOME });
+  foresterNews(WORLD.forester);
 }
-const hazelPaid = () => WORLD.forester?.jar >= RULES.forester.price;
+const foresterPaid = () => WORLD.forester?.jar >= RULES.forester.price;
 const kindAt = (id) => treeWood(treeById.get(id).sl.item[2]);
 const rootsOf = (id) => { const { sl } = treeById.get(id); return ({ oak: 1.35, apple: 1.3 }[treeWood(sl.item[2])] ?? 1.0) * Math.min(1.2, sl.scale[0]); };
-function hazelNews(f, old = null) {
-  if (old && old.jar < RULES.forester.price && hazelPaid()) {
-    toast(`${RULES.forester.name} belongs to all of us now! She gathers seeds and plants a tree on every stump.`, 8000); robotStore?.kick();
+function foresterNews(f, old = null) {
+  if (old && old.jar < RULES.forester.price && foresterPaid()) {
+    toast(`${RULES.forester.name} belongs to all of us now! It gathers seeds and plants a tree on every stump.`, 8000); robotStore?.kick();
   }
   const t = treeById.get(f.tree);
-  if (!t || !f.due) hazelJob = null;
-  else if (hazelJob?.id !== f.tree || Math.abs(hazelJob.due - f.due) > 5000) {
+  if (!t || !f.due) foresterJob = null;
+  else if (foresterJob?.id !== f.tree || Math.abs(foresterJob.due - f.due) > 5000) {
     let seed = null, seedGap = 1, best = Infinity;                                        // the nearest tree of the same kind, or any other if there is none
     for (const [id, { sl, cleared }] of treeById) {
       if (sl.hidden || cleared || growing.has(id)) continue;
       const d = Math.hypot(sl.x - t.sl.x, sl.y - t.sl.y) + (treeWood(sl.item[2]) === kindAt(f.tree) ? 0 : 1000);
       if (d < best) { best = d; seed = [sl.x, sl.y]; seedGap = rootsOf(id); }
     }
-    hazelJob = { id: f.tree, due: f.due, stump: [t.sl.x, t.sl.y], seed, seedGap, stumpGap: rootsOf(f.tree) };
+    foresterJob = { id: f.tree, due: f.due, stump: [t.sl.x, t.sl.y], seed, seedGap, stumpGap: rootsOf(f.tree) };
   }
-  const open = [...$('shopList').children].find(li => li.dataset.hazel);     // the sheet is open: keep the numbers fresh
-  if (open && !$('shopSheet').hidden) open.replaceWith(hazelRow());
+  const open = [...$('shopList').children].find(li => li.dataset.forester);     // the sheet is open: keep the numbers fresh
+  if (open && !$('shopSheet').hidden) open.replaceWith(foresterRow());
 }
-function updateHazel(dt) { hazel?.update(dt, hazelJob, { awake: hazelPaid(), eye: camera.position }); }
-function hazelRow() {
-  const R = RULES.forester, f = WORLD.forester, row = (...a) => { const li = sheetRow('hazel', ...a); li.dataset.hazel = '1'; return li; };
-  if (!f) return row(`${R.name} · for all of us`, 'A squirrel who plants the forest again. On sale soon.');
+function updateForester(dt) { clover?.update(dt, foresterJob, { awake: foresterPaid(), eye: camera.position }); }
+function foresterRow() {
+  const R = RULES.forester, f = WORLD.forester, row = (...a) => { const li = sheetRow('clover', ...a); li.dataset.forester = '1'; return li; };
+  if (!f) return row(`${R.name} · for all of us`, 'A flying clover that plants the forest again. On sale soon.');
   const names = f.givers.slice(0, 6).map(g => `${g.name} ${g.coins}`).join(', ') + (f.givers.length > 6 ? ' and more' : '');
-  if (hazelPaid()) return row(`${R.name} · belongs to all of us`, `${f.planted ? `${f.planted} tree${f.planted > 1 ? 's' : ''} planted so far. ` : ''}${f.tree != null && treeById.has(f.tree) ? `Next: ${kindAt(f.tree) === 'oak' || kindAt(f.tree) === 'apple' ? 'an' : 'a'} ${kindAt(f.tree)}, in the ground in ${waitText(f.due - Date.now())}.` : 'No stumps left, so she takes a break.'} Thanks to ${names}.`,
-    ...(hazel ? [sheetButton('Look at her', () => { closeShop(); watchHazel(); })] : []));
+  if (foresterPaid()) return row(`${R.name} · belongs to all of us`, `${f.planted ? `${f.planted} tree${f.planted > 1 ? 's' : ''} planted so far. ` : ''}${f.tree != null && treeById.has(f.tree) ? `Next: ${kindAt(f.tree) === 'oak' || kindAt(f.tree) === 'apple' ? 'an' : 'a'} ${kindAt(f.tree)}, in the ground in ${waitText(f.due - Date.now())}.` : 'No stumps left, so it takes a break.'} Thanks to ${names}.`,
+    ...(clover ? [sheetButton('Look at it', () => { closeShop(); watchForester(); })] : []));
   const missing = R.price - f.jar, most = Math.min(missing, WORLD.me.coins);
   const give = (n) => sheetButton(n === missing ? `Give the last ${n}` : `Give ${n}`, (e) => gardenDo(e, () => WORLD.giveForester(n), () => {
-    robotStore.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); WORLD.sendAct('jar', { n }); if (!hazelPaid()) toast(`${n} coins in the jar. ${R.price - WORLD.forester.jar} to go!`); openRobots();
+    robotStore.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); WORLD.sendAct('jar', { n }); if (!foresterPaid()) toast(`${n} coins in the jar. ${R.price - WORLD.forester.jar} to go!`); openRobots();
   }));
-  return row(`${R.name} · for all of us`, `Gathers seeds and plants a tree on every stump, one ${R.workMs === 60000 ? 'a minute' : `every ${waitText(R.workMs)}`}, also while nobody is here. We buy her together: ${f.jar} of ${R.price} coins are in the jar.${names ? ` So far: ${names}.` : ''}`,
+  return row(`${R.name} · for all of us`, `Gathers seeds, plants a tree on every stump and waters it, one ${R.workMs === 60000 ? 'a minute' : `every ${waitText(R.workMs)}`}, also while nobody is here. We buy it together: ${f.jar} of ${R.price} coins are in the jar.${names ? ` So far: ${names}.` : ''}`,
     ...(most ? [...new Set([10, 50, most])].filter(n => n <= most).sort((a, b) => a - b).map(give) : [sheetButton('No coins left', () => {}, true)]));
 }
-function watchHazel() {
-  leaveEyes(); lookAt = { obj: hazel.obj, lift: 0.7 }; camMode = 'look';
+function watchForester() {
+  leaveEyes(); lookAt = { obj: clover.obj, lift: -0.1 }; camMode = 'look';
   controls.minDistance = 1.5; controls.maxDistance = 60; controls.maxPolarAngle = 1.5;
   const c = lookTarget(); controls.target.copy(c); camera.position.set(c.x + 3.4, c.y + 2.6, c.z + 4.2);
   $('lookBar').hidden = false;
@@ -3449,7 +3449,7 @@ function hookNetwork() {
   WORLD.on('upgraded', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showHome(h); } });
   WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('farm', farmNews);
-  WORLD.on('forester', hazelNews);
+  WORLD.on('forester', foresterNews);
   WORLD.on('garden', gardenNews);
   WORLD.on('ungarden', removeGarden);
   WORLD.on('named', renameSigns);
@@ -4239,7 +4239,7 @@ async function spawnPeople() {
   setCarrying(player, me.carrying === 'wood');
   buddies.set(player, me.robots, true);
   hookNetwork();
-  await buildHazel().catch(e => console.warn('Hazel could not load', e));
+  await buildForester().catch(e => console.warn('Clover could not load', e));
   buildPlaces();
   installHud({
     clearPanels,
@@ -4597,7 +4597,7 @@ function tick(dt) {
     last.copy(player.obj.position);
     player.update(dt, keySteer(dt));
     buddies.update(dt, player);
-    updateHazel(dt);
+    updateForester(dt);
     followCamera(dt);
   }
   if (fishing.of(player) && Math.hypot(player.x - fishing.of(player).at[0], player.y - fishing.of(player).at[1]) > 1) stopFishing();     // you walked off, tell the friends too
@@ -4638,7 +4638,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=thief(test)?\b/.test(location.search)) return thiefTest(/demo=thieftest/.test(location.search));
   if (!/[?&]demo/.test(location.search)) showThieves().catch(e => console.warn('Garden news could not load', e));
   if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
-  if (/demo=hazel(test)?\b/.test(location.search)) return hazelTest(/demo=hazeltest/.test(location.search));
+  if (/demo=clover(test)?\b/.test(location.search)) return foresterTest(/demo=clovertest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
@@ -5236,31 +5236,31 @@ async function farmTest(test) {
   await until(() => !player.acting); openBar(); await press('Eat'); log.jar = WORLD.farm.jar; openFarm(); log.taken = /Fern is the farmer/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
 }
-// ?demo=hazel: 30 stumps and full pockets, nothing is saved. ?demo=hazeltest: fill the jar, watch her plant two stumps, let a night pass; logs what happened.
-async function hazelTest(test) {
+// ?demo=clover: 30 stumps and full pockets, nothing is saved. ?demo=clovertest: fill the jar, watch it plant two stumps, let a night pass; logs what happened.
+async function foresterTest(test) {
   const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, F = () => WORLD.forester;
-  const near = [...treeById].filter(([, t]) => !t.cleared).sort(([, a], [, b]) => Math.hypot(a.sl.x - HAZEL_HOME.x, a.sl.y - HAZEL_HOME.y) - Math.hypot(b.sl.x - HAZEL_HOME.x, b.sl.y - HAZEL_HOME.y)).map(([id]) => id);
+  const near = [...treeById].filter(([, t]) => !t.cleared).sort(([, a], [, b]) => Math.hypot(a.sl.x - CLOVER_HOME.x, a.sl.y - CLOVER_HOME.y) - Math.hypot(b.sl.x - CLOVER_HOME.x, b.sl.y - CLOVER_HOME.y)).map(([id]) => id);
   for (const id of near.filter((_, i) => i < 60 && i % 2)) { WORLD.cut.set(id, { at: null, wood: null, by: null }); showTree(id, false); }
   Object.assign(player, { x: robotStore.obj.userData.spot[0], y: robotStore.obj.userData.spot[1], yS: null, target: null, path: [], yaw: ROBOTS.yaw + Math.PI }); player.place(); playerView(); await WORLD.countForest();
-  // the clock of the game runs ahead by itself in tests, so her minute is moved instead
-  const cam = (far, up, turn = 0, lift = 0.7) => { camMode = 'free'; const { x, z, y } = hazel.obj.position, a = hazel.at.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, y + lift, z); camera.position.set(x + Math.sin(a) * far, y + up, z + Math.cos(a) * far); controls.update(); };
-  window.__hazel = { hazel, WORLD, player, run, cam, setMood, openRobots, HAZEL_HOME, near, stumps, get job() { return hazelJob; }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
-  if (!test) return toast('30 trees are gone. Fill the jar for Hazel at the robot store and she plants them again. Nothing is saved.', 9000);
+  // the clock of the game runs ahead by itself in tests, so its minute is moved instead
+  const cam = (far, up, turn = 0, lift = -0.2) => { camMode = 'free'; const { x, z, y } = clover.obj.position, a = clover.at.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, y + lift, z); camera.position.set(x + Math.sin(a) * far, y + up, z + Math.cos(a) * far); controls.update(); };
+  window.__clover = { clover, WORLD, player, run, cam, setMood, openRobots, CLOVER_HOME, near, stumps, get job() { return foresterJob; }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
+  if (!test) return toast('30 trees are gone. Fill the jar for Clover at the robot store and it plants them again. Nothing is saved.', 9000);
   const give = async (label) => { openRobots(); const b = [...$('shopList').children[0].querySelectorAll('button')].find(e => e.textContent.startsWith(label)); b.click(); await wait(60); };
-  log.start = { stumps: WORLD.forest.stumps, job: F().tree, home: Math.hypot(hazel.at.x - HAZEL_HOME.x, hazel.at.y - HAZEL_HOME.y) < 0.1, free: !blocked(HAZEL_HOME.x, HAZEL_HOME.y, groundAt(HAZEL_HOME.x, HAZEL_HOME.y)) };
+  log.start = { stumps: WORLD.forest.stumps, job: F().tree, home: Math.hypot(clover.at.x - CLOVER_HOME.x, clover.at.y - CLOVER_HOME.y) < 0.1, free: !blocked(CLOVER_HOME.x, CLOVER_HOME.y, groundAt(CLOVER_HOME.x, CLOVER_HOME.y)) };
   WORLD.me.coins = 390; await give('Give 50'); await give('Give 50'); log.jar = { jar: F().jar, coins: WORLD.me.coins, text: $('shopList').children[0].textContent };
   await give('Give 290'); log.poor = F().jar; WORLD.me.coins = 500; await give('Give the last 10');
   log.paid = { jar: F().jar, coins: WORLD.me.coins, job: F().tree != null, over: await WORLD.giveForester(5).then(() => 'taken', e => e.message) }; closeShop();
   // one whole job in real order: the steps follow the time that is left
-  const seen = [], first = F().tree, wood = kindAt(first), stump = [...hazelJob.stump], start = Date.now(), due = F().due;
-  let far = 0, last = [hazel.at.x, hazel.at.y], t = 0, digAt = null;
-  for (; t < 59; t += 1 / 15) {                                                // a minute of game time in a few seconds
-    hazel.update(1 / 15, hazelJob, { awake: true, now: due - 60000 + t * 1000 });
-    if (seen.at(-1) !== hazel.doing) seen.push(hazel.doing);
-    far = Math.max(far, Math.hypot(hazel.at.x - last[0], hazel.at.y - last[1])); last = [hazel.at.x, hazel.at.y];
-    if (hazel.doing === 'dig') digAt ??= t;
+  const seen = [], first = F().tree, wood = kindAt(first), stump = [...foresterJob.stump], start = Date.now(), due = F().due;
+  let far = 0, last = [clover.at.x, clover.at.y], t = 0, lowAt = null;
+  for (; t < 63; t += 1 / 15) {                                                // a minute of game time in a few seconds
+    clover.update(1 / 15, foresterJob, { awake: true, now: due - 60000 + t * 1000 });
+    if (seen.at(-1) !== clover.doing) seen.push(clover.doing);
+    far = Math.max(far, Math.hypot(clover.at.x - last[0], clover.at.y - last[1])); last = [clover.at.x, clover.at.y];
+    if (clover.doing === 'lower') lowAt ??= t;
   }
-  log.job = { seen, jump: +far.toFixed(2), early: digAt != null && digAt < 56, there: +Math.hypot(hazel.at.x - stump[0], hazel.at.y - stump[1]).toFixed(2), real: Date.now() - start < 50000 };
+  log.job = { seen, jump: +far.toFixed(2), early: lowAt != null && lowAt < 56, there: +Math.hypot(clover.at.x - stump[0], clover.at.y - stump[1]).toFixed(2), real: Date.now() - start < 50000 };
   if (/hold/.test(location.search)) { window.__held = true; return; }
   const later = async (ms) => { F().due -= ms; await WORLD.askForester(); await run(0.3); };
   await later(F().due - Date.now() + 10);
@@ -5268,9 +5268,9 @@ async function hazelTest(test) {
   WORLD.cut.get(first).at = Date.now() - 1; await run(0.5); await WORLD.countForest(); const c = WORLD.cut.get(first);
   log.free = { state: treeState(c), owner: treeOwner(c), why: whyNot(treeById.get(first).sl) };
   await later(8 * 3600000); await run(1);                                        // nobody was here for a night
-  log.night = { planted: F().planted, stumps: WORLD.forest.stumps, drawn: stumps.size, growing: growing.size, job: F().tree, says: (openRobots(), $('shopList').children[0].textContent.replace('Look at her', '')) }; closeShop();
+  log.night = { planted: F().planted, stumps: WORLD.forest.stumps, drawn: stumps.size, growing: growing.size, job: F().tree, says: (openRobots(), $('shopList').children[0].textContent.replace('Look at it', '')) }; closeShop();
   renderer.render(scene, camera);
-  console.log('HAZEL ' + JSON.stringify(log));
+  console.log('CLOVER ' + JSON.stringify(log));
 }
 // ?demo=robots: the robot store with full pockets. ?demo=robotstest: buy all three, chop and deliver with Lug; logs what happened.
 async function robotTest(test) {
@@ -5281,7 +5281,7 @@ async function robotTest(test) {
     cam: (at, from) => { camMode = 'free'; controls.minDistance = 0.5; controls.target.set(...at); camera.position.set(...from); controls.update(); },
     look: (turn, up, far, at = 2, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = siteToIsland(ROBOTS, x, y), a = ROBOTS.yaw + turn, h = groundAt(ROBOTS.x, ROBOTS.y); controls.minDistance = 0.5; controls.target.set(gx, h + at, -gy); camera.position.set(gx + Math.sin(a) * far, h + at + up, -gy + Math.cos(a) * far); controls.update(); } };
   if (!test) return toast('Try it out: tap the robot store. Your pockets are full and nothing is saved.', 9000);
-  const own = () => [...$('shopList').children].filter(li => !li.dataset.hazel), press = async (row) => { own()[row].querySelector('button').click(); await wait(60); };       // Hazel is everyone's: ?demo=hazeltest
+  const own = () => [...$('shopList').children].filter(li => !li.dataset.forester), press = async (row) => { own()[row].querySelector('button').click(); await wait(60); };       // Clover is everyone's: ?demo=clovertest
   visitRobots();
   for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
   log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: own().length, noGarden: own()[0].querySelector('button').textContent, blocks: solid(ROBOTS.x, ROBOTS.y), gap: +(terrainGroundAt(ROBOTS.x, ROBOTS.y) - terrainGroundAt(...robotStore.obj.userData.spot)).toFixed(2) };

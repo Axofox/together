@@ -57,21 +57,21 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - **Proposal:** for 5 minutes after it has grown only the planter may cut it, then it is free for everyone. A planted tree doesn't open up the protected ones.
 - **Proposal:** with no coins and no seeds, the gardener gives you a pine seed for free, so nobody is ever stuck.
 
-### Hazel, the forester
+### Clover, the forester
 
-- **Decided (Tina, 2026-12-22):** a robot that everyone buys together, who gathers seeds and plants the trees again.
-- **Proposal:** a clockwork squirrel called Hazel, and all numbers below.
+- **Decided (Tina, 2026-12-22):** a robot that everyone buys together, that gathers seeds and plants the trees again. It hovers, resembles nature, has circles of air underneath its propellers, sinks down, waters the tree and leaves. It costs 400 coins.
+- **Proposal:** a flying four-leaf clover called Clover, and all other numbers below.
 
 | What | Number |
 |---|---|
-| Price, paid by everyone into one jar at the robot store | 400 coins, any amount from anyone |
+| Price, paid by everyone into one jar at the robot store | 400 coins (decided), any amount from anyone |
 | Pace | one stump a minute, the nearest one next |
 | 90 stumps | an hour and a half |
 
-- She works day and night, also while nobody is on the island. Without a stump she rests beside the robot store.
-- She plants the kind that stood there last. Seeds cost nothing, she gathers them from a tree nearby.
-- Her trees grow for 50 seconds like all others, and then everyone may cut them at once.
-- You can still plant yourself: you choose the kind, and the tree is yours first. If you plant the stump she is on her way to, she takes the next one.
+- It works day and night, also while nobody is on the island. Without a stump it hovers beside the robot store.
+- It plants the kind that stood there last. Seeds cost nothing, it gathers them from a tree nearby.
+- Its trees grow for 50 seconds like all others, and then everyone may cut them at once.
+- You can still plant yourself: you choose the kind, and the tree is yours first. If you plant the stump it is on its way to, it takes the next one.
 - The jar says who gave how much. Coins in the jar don't come back.
 
 ## Stamina

@@ -1,14 +1,15 @@
-"""The robot store, Bolt & Buddy, and the two robots that follow you, built from the shops' kit (tools/shops.py).
+"""The robot store, Bolt & Buddy, and the three robots that follow you, built from the shops' kit (tools/shops.py).
 
 The house has a face: two round windows with teal lids that blink, and the shop window is its mouth. In it the robots stand on a
 turntable. The joke: the house itself is a wind-up toy. A small steam boiler turns the giant key on its side, the key winds the spring
 that turns the table.
 
-Run: python3 tools/robotstore.py [--macro --export] [--shots clay|paint] [--only robotstore,glim,lug] [--views hero,window]   (flags as tools/shops.py)
-     python3 tools/robotstore.py --icons        small pictures for the shop's list: site/assets/shops/glim.webp, lug.webp, robotstore.webp
+Run: python3 tools/robotstore.py [--macro --export] [--shots clay|paint] [--only robotstore,glim,lug,gust] [--views hero,window]   (flags as tools/shops.py)
+     python3 tools/robotstore.py --icons        small pictures for the shop's list: site/assets/shops/glim.webp, lug.webp, gust.webp, robotstore.webp
 Name board: python3 tools/shop_signs.py --only robotsign
-The robots: Pip works in gardens (tools/garden.py), Glim lights your way, Lug carries a second log. Moved by site/buddies.js, front is -y.
+The robots: Pip works in gardens (tools/garden.py), Glim lights your way, Lug carries a second log, Gust blows you along. Moved by site/buddies.js, front is -y.
 """
+import math
 import os
 import sys
 from math import cos, pi, radians, sin
@@ -116,6 +117,48 @@ def lug():
         bar(k, [tuple(p), tuple(q), tuple(f)], .027, 'iron', 6); garden.ball(k, 'brass', S.Matrix.Translation(q), .037, 6)
         k.lathe([(.078, 0), (.082, .022), (.050, .055), (.024, .075)], T(f.x, y - .020, 0), 'softcopper', 9)
     k.moving('key', (0, .36, C)); k.cyl(.024, .10, T(0, .33, C, rx=-pi / 2), 'steel', 7); winding_key(k, T(0, .40, C, rx=-pi / 2), .42)
+    return k
+
+
+def gust():
+    """Gust, a flying bellows: two boards with leather folds that breathe, a copper head with a long brass nose, two small rotors. It blows
+    you along from behind. 75 cm long. The boards turn round the hinge, the folds are stretched in height by the same amount (site/buddies.js)."""
+    k = Kit(430); Z = 1.0; A = radians(17); HY = -.09; k.moving('gust', (0, 0, Z)); del k.pivots['shell']
+    H = T(0, HY, Z, rx=pi / 2)                                                      # local z runs to the front, zero at the hinge
+    k.lathe([(.0005, -.060), (.070, -.050), (.108, .005), (.112, .065), (.088, .130), (.056, .175), (.040, .185)], H, 'softcopper', 14, False)
+    k.lathe([(.106, .018), (.122, .022), (.122, .050), (.106, .054)], H, 'brass', 14, False)
+    k.lathe([(.040, .165), (.052, .172), (.052, .192), (.036, .200), (.030, .285), (.052, .318), (.058, .322), (.052, .328), (.026, .300), (.0005, .296)], H, 'brass', 12, False)
+    for s in (-1, 1):                                                               # two goggles on top of the head
+        E = T(s * .058, HY - .092, Z + .088, rx=pi / 2 - .10) @ T(ry=s * .16); lens(k, E, .58); lid(k, E, .59, 36, 144)
+        k.lathe([(.050, -.075), (.056, -.02), (.052, .0)], E, 'softcopper', 9)
+    for s in (-1, 1):                                                               # an arm with a rotor on each side
+        p, q = Vector((s * .095, HY + .005, Z + .010)), Vector((s * .290, HY - .010, Z + .045))
+        garden.ball(k, 'brass', S.Matrix.Translation(p), .030, 7); bar(k, [tuple(p), tuple(q)], .013, 'iron', 6)
+        k.lathe([(.020, -.045), (.036, -.030), (.036, .030), (.022, .042), (.010, .044), (.010, .124), (.0005, .126)], S.Matrix.Translation(q), 'softcopper', 9)
+    edge = [(.050, .015), (.105, .070), (.160, .150), (.196, .240), (.190, .325), (.140, .385), (.062, .412)]        # half of a pear: half width, distance from the hinge
+    ring = edge + [(-x, y) for x, y in reversed(edge)]; n = len(ring)
+    board = edge + [(.034, .425), (.030, .490), (.044, .525), (.030, .555)]; board = board + [(-x, y) for x, y in reversed(board)]
+    k.moving('folds', (0, HY, Z)); v, f, u, m = [], [], [], 8                         # leather, four folds
+    for i in range(m + 1):
+        q, t = (.985 if i % 2 == 0 else .80), math.tan(A * .97) * (2 * i / m - 1)
+        v += [(x * q, HY + .02 + (y - .02) * (1 - (1 - q) * .55), Z + t * y) for x, y in ring]
+    for i in range(m):
+        for j in range(n): f.append((i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)); u.append([(j / n, i / m)] * 4)
+    f += [tuple(range(n))[::-1], tuple(range(m * n, m * n + n))]; u += [[(.5, .5)] * n] * 2
+    k.add('leather', v, f, u)
+    for name, s in (('board_b', -1), ('board_a', 1)):
+        k.moving(name, (0, HY, Z)); M = T(0, HY, Z, rx=s * A) @ T(0, 0, .013 * s)
+        k.prism([(x * 1.07, -y) for x, y in board], .026, M @ T(0, 0, -.013, rx=pi / 2), 'boards', 'up')
+        up = M @ T(0, 0, .013 * s, rx=0 if s > 0 else pi)                           # on the outside: a painted rim, nails, a valve
+        side = (lambda y: y) if s > 0 else (lambda y: -y)
+        k.lathe([(.086, -.014), (.086, .012), (.066, .018), (.062, .010)], up @ T(0, side(.245), 0), 'brass', 14, False); k.lathe([(.066, -.014), (.066, .009), (.0005, .014)], up @ T(0, side(.245), 0), 'paint', 12, False)
+        for x, y in [(sx * a, b) for a, b in ((.092, .080), (.148, .160), (.176, .245), (.166, .325), (.115, .372)) for sx in (-1, 1)]:
+            k.lathe([(.013, -.012), (.010, .007), (.0005, .010)], up @ T(x, side(y), 0), 'brass', 5, False)
+        k.box((.13, .030, .012), up @ T(0, side(.040), .004), 'iron', 0)
+    for s, name in ((-1, 'rotor_a'), (1, 'rotor_b')):
+        c = Vector((s * .290, HY - .010, Z + .128)); k.moving(name, c)
+        k.lathe([(.026, -.046), (.030, 0), (.022, .018), (.0005, .032)], S.Matrix.Translation(c), 'brass', 8, False)
+        for i in range(3): k.box((.110, .052, .011), S.Matrix.Translation(c) @ T(rz=i * 2 * pi / 3 + .4) @ T(.070, 0, 0, rx=.30 * s), 'paint', 0)
     return k
 
 
@@ -298,7 +341,7 @@ def robotstore():
     return k
 
 
-BUILD = {'robotstore': robotstore, 'glim': glim, 'lug': lug}
+BUILD = {'robotstore': robotstore, 'glim': glim, 'lug': lug, 'gust': gust}
 VIEWS = {'hero': (-30, 13, 17), 'front': (0, 8, 16), 'right': (45, 14, 17), 'back': (155, 18, 17), 'left': (-80, 14, 17), 'top': (-20, 52, 18), 'window': (-12, 6, 6.2), 'key': (-62, 10, 7), 'doors': (12, 8, 6.5)}
 LAMPS = {'robotstore': [((1.70, -2.3, 1.75), 16), ((0, Y0 + .25, 2.35), 12), ((.4, -3.6, 2.5), 24)]}
 AIM = {'window': (0, Y0, 2.0), 'key': (-X - .6, 0, 1.8), 'doors': (3.8, WY0, 1.2)}
@@ -311,11 +354,11 @@ def icons():
     for i, n in enumerate(BUILD):
         r = S.to_blender(BUILD[n](), n, mats); r.location.x = i * 30
     S.stage(False)
-    for name, target, yaw, pitch, dist in (('robotstore', (.6, 0, 2.7), -26, 12, 19), ('glim', (30, .02, .99), -34, 10, 1.55), ('lug', (60, -.06, .56), -38, 14, 2.75)):
+    for name, target, yaw, pitch, dist in (('robotstore', (.6, 0, 2.7), -26, 12, 19), ('glim', (30, .02, .99), -34, 10, 1.55), ('lug', (60, -.06, .56), -38, 14, 2.75), ('gust', (90, .03, 1.01), -36, 16, 1.55)):
         S.shot('/tmp/icon.png', target, yaw, pitch, dist, (288, 288), 50)
         Image.open('/tmp/icon.png').convert('RGB').resize((144, 144), Image.LANCZOS).save(os.path.join(S.ROOT, 'site', 'assets', 'shops', name + '.webp'), quality=82, method=6)
 
 
 if __name__ == '__main__':
     if '--icons' in sys.argv: icons()
-    else: main(BUILD, 'robotstore,glim,lug', LAMPS, VIEWS, {'robotstore': (.7, -.2, 2.7), 'glim': (0, .02, 1.0), 'lug': (0, 0, .55), **AIM}, small=('glim', 'lug'))
+    else: main(BUILD, 'robotstore,glim,lug,gust', LAMPS, VIEWS, {'robotstore': (.7, -.2, 2.7), 'glim': (0, .02, 1.0), 'lug': (0, 0, .55), 'gust': (0, .03, 1.02), **AIM}, small=('glim', 'lug', 'gust'))

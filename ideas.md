@@ -9,13 +9,13 @@ Tina's ideas, not started and not decided. When one is picked, it moves to `road
 
 ## Scarce trees, jobs and relying on each other (Tina, 2026-12-22)
 
-Not in the game yet. The boxes are Tina's ideas, the lines marked Proposal are Claude's numbers to confirm or change.
+Not in the game yet. The boxes are Tina's ideas, Decided is what Tina has chosen, the lines marked Proposal are Claude's numbers to confirm or change.
 
 ### Trees run out
 - [ ] Players cut the trees down. Once only 10 are left, the greenhouse sells tree seeds and players plant new ones
 - [ ] The number of trees fits the number of players, so everyone runs out of wood at about the same level and has to plant to get further
-  - Proposal: a cut tree no longer grows back by itself, only its stump stays. This replaces today's regrowth, otherwise the wood never runs out
-  - Proposal: the last 10 trees are protected, nobody can cut them. The island never looks empty
+  - Decided (Tina, 2026-12-22): a cut tree no longer grows back by itself, only its stump stays. Players buy seeds and plant to get wood again. This replaces today's regrowth
+  - Decided (Tina, 2026-12-22): the last 10 trees are protected, nobody can cut them. The island never looks empty
   - Proposal: 50 trees for each player plus the 10 protected ones. The island has 210 today, so it fits exactly 4 players. Everyone then gets to a level 2 home and Pip, and runs out on the way to level 3
   - Proposal: with more than 4 players, new trees come in with each newcomer (a patch of 50 saplings). 10 players would need 510 trees, and it has to be tested first if phones can draw that many
   - Proposal: seeds cost 1 coin (pine, apple), 2 (birch) and 3 (oak). A tree is grown after one island day (48 minutes), an oak after two. A friend who waters it halves the time
@@ -73,8 +73,7 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 - Robots are bought once, so the robot store needs something that sells every day. Proposal: robots need oil, one can for each island day they work
 
 ### Still to decide
-1. Do cut trees stop growing back by themselves? Everything about planting depends on it.
-2. Are shops bought with coins, or does the group vote on who gets one?
+- Are shops bought with coins, or does the group vote on who gets one?
 
 ## Work and businesses
 - [ ] Players can open a farm, a brewery, a garden or a shop

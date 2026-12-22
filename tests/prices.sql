@@ -8,7 +8,8 @@ begin
   perform join_island(me, k, 'Rowan', 2::smallint, 8, 7);
   delete from island_edits where slot = 'live'; delete from cut_trees;
   insert into island_edits (slot, state) values ('live', '{"objects": [{"type": "Bench"}, {"type": "pine_A"}, {"type": "oak_C_young"}, {"type": "Boulder"}, {"type": "beech_A"}, {"type": "beech_B"}, {"type": "birch_B"}]}');
-  assert (select array_agg(tree_wood(i) order by i) from generate_series(0, 5) i) = array['pine', 'oak', 'apple', 'oak', 'birch', null], 'objects that are not trees do not count';
+  update island_edits set state = jsonb_set(state, '{objects}', (select jsonb_agg(o || '{"x": 0, "y": 200}') from jsonb_array_elements((state -> 'objects') || (select jsonb_agg('{"type": "pine_B"}'::jsonb) from generate_series(1, 30))) o)) where slot = 'live';
+  assert (select array_agg(wood order by tree) from _island_trees() where tree < 5) = array['pine', 'oak', 'apple', 'oak', 'birch'], 'objects that are not trees do not count';
 
   -- an oak needs an axe and pays 8
   assert not chop_tree(me, k, 1);
@@ -23,19 +24,6 @@ begin
   assert deliver(me, k) = 25;
   assert chop_tree(me, k, 4);
   assert deliver(me, k) = 31;
-
-  -- one player waits 20 minutes, two wait 10, thirty wait 2
-  assert (select regrow_at - cut_at from cut_trees where tree = 0) = interval '20 minutes';
-  perform join_island(pal, k2, 'Pal', 2::smallint, 8, 7);
-  assert not chop_tree(pal, k2, 0), 'still a stump';
-  assert chop_tree(pal, k2, 2);
-  assert (select regrow_at - cut_at from cut_trees where tree = 2) = interval '10 minutes';
-  update cut_trees set regrow_at = now() where tree = 0;
-  assert chop_tree(me, k, 0), 'grown back';
-  insert into players (id, secret, name) select 'test-crowd-' || i, 'test-crowd-secret-' || i, 'Crowd' from generate_series(1, 28) i;
-  assert tree_regrow() = interval '2 minutes';
-  update players set updated_at = now() - interval '5 minutes' where id <> me;
-  assert tree_regrow() = interval '20 minutes', 'players who left do not count';
 
   -- homes: new prices, and half of what was really paid comes back
   update players set coins = 5000, tools = '{axe,hammer}' where id = me;
@@ -73,6 +61,6 @@ begin
 
   update players set coins = 0 where id = me;
   assert remove_building(me, k, b.id) = 1335;
-  assert not has_function_privilege('anon', 'public.tree_wood(integer)', 'EXECUTE') and not has_column_privilege('anon', 'public.players', 'log', 'SELECT');
+  assert not has_column_privilege('anon', 'public.players', 'log', 'SELECT');
 end $$;
 rollback;

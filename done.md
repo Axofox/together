@@ -134,3 +134,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Trees, step 2 (2026-12-22): birch, pine, apple tree and a second oak replace all old trees, in several sizes
 - [x] Trees, step 3 (2026-12-22): Island Studio shows the same new trees, seasons included
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)
+- [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)

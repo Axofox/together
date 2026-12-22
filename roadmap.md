@@ -15,6 +15,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
+- [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)
 - [ ] Painted textures with a bit of dirt
 - [ ] **Jobs:** first three jobs with shift timers (woodcutter, tavern server, builder)

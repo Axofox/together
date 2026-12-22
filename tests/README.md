@@ -10,7 +10,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | friends | three simulated friends show up |
 | flowers | patches grow on the grass, a tap near a bloom finds it, three can be picked, none float or stand inside a shop |
-| give | a tap on a friend, close beside them, among flowers or while they walk away: you walk up and hand over the bouquet |
+| give | a tap on a friend, close beside them, among flowers while they walk away, or the one-tap button: you walk up and hand over the bouquet |
 | bridge | crossing the bridge keeps you up on the deck |
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |

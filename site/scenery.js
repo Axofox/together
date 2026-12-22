@@ -10,15 +10,23 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { solidParts, scaffold } from './homes.js';
 import { GARDEN, loadGarden } from './garden.js';
-import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, siteToIsland, islandToSite } from './plots.js';
+import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, bushPlaces, bushShade, siteToIsland, islandToSite } from './plots.js';
 
-// camp: the start spot. giant: the lantern tree's model (site/trees.js). changed(): something new is drawn, or the ground moved.
-export function createScenery({ scene, renderer, land, camp, giant, changed }) {
+// camp: the start spot. trees: the models of site/trees.js, for the lantern tree and the bushes. changed(): something new is drawn, or the ground moved.
+export function createScenery({ scene, renderer, land, camp, trees, changed }) {
+  const giant = trees?.giant;
   const { SHOPS, PAVED } = landingPlots(camp), landing = [...PAVED, ...SHOPS], river = land.river, height = land.height;
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
   let base = null, hut = null, lake = null, tree = null, glow = null;
   scene.add(all); all.add(arrival);
+  const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {
+    const items = bushPlaces(camp, { SHOPS, PAVED }).places.filter(b => b.kind === kind), T = trees['bush' + kind], m = new THREE.InstancedMesh(T.geometry, T.materials, items.length);
+    m.castShadow = m.receiveShadow = true; m.userData = { items, label: 'This bush' };
+    items.forEach((b, i) => m.setColorAt(i, new THREE.Color(...bushShade(b))));
+    all.add(m);
+    return m;
+  });
   const named = (obj, name) => { obj.userData.label = name; return obj; };
   const put = (obj, st, y, name) => { obj.position.set(st.x, y, -st.y); obj.rotation.y = st.yaw; return named(obj, name); };
   const treeFoot = () => Math.min(height(TREE.x, TREE.y), ...[0, 1, 2, 3, 4, 5].map(k => height(TREE.x + Math.cos(k * Math.PI / 3) * 4, TREE.y + Math.sin(k * Math.PI / 3) * 4))) - 0.05;
@@ -99,6 +107,20 @@ export function createScenery({ scene, renderer, land, camp, giant, changed }) {
       box.setFromObject(model);
       return plotUnder(landing, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;
     },
+    // Bushes make room for a home and for what you place. things: [object, its model or null for a tree] of all that is drawn.
+    growBushes(things) {
+      const near = things.filter(([o]) => plotUnder(landing, o.x, o.y, 25)).map(([o, m]) => [o, m && new THREE.Box3().setFromObject(m)]).filter(([, b]) => !b || b.max.y - b.min.y >= 0.35);
+      const taken = (b) => near.some(([o, r]) => (r ? b.x > r.min.x - 0.45 && b.x < r.max.x + 0.45 && -b.y > r.min.z - 0.45 && -b.y < r.max.z + 0.45 : Math.hypot(o.x - b.x, o.y - b.y) < 1.15));   // as close as the game lets you walk
+      for (const m of bushes) {
+        m.userData.items.forEach((b, i) => {
+          b.gone = taken(b) || homes.some(({ st }) => clearsTree(st, b.x, b.y));
+          pose.position.set(b.x, height(b.x, b.y) - 0.08, -b.y); pose.rotation.y = b.rot; pose.scale.setScalar(b.gone ? 1e-4 : b.size); pose.updateMatrix();
+          m.setMatrixAt(i, pose.matrix);
+        });
+        m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
+      }
+    },
+    bushes: () => bushes.flatMap(m => m.userData.items).filter(b => !b.gone).map(b => [b.x, b.y]),
     // what you can't walk through when you test the ground
     blocks(x, y) {
       const inside = (st, solid) => { const [u, v] = islandToSite(st, x, y); return solid.some(([x0, y0, x1, y1]) => u > x0 - 0.45 && u < x1 + 0.45 && v > y0 - 0.45 && v < y1 + 0.45); };

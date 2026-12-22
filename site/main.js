@@ -9,7 +9,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, treeState, treeOwner, crateRoom, shedOf } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
-import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, snapshot, siteToIsland, islandToSite } from './plots.js';
+import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
 import { createBuddies } from './buddies.js';
@@ -1741,6 +1741,26 @@ async function buildLanding() {
   }));
   return paving;
 }
+// Where they stand: bushPlaces in site/plots.js. You walk around them.
+const bushes = [];
+function buildBushes() {
+  if (!NEW) return;
+  const { places, rand } = bushPlaces(CAMP, { SHOPS, PAVED }), tufts = [], plots = [...homes.values(), ...gardens.values()].map(h => h.st);
+  const stands = places.filter(b => plots.every(p => outside(...islandToSite(p, b.x, b.y), p.fp) > 1) && !blocked(b.x, b.y, groundAt(b.x, b.y)));
+  for (const kind of [1, 2, 3]) {
+    const T = NEW['bush' + kind], items = stands.filter(b => b.kind === kind);
+    if (!items.length) continue;
+    const mesh = instance(T.geometry, items, b => ({ x: b.x, y: b.y, scale: [b.size, b.size, b.size], rotY: b.rot, foot: 0.25, shade: bushShade(b) }), T.materials);
+    mesh.name = 'bushes'; bushes.push(mesh);
+  }
+  stands.forEach((b, i) => {
+    b.tag = 'tree:bush' + i;                              // like a tree: a home may be built here, the bush makes room
+    addObstacle(b.x, b.y, 0.6 * b.size, b.tag);
+    for (let k = 0; k < 4; k++) { const a = rand() * 6.283, r = b.size * (0.9 + rand() * 0.5); tufts.push({ kind: 'grass', i: k % 3, x: b.x + Math.cos(a) * r, y: b.y + Math.sin(a) * r, sc: 0.7 + rand() * 0.5, rot: a }); }
+  });
+  clearFlowers((x, y) => stands.some(b => Math.hypot(b.x - x, b.y - y) < 0.9 * b.size));
+  if (FLOWERS) { const grass = FLOWERS.add(tufts); scene.add(grass); flowerMeshes.push(grass); instanced.push(grass); settle(grass); }
+}
 let pigeons = null;                       // they need the finished landing: they never land where something stands
 async function buildPigeons() {
   const flat = (x, y) => { const h = groundAt(x, y) - terrainGroundAt(x, y); return h > 0.03 && h < 0.1; };
@@ -1902,6 +1922,7 @@ async function buildCamp() {
       console.error('Fishing hut could not load', error);
       toast('Fishing hut unavailable. Reload to try again.');
     })]);
+    buildBushes();
     return;
   }
   const [tSite, hSite] = SITES;
@@ -2306,6 +2327,10 @@ function treesBack(st) {                 // the building is gone: its trees stan
     t.cleared = false; addObstacle(t.sl.x, t.sl.y, 0.8, 'tree:' + id);
     showTree(id, false);
   }
+  for (const m of bushes) for (const sl of m.userData.slots) {
+    if (!sl.hidden || [...treePlots].some(p => clearsTree(p, sl.x, sl.y))) continue;
+    sl.hidden = false; addObstacle(sl.x, sl.y, 0.6 * sl.item.size, sl.item.tag); settle(m, q => q === sl);
+  }
   WORLD.countForest();
 }
 function clearTreesFor(st) {             // building sites: trees on them are cleared (rules: trees don't block building)
@@ -2316,7 +2341,8 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
     removeObstacles(o => o[3] === 'tree:' + id);
   }
   if (player) WORLD.countForest();
-  treeMeshes.forEach(m => settle(m));
+  for (const m of bushes) for (const sl of m.userData.slots) if (!sl.hidden && clearsTree(st, sl.x, sl.y)) { sl.hidden = true; removeObstacles(o => o[3] === sl.item.tag); }
+  treeMeshes.concat(bushes).forEach(m => settle(m));
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
@@ -4916,7 +4942,7 @@ async function studioTest() {
   const x0 = player.x, y0 = player.y;
   player.walkTo(x0, y0 - 8);
   await run(4);
-  console.log('MIRROR ' + JSON.stringify(snapshot(CAMP, terrainGroundAt, scene.getObjectByName('studio objects').children.map(m => [m.position.x, -m.position.z]), [...treeById.values()].filter(t => !t.cleared).map(t => [t.sl.x, t.sl.y]))));
+  console.log('MIRROR ' + JSON.stringify(snapshot(CAMP, terrainGroundAt, scene.getObjectByName('studio objects').children.map(m => [m.position.x, -m.position.z]), [...treeById.values()].filter(t => !t.cleared).map(t => [t.sl.x, t.sl.y]), bushes.flatMap(m => m.userData.slots).filter(sl => !sl.hidden).map(sl => [sl.x, sl.y]))));
   console.log('STUDIOTEST ' + JSON.stringify({ platform: +platform.toFixed(2), tavernBlocks, walked: +Math.hypot(player.x - x0, player.y - y0).toFixed(2) }));
 }
 
@@ -4959,8 +4985,10 @@ async function pathsTest() {
   const scared = bird.flights - before, up = !!bird.fly;
   Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, yS: null }); player.place();
   await run(12);
+  const tall = (sl) => { const g = bushes.find(m => m.userData.slots.includes(sl)).geometry; g.computeBoundingBox(); return +(g.boundingBox.max.y * sl.scale[1]).toFixed(2); };
   const street = { pigeons: pigeons.birds.length, scared, up, landed: pigeons.birds.every(b => !b.fly && high(b.x, b.y) > 0.03 && high(b.x, b.y) < 0.1),
     lights: streetLights.filter(m => m.name === 'landing light').length, inTheWay: streetLights.filter(m => m.name === 'landing light' && high(m.position.x, -m.position.z) > 0).length,
+    bushes: bushes.flatMap(m => m.userData.slots).map(sl => [sl, tall(sl)]).reduce((o, [sl, top]) => ({ count: o.count + 1, tallest: Math.max(o.tallest, top), onStone: o.onStone + (high(sl.x, sl.y) > 0 ? 1 : 0) }), { count: 0, tallest: 0, onStone: 0 }),
     grass: flowerMeshes[1]?.userData.slots.filter(sl => !sl.hidden).length };
   const own = LIVE?.objects.find(o => PAVING[o.type]);
   console.log('PATHS ' + JSON.stringify({ shops: log, street, floor: +high(CAMP.x, CAMP.y).toFixed(3), kerb: +high(CAMP.x + 2.6, CAMP.y + 4.35).toFixed(3), beside: +high(CAMP.x + 2.6, CAMP.y + 5).toFixed(3),

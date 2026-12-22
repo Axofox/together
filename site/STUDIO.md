@@ -12,11 +12,11 @@ Press I or choose Inventory. Search or choose a category, select a thumbnail, th
 
 ## The same island as the game
 
-The Studio also draws what the game itself builds (`scenery.js`): the stone paths and street lights of the landing, the shops, the fishing hut, the lantern tree, and the homes and gardens of friends (read once, when the Studio opens). They stay in place here and are not part of the draft. Plots, level ground and the rules for what has to make room are in `plots.js`, which the game reads too, so a new building there shows up in both. Objects and trees that the game leaves out because a building or path is there are not drawn in the Studio either; they stay in the draft. An object can't be placed on or moved to such a spot. Light, sky and sea are the game's (`sky.js`, `waterlook.js`): Daylight is the mood Day, Dusk is Dusk.
+The Studio also draws what the game itself builds (`scenery.js`): the stone paths, street lights and wild bushes of the landing, the shops, the fishing hut, the lantern tree, and the homes and gardens of friends (read once, when the Studio opens). They stay in place here and are not part of the draft. Plots, level ground and the rules for what has to make room are in `plots.js`, which the game reads too, so a new building there shows up in both. Objects and trees that the game leaves out because a building or path is there are not drawn in the Studio either; they stay in the draft. An object can't be placed on or moved to such a spot. Light, sky and sea are the game's (`sky.js`, `waterlook.js`): Daylight is the mood Day, Dusk is Dusk.
 
 The ground under buildings is shown level as in the game; the draft keeps your own heights.
 
-Only in the game: wild flowers, grass along the paths, pigeons, lily pads, fireflies and mist. They grow or come by themselves.
+Trees always stand here, also where friends have cut one. Only in the game: stumps and seedlings, wild flowers, grass along the paths, pigeons, lily pads, fireflies and mist. They grow or come by themselves.
 
 Reset island returns to the original tree placements on the sampled terrain.
 

@@ -18,6 +18,8 @@ export const LANDING = {
   // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
   lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
     ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
+  // wild bushes in loose groups: metres from the middle of the square, how many
+  bushes: [[-8.2, 5.6, 4], [3.4, 8.2, 3], [-7.6, -5.4, 3], [9.4, -5.0, 4], [4.2, -20.4, 3], [-4.6, -19.2, 2], [12.6, 5.2, 3], [21.6, 4.4, 2], [25.4, -3.6, 3], [-17.8, 5.2, 2]],
   cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
 };
 for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
@@ -45,6 +47,22 @@ export function landingPlots(camp) {
     .map(([a, b, c, d]) => plot(0, 0, 0, [(a - 0.5) * TILE, (b - 0.5) * TILE, (c + 0.5) * TILE, (d + 0.5) * TILE], 0, { name: 'The stone paths' }));
   return { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, SHOPS: [TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS], PAVED };
 }
+// Bushes: nothing in a row and nothing clipped, every group is a handful of different sizes. The same for every player.
+// Returns the ones that fit beside the paths and shops, and the random numbers to go on with.
+export function bushPlaces(camp, { SHOPS, PAVED }) {
+  let s = 90210;
+  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, all = [];
+  for (const [gx, gy, n] of LANDING.bushes) {
+    const turn = rand() * 6.283, first = Math.floor(rand() * 3);
+    for (let k = 0; k < n; k++) {                         // the first one big in the middle, the others smaller around it, close or a step away
+      const a = turn + k * 2.0 + rand() * 0.8, r = k ? 1.1 + rand() * 1.4 : 0, size = k ? 0.62 + rand() * 0.30 : 0.90 + rand() * 0.10;
+      all.push({ x: camp.x + gx + Math.cos(a) * r, y: camp.y + gy + Math.sin(a) * r, size, kind: 1 + (first + k) % 3, rot: rand() * 6.283, tone: rand() });
+    }
+  }
+  const off = (b, p) => outside(...islandToSite(p, b.x, b.y), p.fp);
+  return { rand, places: all.filter(b => PAVED.every(p => off(b, p) > 0.3 + 0.95 * b.size) && SHOPS.every(p => off(b, p) > 0.5)) };
+}
+export const bushShade = (b) => [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone];
 export const LEVEL_REACH = { landing: 36, hut: 26, home: 14 };        // metres around the middle where the ground may change
 export const landingMiddle = (camp) => ({ x: camp.x + 3, y: camp.y });
 
@@ -76,8 +94,8 @@ export const plotGrid = (fp = PLOT) => {
 export const meanLevel = (st, height) => { const hs = plotGrid(st.fp).map(p => height(...siteToIsland(st, ...p))); return hs.reduce((a, h) => a + h, 0) / hs.length; };
 export const homePlot = (b) => ({ x: b.x, y: b.y, yaw: b.yaw, fp: PLOT, margin: 0.5 });
 // For the test that compares the game with the Studio (tests/smoke.spec.js): the ground around the landing, and what is drawn on it.
-export function snapshot(camp, height, things, trees) {
+export function snapshot(camp, height, things, trees, bushes) {
   const heights = [], at = (list) => list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).sort();
   for (let x = -36; x <= 36; x += 4) for (let y = -36; y <= 36; y += 4) heights.push(+height(camp.x + x, camp.y + y).toFixed(2));
-  return { heights, things: at(things), trees: at(trees) };
+  return { heights, things: at(things), trees: at(trees), bushes: at(bushes) };
 }

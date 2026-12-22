@@ -7,9 +7,9 @@ begin
   perform join_island(me, k, 'Rowan', 2::smallint, 8, 7); perform join_island(pal, k2, 'Pal', 2::smallint, 8, 7);
   delete from island_edits where slot = 'live'; delete from cut_trees; delete from buildings; delete from gardens;
   update village set seeds_open = false where id = 1;
-  -- tree 0 to 11 stand free, 12 at the lantern tree, 13 to 15 on the plots of the shops
+  -- tree 0 to 11 stand free, 12 at the lantern tree, 13 to 16 on the plots of the shops and the paths
   insert into island_edits (slot, state) select 'live', jsonb_build_object('objects', jsonb_agg(jsonb_build_object('type', 'pine_A', 'x', x, 'y', y) order by n))
-    from (select n, 100 + n * 10 as x, 100 as y from generate_series(0, 11) n union all values (12, -94, -40), (13, -150, 0), (14, -160, -20), (15, -126, -18)) t;
+    from (select n, 100 + n * 10 as x, 100 as y from generate_series(0, 11) n union all values (12, -94, -40), (13, -150, 0), (14, -160, -20), (15, -126, -18), (16, -144, -28)) t;
   assert forest() = '{"left": 12, "free": 12, "growing": 0, "stumps": 0, "open": false}', forest()::text;
   begin perform buy_tree_seeds(me, k, 'pine', 1); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'Tree seeds come when only 10 trees are left', said; end;
   assert not chop_tree(me, k, 12) and not chop_tree(me, k, 99), 'only trees that stand there';

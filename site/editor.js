@@ -49,7 +49,7 @@ if(treeModels)for(const type of treeNames){
  g.computeBoundingBox();instances.set(type,g)
 }
 // what the game itself builds: shops, stone paths, homes of friends
-const scenery=createScenery({scene,renderer,land,camp:{x:L.start[0],y:L.start[1]},giant:treeModels?.giant,changed:()=>redraw()})
+const scenery=createScenery({scene,renderer,land,camp:{x:L.start[0],y:L.start[1]},trees:treeModels,changed:()=>redraw()})
 let redrawing=false
 function redraw(){if(!redrawing){redrawing=true;requestAnimationFrame(()=>{redrawing=false;rebuild()})}}
 function setLand(){land.restore(state.land);scenery.level();newShore()}
@@ -91,6 +91,7 @@ function rebuild(){
    lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
   })
  }
+ scenery.growBushes(state.objects.filter(o=>!hidden.has(o.id)).map(o=>[o,isTree(o)?null:lookup.get(o.id)]))
  sources=[];group.updateMatrixWorld(true);group.traverse(o=>{if(o.userData.bulb)sources.push(Object.assign(o.getWorldPosition(new T.Vector3()),{blue:o.userData.blue}))});relight();group.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});shadows()
  if(!walking)for(let id of sel){
   let m=lookup.get(id);if(!m)continue
@@ -645,7 +646,7 @@ if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>cli
 }).catch(e=>{console.warn('Homes',e);say('Could not load the homes of friends. Reload to try again.')}))
 if(mirrorRun)Promise.all(drawn).then(()=>{
  const shown=state.objects.filter(o=>!hidden.has(o.id)),spots=list=>list.map(o=>[o.x,o.y])
- rebuild();console.log('MIRROR '+JSON.stringify({...snapshot({x:L.start[0],y:L.start[1]},height,spots(shown.filter(o=>!isTree(o))),spots(shown.filter(isTree))),scenery:scenery.group.getObjectsByProperty('visible',true).filter(o=>o.userData.label).map(o=>o.userData.label)}))
+ rebuild();console.log('MIRROR '+JSON.stringify({...snapshot({x:L.start[0],y:L.start[1]},height,spots(shown.filter(o=>!isTree(o))),spots(shown.filter(isTree)),scenery.bushes()),scenery:scenery.group.getObjectsByProperty('visible',true).filter(o=>o.userData.label).map(o=>o.userData.label)}))
 })
 say('Island ready • Select a tool below')
 let prev=0

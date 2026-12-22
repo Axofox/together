@@ -137,3 +137,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Gardens (2026-12-22): six vegetables, a burger bush and three fruits to sow, pick and sell at the tavern, and Pip, a hovering robot that picks for you (`tools/garden.py`, `site/garden.js`)
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)
 - [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)
+- [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)

@@ -14,6 +14,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222003844_island_accounts.sql` | Optional registered players, password hashes, session rotation and 128 appearances |
 | `20261222010000_homes_five_levels.sql` | Homes with five levels: `level` on buildings, one home per player, `home_costs`, `upgrade_home`, half the coins back. |
 | `20261222120000_gardens.sql` | Gardens: one per player, crops, basket, robot, greenhouse (`buy_seeds`, `my_shed`), `garden_*` functions, `sell_harvest`; homes keep off gardens |
+| `20261222140000_chat_history.sql` | Chat history since your last login: `save_chat`, `chat_since_login`, private tables `chat` (30 days) and `logins`. Test: `tests/chat.sql` |
 
 ## Island accounts
 

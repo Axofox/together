@@ -27,7 +27,7 @@ export function icon(key){
   return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[key]+'</svg>';
 }
 // The part of the screen (in px) that the HUD leaves free. Friend arrows stay inside it.
-let clear={left:60,top:120,right:0,bottom:0};
+let clear={left:8,top:120,right:0,bottom:0};
 export const hudClear=()=>clear;
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 // Count a number up or down to its new value.
@@ -76,7 +76,6 @@ export function installHud({context,clearPanels}){
   $('notices').append($('watchBar'),$('lookBar'),$('toast'));
   const near=document.createElement('button');
   near.id='nearAction';near.type='button';near.hidden=true;
-  document.querySelector('.dock').prepend(near);
   $('bagBtn').innerHTML=icon('bagBtn')+' Bag';
   $('viewBtn').innerHTML=icon('camera');
   for(const sheet of document.querySelectorAll('.sheet')){
@@ -95,29 +94,46 @@ export function installHud({context,clearPanels}){
     title.id ||= sheet.id+'Title';
     sheet.setAttribute('aria-labelledby',title.id);
   }
-  // The chat folds away to a round button that counts what you missed.
+  // The chat is a round button that counts what you missed. New messages show for a moment, then fade (.fresh).
+  // Open, it holds the history and takes the place of the tools: one row, never a stack.
   const fold=document.createElement('button');
   fold.id='chatHide';fold.type='button';fold.title='Hide the chat';fold.setAttribute('aria-label','Hide the chat');
   fold.innerHTML=icon('fold');
   $('sayForm').prepend(fold);
-  const chatKey='together.chat.v1';
-  let missed=0;
+  let missed=0,fading;
   const showMissed=()=>{
     $('chatNew').textContent=missed?(missed>9?'9+':missed):'';
     $('chatShow').setAttribute('aria-label',missed?`Open the chat, ${missed} new`:'Open the chat');
   };
+  const settle=slow=>{
+    $('chat').classList.remove('fresh');
+    $('chat').classList.toggle('faded',slow===true);
+    for(const row of $('chat').children)row.seen=true;
+  };
   function setChat(open){
     document.body.dataset.chat=open?'open':'closed';
+    clearTimeout(fading);settle();
     if(open){missed=0;showMissed();$('chat').scrollTop=$('chat').scrollHeight}
-    try{localStorage.setItem(chatKey,open?'open':'closed')}catch{}
     badge();placeOpen();measure();
   }
   fold.onclick=()=>{setChat(false);$('chatShow').focus({preventScroll:true})};
-  $('chatShow').onclick=()=>{setChat(true);fold.focus({preventScroll:true})};
+  // On a phone the keyboard would cover the history: only open it when you tap the message field.
+  const openChat=()=>{setChat(true);(matchMedia('(hover:hover)').matches?$('sayIn'):fold).focus({preventScroll:true})};
+  $('chatShow').onclick=openChat;
+  $('chat').onclick=()=>{if(document.body.dataset.chat==='closed')openChat()};
+  // Back to the island: a tap on it gives the tools their place again, unless you were writing.
+  document.addEventListener('pointerdown',e=>{
+    if(e.target.tagName==='CANVAS'&&document.body.dataset.chat==='open'&&!$('sayIn').value.trim())setChat(false);
+  });
   new MutationObserver(list=>{
     if(document.body.dataset.chat!=='closed')return;
-    missed+=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.className!=='mine').length;
+    const rows=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.nodeType===1&&!n.seen&&!n.classList.contains('past'));
+    if(!rows.length)return;
+    for(const row of $('chat').children)row.classList.toggle('old',!!row.seen||row.classList.contains('past'));
+    missed+=rows.filter(n=>!n.classList.contains('mine')).length;
     showMissed();
+    $('chat').classList.add('fresh');
+    clearTimeout(fading);fading=setTimeout(settle,8000,true);
   }).observe($('chat'),{childList:true});
   // Enter starts a message (main.js): unfold the chat first.
   window.addEventListener('keydown',e=>{
@@ -133,6 +149,8 @@ export function installHud({context,clearPanels}){
     const layout=layouts.find(([k])=>k===id)||layouts[0];
     document.body.dataset.layout=layout[0];
     $('layoutName').textContent=layout[1];
+    // the task stands beside the coins, wherever this style shows them
+    if(layout[0]==='classic')$('coins').after(near);else $('hudBar').append(near);
     wheelOpen(false);
     update();
     badge();
@@ -168,11 +186,13 @@ export function installHud({context,clearPanels}){
     if(dialog.open&&!dialog.classList.contains('picker'))place(dialog,menuFrom);
   }
   function measure(){
+    const bar=$('hudBar').getBoundingClientRect(),menuX=$('hudMenu').getBoundingClientRect().left;
+    if(bar.width)document.body.style.setProperty('--task',Math.max(90,Math.min(260,(bar.left>innerWidth/2?bar.left-12:menuX-bar.right)-16))+'px');
     const bars=[$('hudBar'),$('hudMenu'),...document.querySelectorAll('.hud,.status')].filter(seen).map(e=>e.getBoundingClientRect());
     const side=$('shortcuts').getBoundingClientRect(),dock=document.querySelector('.dock').getBoundingClientRect();
     const tall=side.height>side.width&&side.left<=1&&document.body.dataset.layout==='tabs';
     const tops=[dock.height&&dock.top,seen($('chatShow'))&&$('chatShow').getBoundingClientRect().top,!tall&&side.top>innerHeight/2&&side.top].filter(Boolean);
-    clear={left:(tall?side.right:0)+62,right:innerWidth-62,
+    clear={left:(tall?side.right:0)+8,right:innerWidth-8,
       top:Math.max(0,...bars.map(r=>r.bottom))+24,bottom:Math.min(innerHeight,...tops)-24};
   }
   function update(){
@@ -183,9 +203,13 @@ export function installHud({context,clearPanels}){
     for(const b of root.querySelectorAll('#shortcuts button')){
       b.classList.toggle('current',$(b.dataset.action).getAttribute('aria-expanded')==='true');
     }
-    const label=context();
-    $('nearAction').hidden=!label;
-    if(label && $('nearAction').textContent!==label.text)$('nearAction').textContent=label.text;
+    const next=context(),was=near.dataset.task||'',now=next?[next.text,next.coins].join():'';
+    if(now!==was){
+      near.dataset.task=now;
+      near.hidden=!next;
+      if(next)near.innerHTML=(next.icon?icon(next.icon):'')+`<span>${next.text}</span>`+(next.coins?`<b>${icon('coin')}${next.coins}</b>`:'');
+      if(next?.icon&&!calm.matches)near.animate([{opacity:0,scale:.7},{opacity:1,scale:1.12},{scale:1}],{duration:300,easing:'ease-out'});   // a new task, not just something nearby
+    }
   }
   const obs=new MutationObserver(update);
   obs.observe(document.querySelector('.status'),{childList:true,subtree:true});
@@ -195,7 +219,8 @@ export function installHud({context,clearPanels}){
   const frames=new ResizeObserver(badge);
   function badge(){
     let lift=0;
-    const row=[document.querySelector('.sayform'),$('chatShow'),$('hudWheel'),$('shortcuts'),$('buildbar'),$('actBtn')].filter(seen).map(e=>e.getBoundingClientRect()).filter(r=>r.top>innerHeight/2);
+    const row=[document.querySelector('.dock'),$('sayForm'),$('chatShow'),$('hudWheel'),$('shortcuts'),$('buildbar'),$('actBtn'),$('buildBtn')].filter(seen).map(e=>e.getBoundingClientRect())
+      .filter(r=>r.top>innerHeight/2&&innerHeight-r.bottom-(parseFloat(document.body.style.getPropertyValue('--badge'))||0)<48);   // only what stands on the bottom edge
     for(const f of document.querySelectorAll('iframe')){
       const r=f.getBoundingClientRect();
       if(!r.width||getComputedStyle(f).visibility==='hidden'||r.bottom<innerHeight-60||r.top>=innerHeight)continue;
@@ -231,9 +256,7 @@ export function installHud({context,clearPanels}){
   document.addEventListener('touchstart',()=>{},{passive:true});   // iPhones only show the press effect with a touch listener
   let saved;
   try{saved=localStorage.getItem(key)}catch{}
-  let chatWas;
-  try{chatWas=localStorage.getItem(chatKey)}catch{}
-  document.body.dataset.chat=chatWas==='closed'?'closed':'open';
+  document.body.dataset.chat='closed';
   choose(saved);
   watchFrames();
   setInterval(badge,1000);          // it can slide in, or be hidden by its own menu
@@ -314,6 +337,7 @@ export function installHud({context,clearPanels}){
   window.addEventListener('keydown',e=>{
     if(!dialog.open && e.key==='Escape' && document.querySelector('.sheet:not([hidden])')){clearPanels();return}
     if(dialog.open){e.stopImmediatePropagation();return}
+    if(e.key==='Escape'&&document.body.dataset.chat==='open'&&document.querySelector('.dock').contains(e.target)){setChat(false);$('chatShow').focus({preventScroll:true});e.stopImmediatePropagation();return}
     if(e.key==='Escape'&&root.classList.contains('wheelOpen')){wheelOpen(false);e.stopImmediatePropagation()}
   },true);
 }

@@ -68,6 +68,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | Chop an oak | costs 4 | |
 | Cider | gives 20 | 2 coins |
 | Hot kettle brew | gives 60 | 5 coins |
+| Fresh omelette, while there are [farm](#the-farm-cluck--cog) eggs | fills you up to 100 | 6 coins |
 | Sleep at home | from empty to full in 60, 50, 40, 30 or 20 seconds (level 1 to 5) | free |
 | Sit down, anywhere | from empty to full in 3 minutes | free |
 | Away from the game | the same as sitting down | free |
@@ -75,7 +76,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
-- The ring beside your coins shows your stamina. It turns red when you are tired.
+- The bar under your coins shows your stamina and the number. It turns red when you are tired.
 
 ## Tools (tool shop)
 
@@ -89,7 +90,23 @@ Bought once, kept forever.
 ## The farm (Cluck & Cog)
 
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
-- **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake. For now it is only a building: who can become a farmer, and what the farm buys or sells, is open (see `ideas.md`).
+- **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake.
+- **Decided (Tina, 2026-12-22):** somebody can claim the farm for coins and wood, and the game says why that is a good idea. Chickens walk around the house. The farmer collects the eggs and sells them to the tavern. While the tavern has eggs from the farmer, other players can buy a fresh omelette, which gives better stamina.
+- **Proposal:** all numbers below, one farmer at a time, that an absent farmer can be replaced, and the farmer's share.
+
+| What | Number |
+|---|---|
+| Become the farmer | 120 coins and 25 village wood |
+| Hens | one egg a minute, also while you are away; 12 nests, then they wait |
+| An egg at the tavern | 3 coins, so full nests bring 36 |
+| Fresh omelette | 6 coins, one egg, all your stamina back |
+| The farmer's share | 2 coins for each omelette somebody else eats, collected at the farm |
+| Give up the farm | 60 coins back |
+| Farmer away for 7 days | somebody else may take over, the old farmer gets 60 coins back |
+
+- One tap on a nest (or on the pill) walks a round from nest to nest, the oldest egg first. Eggs in your basket stay yours, whatever happens to the farm.
+- Only the farmer can take eggs. Everyone sees the same nests full; the hens themselves walk differently on every screen.
+- Estimate: a farmer who empties full nests has the 120 coins back after 40 minutes of egg laying, sooner with omelette fans.
 
 ## Fishing (Gill & Gear)
 
@@ -168,7 +185,8 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 - **Decided:** a bar where you spend money on drinks.
 - Cider and hot kettle brew, prices under [Stamina](#stamina). The tool shop sells cider too.
-- The first tap sells your harvest, the next one opens the bar.
+- Fresh omelettes while the kitchen has eggs from the farm, see [The farm](#the-farm-cluck--cog).
+- The first tap sells your harvest, fish and eggs, the next one opens the bar.
 
 ## Friends
 

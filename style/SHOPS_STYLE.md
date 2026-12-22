@@ -30,6 +30,7 @@ Look at first: `references/ours-shops-day.jpg`, `references/ours-shops-night.jpg
 | `roof` | 2 m | thick hand-made tiles, 8 rows | roofs, awnings |
 | `plaster` | 2 m | warm cream, hairline cracks, flaked spots | walls |
 | `paint` | 2 m | teal over the wood sculpt, chipped along edges and grain | shutters, signs |
+| `softcopper` | 1 m | the same plates, looked after: warm copper, a hint of green (Tina, 2026-12-22: rust milder) | copper on all homes |
 | `iron`, `copper`, `metal` | 1 m | rust flakes, green patina, hammered plates with rivets | straps and stovepipes, boilers, brass and steel |
 
 - **One map per building** (`--macro`), on a second UV: red is shade in corners, green is dirt (splashed up from the ground, washed down in streaks), blue is a broad change of tone.

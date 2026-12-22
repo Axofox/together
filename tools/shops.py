@@ -25,7 +25,7 @@ MATS = {
     'boards': ('wood', (1.0, 1.0, 1.0)), 'timber': ('wood', (.62, .53, .49)), 'door': ('wood', (.80, .60, .47)),
     'stone': ('stone', (1, 1, 1)), 'block': ('block', (1, 1, 1)), 'brick': ('brick', (1, 1, 1)), 'plaster': ('plaster', (1, 1, 1)),
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
-    'copper': ('copper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
+    'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
     'sign': ('sign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
@@ -1201,7 +1201,7 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
         if a.shots:
             stage(a.shots == 'clay', lamps.get(name, []))
             for v in a.views.split(','):
-                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
+                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
         if a.blend:
             for im in bpy.data.images:
                 if im.filepath: im.pack()

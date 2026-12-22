@@ -349,6 +349,32 @@ def tower(k, x, y, r, z1):
         k.window(T(x, y, 0, rz=(-1.9, -1.25)[i % 2]) @ T(0, -r + .02), 0, z + (0, .35)[i % 2], .50, .80, 2, 2)
 
 
+def flashing(k, x, y, r, R, yc, edge):
+    """Copper sheets, each lapping over the next, that seal the joint between a roof (ridge along x at yc, ending at x = edge) and a round tower."""
+    def roof(py):
+        d = abs(py - yc); lo, hi = 0, R.S
+        for _ in range(30):                                             # the tiles' top above this point
+            m = (lo + hi) / 2; lo, hi = (m, hi) if R.above(m, R.th)[0] < d else (lo, m)
+        return max(R.above(hi, R.th)[1], R.z(0) + R.th * 1.35 + .09 - max(0, d - .06) * 1.6)     # and over the ridge tiles
+    end = math.acos((edge - x) / r) - .04; n = 7
+    for i in range(n):
+        a0, a1 = -end + 2 * end * i / n - .035, -end + 2 * end * (i + 1) / n + .035
+        lap = .012 * (i % 2); vs, fs, us = [], [], []
+        high = max(roof(y + r * sin(a)) for a in (a0, a1)) + .20
+        for j in range(4):
+            a = a0 + (a1 - a0) * j / 3; o = r + .26
+            z, zo = roof(y + r * sin(a)), roof(y + o * sin(a))
+            for q, h in ((r - .04, high), (r + .030 + lap, high), (r + .050 + lap, z + .07), (o + lap, zo + .050 + lap), (o + lap, zo - .05), (r - .04, z - .08)):
+                vs.append((x + q * cos(a), y + q * sin(a), h))
+        v = (0, .05, .22, .45, .52, .80)
+        for j in range(3):
+            for t in range(6):
+                f = (j * 6 + t, j * 6 + (t + 1) % 6, j * 6 + 6 + (t + 1) % 6, j * 6 + 6 + t)
+                fs.append(f); us.append([(i * .37 + (q // 6) * .14, v[q % 6] + (.2 if t == 5 and q % 6 == 0 else 0)) for q in f])
+        fs += [tuple(range(6)), tuple(range(23, 17, -1))]; us += [[(i * .37 + .05 * c, v[c]) for c in range(6)]] * 2
+        k.add('copper', vs, fs, us)
+
+
 def aim(d): return d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
 
 
@@ -382,7 +408,7 @@ def home5():
     front, right = wing(k, 2.42)
     winter_garden(k, 2.46)
     engine(k, WING[2] + .56, .55); k.porthole(right, -.95, 1.45, .22)
-    tower(k, -3.02, .05, 1.18, 7.50)
+    tower(k, -3.02, .05, 1.18, 7.50); flashing(k, -3.02, .05, 1.17, R, yc, -X - .42)
     k.chimney(1.15, .72, 5.0, 7.62, .68, pot=False); teapot(k, 1.15, .72, 7.55, 1.30, 'gold')
     vane(k, X - .15, yc, R.z(0) + .16, small_gear(k))
     # a clock of gears on the gable over the door
@@ -405,9 +431,18 @@ def home5():
     return k
 
 
-HOMES = {'home1': home1, 'home2': home2, 'home3': home3, 'home4': home4, 'home5': home5}
+def kept(build):
+    """People look after their homes: copper with a hint of green instead of the shops' heavy patina."""
+    def made():
+        k = build()
+        k.parts = [(n, 'softcopper' if m == 'copper' else m, v, f) for n, m, v, f in k.parts]
+        return k
+    return made
+
+
+HOMES = {f.__name__: kept(f) for f in (home1, home2, home3, home4, home5)}
 LAMPS = {n: [((0, -2.35, 1.6), 18), ((.9, -2.7, 1.6), 10)] for n in HOMES}
-VIEWS = {'hero': (-28, 14, 15), 'right': (45, 16, 15), 'back': (150, 18, 15), 'left': (-115, 18, 15), 'top': (-25, 58, 15), 'front': (0, 8, 15), 'far': (-28, 11, 20), 'near': (-20, 8, 7)}
+VIEWS = {'hero': (-28, 14, 15), 'right': (45, 16, 15), 'back': (150, 18, 15), 'left': (-115, 18, 15), 'top': (-25, 58, 15), 'front': (0, 8, 15), 'far': (-28, 11, 20), 'joint': (-6, 30, 7), 'near': (-20, 8, 7)}
 
 if __name__ == '__main__':
     main(HOMES, ','.join(HOMES), LAMPS, VIEWS, {n: (.3, 0, h) for n, h in zip(HOMES, (1.8, 2.2, 3.0, 3.1, 4.4))})

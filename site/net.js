@@ -43,10 +43,11 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     { name: 'Stone house', coins: 700, wood: 80, what: 'A stone wing with a steam engine, and a porch' },
     { name: 'Manor', coins: 1600, wood: 140, what: 'An observatory, a winter garden and a golden teapot' },
   ],
-  // the robots that follow you, from the robot store. Same prices as buy_robot in the database; logs: how many one delivery is worth.
+  // the robots that follow you, from the robot store. Same prices as buy_robot in the database; logs: how many one delivery is worth, pace: how much faster you walk.
   robots: {
     glim: { name: 'Glim', price: 60, what: 'A clockwork firefly. Hovers beside you and lights your way in the evening' },
     lug: { name: 'Lug', price: 300, home: 3, logs: 2, what: 'A barrel on four legs. Trots behind you and carries a second log, so every delivery pays double' },
+    gust: { name: 'Gust', price: 400, home: 4, pace: 1.25, what: 'A flying bellows. Blows you along from behind, so you walk a quarter faster. When you are tired, it rests too' },
   },
   // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
   // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
@@ -76,6 +77,8 @@ function countTrees(world) {
 export const treeOwner = (c, now = Date.now()) => (c?.by && c.at + RULES.trees.ownMs > now ? c.by : null);
 export const payOf = (me) => (RULES.wood[me.log] ?? RULES.wood.pine) * logsOf(me);         // coins for the log in your hands
 export const logsOf = (me) => (me.robots?.includes('lug') ? RULES.robots.lug.logs : 1);     // logs in one delivery
+// how fast someone walks, 1 is normal: Gust helps while you are fresh, tired people are slow with or without it
+export const paceOf = (robots, tired) => (tired ? RULES.stamina.slow : Array.isArray(robots) && robots.includes('gust') ? RULES.robots.gust.pace : 1);
 export const VEG_BEDS = 6;                          // beds 0 to 5 are for vegetables, 6 to 8 for fruit
 export const countOf = (basket) => Object.values(basket || {}).reduce((sum, n) => sum + n, 0);
 export const worthOf = (basket) => Object.entries(basket || {}).reduce((sum, [crop, n]) => sum + n * (RULES.garden.crops[crop]?.pay || 0), 0);
@@ -871,7 +874,7 @@ class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false;
     this.farm = { owner: null, laidAt: 0, taken: 0, kitchen: 0, jar: 0, rev: 0 };
     // the robots ask for a home: one out at sea, never drawn
-    this.buildings = /demo=(garden|robots)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
+    this.buildings = /demo=(garden|robots)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null, eggs: 0 };

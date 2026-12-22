@@ -4,7 +4,7 @@ Cosy storybook life sim (white cottages + cartoon steampunk) for 1 to 10 friends
 
 - Roadmap: `roadmap.md` (Now, 3 at most; Waiting on Tina; Next; Later). When an item lands, move it to `done.md`. Tina's ideas: `ideas.md`.
 - Building style (locked by Tina, 2026-12-21): `style/SHOPS_STYLE.md`, models and textures. Every new building follows it and uses the kit in `tools/shops.py`.
-- Rules: `rules.md` (Decided vs Proposal, keep that marking)
+- Rules: `rules.md` (what is in the game now with all numbers, what comes next, the bigger plan; keep the Decided and Proposal marking). Change a number in `RULES`, the database and `rules.md` together.
 - Art direction and style lock: `style/STYLE.md` (read before making any asset: identity, references, palette, light, camera, UI)
 - Art v5 (2026-12-20): building list and reusable kit in `style/KIT_V5.md`; quality and workflow in `style/QUALITY.md`, `style/WORKFLOW.md`. Villagers are kept. Old style material is in `archive/style-v4/`.
 - Props to build: `props.md` (ticks on buildings and props refer to the removed old versions)

@@ -379,7 +379,7 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   expect(errors).toEqual([]);
 });
 
-test('farm: walk there from the end of the stone path, the hen wakes up, the house blocks and its step is free', async ({ page }) => {
+test('farm: walk there from the end of the stone path, become the farmer, collect every egg, sell them, and the tavern cooks omelettes', async ({ page }) => {
   const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FARM '.length));
   expect(r.arrived, text).toBeLessThan(1.7);
@@ -388,6 +388,17 @@ test('farm: walk there from the end of the stone path, the hen wakes up, the hou
   expect(r.free).toEqual({ step: true, front: true });
   expect(r.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
   expect(r.home, 'no home in the yard').toBe('Too close to the farm');
+  expect(r.offer, 'the sheet says why it is a good idea').toBe(true);
+  expect(r.claimed).toEqual({ mine: true, coins: -120, wood: -25 });
+  expect(r.pill).toBe('Collect 12 eggs');
+  expect(r.eggs, 'one round reaches all twelve nests: ' + text).toBe(12);
+  expect(r.hens).toMatchObject({ n: 5, home: true });
+  expect(r.hens.walked, 'the hens walk around').toBeGreaterThan(1);
+  expect(r.soldOut, 'no eggs, no omelette').toBe(true);
+  expect(r.sold).toEqual({ coins: 36, kitchen: 12 });
+  expect(r.omelette).toEqual({ stamina: 100, coins: -6, left: 11 });
+  expect(r.thief.task, 'nobody else takes the eggs').toBe(null);
+  expect(r).toMatchObject({ jar: 2, taken: true });
   expect(errors).toEqual([]);
 });
 

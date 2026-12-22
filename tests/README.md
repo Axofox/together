@@ -27,7 +27,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim and Lug, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
-| farm | walk there from the end of the stone path, the hen wakes up, the house blocks, its step is free, no home fits in the yard |
+| farm | walk there from the end of the stone path, the house blocks, become the farmer, one round collects all 12 eggs, sell them, an omelette fills your stamina, nobody else takes the eggs, the farmer gets a share |
 | fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it, a full bag stops you, the tavern buys the catch |
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |

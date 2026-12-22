@@ -10,7 +10,15 @@ Use the menu at top left to collapse controls. Explore pans by dragging, orbits 
 
 Press I or choose Inventory. Search or choose a category, select a thumbnail, then tap dry land. Choose Dusk to see the nearest five light sources illuminate their surroundings. Sets place together. Select last selects the newest group. Street holds the street lights, fences, benches and boxes; fences and walls are 2 m long, set them end to end every 2 m (Snap helps). A stone wall starts with its left piece, takes any number of middle pieces and ends with the right piece. Paving holds the stone path tiles (3 m, they snap to 1 m): straight, corner, T, crossing, end, entrance, opening for a building, and three pieces for squares. Turn them by 90 degrees. New utility props are decorative. Choose Trees to place, scatter, erase or change the island season. Select by clicking. Drag to move. Q/E rotate, Delete removes and Ctrl+D duplicates. Shift-click or box-select for sets, then Save set and choose it under Inventory → Saved. Edit shape dimensions, orientation, colour and material presets under Select. Use the Land brushes on the terrain, including underwater. Beach creates dry ground. Flatten samples the first point. Undo and redo cover edits. Walk uses WASD or press and hold on the ground. E returns to the studio.
 
-Warehouse meadow loads a starter layout. Reset island returns to the original tree placements on the sampled terrain.
+## The same island as the game
+
+The Studio also draws what the game itself builds (`scenery.js`): the stone paths, street lights and wild bushes of the landing, the shops, the fishing hut, the farm, the lantern tree, and the homes and gardens of friends (read once, when the Studio opens). They stay in place here and are not part of the draft. Plots, level ground and the rules for what has to make room are in `plots.js`, which the game reads too, so a new building there shows up in both. Objects and trees that the game leaves out because a building or path is there are not drawn in the Studio either; they stay in the draft. An object can't be placed on or moved to such a spot. Light, sky and sea are the game's (`sky.js`, `waterlook.js`): Daylight is the mood Day, Dusk is Dusk.
+
+The ground under buildings is shown level as in the game; the draft keeps your own heights.
+
+Trees always stand here, also where friends have cut one. Only in the game: stumps and seedlings, wild flowers, grass along the paths, pigeons, lily pads, fireflies and mist. They grow or come by themselves.
+
+Reset island returns to the original tree placements on the sampled terrain.
 
 ## Saving and publishing
 
@@ -18,11 +26,11 @@ No files. The Studio saves your draft to the database (`island_edits`, slot `dra
 
 Publish copies the draft to slot `live` (database function `publish_island`, Studio developers only). Everyone can read `live`; nobody else can write either slot. The game draws the live island (`loadLiveIsland` in `net.js`, `STUDIO` in `main.js`): the Studio terrain with your land edits is the ground, its trees replace the layout's trees (with your scale and turn), and its objects are drawn from the same models (`world.js`, shared with the Studio). Tall objects block walking; pebbles, lily pads and fish don't. `?classic` shows the old Blender island. Friends see a new publish when they reload the game.
 
-Street lights and path lights light up in the game at dusk and night. Not in the game yet: the light of the older lamps, season tints and the see-through fade on Studio objects.
+Street lights, path lights and the older lamps light up in the game at dusk and night, and trees keep their season, tint, lean and elevation. Not in the game yet: the turquoise light of the blue lamps and the see-through fade on Studio objects.
 
 ## Verification
 
-Run /?edit&demo=editor and /?edit&demo=land on the source server. The first checks placing, transforming, deleting and restoring objects and JSON round trip. The second checks height changes and walking on reclaimed seabed. Each logs one result and restores the draft.
+Run /?edit&demo=editor and /?edit&demo=land on the source server. The first checks placing, transforming, deleting and restoring objects and JSON round trip. The second checks height changes and walking on reclaimed seabed. Each logs one result and restores the draft. studio.html?demo=mirror opens the published island and logs what is drawn; the test `mirror` compares it with the game.
 
 ## Scope
 

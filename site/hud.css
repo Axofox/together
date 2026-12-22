@@ -235,7 +235,9 @@ body:has(.buildbar:not([hidden])) :is(.dock,#bagBtn,#actBtn),
 body:has(.buildbar:not([hidden])) #islandHud #hudWheel,
 body[data-layout=belt]:has(.buildbar:not([hidden])) #shortcuts{display:none}
 /* Typing on a phone: sit on top of the keyboard. */
-body.typing[data-layout] .dock{bottom:calc(var(--keyboard) + 8px)}
+body.typing[data-layout] .dock{bottom:calc(max(var(--keyboard),var(--badge,0px)) + 8px)}
+/* The space is small then: the buttons make room for the island. */
+body.typing :is(#hudBar,#hudMenu,#hudWheel,#shortcuts,.hud,.status,.zoom,.big,#actBtn,#bagBtn){visibility:hidden}
 /* Original */
 body[data-layout=classic] :is(.hud,.status,#actBtn){left:var(--left)}
 body[data-layout=classic] :is(.zoom,.big){right:var(--edge)}
@@ -255,8 +257,8 @@ body[data-layout] .dock .chat{
  order:-1;box-sizing:border-box;margin:0 0 6px;padding:10px 14px;background:#302921e6;
  max-height:min(46dvh,340px,100dvh - var(--panel-top) - var(--bottom) - 104px)
 }
-body[data-layout].typing .dock .chat{max-height:clamp(0px,100dvh - var(--keyboard) - 150px,30vh)}
-.chat time{float:right;margin-left:10px;color:#cdbf9f;font-size:12px;line-height:1.7}
+body[data-layout].typing .dock .chat{max-height:82px}
+.chat time{float:right;margin-left:10px;color:#cdbf9f;font-size:12px;line-height:1.35;margin-top:3px}
 .chat:empty:before{content:'Quiet so far. New messages will show here.';color:#e6d9be}
 body[data-layout] .dock #chatHide{flex:0 0 36px;height:36px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#ffe7bf;cursor:pointer}
 #chatHide svg{width:22px;height:22px}

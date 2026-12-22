@@ -14,7 +14,7 @@ const SPECIES = {
 };
 SPECIES.oak2 = SPECIES.oak;
 SPECIES.giant = { ...SPECIES.oak, own: 'giant', bend: [6, 20] };     // the lantern tree (site/lanterntree.js): only its high crown moves
-// wild bushes (BUSHES in site/main.js): the leaves of the trees, smaller, and they give way from low down
+// wild bushes (LANDING.bushes in site/plots.js): the leaves of the trees, smaller, and they give way from low down
 const BUSH = { set: 'bush', wood: [1.40, 1.25, 1.05], moss: 0.5, bend: [0.25, 3.2] };
 SPECIES.bush1 = { ...SPECIES.birch, ...BUSH, bark: 'bark', deep: [0.72, 0.98, 0.72], sunny: [1.12, 1.16, 0.70] };
 SPECIES.bush2 = { ...SPECIES.apple, ...BUSH };

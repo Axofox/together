@@ -124,11 +124,11 @@ export function tend(g, now = Date.now()) {
   }
   return out;
 }
-const toGarden = (r) => ({ id: r.id, owner: r.owner, x: r.x, y: r.y, yaw: r.yaw, beds: r.beds, crate: r.crate, seeds: r.seeds ?? {}, robotAt: r.robot_at == null ? null : Number(r.robot_at), rev: r.rev });
+export const toGarden = (r) => ({ id: r.id, owner: r.owner, x: r.x, y: r.y, yaw: r.yaw, beds: r.beds, crate: r.crate, seeds: r.seeds ?? {}, robotAt: r.robot_at == null ? null : Number(r.robot_at), rev: r.rev });
 // half of all the coins you put into a home come back when you take it down
 const priceUpTo = (level) => RULES.homes.slice(0, level).reduce((sum, h) => sum + h.coins, 0);
 export const homeRefund = (b) => Math.floor((b.paid ?? priceUpTo(b.level)) / 2);
-const toBuilding = (r) => ({ ...r, level: r.level ?? 1, doneAt: Date.parse(r.done_at) });
+export const toBuilding = (r) => ({ ...r, level: r.level ?? 1, doneAt: Date.parse(r.done_at) });
 
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem('together.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },

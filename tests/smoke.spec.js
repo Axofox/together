@@ -187,8 +187,8 @@ test('studio island: the published island is drawn, its land edits are walkable 
   const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
   const s = JSON.parse((await studio).text().slice('STUDIO '.length));
   expect(s.trees, 'trees come from the Studio').toBe(2);
-  expect(s.objects, 'every non-tree object is drawn, but the warehouse on the tavern plot').toBe(6);
-  expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(4);
+  expect(s.objects, 'every non-tree object is drawn, but the warehouse and the bench where the stone paths lie').toBe(5);
+  expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(3);
   const t = JSON.parse(text.slice('STUDIOTEST '.length));
   expect(t.platform, 'the raised land edit is the ground').toBeCloseTo(9, 1);
   expect(t.tavernBlocks, 'the tavern blocks walking').toBe(true);
@@ -209,6 +209,24 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
+  expect(errors).toEqual([]);
+});
+
+test('paths: the paved landing leads to every counter', async ({ page }) => {
+  const live = require('./fixtures-live-island.json');
+  const { text, errors } = await openGame(page, 'paths', 'PATHS ', { ...live, objects: [...live.objects, { id: 'pv', type: 'Paving straight', x: -120, y: 6, rot: 90, scale: 1 }] });
+  const s = JSON.parse(text.slice('PATHS '.length));
+  for (const [name, w] of Object.entries(s.shops)) {
+    expect(w.left, name + ': you arrive at the counter').toBeLessThan(0.7);
+    expect(w.paved, name + ': most of the way is paved').toBeGreaterThan(0.5);
+    expect(w.opening, name + ': the border opens in front of the counter').toBeLessThan(name === 'tavern' ? 3 : 1.6);
+  }
+  expect(s.floor, 'feet stand on the flagstones').toBeCloseTo(0.065, 2);
+  expect(s.kerb, 'the border is higher').toBeCloseTo(0.175, 2);
+  expect(s.beside, 'grass beside it').toBe(0);
+  expect(s.studio, 'a path tile placed in the Studio is walkable too').toBeCloseTo(0.065, 2);
+  expect(s.home, 'no home on the paths').toBe('Keep the paths free');
+  expect(s.onPaths, 'the old bench on the square is gone').toBe(0);
   expect(errors).toEqual([]);
 });
 

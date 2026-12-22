@@ -75,7 +75,7 @@ export async function growLanternTree({ model, tools, groundAt, groundUnder }) {
 }
 
 // a soft round glow that always faces you, all lanterns in one draw call
-function haloMaterial() {
+export function haloMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uLight: { value: 0 }, uColor: { value: new THREE.Color(WARM) } },
     vertexShader: `varying vec2 vAt;
@@ -96,28 +96,31 @@ function haloMaterial() {
   });
 }
 
-// Light on the grass: a sheet that lies on the ground and brightens what is under it.
-function lightOnGround(lanterns, origin, groundAt) {
-  const pos = [], light = [], index = [], n = POOL * 2 + 1, cx = Math.round(origin.x), cy = Math.round(-origin.z);
+// Light on the grass: a sheet that lies on the ground and brightens what is under it. reach: metres from the middle.
+export function lightOnGround(lanterns, origin, groundAt, reach = POOL, material = lightMaterial()) {
+  const pos = [], light = [], index = [], n = reach * 2 + 1, cx = Math.round(origin.x), cy = Math.round(-origin.z);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const wx = cx + i - POOL, wy = cy + j - POOL, px = wx - origin.x, pz = -wy - origin.z, py = groundAt(wx, wy) + 0.012 - origin.y;
+    const wx = cx + i - reach, wy = cy + j - reach, px = wx - origin.x, pz = -wy - origin.z, py = groundAt(wx, wy) + 0.012 - origin.y;
     let sum = 0;
-    for (const l of lanterns) { const h = l.at.y - l.rope - 0.5 * l.size - py, d2 = (px - l.at.x) ** 2 + (pz - l.at.z) ** 2 + h * h; sum += 5 * l.size * h / (d2 * Math.sqrt(d2)); }
+    for (const l of lanterns) { const h = l.at.y - l.rope - 0.5 * l.size - py, d2 = (px - l.at.x) ** 2 + (pz - l.at.z) ** 2 + h * h; sum += 5 * (l.glow ?? l.size) * h / (d2 * Math.sqrt(d2)); }
     pos.push(px, py, pz);
-    light.push(sum / (1 + 0.35 * sum) * THREE.MathUtils.smoothstep(POOL - Math.hypot(px, pz), 0, 7));
+    light.push(sum / (1 + 0.35 * sum) * THREE.MathUtils.smoothstep(reach - Math.hypot(px, pz), 0, Math.min(7, reach * 0.7)));
   }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; index.push(a, a + 1, a + n + 1, a, a + n + 1, a + n); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('light', new THREE.Float32BufferAttribute(light, 1));
   g.setIndex(index);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+  const m = new THREE.Mesh(g, material);
+  m.renderOrder = 0.5;                                       // with the solid things: after the ground, before the tree
+  return m;
+}
+function lightMaterial() {
+  return new THREE.ShaderMaterial({
     uniforms: { uLight: { value: 0 }, uColor: { value: new THREE.Color(1.9, 0.56, 0.05) } },
     vertexShader: 'attribute float light; varying float vLight; void main() { vLight = light; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform float uLight; uniform vec3 uColor; varying float vLight; void main() { gl_FragColor = vec4(uColor * vLight * uLight, 1.0); }',
     blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor,          // the ground's own colour, times (1 + light)
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-  }));
-  m.renderOrder = 0.5;                                       // with the solid things: after the ground, before the tree
-  return m;
+  });
 }

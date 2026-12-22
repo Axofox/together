@@ -30,8 +30,12 @@ MATS = {
     'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
+    # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
+    'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
+    'pumpkin': (None, (.80, .22, .015)), 'berry': (None, (.70, .020, .025)), 'tomato': (None, (.80, .060, .015)), 'grape': (None, (.30, .085, .56)),
+    'bun': (None, (.74, .36, .095)), 'patty': (None, (.115, .042, .020)), 'cheese': (None, (.95, .52, .045)), 'sesame': (None, (.92, .80, .55)),
 }
-PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
+PLANTS = ('leaf', 'sprout', 'petal', 'frond')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
 SIZE = {'wood': 2, 'paint': 2, 'stone': 2, 'roof': 2, 'plaster': 2}              # metres per texture, 1 for the rest
 
 

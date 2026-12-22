@@ -13,6 +13,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261221141000_island_edits.sql` | Studio edits in the database: `draft` (saved as you work), `live` (after Publish, everyone reads it), `publish_island` |
 | `20261222003844_island_accounts.sql` | Optional registered players, password hashes, session rotation and 128 appearances |
 | `20261222010000_homes_five_levels.sql` | Homes with five levels: `level` on buildings, one home per player, `home_costs`, `upgrade_home`, half the coins back. |
+| `20261222120000_gardens.sql` | Gardens: one per player, crops, basket, robot, `garden_*` functions, `sell_harvest`; homes keep off gardens |
 
 ## Island accounts
 

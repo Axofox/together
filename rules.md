@@ -87,6 +87,25 @@ Build → work → earn → spend → hang out → build more.
 
 - **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you put in.
 
+## Gardens
+
+- **Decided (Tina, 2026-12-22):** players build gardens with 6 kinds of vegetables and 3 kinds of fruit, plus an extra burger plant. They pick themselves, or buy a tiny steampunk robot that hovers around the garden and does it for them.
+- **Proposal:** a garden costs 20 coins and 5 village wood, one per player: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
+- **Proposal:** vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins, picks what is ripe, sows it again for free, and stops when its crate holds 18.
+
+| Crop | Seed | Ripe after | Sells for |
+|---|---|---|---|
+| Carrots | 1 | 3 min | 3 |
+| Gear beets | 2 | 6 min | 5 |
+| Copper cabbages | 2 | 10 min | 7 |
+| Lantern tomatoes | 3 | 15 min | 10 |
+| Whistle corn | 4 | 25 min | 14 |
+| Boiler pumpkins | 6 | 45 min | 22 |
+| Burger bush | 8 | 60 min | 28 |
+| Strawberries (fruit) | 10 | 10 min | 4 |
+| Clockwork apples (fruit) | 20 | 20 min | 8 |
+| Glow grapes (fruit) | 30 | 40 min | 14 |
+
 ## Numbers in the game now (Proposal, easy to change)
 
 These are live in the first playable version (`RULES` in `site/net.js` and the database functions). Change them freely.

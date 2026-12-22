@@ -281,6 +281,46 @@ def plaster(u, v):
                    blotch=fbm(u, v, 3, 591, 4, 2) * .5 + .5)
 
 
+def bark(u, v):
+    """Old tree bark: long corky ridges that split and join again, moss in the deep cracks. v runs up the trunk."""
+    rng = np.random.default_rng(601)
+    cols, rows = 9, 4
+    p = np.array([((i + .5 * (j % 2) + rng.uniform(-.28, .28)) / cols, (j + rng.uniform(-.38, .38) + .37 * (i % 3)) / rows) for j in range(rows) for i in range(cols)]) % 1
+    uu, vv = u + fbm(u, v, 5, 611, 4) * .022, v + fbm(u, v, 4, 621, 3) * .03
+    squash = 2.9                                                    # cells much longer than wide: ridges
+    ring = np.array([(i, j) for j in (-1, 0, 1) for i in (-1, 0, 1)])
+    allp = (p[None] + ring[:, None]).reshape(-1, 2) * [1, 1 / squash]
+    q = np.stack([uu.ravel() % 1, (vv.ravel() % 1) / squash], 1)
+    near = cKDTree(allp).query(q, k=9, workers=-1)[1]
+    b = allp[near[:, 1:]] - allp[near[:, :1]]
+    length = np.linalg.norm(b, axis=2)
+    d = (length / 2 - ((q[:, None] - allp[near[:, :1]]) * b).sum(2) / length).min(1).reshape(u.shape)
+    own = (near[:, 0] % len(p)).reshape(u.shape)
+    d = d + fbm(u, v, 14, 631, 3, 6) * .006
+    body = smooth(.002, .034, d)
+    step = smooth(.05, .3, fbm(u, v, 7, 641, 3, 14))                 # cork breaks off in short flakes across the ridge
+    fine = fbm(u, v, 34, 651, 3, 7)
+    h = body * (.034 + rng.uniform(-.006, .008, len(p))[own] - step * .007) + fine * .0030
+    moss = smooth(.15, .7, fbm(u, v, 3, 661, 4)) * smooth(1.0, .3, body)
+    return h, dict(piece=rng.random(len(p))[own], hue=rng.random(len(p))[own] ** 2, grain=np.clip(smooth(.05, .9, -fine) * .8 + step * .3, 0, 1), dark=0 * u,
+                   gap=(1 - body) * .9, age=moss * .6, blotch=fbm(u, v, 3, 671, 4) * .5 + .5)
+
+
+def birch(u, v):
+    """White birch bark: smooth paper skin, short dark dashes across, a few black scars, edges that peel."""
+    rng = np.random.default_rng(701)
+    paper = fbm(u, v, 3, 711, 4, 9) * .0020
+    dash = smooth(.40, .62, perlin(u, v, 5, 42, 721)) * smooth(-.1, .3, perlin(u, v, 3, 8, 731))
+    scar = np.zeros_like(u)
+    for _ in range(5):
+        x, y = (u - rng.random() + .5) % 1 - .5, (v - rng.random() + .5) % 1 - .5
+        x, y = x + fbm(u, v, 9, 741, 2) * .012, y + abs(x) * .35 + fbm(u, v, 9, 751, 2) * .010          # a drooping eyebrow
+        scar = np.maximum(scar, smooth(1.0, .7, np.sqrt((x / rng.uniform(.10, .17)) ** 2 + (y / rng.uniform(.022, .036)) ** 2)))
+    peel = smooth(.30, .36, fbm(u, v, 3, 761, 4, 7))
+    h = paper + peel * .0035 - dash * .003 - scar * .006 + scar * fbm(u, v, 26, 771, 2) * .003
+    return h, dict(piece=fbm(u, v, 3, 781, 3) * .4 + .5, hue=peel * .7, grain=0 * u, dark=np.clip(dash * .8 + scar, 0, 1), gap=0 * u, blotch=fbm(u, v, 3, 791, 4) * .5 + .5)
+
+
 # colours are sRGB hex. low/high: the per-piece range. gap: deepest colour. edge: worn edge. dirt: soft stain
 # alt: a second hue some pieces lean to. age: what time adds (moss, soot, bare wood, rust, verdigris), with its own roughness
 LOOK = {
@@ -304,6 +344,9 @@ LOOK = {
                        age='8d9a80', aged=.28, age_rough=.7, rough=(.32, .52), up=0.0, metallic=.9, px=512),        # homes: looked after, a hint of green
     'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',
                  age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
+    'bark': dict(f=bark, size=1, low='7d573d', high='a47a55', alt='8a7360', gap='38241b', grain='654632', edge='d6a878', dirt='6d5844',
+                 age='6c7a3a', rough=(.80, .96), up=0.0, px=512, wear=.8),                                         # trees, tools/trees.py
+    'birch': dict(f=birch, size=1, low='d8cfbf', high='efe8da', alt='e0bd97', gap='3b322d', grain='b9ad9c', edge='fbf5e8', dirt='b3a892', rough=(.70, .90), up=0.0, px=512, wear=.3),
     'plaster': dict(f=plaster, size=2, low='ddd0b6', high='efe5d0', gap='bfa988', grain='cdbd9e', edge='f9f2e3', dirt='c4ad88',
                     age='b4977a', rough=(.86, .96), up=.04, wear=.35, px=512),
 }

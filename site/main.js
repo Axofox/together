@@ -2116,6 +2116,22 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
   clearFlowers((x, y) => outside(...islandToSite(st, x, y), st.fp) < 0.6);
 }
 
+// A finger is wide and a villager is thin: a tap close beside a friend means the friend.
+function friendAt(ray, people) {
+  const on = ray.intersectObjects(people.map(w => w.obj), true)[0], feet = new THREE.Vector3(), head = new THREE.Vector3(), p = new THREE.Vector3();
+  let best = null;
+  for (const w of people) {
+    if (on) { let o = on.object; while (o && o !== w.obj) o = o.parent; if (o) return { friend: w, distance: on.distance }; continue; }
+    feet.copy(w.obj.position); head.copy(feet).y += 1.6;
+    const off = ray.ray.distanceSqToSegment(feet, head, p), distance = p.distanceTo(ray.ray.origin);
+    if (off < 0.45 ** 2 && (!best || distance < best.distance)) best = { friend: w, distance };
+  }
+  return best;
+}
+function goMeet(friend) {                                   // hand over your bouquet, or wave with empty hands; playTick stops you in front of them
+  task = { kind: bouquet ? 'give' : 'greet', to: friend, at: [friend.x, friend.y], near: 1.8, look: [friend.x, friend.y] };
+  player.walkTo(friend.x, friend.y);
+}
 function goChop(sl) {
   const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
   task = { kind: 'chop', tree: sl.item[3], at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
@@ -2129,10 +2145,7 @@ function nextAction() {
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
   if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay} coins`, run: visitStore };
   const friend = bouquet ? [...peers.values()].find((w) => w && far(w.x, w.y) < 6) : null;
-  if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run() {
-    task = { kind: 'give', to: friend, at: [friend.x, friend.y], near: 1.8, look: [friend.x, friend.y] };
-    player.walkTo(friend.x, friend.y);
-  } };
+  if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run: () => goMeet(friend) };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (tavern && near(barObj)) return { text: `Buy a drink · ${RULES.drink} coins`, run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
@@ -2144,11 +2157,16 @@ function nextAction() {
   return tree && { text: 'Chop this tree', run: () => goChop(tree) };
 }
 
-// what did the tap hit? trees, the storehouse, the bar
+// what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
+  const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
+  if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
+    goMeet(mate.friend);
+    return true;
+  }
   const bloom = FLOWERS?.tapped(ray.ray), h = bloom && !(hits[0]?.distance < bloom.distance) ? bloom : hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
@@ -2159,12 +2177,6 @@ function onTapThing(ray, groundHit) {
     const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
     task = { kind: 'pick', mesh: flowerMeshes.indexOf(h.object), i: h.batchId, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
     player.walkTo(...task.at);
-    return true;
-  }
-  const friend = people.find(w => { let o = h.object; while (o) { if (o === w.obj) return true; o = o.parent; } return false; });
-  if (friend) {
-    task = { kind: bouquet ? 'give' : 'greet', to: friend, at: [friend.x, friend.y], near: 1.8, look: [friend.x, friend.y] };
-    player.walkTo(friend.x, friend.y);
     return true;
   }
   if (treeMeshes.includes(h.object)) {
@@ -3284,6 +3296,12 @@ function playTick(dt) {
     if (f.grow ? f.sl.grow >= 1 : f.sl.hidden) falling.splice(i, 1);
   }
   if (!player || !WORLD.me) return;
+  if (task?.to && (!player.acting || player.acting.loop)) {   // on the way to a friend: stop in front of them (you can't stand where they stand), follow if they move
+    const w = task.to, d = Math.hypot(w.x - player.x, w.y - player.y);
+    if (peers.get(w.netId) !== w) { task = null; player.target = null; player.path = []; toast(`${w.name || 'Your friend'} just left.`); }
+    else if (d < 1.3) { if (player.acting) player.stopActing(); player.target = null; player.path = []; task.at = [w.x, w.y]; }
+    else if (Math.hypot(w.x - task.at[0], w.y - task.at[1]) > Math.max(1, d * 0.25)) { task.at = [w.x, w.y]; player.walkTo(w.x, w.y); }
+  }
   if (task && !player.acting && !player.target && !player.path?.length) {
     const d = Math.hypot(player.x - task.at[0], player.y - task.at[1]);
     const tk = task; task = null;
@@ -3992,6 +4010,7 @@ spawnPeople().then(async () => {
   if (/demo=street/.test(location.search)) { streetTest(); return; }
   if (/demo=water/.test(location.search)) { waterTest(); return; }
   if (/demo=friends/.test(location.search)) { friendsTest(); return; }
+  if (/demo=give/.test(location.search)) { giveTest(); return; }
   const view = (location.search.match(/demo=view-(\w+)/) || [])[1];
   if (view) {                                              // test views: low angle at a building
     const st = SITES.find(x => x.name === view) || SITES[0];
@@ -4161,6 +4180,41 @@ async function friendsTest() {
   WORLD.emit('act', { id: 'a3', act: 'drink' });
   await run(0.8);
   console.log('FRIENDS ' + peers.size);
+}
+
+// Give a bouquet with a real tap on the screen: on a friend, beside them (fingers are wide), one who stands in flowers, one who walks on, and with the one-tap button.
+async function giveTest() {
+  const sent = [], send = WORLD.sendAct.bind(WORLD), out = {};
+  WORLD.sendAct = (act, extra) => { sent.push({ act, ...extra }); send(act, extra); };
+  const tapAt = (v, dx = 0) => {
+    camera.updateMatrixWorld(); v.project(camera);
+    const at = { clientX: (v.x + 1) / 2 * innerWidth + dx, clientY: (1 - v.y) / 2 * innerHeight, pointerId: 1, isPrimary: true, bubbles: true };
+    renderer.domElement.dispatchEvent(new PointerEvent('pointerdown', at)); renderer.domElement.dispatchEvent(new PointerEvent('pointerup', at));
+  };
+  const slots = FLOWERS.mesh.userData.slots.filter(sl => sl.kind !== 'grass' && !sl.hidden);
+  const from = (sl) => Math.hypot(sl.x - player.x, sl.y - player.y);
+  const free = (x, y) => [-1, 0, 1].every(i => okCell(...cellOf(x + i, y)) && lineOk(cellOf(x + i, y - 18), cellOf(x + i, y)));   // open ground, also below the camera
+  const bloom = slots.filter(sl => free(sl.x, sl.y)).sort((a, b) => from(a) - from(b))[0];
+  let sx = bloom.x, sy = bloom.y;
+  for (let k = 0; k < 900 && !(free(sx, sy) && slots.every(sl => Math.hypot(sl.x - sx, sl.y - sy) > 3)); k++) { sx = bloom.x + Math.cos(k) * k * 0.05; sy = bloom.y + Math.sin(k) * k * 0.05; }
+  for (const [name, x, y, beside] of [['onFriend', sx, sy, 0], ['besideFriend', sx, sy, 0.4], ['inFlowers', bloom.x, bloom.y, 0], ['walkingAway', sx, sy, 0], ['withButton', sx, sy, 0]]) {
+    player.x = x; player.y = y - 5; player.yaw = Math.PI; player.yS = null; player.path = []; player.target = null; task = null;
+    WORLD.emit('leave', 'g1');
+    WORLD.emit('peer', { id: 'g1', name: 'Martin', look: 2, x, y, yaw: 0 });
+    await run(1.5); playerView();
+    setBouquet(player, 3); sent.length = 0;
+    const w = peers.get('g1'), px = (v) => (v.project(camera).x + 1) / 2 * innerWidth;
+    camera.updateMatrixWorld();
+    const c = headOf(w); c.y -= name === 'inFlowers' ? 0.75 : 0.3;
+    const metre = Math.abs(px(headOf(w).add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0))) - px(headOf(w)));
+    if (name === 'withButton') $('nearAction').click(); else tapAt(c, beside * metre);
+    const first = task?.kind ?? null;
+    if (name === 'walkingAway') WORLD.emit('peer', { id: 'g1', x: x + 1, y: y + 6, yaw: 0 });
+    let t = 0;
+    while (t < 12 && (task || player.acting)) { await run(0.5); t += 0.5; }
+    out[name] = { first, seconds: t, left: bouquet, given: sent.find(m => m.act === 'give') ?? null, apart: +Math.hypot(player.x - w.x, player.y - w.y).toFixed(2) };
+  }
+  console.log('GIVE ' + JSON.stringify(out));
 }
 
 window.__together = { scene, camera, controls, renderer, resetView, playerView, islandView, get player() { return player; } };

@@ -124,3 +124,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Five homes, poorest to richest: hut, cottage, timber house, stone house, manor. Build one, upgrade it on its plot with coins and village wood, friends see it grow
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
+- [x] Living light: a slow day and night on the real clock, the same for all friends, cloud shadows, fireflies over the water at dusk, morning mist (`site/sky.js`, `site/air.js`)

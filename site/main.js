@@ -12,6 +12,7 @@ import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes
 import { studioWorld } from './world.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
 import { createSky, mirrorSky, MOODS } from './sky.js';
+import { createAir } from './air.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
@@ -178,13 +179,19 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 let moodName = 'golden';
 const moodHooks = [];
-function setMood(name) {
-  moodName = name;
+function setMood(name) {            // a mood, or 'auto': the island's own slow day, the same for every friend
   SKY.sea = sea;
   SKY.set(name);
+  moodLabel();
+}
+SKY.onMood = (name) => {           // also called when the island's day moves on
+  moodName = name;
   for (const f of moodHooks) f(name);
+  moodLabel();
+};
+function moodLabel() {
   const btn = document.getElementById('mood');
-  if (btn) btn.textContent = MOODS[name].label;
+  if (btn) btn.textContent = (SKY.name === 'auto' ? 'Auto · ' : '') + MOODS[moodName].label;
 }
 
 const L = await (await fetch('./island_layout.json')).json();
@@ -203,6 +210,7 @@ const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json()).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.restore(LIVE.land || {});
+  mirrorSky(STUDIO.land.river.mesh.material, 'river'); STUDIO.land.river.mesh.material.roughness = 0.5;   // the lake takes on the evening light
   STUDIO.water.visible = false;                                  // the game draws its own sea
   L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot]);
 }
@@ -1042,11 +1050,11 @@ buildRocks();
 buildFlowers();
 buildSpots();
 document.getElementById('loading').remove();
-const ORDER = ['golden', 'day', 'dusk', 'night'];
+const ORDER = ['auto', 'morning', 'day', 'golden', 'dusk', 'night'];
 const fromHash = location.hash.slice(1);
-setMood(MOODS[fromHash] ? fromHash : 'golden');
+setMood(MOODS[fromHash] ? fromHash : /[?&]demo/.test(location.search) ? 'golden' : 'auto');   // test modes keep one light
 document.getElementById('mood').addEventListener('click', () => {
-  setMood(ORDER[(ORDER.indexOf(moodName) + 1) % ORDER.length]);
+  setMood(ORDER[(ORDER.indexOf(SKY.name) + 1) % ORDER.length]);
 });
 
 
@@ -1762,7 +1770,7 @@ async function buildCamp() {
   await addLanterns();
   for (const st of SITES.filter(st => !st.id)) clearTreesFor(st);          // no trees on the square or the yards
   buildSquare(SQUARE.site);
-  const glowFor = { day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
+  const glowFor = { morning: [0, 0.5], day: [0, 0.3], golden: [1.5, 0.8], dusk: [8, 1.6], night: [22, 2.6] };
   const apply = (name) => {
     const [li, gi] = glowFor[name];
     campLights.forEach(l => { l.intensity = li; });
@@ -3529,6 +3537,18 @@ renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
 });
+// fireflies and mist (site/air.js): they need to know where the trees and the water are
+let AIR = null;
+function makeAir() {
+  const water = [];
+  for (let x = -380; x <= 380; x += 5) for (let y = -316; y <= 316; y += 5) {
+    const river = STUDIO ? STUDIO.land.river.depth(x, y) : WATER ? WATER.depthAt(x, y) : 0;
+    if (river > 0.15) { water.push([x, y, groundAt(x, y) + river, true]); continue; }
+    const h = terrainGroundAt(x, y);
+    if (h < -0.5 && h > -2.5) water.push([x, y, SEA_Y]);                     // shallow sea along the beach
+  }
+  return createAir({ scene, renderer, camera, places: { trees: L.trees, water, groundAt } });
+}
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
@@ -3556,6 +3576,7 @@ function tick(dt) {
   sun.position.copy(focus).add(SKY.offset);
   SKY.update(dt, dist);
   easeShopLight(dt);
+  if (player) (AIR ??= makeAir()).update(dt, player.x, player.y, SKY.state.flies, SKY.state.mist, scene.fog.color);
   if (DEMO && player) document.getElementById('seed').textContent = `test · x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} · moving ${player.move.toFixed(2)}`;
   if (player) for (const b of buildings) {               // walk in: the roof lifts off so you can see the room
     const [lx, ly] = islandToLocal(b.obj, player.x, player.y);
@@ -3571,14 +3592,29 @@ spawnPeople().then(async () => {
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
     const seen = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       $('mood').click();
       await run(1.2); const half = sun.intensity;                          // halfway: one sun fades out before the next comes up
       await run(3);
       renderer.render(scene, camera);
+      if (SKY.name === 'auto') continue;
       seen.push({ mood: moodName, half: +half.toFixed(2), sun: +sun.intensity.toFixed(2), sameAsMood: sun.intensity === MOODS[moodName].key[1] });
     }
-    console.log('LIGHT ' + JSON.stringify({ seen, curve: THREE.ShaderChunk.tonemapping_pars_fragment.includes('vec3 CustomToneMapping( vec3 color ) { return color; }') ? 'plain' : 'ours' }));
+    const day = [], real = SKY.minutes;                                    // run one island day, minute by minute
+    if (STUDIO) { player.x = -74; player.y = -28; }                          // beside the lake
+    let jump = 0, last = null, flies = 0, mist = 0;
+    setMood('auto');
+    for (let m = 0; m <= 48 * 4; m++) {
+      SKY.minutes = () => m / 4;
+      await run(0.6);
+      if (m > 12 && last !== null) jump = Math.max(jump, Math.abs(sun.intensity - last));
+      last = sun.intensity;
+      if (day[day.length - 1] !== moodName) day.push(moodName);
+      if (moodName === 'dusk') flies = Math.max(flies, AIR.flies.filter(f => f.on).length);
+      if (moodName === 'morning') mist = Math.max(mist, AIR.puffs.filter(p => p.on).length);
+    }
+    SKY.minutes = real;
+    console.log('LIGHT ' + JSON.stringify({ day, jump: +jump.toFixed(2), flies, mist, seen, curve: THREE.ShaderChunk.tonemapping_pars_fragment.includes('vec3 CustomToneMapping( vec3 color ) { return color; }') ? 'plain' : 'ours' }));
     return;
   }
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }

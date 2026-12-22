@@ -1,5 +1,5 @@
-// Light and air: the four light moods, a painted sky (sun, moon, stars, slow clouds), haze that melts the sea
-// into the sky, and soft changes between moods. All of it is cheap: one sky dome, one small noise texture,
+// Light and air: five light moods, a slow day that is the same for everyone, a painted sky (sun, moon, stars, slow
+// clouds) with cloud shadows on the ground, haze that melts the sea into the sky, and soft changes between moods. All of it is cheap: one sky dome, one small noise texture,
 // no post-processing. Rules: style/STYLE.md, Light and atmosphere.
 import * as THREE from 'three';
 
@@ -16,25 +16,55 @@ const CONTRAST = 1.16, SATURATION = 1.08;
   THREE.ShaderChunk.tonemapping_pars_fragment = chunk.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', look);
 }
 
+// Cloud shadows: every lit material dims the sun (light 0) with the cloud noise at its place on the island.
+// CLOUD: drift x, drift z, strength, 1 / size in metres. Shared by all materials, so one change moves them all.
+const CLOUD = new Float32Array([0, 0, 0, 1 / 170]);
+const NOISE = cloudMap();
+{
+  const C = THREE.ShaderChunk, put = (chunk, from, to) => { if (!C[chunk].includes(from)) console.error('sky.js: Three.js changed, cloud shadows are off'); C[chunk] = C[chunk].replace(from, to); };
+  put('lights_pars_begin', 'uniform bool receiveShadow;', 'uniform bool receiveShadow;\nuniform sampler2D cloudMap; uniform vec4 cloudMove;');
+  put('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+    #if UNROLLED_LOOP_INDEX == 0
+      if ( cloudMove.z > 0.0 ) {
+        vec3 cloudAt = - vViewPosition * mat3( viewMatrix ) + cameraPosition;
+        directLight.color *= 1.0 - cloudMove.z * smoothstep( 0.48, 0.60, texture2D( cloudMap, cloudAt.xz * cloudMove.w + cloudMove.xy ).r );
+      }
+    #endif`);
+  for (const lib of ['standard', 'physical', 'lambert', 'phong', 'toon']) Object.assign(THREE.ShaderLib[lib].uniforms, { cloudMap: { value: NOISE }, cloudMove: { value: CLOUD } });
+}
+
 // sky: horizon, middle, top. key: sun or moon colour, strength, height, compass. glow: warmth of the sky around
 // the sun. haze: how thick the air is. soft: how soft shadow edges are.
+// shade: how dark cloud shadows are. mist, flies: morning mist and fireflies (site/air.js).
 export const MOODS = {
+  morning: { label: 'Morning', sky: ['#ffdcc6', '#cdd0e8', '#8db3de'], key: ['#ffcf9e', 3.0, 12, 110], fill: ['#a9b8f0', 0.7], hemi: ['#c2cbea', '#6f7350', 1.05], exp: 1.2,
+    glow: ['#ffb98a', 0.6], cloud: ['#ffeadf', 0.7], sea: '#6fa6ba', stars: 0, haze: 1.5, soft: 3, shade: 0.22, mist: 1, flies: 0 },
   golden: { label: 'Golden', sky: ['#ffd2a0', '#dfb7c6', '#8c9fd0'], key: ['#ffb066', 4.3, 20, 150], fill: ['#8f92f0', 0.8], hemi: ['#c3b2dc', '#7a6a40', 1.0], exp: 1.3,
-    glow: ['#ff9d4a', 0.75], cloud: ['#ffe3c4', 0.75], sea: '#5f9fb4', stars: 0, haze: 1.15, soft: 3 },
+    glow: ['#ff9d4a', 0.75], cloud: ['#ffe3c4', 0.75], sea: '#5f9fb4', stars: 0, haze: 1.15, soft: 3, shade: 0.42, mist: 0, flies: 0 },
   day: { label: 'Day', sky: ['#e3eef2', '#a8cdea', '#6a9fd8'], key: ['#fff0d6', 3.5, 42, 135], fill: ['#cfdcff', 0.5], hemi: ['#c4dcf6', '#6c7a48', 1.05], exp: 1.05,
-    glow: ['#fff1cf', 0.3], cloud: ['#ffffff', 0.9], sea: '#4f9fb8', stars: 0, haze: 0.8, soft: 2 },
-  dusk: { label: 'Dusk', sky: ['#f8b193', '#b394c4', '#56649f'], key: ['#ff9a68', 2.4, 8, -60], fill: ['#8c86d6', 0.7], hemi: ['#a58fd0', '#5e4c48', 0.85], exp: 1.15,
-    glow: ['#ff9560', 0.6], cloud: ['#ffb9a4', 0.6], sea: '#5a7ba6', stars: 0.25, haze: 1.2, soft: 3.5 },
+    glow: ['#fff1cf', 0.3], cloud: ['#ffffff', 0.9], sea: '#4f9fb8', stars: 0, haze: 0.8, soft: 2, shade: 0.55, mist: 0, flies: 0 },
+  dusk: { label: 'Dusk', sky: ['#f8b193', '#b394c4', '#56649f'], key: ['#ff9a68', 2.4, 8, 178], fill: ['#8c86d6', 0.7], hemi: ['#a58fd0', '#5e4c48', 0.85], exp: 1.15,
+    glow: ['#ff9560', 0.6], cloud: ['#ffb9a4', 0.6], sea: '#5a7ba6', stars: 0.25, haze: 1.2, soft: 3.5, shade: 0.12, mist: 0, flies: 1 },
   night: { label: 'Night', sky: ['#544f8a', '#302f68', '#171a42'], key: ['#aab4ff', 1.05, 40, 125], fill: ['#7a4fb8', 0.3], hemi: ['#6464ae', '#2a2e44', 0.95], exp: 1.2,
-    glow: ['#8f9cff', 0.12], cloud: ['#6563a0', 0.22], sea: '#2c4068', stars: 1, haze: 1, soft: 4 },
+    glow: ['#8f9cff', 0.12], cloud: ['#6563a0', 0.22], sea: '#2c4068', stars: 1, haze: 1, soft: 4, shade: 0, mist: 0.2, flies: 0.4, moon: true },
 };
+// One island day in real minutes. It runs on the clock, so every friend sees the same time of day.
+// Between two different moods the light changes slowly; the sun travels, only sun and moon swap by fading.
+export const DAY_MINUTES = 48;
+const DAY = [[2, 'morning'], [6, 'morning'], [10, 'day'], [22, 'day'], [27, 'golden'], [34, 'golden'], [37, 'dusk'], [39, 'dusk'], [42, 'night'], [48, 'night'], [50, 'morning']];
+export function dayAt(minutes) {               // -> [mood, next mood, how far between them]
+  let m = ((minutes % DAY_MINUTES) + DAY_MINUTES) % DAY_MINUTES;
+  if (m < DAY[0][0]) m += DAY_MINUTES;
+  const i = DAY.findIndex((d, j) => m >= d[0] && m < DAY[j + 1][0]), [t0, a] = DAY[i], [t1, b] = DAY[i + 1], u = (m - t0) / (t1 - t0);
+  return [a, b, u * u * (3 - 2 * u)];
+}
 const WHITE = new THREE.Color('#ffffff');
 const CHANGE = 2.4;            // seconds from one mood to the next
 
 // Blender sun (elevation, azimuth) -> Three.js direction (x east, y up, z = -north)
-function sunDir(elev, azim, d = 1) {
+function sunDir(elev, azim, d = 1, out = new THREE.Vector3()) {
   const e = elev * Math.PI / 180, a = azim * Math.PI / 180;
-  return new THREE.Vector3(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d);
+  return out.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)).multiplyScalar(d);
 }
 
 // soft cloud noise that repeats without a seam, painted once
@@ -113,18 +143,33 @@ function starField(count = 420) {
   return p;
 }
 
+// out = a blended toward b. fade: the first sun goes down to nothing before the next one comes up somewhere else.
+function blend(out, a, b, e, fade) {
+  for (const p in b) {
+    if (b[p].isColor) (out[p] ??= new THREE.Color()).copy(a[p]).lerp(b[p], e);
+    else out[p] = a[p] + (b[p] - a[p]) * e;
+  }
+  if (fade) {
+    const h = e < 0.5 ? a : b, w = Math.abs(1 - 2 * e);
+    out.keyI = h.keyI * w; out.show = h.show * w; out.el = h.el; out.az = h.az; out.moon = h.moon;
+  }
+  return out;
+}
 const lin = (hex) => new THREE.Color(hex);
 function numbers(M) {
   return {
     low: lin(M.sky[0]), mid: lin(M.sky[1]), top: lin(M.sky[2]), glow: lin(M.glow[0]), cloud: lin(M.cloud[0]),
     key: lin(M.key[0]), fill: lin(M.fill[0]), hemiSky: lin(M.hemi[0]), hemiGround: lin(M.hemi[1]), sea: lin(M.sea),
     keyI: M.key[1], fillI: M.fill[1], hemiI: M.hemi[2], exp: M.exp, glowAmt: M.glow[1], cloudAmt: M.cloud[1], stars: M.stars, haze: M.haze, soft: M.soft,
+    shade: M.shade, mist: M.mist, flies: M.flies, show: 1, el: M.key[2], az: M.key[3], moon: M.moon ? 0.030 : 0.040,
   };
 }
 
 // The sea mirrors the sky when you look along it, more and more toward the horizon.
-export function mirrorSky(mat) {
-  mat.onBeforeCompile = (sh) => {
+export function mirrorSky(mat, name = 'sea') {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, rd) => {
+    prev?.call(mat, sh, rd);
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
       #ifdef USE_FOG
         float along = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0);
@@ -132,13 +177,13 @@ export function mirrorSky(mat) {
       #endif
       #include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'mirror-sky';
+  mat.customProgramCacheKey = () => 'mirror-' + name;
 }
 
 export function createSky({ scene, renderer, camera, sun, fill, hemi }) {
   renderer.toneMapping = THREE.CustomToneMapping;
   const U = Object.fromEntries(['uLow', 'uMid', 'uTop', 'uGlow', 'uCloud', 'uDisc', 'uHaze'].map(k => [k, { value: new THREE.Color() }]));
-  Object.assign(U, { uSun: { value: new THREE.Vector3(0, 1, 0) }, uNoise: { value: cloudMap() } });
+  Object.assign(U, { uSun: { value: new THREE.Vector3(0, 1, 0) }, uNoise: { value: NOISE } });
   for (const k of ['uGlowAmt', 'uCloudAmt', 'uShow', 'uTime', 'uMoon']) U[k] = { value: 0 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), new THREE.ShaderMaterial({
     uniforms: U, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
@@ -153,36 +198,44 @@ export function createSky({ scene, renderer, camera, sun, fill, hemi }) {
   scene.fog = new THREE.Fog('#ffffff', 100, 1000);
 
   const offset = new THREE.Vector3(0, 300, 0), look = new THREE.Vector3(), flat = new THREE.Vector3();
-  let name = null, now = null, from = null, to = null, k = 1, turned = true, time = 0;
-  function aim(M) {                                          // where the sun (or moon) stands
-    U.uSun.value.copy(sunDir(M.key[2], M.key[3]));
-    U.uMoon.value = M === MOODS.night ? 0.030 : 0.040;
-    offset.copy(sunDir(Math.max(M.key[2], 14), M.key[3], 420));   // keep game shadows from getting endless
-    fill.position.copy(sunDir(35, M.key[3] + 170, 420));
-    turned = true;
+  const STATE = Object.fromEntries(Object.entries(MOODS).map(([n, M]) => [n, numbers(M)]));
+  const mixed = {}, dayNow = {};
+  let name = null, mood = null, now = null, from = null, k = 1, time = 0, look2 = 0;
+  function dayState(dt) {                                    // the light of this minute; twice a second is plenty
+    if ((look2 -= dt) <= 0) {
+      const [a, b, e] = dayAt(api.minutes());
+      blend(dayNow, STATE[a], STATE[b], e, !!MOODS[a].moon !== !!MOODS[b].moon);
+      look2 = 0.5; say(e < 0.5 ? a : b);
+    }
+    return dayNow;
   }
+  function say(m) { if (m !== mood) { mood = m; api.onMood?.(m); } }
   const api = {
-    offset, sea: null,
-    get name() { return name; },
+    offset, sea: null, onMood: null,
+    minutes: () => Date.now() / 60000,
+    get name() { return name; }, get mood() { return mood; }, get state() { return now; },
+    // next: a mood, or 'auto' for the island's own day
     set(next, instant = !name) {
-      name = next;
-      to = numbers(MOODS[next]);
-      if (instant) { now = to; k = 1; aim(MOODS[next]); } else { from = now; k = 0; turned = false; }
+      if (instant) k = 1; else { from = blend({}, now, now, 0); k = 0; }
+      name = next; look2 = 0;
+      if (next !== 'auto') say(next);
       api.update(0, 60);
     },
     // dist: how far the camera is from what it looks at (the air is clear up close, and from high above)
     update(dt, dist) {
       time += dt;
+      const goal = name === 'auto' ? dayState(dt) : STATE[name];
+      now = goal;
       if (k < 1) {
         k = Math.min(1, k + dt / CHANGE);
-        const e = k * k * (3 - 2 * k), mix = {};
-        for (const p in to) mix[p] = to[p].isColor ? from[p].clone().lerp(to[p], e) : from[p] + (to[p] - from[p]) * e;
-        mix.keyI = e < 0.5 ? from.keyI * (1 - 2 * e) : to.keyI * (2 * e - 1);   // the old sun fades out, the new one fades in
-        mix.show = e < 0.5 ? (from.show ?? 1) * (1 - 2 * e) : 2 * e - 1;
-        if (e >= 0.5 && !turned) aim(MOODS[name]);
-        now = mix;
+        now = k < 1 ? blend(mixed, from, goal, k * k * (3 - 2 * k), true) : goal;
       }
-      const S = now, show = S.show ?? 1;
+      const S = now, show = S.show;
+      sunDir(S.el, S.az, 1, U.uSun.value);
+      sunDir(Math.max(S.el, 14), S.az, 420, offset);         // keep game shadows from getting endless
+      sunDir(35, S.az + 170, 420, fill.position);
+      U.uMoon.value = S.moon;
+      CLOUD[0] = time * 0.011; CLOUD[1] = time * 0.004; CLOUD[2] = S.shade * show;
       sun.color.copy(S.key); sun.intensity = S.keyI; sun.shadow.radius = S.soft;
       fill.color.copy(S.fill); fill.intensity = S.fillI;
       hemi.color.copy(S.hemiSky); hemi.groundColor.copy(S.hemiGround); hemi.intensity = S.hemiI;

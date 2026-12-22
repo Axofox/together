@@ -7,7 +7,7 @@ const DIR = './assets/shops/';
 const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal']);
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
-const LIGHT = { day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
+const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
 let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now

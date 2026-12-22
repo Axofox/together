@@ -127,19 +127,21 @@ Rules:
 
 ## 7. Light and atmosphere
 
-**Decided:** golden is the default. Haze and sunbeams are part of the look, not an effect to remove.
+**Decided:** the light moves slowly by itself, the same for all friends (2026-12-22); golden stays one of the long moments and the light for renders and test pictures. Haze and sunbeams are part of the look, not an effect to remove.
 
 | Mood | Sky (horizon, middle, top) | Sun | Feel |
 |---|---|---|---|
-| Golden (default) | #ffd2a0, #dfb7c6, #8c9fd0 | #ffb066, 20 degrees, from behind | long soft shadows, lavender shade |
+| Morning | #ffdcc6, #cdd0e8, #8db3de | #ffcf9e, 12 degrees | thin mist over the water |
+| Golden | #ffd2a0, #dfb7c6, #8c9fd0 | #ffb066, 20 degrees, from behind | long soft shadows, lavender shade |
 | Day | #e3eef2, #a8cdea, #6a9fd8 | #fff0d6, 42 degrees, lights the shop fronts | clear and readable |
-| Dusk | #f8b193, #b394c4, #56649f | #ff9a68, 8 degrees | lights start to glow |
+| Dusk | #f8b193, #b394c4, #56649f | #ff9a68, 8 degrees, sets over the sea | lights start to glow, fireflies over the water |
 | Night | #544f8a, #302f68, #171a42 | moon #aab4ff, weak | stars, warm pools of lamplight |
 
 - Defined in `MOODS` in `site/sky.js` (2026-12-22; `tools/lowpoly.py` holds the old values). Light button and `#golden` / `#day` / `#dusk` / `#night`.
 - Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour. The sea mirrors the sky toward the horizon and melts into it.
 - View curve: AgX with extra contrast, close to the Blender renders' Medium High Contrast (`CONTRAST`, `SATURATION` in `site/sky.js`). Don't go back to plain AgX: it looks grey.
-- Changing the mood takes 2.4 seconds: the old sun fades out before the new one comes up, lamps ease on.
+- Island day (`DAY` in `site/sky.js`): 48 minutes on the real clock (Claude's pick, change any time). Cloud shadows on the ground by day. Fireflies: mostly over lake and river at dusk, few at night, rarely near trees (`site/air.js`).
+- Changing the mood by hand takes 2.4 seconds: the old sun fades out before the new one comes up, lamps ease on.
 - Blender renders: Cycles, AgX, small depth of field for the miniature look. In the game: no blur.
 - **Proposal:** stronger haze between far layers (not near your villager), a few cheap sunbeam meshes through tree gaps, a cool glow inside the cave with readable paths. Phones first: if it's slow, simplify.
 

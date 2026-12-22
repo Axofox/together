@@ -187,10 +187,14 @@ test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('light: the button goes through all four moods, each change ends on its own light', async ({ page }) => {
-  const { text, errors } = await openGame(page, 'light', 'LIGHT');
+test('light: the button goes through all moods, the island day runs through them slowly by itself', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'light', 'LIGHT', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('LIGHT '.length));
-  expect(s.seen.map((m) => m.mood)).toEqual(['day', 'dusk', 'night', 'golden']);
+  expect(s.seen.map((m) => m.mood)).toEqual(['dusk', 'night', 'morning', 'day', 'golden']);
+  expect(s.day, 'one island day, from midnight to midnight').toEqual(['night', 'morning', 'day', 'golden', 'dusk', 'night', 'morning']);
+  expect(s.jump, 'no sudden change of light').toBeLessThan(1);
+  expect(s.flies, 'fireflies over the lake at dusk').toBeGreaterThan(10);
+  expect(s.mist, 'morning mist over the lake').toBeGreaterThan(10);
   for (const m of s.seen) {
     expect(m.sameAsMood, JSON.stringify(m)).toBe(true);
     expect(m.half, 'the change is gradual').toBeLessThan(m.sun);

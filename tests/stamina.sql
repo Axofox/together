@@ -6,8 +6,9 @@ declare
 begin
   assert rest(me, k, null) is null, 'new here';
   perform join_island(me, k, 'Sol', 2::smallint, 8, 7);
-  delete from island_edits where slot = 'live'; delete from cut_trees;
-  insert into island_edits (slot, state) values ('live', '{"objects": [{"type": "pine_A"}, {"type": "oak_C"}, {"type": "birch_B"}]}');
+  delete from island_edits where slot = 'live'; delete from cut_trees; delete from buildings; delete from gardens;
+  -- a pine, an oak, a birch and enough other trees that these three are not protected
+  insert into island_edits (slot, state) select 'live', jsonb_build_object('objects', jsonb_agg(jsonb_build_object('type', case n when 1 then 'oak_C' when 2 then 'birch_B' else 'pine_A' end, 'x', 100 + n * 10, 'y', 100) order by n)) from generate_series(0, 19) n;
   assert rest(me, k, null) = 100 and rest(me, 'wrong-secret-wrong', null) is null;
 
   -- a pine costs 3, an oak 4; without enough left the tree stays

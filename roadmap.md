@@ -16,7 +16,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 
 ## Next
 - [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
-- [ ] **Fishing hut:** a place to fish, with timing and pay (Tina, 2026-12-22)
+- [ ] **Pay for fish:** the fishing hut is built, fish only go into your bag so far (proposal in `rules.md`)
 - [ ] Daily orders and village projects (balance review, 2026-12-22)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)
 - [ ] Painted textures with a bit of dirt

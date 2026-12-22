@@ -36,19 +36,21 @@ create function public._tire(p_id text, p_wood text) returns void language sql s
 
 create or replace function public.chop_tree(p_id text, p_secret text, p_tree integer)
 returns boolean language plpgsql security definer set search_path = public as $$
-declare wood text; me public.players;
+declare t record; free int;
 begin
-  select * into me from players where id = p_id and secret = p_secret for update;
-  if not found or me.carrying is not null then return false; end if;
-  wood := tree_wood(p_tree);
-  if wood = 'oak' and not 'axe' = any(me.tools) then return false; end if;
-  if not _can_chop(p_id, wood) then return false; end if;                                   -- too tired
-  insert into cut_trees (tree, cut_at, cut_by, regrow_at) values (p_tree, now(), p_id, now() + tree_regrow())
-  on conflict (tree) do update set cut_at = excluded.cut_at, cut_by = excluded.cut_by, regrow_at = excluded.regrow_at
-    where cut_trees.regrow_at <= now();
-  if not found then return false; end if;
-  perform _tire(p_id, wood);
-  update players set carrying = 'wood', log = wood, updated_at = now() where id = p_id;
+  if not _me(p_id, p_secret) then return false; end if;
+  if (select carrying from players where id = p_id) is not null then return false; end if;
+  perform 1 from village where id = 1 for update;                          -- one axe at a time, so nobody takes one of the last 10
+  select count(*) filter (where ready and own is null) into free from _forest();
+  select * into t from _forest() where tree = p_tree;
+  if not found or not t.ready or t.own <> p_id or (t.own is null and free <= 10) then return false; end if;
+  if t.wood = 'oak' and not exists (select 1 from players where id = p_id and 'axe' = any(tools)) then return false; end if;
+  if not _can_chop(p_id, t.wood) then return false; end if;                                 -- too tired
+  insert into cut_trees (tree, cut_at, cut_by) values (p_tree, now(), p_id)
+  on conflict (tree) do update set cut_at = excluded.cut_at, cut_by = excluded.cut_by, regrow_at = null, planted_by = null;
+  perform _tire(p_id, t.wood);
+  update players set carrying = 'wood', log = t.wood, updated_at = now() where id = p_id;
+  if t.own is null and free - 1 <= 10 then update village set seeds_open = true where id = 1 and not seeds_open; end if;
   return true;
 end $$;
 

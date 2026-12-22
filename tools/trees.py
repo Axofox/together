@@ -1,4 +1,5 @@
-"""Trees in the locked style (style/SHOPS_STYLE.md), made in Blender: two oaks, a birch, a pine and an apple tree.
+"""Trees in the locked style (style/SHOPS_STYLE.md), made in Blender: two oaks, a birch, a pine, an apple tree
+and the giant lantern tree (one on the whole island).
 
 A tree is two surfaces: bark (sculpted and baked like the shop wood, 'bark' in tools/shop_textures.py) and leaves.
 The leaves are modelled one by one on a twig, rendered flat into a small atlas of four twigs, and the crown
@@ -10,7 +11,7 @@ carries a few hundred of those twigs around soft clumps. Normals point out of th
   Add --only birch,pine to do just those.
 
 Vertex colours carry numbers, not colour. Bark: R shade, G moss. Leaves: R shade, G height (sunlit top), B one random
-number per twig. Colours live in site/trees.js. Needs: bpy, numpy, scipy, pillow.
+number per twig. The giant has a fourth number: how much light of its own lanterns arrives there. Colours live in site/trees.js. Needs: bpy, numpy, scipy, pillow.
 """
 import argparse
 import math
@@ -185,6 +186,11 @@ class Tree:
         self.rng = np.random.default_rng(seed)
         self.parts = {k: dict(v=[], f=[], uv=[], c=[], n=[]) for k in ('bark', 'leaf', 'stump', 'cut')}
         self.clumps = []
+        self.big = 1.0                                              # how far moss and ground shade climb: 1 for a normal tree
+        self.pieces = []                                            # where each limb of the giant starts in the list of bark points
+        self.solid = []                                             # (x, y, radius) you can't walk through, for the giant
+        self.bulbs = []                                             # (x, y, z) small lights in the crown
+        self.lanterns = []                                          # (x, y, z of the hanging point, rope length, size)
 
     def tube(self, path, sides, part='bark', roots=0.0, turns=2, cap=False):
         """A bent, tapering limb. path: [(point, radius)]. roots: how far the foot spreads into toes."""
@@ -303,12 +309,43 @@ class Tree:
                     k += 1 if hit[0] is None else min(1, hit[3] / 6)
                 k /= n
                 if name == 'leaf': P['c'][i][0] = P['c'][i][0] * (.35 + .65 * min(1, k * 1.5))
-                else: P['c'][i][0] = (.45 + .55 * min(1, k * 1.5)) * (.62 + .38 * min(1, max(0, q.z) / .35))   # and darker where it meets the ground
+                else: P['c'][i][0] = (.45 + .55 * min(1, k * 1.5)) * (.62 + .38 * min(1, max(0, q.z) / (.35 * self.big)))   # and darker where it meets the ground
                 if name in ('bark', 'stump'):
-                    P['c'][i][1] = max(0, 1 - max(0, q.z) / 1.5) ** 1.3 * (.55 + .45 * math.sin(math.atan2(q.y, q.x) - .6))
+                    P['c'][i][1] = max(0, 1 - max(0, q.z) / (1.5 * self.big)) ** 1.3 * (.55 + .45 * math.sin(math.atan2(q.y, q.x) - .6))
+
+    def glow(self):
+        """Light of the hanging lanterns, worked out here once, so the game needs no real light sources for it."""
+        at = np.array([(x, y, z - rope - .5 * size) for x, y, z, rope, size in self.lanterns])
+        for part in ('bark', 'leaf'):
+            P = self.parts[part]; V = np.array([tuple(v) for v in P['v']])
+            if part == 'bark':
+                me = bpy.data.meshes.new('n'); me.from_pydata(V.tolist(), [], P['f']); me.update()
+                N = np.array([tuple(v.normal) for v in me.vertices]); bpy.data.meshes.remove(me)
+            d = at[None] - V[:, None]; far = np.linalg.norm(d, axis=2)
+            if part == 'bark': facing = np.clip((d * N[:, None]).sum(2) / far * .8 + .2, 0, 1)
+            else: facing = np.clip(1 - (V[:, None, 2] - at[None, :, 2]) / 5, .25, 1)      # leaves pass light on, less the higher they sit
+            P['glow'] = np.clip((facing * 1.0 / (.8 + far ** 2)).sum(1), 0, 1)
+
+    def soften(self, N):
+        """Where one limb grows out of another, both turn their normals to the shared middle: no hard line at the joint."""
+        P = self.parts['bark']; V = [Vector(v) for v in P['v']]; cuts = self.pieces + [len(V)]
+        faces = [[] for _ in self.pieces]
+        for f in P['f']: faces[np.searchsorted(self.pieces, f[0], side='right') - 1].append(f)
+        skins = [BVHTree.FromPolygons(V, f) for f in faces]
+        out = [n.copy() for n in N]
+        for own, (a, b) in enumerate(zip(cuts, cuts[1:])):
+            for i in range(a, b):
+                for k, skin in enumerate(skins):
+                    at, n, _, d = skin.find_nearest(V[i], .9) if k != own else (None,) * 4
+                    if at is not None: out[i] += n * math.exp(-(d / .38) ** 2)
+                out[i].normalize()
+        return out
 
     def build(self, name):
         root = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(root)
+        if self.solid: root['solid'] = [round(float(v), 2) for s in self.solid for v in s]
+        if self.bulbs: root['bulbs'] = [round(float(v), 2) for b in self.bulbs for v in b]
+        if self.lanterns: root['lanterns'] = [round(float(v), 3) for l in self.lanterns for v in l]
         total = 0
         for part, P in self.parts.items():
             if not P['v']: continue
@@ -317,7 +354,7 @@ class Tree:
             loops = np.zeros(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', loops)
             uv.data.foreach_set('uv', np.array(P['uv'], np.float32)[loops].ravel())
             col = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
-            col.data.foreach_set('color', np.c_[np.array(P['c'], np.float32), np.ones(len(P['c']), np.float32)].ravel())
+            col.data.foreach_set('color', np.c_[np.array(P['c'], np.float32), np.asarray(P.get('glow', np.ones(len(P['c']))), np.float32)].ravel())
             me.polygons.foreach_set('use_smooth', np.full(len(me.polygons), part != 'cut'))
             if part in ('bark', 'stump'):                            # the seam of each limb is one line of doubled points: same normal on both
                 at = {}
@@ -326,6 +363,7 @@ class Tree:
                 for g in at.values():
                     s = sum((N[i] for i in g), Vector()).normalized()
                     for i in g: N[i] = s
+                if self.pieces: N = self.soften(N)
                 me.normals_split_custom_set_from_vertices(N)
             if part == 'leaf': me.normals_split_custom_set_from_vertices(P['n'])
             m = bpy.data.materials.get(part) or bpy.data.materials.new(part)
@@ -439,7 +477,105 @@ def pine():
     return t
 
 
-BUILD = {'oak': oak, 'oak2': oak2, 'birch': birch, 'apple': apple, 'pine': pine}
+# ------------------------------------------------------------------ the giant
+def curve(points, n):
+    """n points on a soft curve through the given (x, y, z, radius) points."""
+    P = np.array([points[0]] + list(points) + [points[-1]], float); out = []
+    for t in np.linspace(0, len(points) - 1 - 1e-6, n):
+        i = int(t); u = t - i; a, b, c, d = P[i:i + 4]
+        out.append(.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3))
+    return [(Vector(q[:3]), max(.01, q[3])) for q in out]
+
+
+def giant():
+    """The lantern tree: one ancient oak, twice as high as the others and ten times as fat. A swollen trunk with folds and burls
+    on wide roots, nine heavy limbs that reach out low, a broad crown, and lanterns on ropes under the limbs."""
+    t = Tree(41); t.big = 2.6
+    rng = t.rng; P = t.parts['bark']
+    LIMBS = 9
+    angle = [i * math.tau / LIMBS + rng.uniform(-.13, .13) for i in range(LIMBS)]
+    folds = [i * math.tau / 10 + rng.uniform(-.16, .16) for i in range(10)]
+    burls = [(rng.uniform(0, math.tau), rng.uniform(1.2, 4.0), rng.uniform(.45, .8), rng.uniform(.16, .34)) for _ in range(9)]
+    near = lambda a, b: (a - b + math.pi) % math.tau - math.pi
+    # the trunk: one skin. z, radius, how deep the root folds are
+    rings = [(-.6, 4.7, 1), (-.15, 4.4, 1), (.15, 4.0, .95), (.45, 3.62, .85), (.85, 3.28, .7), (1.35, 3.02, .52), (1.95, 2.86, .38), (2.6, 2.80, .28), (3.3, 2.80, .22),
+             (4.0, 2.82, .22), (4.7, 2.88, .28), (5.3, 2.78, .3), (5.8, 2.38, .3), (6.15, 1.55, .2), (6.3, .7, 0), (6.32, .02, 0)]
+    sides = 48; i0 = len(P['v']); along = 0
+    for k, (z, r, deep) in enumerate(rings):
+        if k: along += math.hypot(z - rings[k - 1][0], r - rings[k - 1][1])
+        for j in range(sides + 1):
+            a = math.tau * (j % sides) / sides; low = z < 2.6
+            twist = a + .10 * z
+            crest = max(math.exp(-(near(twist, f) / .20) ** 2) for f in (folds if low else angle))
+            R = r * (1 + deep * ((.50 if low else .34) * crest - .16))
+            for ba, bz, bw, bh in burls: R += bh * math.exp(-((near(a, ba) * r) ** 2 + (z - bz) ** 2) / bw ** 2)
+            R *= 1 + .035 * math.sin(2 * a + 1.3) + .02 * math.sin(5 * a + z)
+            P['v'].append(Vector((math.cos(a) * R + .10 * math.sin(z * .6), math.sin(a) * R, z))); P['n'].append(None); P['c'].append([1, 0, 0])
+            P['uv'].append((8 * j / sides, along * .42))
+    for k in range(len(rings) - 1):
+        for j in range(sides):
+            a = i0 + k * (sides + 1) + j
+            P['f'].append((a, a + 1, a + sides + 2, a + sides + 1))
+    t.pieces.append(i0)
+    def tube(*args, **kw): t.pieces.append(len(P['v'])); t.tube(*args, **kw)
+    # roots run on from the folds, wind over the grass and dive in
+    for i, f in enumerate(folds):
+        a = f - .06; reach = rng.uniform(5.6, 7.6); turn = rng.uniform(-.30, .30); fat = rng.uniform(.85, 1.15)
+        q = lambda d, k, z, r: (math.cos(a + turn * k) * d, math.sin(a + turn * k) * d, z, r * fat)
+        tube(curve([q(2.4, 0, 1.35, .60), q(3.4, .05, .62, .62), q(4.4, .35, .16, .46), q(reach * .85, .9, .03, .30), q(reach + .5, 1.35, -.32, .10)], 8), 8, turns=2)
+        for d, k, r in ((3.5, .1, .75), (4.4, .35, .5)): t.solid.append((*q(d, k, 0, 0)[:2], r))
+        if i % 3 == 0: tube(curve([q(4.1, .25, .20, .36), q(5.1, -.7, .05, .24), q(6.1, -1.3, -.25, .08)], 5), 6, turns=1)
+    # limbs: out of the shoulder, low and wide, the tips lift into the crown
+    clumps, ways, side = [], [], []
+    for i, a in enumerate(angle):
+        long = (11.8, 10.2, 11.0)[i % 3] + rng.uniform(-.4, .4); lift = (0, .9, .4)[i % 3]; bend = rng.uniform(-.22, .22)
+        q = lambda d, k, z, r: (math.cos(a + bend * k) * d, math.sin(a + bend * k) * d, z, r)
+        way = curve([q(1.1, 0, 4.3, .95), q(2.7, 0, 5.75, .92), q(4.9, .4, 6.75 + lift, .66), q(7.2, 1, 7.0 + lift, .46), q(long - .8, .7, 7.9 + lift, .27), q(long, .6, 9.0 + lift, .12)], 13)
+        tube(way, 9, turns=3); ways.append(way)
+        end = way[-1][0]
+        clumps.append((end.x, end.y, end.z + .25, 2.45 + rng.uniform(-.1, .2)))
+        for s, k in ((1, 6), (-1, 8)):                              # two side branches each
+            p, r = way[k]; b = a + s * rng.uniform(.55, .8); d = rng.uniform(2.6, 3.3); up = rng.uniform(1.6, 2.6)
+            mid = p + Vector((math.cos(b) * d * .55, math.sin(b) * d * .55, up * .3)); tip = p + Vector((math.cos(b) * d, math.sin(b) * d, up))
+            tube(curve([(*p, r * .7), (*mid, r * .5), (*tip, .08)], 5), 6, turns=1)
+            side.append((mid, r * .5, i, 9))
+            if s > 0: clumps.append((tip.x, tip.y, tip.z + .5, 1.95 + rng.uniform(-.1, .2)))
+    for i in range(6):                                               # the upper crown on its own steep limbs
+        a = i * math.tau / 6 + .35 + rng.uniform(-.1, .1); q = lambda d, z, r: (math.cos(a) * d, math.sin(a) * d, z, r)
+        tube(curve([q(.5, 5.2, .75), q(1.6, 7.6, .60), q(3.2, 10.0, .38), q(5.6, 12.7, .12)], 8), 8, turns=2)
+        clumps.append((math.cos(a) * 6.3, math.sin(a) * 6.3, 13.0 + rng.uniform(-.4, .5), 3.0 + rng.uniform(-.15, .2)))
+    tube(curve([(0, 0, 5.6, .8), (.2, .1, 9, .5), (.1, 0, 14, .12)], 7), 8, turns=2)
+    for i in range(3):
+        a = i * math.tau / 3 + .9
+        clumps.append((math.cos(a) * 3.0, math.sin(a) * 3.0, 15.6 + .35 * i, 2.95))
+    clumps.append((.1, 0, 17.3, 2.4))
+    # lanterns: under limbs and side branches, never closer than 1.7 m, always high enough to walk below
+    spots = [(p, r, i, k) for i, way in enumerate(ways) for k, (p, r) in enumerate(way) if 5 <= k <= 11] + side
+    order = rng.permutation(len(spots))
+    for j in order:
+        p, r, i, k = spots[j]
+        size = float(rng.choice([1.0, 1.25, 1.6], p=[.35, .4, .25])); top = p.z - r * .8
+        want = rng.uniform(2.7, 5.4) if k > 6 else rng.uniform(3.2, 5.2)
+        rope = top - want - .86 * size
+        if rope < .35 or any(math.hypot(p.x - l[0], p.y - l[1]) < 1.9 for l in t.lanterns): continue
+        t.lanterns.append((p.x, p.y, top, rope, size))
+        if len(t.lanterns) == 28: break
+    # small glass lights between the leaves, on the outside of the crown
+    for i in range(400):
+        c = clumps[int(rng.integers(len(clumps)))]; a = rng.uniform(0, math.tau); z = rng.uniform(-.35, .8); s = math.sqrt(1 - z * z)
+        d = Vector((s * math.cos(a), s * math.sin(a), z)); p = Vector(c[:3]) + Vector((d.x, d.y, d.z * .8)) * c[3] * 1.06
+        if d.x * c[0] + d.y * c[1] < -.2 * c[3] or any((p - Vector(o[:3])).length < o[3] * 1.0 for o in clumps if o is not c) or any((p - Vector(b)).length < 2.6 for b in t.bulbs): continue
+        t.bulbs.append(tuple(p))
+        if len(t.bulbs) == 44: break
+    t.crown(clumps, size=2.0, density=3.5, tall=.80)
+    t.shade(); t.glow()
+    low = min(z - rope - .86 * s for _, _, z, rope, s in t.lanterns)
+    t.solid = [(0, 0, 3.6)] + t.solid
+    print('giant:', len(t.lanterns), 'lanterns,', len(t.bulbs), 'small lights, the lowest ends', round(low, 2), 'm above the ground;', len(clumps), 'clumps')
+    return t
+
+
+BUILD = {'oak': oak, 'oak2': oak2, 'birch': birch, 'apple': apple, 'pine': pine, 'giant': giant}
 
 
 if __name__ == '__main__':
@@ -458,5 +594,5 @@ if __name__ == '__main__':
             bpy.ops.wm.read_factory_settings(use_empty=True)
             make().build(name)
             bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), export_format='GLB', export_vertex_color='ACTIVE', export_all_vertex_colors=False,
-                                      export_materials='EXPORT', export_yup=True, export_animations=False)
+                                      export_materials='EXPORT', export_yup=True, export_animations=False, export_extras=True)
             print(name, os.path.getsize(os.path.join(OUT, name + '.glb')) // 1024, 'KB')

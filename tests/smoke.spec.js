@@ -204,6 +204,21 @@ test('trees: every kind is drawn, chopping leaves a stump, the tree grows back',
   expect(errors).toEqual([]);
 });
 
+test('lantern tree: it stands free, its lanterns light up at night, you walk around the trunk', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'lantern', 'LANTERN', require('./fixtures-live-island.json'));
+  const t = JSON.parse(text.slice('LANTERN '.length));
+  expect(t.lanterns).toBeGreaterThan(20);
+  expect(t.low, 'you fit under every lantern').toBeGreaterThan(2);
+  expect(t.lamps[1], 'brighter at night than by day').toBeGreaterThan(t.lamps[0] + 0.5);
+  expect(t.triangles, 'light enough for phones').toBeLessThan(30000);
+  expect(t.nearest, 'the trunk is solid').toBeGreaterThan(3.6);
+  expect(t.left, 'the path leads around it').toBeLessThan(1.5);
+  expect(t.others, 'no tree stands in it').toBe(0);
+  expect(t.home, 'no home under the crown').toBe('Too close to the lantern tree');
+  expect(t.place, 'it is in Places').toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('light: the button goes through all four moods, each change ends on its own light', async ({ page }) => {
   const { text, errors } = await openGame(page, 'light', 'LIGHT');
   const s = JSON.parse(text.slice('LIGHT '.length));

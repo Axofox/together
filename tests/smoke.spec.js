@@ -419,18 +419,21 @@ test('garden thieves: signs show the names, you pick next door, the owner hears 
   expect(errors).toEqual([]);
 });
 
-test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, friends bring theirs', async ({ page }) => {
+test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs, friends bring theirs', async ({ page }) => {
   const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('ROBOTS '.length));
-  expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   3000 coins', rows: 3, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
+  expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   3000 coins', rows: 4, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
   expect(r.eyes, 'the eyes of the house follow you').toEqual({ left: true, right: true });
   expect(r.locked, 'without a home no Lug').toEqual({ button: false, says: 'Lug needs a home of level 3' });
-  expect(r.bought, 'Glim 60, Lug 300, nothing left to buy').toEqual({ coins: 2640, robots: ['glim', 'lug'], buttons: 1 });
+  expect(r.bought, 'Glim 60, Lug 300, Gust 400, nothing left to buy').toEqual({ coins: 2240, robots: ['glim', 'lug', 'gust'], buttons: 1 });
+  expect(r.pace, 'Gust: a quarter faster, no help while you are tired').toEqual({ gust: 1.25, tired: 1 });
+  expect(r.blows, 'Gust blows while you walk').toBe(true);
   expect(r.twice).toBe('This robot already lives with you');
   expect(r.packed, 'Lug carries the second log').toBe(true);
-  expect(r.sold, 'two oak logs: sixteen coins, two wood').toEqual({ coins: 2656, wood: 402 });
+  expect(r.sold, 'two oak logs: sixteen coins, two wood').toEqual({ coins: 2256, wood: 402 });
   expect(r, 'they stay close and never walk through walls').toMatchObject({ through: 0, close: true });
-  expect(r.friend, 'a friend brings Glim, unknown robots are ignored').toEqual(['glim']);
+  expect(r.friend, 'a friend brings Glim and Gust, unknown robots are ignored').toEqual(['glim', 'gust']);
+  expect(r.friendPace, 'and walks faster on your screen too').toBe(1.25);
   expect(r.left, 'and takes it along').toBe(true);
   expect(errors).toEqual([]);
 });

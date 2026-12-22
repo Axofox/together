@@ -154,3 +154,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)
 - [x] Stumps and planted trees stay with their tree when other trees are deleted in the Studio (`20261223000000_tree_numbers.sql`, 2026-12-22)
+- [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)

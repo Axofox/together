@@ -228,11 +228,13 @@ test('water: feet on the banks, deep water blocks, fish swim', async ({ page }) 
 });
 
 test('studio island: the published island is drawn, its land edits are walkable ground', async ({ page }) => {
-  const live = require('./fixtures-live-island.json');
+  const live = structuredClone(require('./fixtures-live-island.json'));
+  live.objects.find(o => o.id === 't1').tree = 7; live.objects.find(o => o.id === 't2').tree = 3;                 // as Publish writes them
   const studio = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('STUDIO '), timeout: 0 });
   const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
   const s = JSON.parse((await studio).text().slice('STUDIO '.length));
   expect(s.trees, 'trees come from the Studio').toBe(2);
+  expect(s.numbers, 'a tree keeps the number Publish gave it, wherever it stands in the list').toEqual([7, 3]);
   expect(s.objects, 'every non-tree object is drawn, but the warehouse and the bench where the stone paths lie').toBe(5);
   expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(3);
   const t = JSON.parse(text.slice('STUDIOTEST '.length));

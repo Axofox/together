@@ -175,6 +175,19 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(errors).toEqual([]);
 });
 
+for (const [island, live] of [['the Blender island', null], ['a Studio island', 'fixtures-live-island.json']]) {
+  test(`tavern: walk to the bar and buy a drink on ${island}`, async ({ page }) => {
+    const { text, errors } = await openGame(page, 'tavern', 'TAVERN', live && require('./' + live));
+    const s = JSON.parse(text.slice('TAVERN '.length));
+    expect(s, 'a drink costs 2 coins and the villager drinks it').toMatchObject({ coins: 18, drinking: 'drink' });
+    expect(s.away, 'you stand at the counter').toBeLessThan(1.6);
+    expect(s.gear, 'the kettle stirs faster').toBeGreaterThan(0.5);
+    expect(s.solid, 'house, tap room, kettle and table block walking').toBe(true);
+    if (live) expect(Math.max(...s.ground.map(Math.abs)), 'the plot is level').toBeLessThan(0.1);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   const { text, errors } = await openGame(page, 'home', 'HOME ', require('./fixtures-live-island.json'));
   const { spot, log, after } = JSON.parse(text.slice('HOME '.length));

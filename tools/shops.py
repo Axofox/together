@@ -27,7 +27,7 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
-    'sign': ('sign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
 }
 PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
@@ -284,11 +284,11 @@ class Kit:
         for mat, (v, f, u) in sets.items():
             if f: self.add(mat, v, f, u)
 
-    def signboard(self, M, w, h, row):
+    def signboard(self, M, w, h, row, mat='sign', rows=2):
         """A company's name on a framed board (tools/shop_signs.py), facing -y."""
         self.box((w + .06, .07, h + .06), M @ T(0, .05, 0), 'timber', .02)
         x, z = w / 2, h / 2
-        self.add('sign', [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
+        self.add(mat, [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, 1 - (row + 1) / rows), (1, 1 - (row + 1) / rows), (1, 1 - row / rows), (0, 1 - row / rows)]], M)
         for s in (-1, 1):
             self.box((w + .20, .13, .09), M @ T(0, .02, s * (z + .025)), 'timber', .025)
             self.box((.09, .12, h), M @ T(s * (x + .025), .022, 0), 'timber', .025)
@@ -962,7 +962,7 @@ def to_blender(k, name, mats):
                 except ValueError: continue
                 fc.material_index = used.index(mat); new.append(fc)
                 for lp, q in zip(fc.loops, uv): lp[uvl].uv = q
-            if mat != 'sign': bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
+            if 'sign' not in mat: bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
         me = bpy.data.meshes.new(f'{name}_{node}'); bm.to_mesh(me); bm.free()
         for m in used: me.materials.append(mats[m])
         o = bpy.data.objects.new(node if node != 'shell' else name + '_shell', me); o.location = piv
@@ -1201,7 +1201,7 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
         if a.shots:
             stage(a.shots == 'clay', lamps.get(name, []))
             for v in a.views.split(','):
-                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
+                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else target.get(v) or target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
         if a.blend:
             for im in bpy.data.images:
                 if im.filepath: im.pack()

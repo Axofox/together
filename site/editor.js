@@ -638,6 +638,6 @@ renderer.setAnimationLoop(time=>{
  if(night)relight();const dt=Math.min(.06,(time-prev)/1000);prev=time;update(dt)
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':cloud)+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
- painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
+ land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
 })
 

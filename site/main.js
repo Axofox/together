@@ -10,10 +10,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund } from './net.js';
 import { PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { studioWorld } from './world.js';
+import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
-import { createSky, mirrorSky, MOODS } from './sky.js';
 import { createAir } from './air.js';
+import { createSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
+import { makeSea, WATER_TIME } from './waterlook.js';
+import { waterLife } from './waterlife.js';
 import { loadWaterKit, autotileWater, lakeBodies, placeWater, terrainHole } from './water.js';
 
 const PAL = {
@@ -210,7 +213,6 @@ const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json()).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.restore(LIVE.land || {});
-  mirrorSky(STUDIO.land.river.mesh.material, 'river'); STUDIO.land.river.mesh.material.roughness = 0.5;   // the lake takes on the evening light
   STUDIO.water.visible = false;                                  // the game draws its own sea
   L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot]);
 }
@@ -520,25 +522,9 @@ function buildMeshTerrain() {
   return { x0, x1, y0, y1 };
 }
 
-function buildSea(bounds) {
-  const w = (bounds.x1 - bounds.x0) + 1400, d = (bounds.y1 - bounds.y0) + 1400;
-  const g = new THREE.PlaneGeometry(w, d, 90, 90).toNonIndexed();
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 0.08) * Math.cos(p.getZ(i) * 0.07) * 0.12);
-  g.computeVertexNormals();
-  const sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color: C.sea, flatShading: true, roughness: 0.5, metalness: 0, transparent: true, opacity: 0.9,
-  }));
-  mirrorSky(sea.material);
-  sea.receiveShadow = true;
-  if (TERRAIN) sea.position.y = SEA_Y;
-  // open water out to the horizon, so its edge disappears in the haze
-  const x = w / 2, z = d / 2, far = 2300, rim = new THREE.Shape([[-far, -far], [far, -far], [far, far], [-far, far]].map(q => new THREE.Vector2(...q)));
-  rim.holes.push(new THREE.Path([[-x, -z], [-x, z], [x, z], [x, -z]].map(q => new THREE.Vector2(...q))));
-  const open = new THREE.Mesh(new THREE.ShapeGeometry(rim).rotateX(-Math.PI / 2), sea.material);
-  sea.add(open);
-  sea.renderOrder = open.renderOrder = -1;                       // before smoke and other see-through things, or it paints over them
+function buildSea() {
+  const heightAt = TERRAIN ? meshHeight : (x, y) => landHeight(x, y).h;
+  const sea = makeSea({ heightAt, level: TERRAIN ? SEA_Y : 0, box: [-384, -320, 384, 320], step: STUDIO ? 1 : 2 });
   scene.add(sea);
   return sea;
 }
@@ -766,11 +752,12 @@ function settle(mesh, only = null) {
   mesh.userData.slots.forEach((sl, i) => {
     if (only && !only(sl)) return;
     p.set(sl.x, sl.z ?? groundUnder(sl.x, sl.y, sl.foot * sl.scale[0]) - 0.06, -sl.y);
+    sl.top = p.y;
     q.setFromAxisAngle(Y, sl.rotY);
     s.set(...(sl.hidden ? [1e-4, 1e-4, 1e-4] : sl.scale)).multiplyScalar(sl.grow ?? 1);
     mesh.setMatrixAt(i, m.compose(p, q, s));
   });
-  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceMatrix) mesh.instanceMatrix.needsUpdate = true;       // the flowers are one batch and see to this themselves
   mesh.computeBoundingSphere();
 }
 
@@ -817,25 +804,30 @@ function buildRocks() {
 }
 
 const flowerMeshes = [];
-const FLOWER_COLS = ['pink', 'yellow', 'white'];
-function buildFlowers() {
-  const items = [];
-  for (const [mx, my, r, rot] of L.meadows) {
-    for (let i = 0; i < r * 9; i++) {
-      const a = rr(0, 6.28), d = r * Math.sqrt(rand()) * 0.95;
-      const u = Math.cos(a) * d, v = Math.sin(a) * d * 0.65, t = -rot * Math.PI / 180;
-      items.push([mx + u * Math.cos(t) + v * Math.sin(t), my - u * Math.sin(t) + v * Math.cos(t)]);
-    }
-  }
-  const head = (col) => mergeGeometries([
-    paint(at(box(0.06, 0.4, 0.06), 0, 0.2, 0), C.grass),
-    paint(at(new THREE.IcosahedronGeometry(0.16, 0), 0, 0.45, 0), col, 0.05),
-  ]);
-  [C.flower_pink, C.flower_yellow, C.flower_white].forEach((col, k) => {
-    const m = instance(head(col), items.filter((_, i) => i % 3 === k), ([x, y]) => ({ x, y, rotY: rr(0, 6), scale: [1, rr(0.8, 1.3), 1], foot: 0 }));
-    m.userData.flower = k;
-    flowerMeshes.push(m);
-  });
+let FLOWERS = null;
+// Wild flowers in natural patches (tools/flowers.py, site/flowers.js): on open grass, bluebells under the trees.
+async function buildFlowers() {
+  const grass = (x, y) => {
+    if (groundAt(x, y) < 0.7 || groundAt(x, y) > 30) return false;
+    const c = STUDIO ? new THREE.Color(STUDIO.land.sample(x, y)) : terrainColourAt(x, y);
+    const [r, g, b] = Array.isArray(c) ? c : [c?.r, c?.g, c?.b];
+    if (!(g > r * 1.08 && g > b * 1.2)) return false;                    // sand, paths, rock and ash
+    if (Math.max(Math.abs(groundAt(x + 0.5, y) - groundAt(x - 0.5, y)), Math.abs(groundAt(x, y + 0.5) - groundAt(x, y - 0.5))) > 0.5) return false;
+    if (STUDIO && STUDIO.land.river.depth(x, y) > 0) return false;
+    if (WATER && WATER.covers(x, y)) return false;
+    if (ROADS && ROADS.at(x, y) > groundAt(x, y)) return false;
+    if (Math.hypot(x - CAMP.x, y - CAMP.y) < 4) return false;            // the landing stays free
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [ox, oy, r] of grid.get(key(Math.floor(x / CELL) + i, Math.floor(y / CELL) + j)) || []) if (Math.hypot(x - ox, y - oy) < r + 0.1) return false;
+    return true;
+  };
+  const xs = coast.map(p => p[0]), ys = coast.map(p => p[1]);
+  FLOWERS = await growFlowers({ start: [CAMP.x, CAMP.y], bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], ground: grass, trees: L.trees });
+  scene.add(FLOWERS.mesh);
+  instanced.push(FLOWERS.mesh); flowerMeshes.push(FLOWERS.mesh);
+  settle(FLOWERS.mesh);
+}
+function clearFlowers(inside) {            // buildings stand on bare ground
+  for (const m of flowerMeshes) { for (const sl of m.userData.slots) if (inside(sl.x, sl.y)) sl.hidden = sl.cleared = true; settle(m, sl => sl.cleared); }
 }
 
 // ---------------------------------------------------------------- special spots
@@ -1035,7 +1027,15 @@ function demoWater() {                     // ?demo=water: a small wiggly lake w
   return { corners: [], rivers: [] };
 }
 const bounds = buildTerrain();
-const sea = buildSea(bounds);
+const sea = buildSea();
+const RIVER = STUDIO?.land.river;
+const WATER_LIFE = waterLife({
+  scene, kit: WATER_KIT, sun, keepOff: STUDIO ? LIVE.objects.map(o => ({ x: o.x, y: o.y, r: 1.2 * (o.scale || 1) })) : [],
+  lake: RIVER && { x: -74, y: 4, r: 26, level: RIVER.level, depth: RIVER.depth },
+  surfaces: [...(RIVER ? [{ level: RIVER.level, depth: RIVER.depth }] : []),
+    { level: () => sea.position.y, depth: (x, y) => sea.position.y - (TERRAIN ? meshHeight(x, y) : landHeight(x, y).h) }],
+});
+WATER_LIFE.resize(renderer);
 if (WATER_PLAN) {
   WATER = placeWater(WATER_PLAN.tiles, WATER_KIT, terrainGroundAt, terrainColourAt, MAT2);
   scene.add(WATER.group);
@@ -1047,7 +1047,6 @@ L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4]])   // [x, y, k
 buildTrees();
 buildRiverBits();
 buildRocks();
-buildFlowers();
 buildSpots();
 document.getElementById('loading').remove();
 const ORDER = ['auto', 'morning', 'day', 'golden', 'dusk', 'night'];
@@ -1243,6 +1242,7 @@ function layRoads() {
 }
 layRoads();
 if (WATER) for (const [x, y, r] of WATER.rocks) addObstacle(x, y, r, 'water-rock');   // bank boulders block walking
+await buildFlowers().catch(e => console.warn('No flowers', e));            // after everything that is in their way
 
 // ---------------------------------------------------------------- pathfinding
 // Walkable grid (1.5 m squares) over the island, A* search, then string-pulling
@@ -1647,6 +1647,8 @@ async function placeShop(name, x, y, what, blocks) {
   shop.obj.position.set(x, groundAt(x, y), -y);
   shop.obj.rotation.y = Math.PI;
   scene.add(shop.obj);
+  const stands = new THREE.Box3().setFromObject(shop.obj);
+  clearFlowers((fx, fy) => fx > stands.min.x && fx < stands.max.x && -fy > stands.min.z && -fy < stands.max.z);
   const at = shop.hook('serve');
   shop.obj.userData.what = what;
   shop.obj.userData.spot = [at.x, -at.z];
@@ -2038,21 +2040,22 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
     }
   }
   treeMeshes.forEach(m => settle(m));
+  clearFlowers((x, y) => outside(...islandToSite(st, x, y)) < 0.6);
 }
 
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...flowerMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true);
-  const h = hits[0];
+  const hits = ray.intersectObjects([...treeMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true);
+  const bloom = FLOWERS?.tapped(ray.ray), h = bloom && !(hits[0]?.distance < bloom.distance) ? bloom : hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
-    const sl = h.object.userData.slots[h.instanceId];
-    if (!sl || sl.hidden) return false;
+    const sl = h.object.userData.slots[h.batchId];
+    if (!sl || sl.hidden || sl.kind === 'grass') return false;
     if (WORLD.me.carrying) { toast('Your hands are full of wood.'); return true; }
     if (bouquet >= 9) { toast('Your bouquet is full. Give it to someone!'); return true; }
     const d = Math.hypot(player.x - sl.x, player.y - sl.y) || 1;
-    task = { kind: 'pick', mesh: h.object.userData.flower, i: h.instanceId, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
+    task = { kind: 'pick', mesh: flowerMeshes.indexOf(h.object), i: h.batchId, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
     player.walkTo(...task.at);
     return true;
   }
@@ -2091,7 +2094,7 @@ let bouquet = 0;
 const picked = [];                         // regrow after a while
 function pickFlower(k, i, mine) {
   const m = flowerMeshes[k], sl = m?.userData.slots[i];
-  if (!sl || sl.hidden) return false;
+  if (!sl || sl.hidden || sl.kind === 'grass') return false;
   sl.hidden = true; settle(m, x => x === sl);
   picked.push({ k, i, at: performance.now() + RULES.flowerRegrowMs });
   return true;
@@ -2099,13 +2102,13 @@ function pickFlower(k, i, mine) {
 function regrowFlowers() {
   while (picked.length && picked[0].at < performance.now()) {
     const { k, i } = picked.shift(), m = flowerMeshes[k], sl = m.userData.slots[i];
+    if (sl.cleared) continue;                                             // something was built here meanwhile
     sl.hidden = false; settle(m, x => x === sl);
   }
 }
-const BOUQUET = mergeGeometries([0, 1, 2].map(k => paint(at(new THREE.IcosahedronGeometry(0.11, 0), (k - 1) * 0.09, 0.08 + (k % 2) * 0.05, 0), [C.flower_pink, C.flower_yellow, C.flower_white][k], 0.05)));
 function setBouquet(w, n) {
   w.flowers = n;
-  if (n && !w.bq) { w.bq = new THREE.Mesh(BOUQUET, MAT); const hand = w.parts.arm_R || w.obj; hand.add(w.bq); w.bq.position.set(0, -0.55, 0.18); }
+  if (n && !w.bq && FLOWERS) { w.bq = FLOWERS.posy.clone(); const hand = w.parts.arm_R || w.obj; hand.add(w.bq); w.bq.position.set(0, -0.28, 0.22); w.bq.rotation.x = 0.45; }
   if (w.bq) w.bq.visible = n > 0;
   if (w === player) { bouquet = n; refreshHud(); }
 }
@@ -3526,6 +3529,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  WATER_LIFE.resize(renderer);
 });
 
 const DEMO = /[?&]demo/.test(location.search);
@@ -3552,6 +3556,8 @@ function makeAir() {
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
+  WATER_TIME.value = t;
+  WATER_LIFE.update(dt, t, controls.target, camera);
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);
@@ -3577,6 +3583,7 @@ function tick(dt) {
   SKY.update(dt, dist);
   easeShopLight(dt);
   if (player) (AIR ??= makeAir()).update(dt, player.x, player.y, SKY.state.flies, SKY.state.mist, scene.fog.color);
+  FLOWERS?.update(dt, camera, player?.obj.position);
   if (DEMO && player) document.getElementById('seed').textContent = `test · x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} · moving ${player.move.toFixed(2)}`;
   if (player) for (const b of buildings) {               // walk in: the roof lifts off so you can see the room
     const [lx, ly] = islandToLocal(b.obj, player.x, player.y);
@@ -3746,21 +3753,30 @@ spawnPeople().then(async () => {
     console.log('FISH caught: ' + JSON.stringify(fishLog));
     return;
   }
-  if (/demo=flowers/.test(location.search)) {              // test: pick three flowers, then try to walk into a stream
+  if (/demo=flowers/.test(location.search)) {              // test: pick three flowers, look at the patches
     for (let n = 0; n < 3; n++) {
       let best = null, bd = 1e9;
-      flowerMeshes.forEach((m, k) => m.userData.slots.forEach((sl, i) => { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && d < bd) { bd = d; best = { k, i, sl }; } }));
+      flowerMeshes.forEach((m, k) => m.userData.slots.forEach((sl, i) => { const d = Math.hypot(sl.x - player.x, sl.y - player.y); if (!sl.hidden && sl.kind !== 'grass' && d < bd) { bd = d; best = { k, i, sl }; } }));
       const sl = best.sl, d = bd || 1;
       task = { kind: 'pick', mesh: best.k, i: best.i, at: [sl.x + (player.x - sl.x) / d * 0.8, sl.y + (player.y - sl.y) / d * 0.8], near: 1.4, look: [sl.x, sl.y] };
       player.walkTo(...task.at);
       for (let t = 0; t < 30 && (task || player.acting); t++) await run(0.5);
       await run(1);
     }
-    const st = L.streams[0], [sx, sy] = st[Math.floor(st.length / 2)];
-    player.x = sx + 6; player.y = sy; player.yS = null; player.target = [sx - 6, sy]; player.path = [];
-    let wet = 0;
-    for (let i = 0; i < 90; i++) { await run(1 / 30); if (L.streams.some(q => q.some((p, j) => j && segDist(player.x, player.y, ...q[j - 1], ...p) < 1.5)) && !onDeck(player.x, player.y)) wet++; }
-    console.log('FLOWERS bouquet ' + bouquet + ' hud "' + $('carry').textContent + '" steps in water ' + wet);
+    const slots = FLOWERS.mesh.userData.slots, up = slots.filter(sl => !sl.hidden);
+    window.__look = (x, y, yaw, up, dist, h = 0.4) => {                      // for screenshots: one frame, as a picture
+      renderer.setAnimationLoop(null); camMode = 'free';
+      controls.minDistance = 0.5; controls.target.set(x, groundAt(x, y) + h, -y);
+      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, Math.cos(yaw) * dist)); controls.update();
+      for (let i = 0; i < 12; i++) tick(1 / 30);
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/jpeg', 0.92);
+    };
+    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__info = renderer.info.render;
+    const aim = up.find(sl => sl.kind !== 'grass' && Math.hypot(sl.x - player.x, sl.y - player.y) < 12), eye = camera.position;
+    const hit = FLOWERS.tapped(new THREE.Ray(eye.clone(), new THREE.Vector3(aim.x + 0.1, aim.top + 0.36, -aim.y).sub(eye).normalize()));
+    console.log('FLOWERS ' + JSON.stringify({ tap: hit && slots[hit.batchId].kind, bouquet, hud: $('carry').textContent, patches: FLOWERS.centres.length, clumps: slots.length, kinds: [...new Set(slots.map(sl => sl.kind))].length,
+      floating: up.filter(sl => sl.top > groundAt(sl.x, sl.y) + 0.02).length, inTheWay: up.filter(sl => blocked(sl.x, sl.y, heightAt(sl.x, sl.y).h) && [storeObj, workshopObj].some(o => Math.hypot(o.position.x - sl.x, -o.position.z - sl.y) < 4)).length }));
     return;
   }
   if (/demo=closeup/.test(location.search)) {              // test: feet and shadow, close and low, on a slope

@@ -9,7 +9,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | play loop | chop (stump, carrying wood), deliver (coins up), drink (coins down), build on a plot, remove your hut (coins back) |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | friends | three simulated friends show up |
-| water | picking flowers never steps into a stream |
+| flowers | patches grow on the grass, a tap near a bloom finds it, three can be picked, none float or stand inside a shop |
 | bridge | crossing the bridge keeps you up on the deck |
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |

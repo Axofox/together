@@ -165,21 +165,6 @@ function numbers(M) {
   };
 }
 
-// The sea mirrors the sky when you look along it, more and more toward the horizon.
-export function mirrorSky(mat, name = 'sea') {
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, rd) => {
-    prev?.call(mat, sh, rd);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `
-      #ifdef USE_FOG
-        float along = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, along * 0.62);
-      #endif
-      #include <fog_fragment>`);
-  };
-  mat.customProgramCacheKey = () => 'mirror-' + name;
-}
-
 export function createSky({ scene, renderer, camera, sun, fill, hemi }) {
   renderer.toneMapping = THREE.CustomToneMapping;
   const U = Object.fromEntries(['uLow', 'uMid', 'uTop', 'uGlow', 'uCloud', 'uDisc', 'uHaze'].map(k => [k, { value: new THREE.Color() }]));

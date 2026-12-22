@@ -16,6 +16,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 
 ## Tools
 - [x] Water kit v5 (`tools/water_kit.py`, `site/water.js`): river and lake tiles with banks, animated water, fish, lily pads, swaying reeds, physics (2026-12-20)
+- [x] New water look: sea, lake and river share one painted look, shore foam, glitter, lily pads and a jumping fish on the lake (`site/waterlook.js`, `site/waterlife.js`, 2026-12-22)
 - [x] Water in the Blender island: lake, river and sea filled into the dug beds, reeds, pads, rocks, fish, colliders (2026-12-20)
 - [x] Trees re-planted on the Blender island (`tools/island_from_blender.py`): forest on one side, rare trees on the other, 205 instead of 307 (2026-12-20)
 - [x] Blender toolkit (`tools/lowpoly.py`), runs headless in the cloud
@@ -125,3 +126,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] The building kit as a Blender asset library (`tools/kit_library.py`)
 - [x] Light mood: painted sky with slow clouds, sun, moon and stars, haze that melts the sea into the sky, richer colours close to the Blender renders, soft changes between moods (`site/sky.js`)
 - [x] Living light: a slow day and night on the real clock, the same for all friends, cloud shadows, fireflies over the water at dusk, morning mist (`site/sky.js`, `site/air.js`)
+- [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)

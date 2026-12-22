@@ -29,7 +29,7 @@ test('walking: the villager walks a few metres on load', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('loading: the picture shows first, then makes room for the question who you are', async ({ page }) => {
+test('loading: the picture and video show first, then makes room for the question who you are', async ({ page }) => {
   await page.route(/supabase\.co/, (r) => r.abort());
   await page.setViewportSize({ width: 240, height: 360 });
   let go;
@@ -40,6 +40,7 @@ test('loading: the picture shows first, then makes room for the question who you
   await expect.poll(() => img.evaluate((i) => i.naturalWidth)).toBeGreaterThan(0);
   expect(await img.evaluate((i) => i.currentSrc), 'upright screens get the tall picture').toMatch(/tall\.webp$/);
   expect(await page.evaluate(() => !!document.elementFromPoint(120, 20).closest('#loading')), 'it covers the buttons').toBe(true);
+  expect(await page.locator('#loading video').evaluate((v) => v.src), 'and the video fits the screen too').toMatch(/tall\.mp4$/);
   go();
   await expect(page.locator('#join')).toBeVisible({ timeout: 150_000 });
   await expect(page.locator('#loading')).toHaveCount(0);

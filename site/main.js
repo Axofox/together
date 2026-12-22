@@ -1921,12 +1921,16 @@ function refreshHud() {
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
 }
 
-// The loading picture stays until the shops stand and you can play, or until we ask who you are.
+// The loading video stays until the shops stand and you can play, or until we ask who you are.
 function endLoading() {
   const el = $('loading');
   if (!el || el.classList.contains('done')) return;
   el.classList.add('done');
-  setTimeout(() => el.remove(), 600);
+  setTimeout(() => {
+    const video = el.querySelector('video');
+    el.remove();
+    video.removeAttribute('src'); video.load();             // stops the download and frees the decoder
+  }, 600);
 }
 // ask for a name the first time (remembered in this browser); tap your name to change it later
 async function askName(x,y) {

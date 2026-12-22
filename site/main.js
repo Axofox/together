@@ -1830,16 +1830,19 @@ function refreshHud() {
 }
 
 // ask for a name the first time (remembered in this browser); tap your name to change it later
-function askName() {
+async function askName(x,y) {
+  const account=WORLD.online && !/[?&]demo/.test(location.search) && await WORLD.resumeAccount();
+  if(account && !account.error)return account;
   const saved = WORLD.savedName();
   const look = WORLD.savedLook();
-  if (saved || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
-  return profileForm({ online:WORLD.online, first: true, look });
+  if ((saved && !account?.error) || /[?&]demo/.test(location.search)) return Promise.resolve({ name: saved || 'Tester', look });
+  return profileForm({ online:WORLD.online, first:true, look:look||1, notice:account?.error,
+    authenticate:(action,details)=>WORLD.authenticate(action,{...details,x,y}) });
 }
 async function editProfile() {
   if (!player || !WORLD.me) return;
   keys.clear();
-  const v = await profileForm({ online:WORLD.online, first: false, name: WORLD.me.name, look: WORLD.me.look });
+  const v = await profileForm({ online:WORLD.online, first:false, account:WORLD.account, authenticate:(action,details)=>WORLD.authenticate(action,details), name: WORLD.me.name, look: WORLD.me.look });
   if (!v) return;
   try {
     const oldLook = WORLD.me.look;
@@ -3165,7 +3168,7 @@ async function spawnPeople() {
     const [x, y] = localToIsland(T, -1.2, d);
     if (!blocked(x, y, heightAt(x, y).h)) { sx = x; sy = y; break; }
   }
-  const { name, look } = await askName();
+  const { name, look } = await askName(sx,sy);
   const me = await WORLD.join(name, look, sx, sy);
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
   player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, 3.4);

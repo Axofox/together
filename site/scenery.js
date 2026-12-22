@@ -8,7 +8,7 @@ import { layPaving } from './paving.js';
 import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
-import { FARM } from './farm.js';
+import { FARM, NESTS, layNests } from './farm.js';
 import { solidParts, scaffold, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
@@ -73,6 +73,9 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   async function drawFarm() {
     const hen = await loadShop(FARM.model, tools);
     all.add(put(hen.obj, FARM, FARM.level, FARM.name)); farm.objects.push(hen.obj); alive.push(hen);
+    const yard = named(new THREE.Group(), 'The hens\' nests'), floor = FARM.level;
+    await layNests({ scene: yard, loader: tools.loader, spots: NESTS.map(p => siteToIsland(FARM, ...p)), groundAt: (x, y) => height(x, y) - floor });
+    yard.position.y = FARM.level; all.add(yard); farm.objects.push(yard);
   }
   async function drawTree() {
     tree = await growLanternTree({ model: giant, tools, groundAt: height, groundUnder: () => treeFoot() + 0.05 });

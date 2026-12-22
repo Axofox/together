@@ -83,6 +83,13 @@ export function terrain(src,scene){
   let a=Math.floor(x),b=Math.floor(y),n=idx(a,b),u=x-a,v=y-b
   return u>v?z[n]*(1-u)+z[n+1]*(u-v)+z[n+W+1]*v:z[n]*(1-v)+z[n+W]*(v-u)+z[n+W+1]*u
  }
+ // Levels the ground under a home without touching the Studio's edits: at(x,y,ground) gives the new height.
+ function level(cx,cy,r,at){
+  for(let y=Math.max(-319,Math.floor(cy-r));y<=Math.min(319,cy+r);y++)for(let x=Math.max(-383,Math.floor(cx-r));x<=Math.min(383,cx+r);x++){
+   const n=idx(x,y);z[n]=at(x,y,edits[n]?.[0]??original[n])
+  }
+  update(cx,cy,r)
+ }
  function brush(cx,cy,r,power,mode,level,color){
   let changes=[]
   for(let y=Math.ceil(cy-r);y<=cy+r;y++)for(let x=Math.ceil(cx-r);x<=cx+r;x++){
@@ -95,5 +102,5 @@ export function terrain(src,scene){
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {river,height,restore,brush,stroke,sample,tiles,colors,N}
+ return {river,height,restore,level,brush,stroke,sample,tiles,colors,N}
 }

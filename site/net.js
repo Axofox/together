@@ -8,8 +8,19 @@ import { createClient } from './vendor/supabase.js';
 
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
-export const RULES = { pay: 5, drink: 2, hutCoins: 30, hutWood: 10, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
-  tools: { axe: { price: 8, name: 'Axe', what: 'Chop trees twice as fast' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a hut' } } };
+export const RULES = { pay: 5, drink: 2, startCoins: 20, regrowMs: 20 * 60 * 1000, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
+  tools: { axe: { price: 8, name: 'Axe', what: 'Chop trees twice as fast' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
+  // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
+  homes: [
+    { name: 'Hut', coins: 30, wood: 10, what: 'One room of old boards, patched where the wind got in' },
+    { name: 'Cottage', coins: 60, wood: 15, what: 'Stone corners, a tiled roof and a real chimney' },
+    { name: 'Timber house', coins: 120, wood: 25, what: 'A second floor and warm water from the tank' },
+    { name: 'Stone house', coins: 220, wood: 40, what: 'A stone wing with a steam engine, and a porch' },
+    { name: 'Manor', coins: 400, wood: 60, what: 'An observatory, a winter garden and a golden teapot' },
+  ] };
+// half of all the coins you put into a home come back when you take it down
+export const homeRefund = (level) => Math.floor(RULES.homes.slice(0, level).reduce((sum, h) => sum + h.coins, 0) / 2);
+const toBuilding = (r) => ({ ...r, level: r.level ?? 1, doneAt: Date.parse(r.done_at) });
 
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem('together.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -28,16 +39,17 @@ class Emitter {
 }
 
 // ---------------------------------------------------------------- shared shape
-// world: { online, village: {wood}, cut: Map(tree -> cutAt ms), buildings: [{id, kind, x, y, yaw, doneAt}] }
+// world: { online, village: {wood}, cut: Map(tree -> cutAt ms), buildings: [{id, owner, kind, level, x, y, yaw, doneAt}] }
 export async function loadWorld() {
   const id = store.get('id') || rid(8), secret = store.get('secret') || rid(16);
   store.set('id', id); store.set('secret', secret);
+  if (/[?&]demo=homes?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out homes');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
     const [v, c, b] = await withTimeout(Promise.all([
       sb.from('village').select('wood').eq('id', 1).single(),
       sb.from('cut_trees').select('tree,cut_at'),
-      sb.from('buildings').select('id,kind,x,y,yaw,done_at'),
+      sb.from('buildings').select('*'),
     ]), 4000);
     if (v.error || c.error || b.error) throw v.error || c.error || b.error;
     return new OnlineWorld(sb, id, secret, v.data, c.data, b.data);
@@ -53,7 +65,7 @@ class OnlineWorld extends Emitter {
     Object.assign(this, { sb, id, secret, online: true });
     this.village = { wood: village.wood };
     this.cut = new Map(cut.map(r => [r.tree, Date.parse(r.cut_at)]));
-    this.buildings = buildings.map(b => ({ ...b, doneAt: Date.parse(b.done_at) }));
+    this.buildings = buildings.map(toBuilding);
     this.me = null;
     this.peers = new Map();
   }
@@ -140,8 +152,13 @@ class OnlineWorld extends Emitter {
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         if (this.buildings.some(b => b.id === r.id)) return;
-        const b = { ...r, doneAt: Date.parse(r.done_at) };
+        const b = toBuilding(r);
         this.buildings.push(b); this.emit('building', b);
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buildings' }, ({ new: r }) => {
+        const b = this.buildings.find(o => o.id === r.id);
+        if (!b || b.level === r.level) return;
+        Object.assign(b, toBuilding(r)); this.emit('upgraded', b);
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
         this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
@@ -204,10 +221,17 @@ class OnlineWorld extends Emitter {
   async build(kind, x, y, yaw) {
     const { data, error } = await this.sb.rpc('build', { p_id: this.id, p_secret: this.secret, p_kind: kind, p_x: x, p_y: y, p_yaw: yaw });
     if (error) throw new Error(error.message);
-    this.me.coins -= RULES.hutCoins;
-    const b = { ...data, doneAt: Date.parse(data.done_at) };
+    this.me.coins -= RULES.homes[0].coins;
+    const b = toBuilding(data);
     if (!this.buildings.some(o => o.id === b.id)) this.buildings.push(b);
     return b;
+  }
+  async upgradeHome(bid) {
+    const { data, error } = await this.sb.rpc('upgrade_home', { p_id: this.id, p_secret: this.secret, p_building: bid });
+    if (error) throw new Error(error.message);
+    const b = this.buildings.find(o => o.id === bid);
+    this.me.coins -= RULES.homes[data.level - 1].coins;
+    return Object.assign(b, toBuilding(data));
   }
 }
 
@@ -260,8 +284,9 @@ class OfflineWorld extends Emitter {
     return this.me.coins;
   }
   async removeBuilding(bid) {
-    if (!this.buildings.some(b => b.id === bid)) return null;
-    this.buildings = this.buildings.filter(b => b.id !== bid); this.me.coins += 15; this.persist();
+    const b = this.buildings.find(o => o.id === bid);
+    if (!b) return null;
+    this.buildings = this.buildings.filter(o => o !== b); this.me.coins += homeRefund(b.level); this.persist();
     return this.me.coins;
   }
   async buyTool(tool) {
@@ -276,14 +301,38 @@ class OfflineWorld extends Emitter {
     return this.me.coins;
   }
   async build(kind, x, y, yaw) {
-    if (this.village.wood < RULES.hutWood) throw new Error(`The storehouse needs ${RULES.hutWood} wood`);
-    if (this.me.coins < RULES.hutCoins) throw new Error(`You need ${RULES.hutCoins} coins`);
-    this.me.coins -= RULES.hutCoins; this.village.wood -= RULES.hutWood;
-    const b = { id: rid(8), owner: this.id, kind, x, y, yaw, doneAt: Date.now() + RULES.buildMs };
+    if (this.buildings.some(b => b.kind === 'home')) throw new Error('You already have a home');
+    this.pay(RULES.homes[0]);
+    const b = { id: rid(8), owner: this.id, kind, level: 1, x, y, yaw, doneAt: Date.now() + RULES.buildMs };
     this.buildings.push(b); this.persist();
     this.emit('village', this.village);
     return b;
   }
+  pay({ coins, wood }) {
+    if (this.village.wood < wood) throw new Error(`The wood workshop needs ${wood} wood`);
+    if (this.me.coins < coins) throw new Error(`You need ${coins} coins`);
+    this.me.coins -= coins; this.village.wood -= wood;
+  }
+  async upgradeHome(bid) {
+    const b = this.buildings.find(o => o.id === bid);
+    if (!b || b.level >= RULES.homes.length) throw new Error('This home is already the finest');
+    if (b.doneAt > Date.now()) throw new Error('The builders are still busy');
+    this.pay(RULES.homes[b.level]);
+    b.level += 1; b.doneAt = Date.now() + RULES.buildMs; this.persist();
+    this.emit('village', this.village);
+    return b;
+  }
+}
+
+// ?demo=home and ?demo=homes: try homes with full pockets. Nothing is saved, your own game stays as it is.
+class TrialWorld extends OfflineWorld {
+  constructor(...a) { super(...a); this.village = { wood: 200 }; this.cut = new Map(); this.buildings = []; }
+  async join(name, look, x, y) {
+    this.me = { id: this.id, name, look, x, y, coins: 1000, carrying: null, tools: ['hammer'] };
+    this.emit('count', 1);
+    return this.me;
+  }
+  persist() {}
 }
 
 // The island published from Island Studio (table island_edits, slot 'live'), or null: none yet, offline, or ?classic.

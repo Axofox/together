@@ -1,10 +1,12 @@
 """The painted name boards of the shops: carved cream letters on the chipped teal planks.
 
 Run after tools/shop_textures.py: python3 tools/shop_signs.py   (needs pillow, numpy, scipy, fonttools, brotli)
-Writes sign_{color,normal,orm}: one board per row, in the order of NAMES. To rename a company, change NAMES and run it again.
+Writes one sheet of boards per entry of SHEETS: <sheet>_{color,normal,orm}, one board per row. To rename a company, change its name
+here and run this again. --only tavernsign makes just that sheet.
 """
 import io
 import os
+import sys
 
 import numpy as np
 from fontTools.ttLib import TTFont
@@ -13,7 +15,7 @@ from scipy.ndimage import gaussian_filter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEX = os.path.join(ROOT, 'assets', 'textures', 'shops')
-NAMES = [('Knot & Plank', 'WE BUY YOUR LOGS'), ('Crank & Spanner', 'FINE TOOLS SINCE FOREVER')]
+SHEETS = {'sign': [('Knot & Plank', 'WE BUY YOUR LOGS'), ('Crank & Spanner', 'FINE TOOLS SINCE FOREVER')], 'tavernsign': [('Kettle & Keg', 'CIDER AND GOOD COMPANY')]}
 W, H = 2048, 352
 
 
@@ -42,10 +44,10 @@ def load(kind):
     return np.concatenate([a, a], 1)
 
 
-def main():
+def sheet(name_, names):
     maps, rnd = {k: load(k) for k in ('color', 'normal', 'orm')}, np.random.default_rng(5)
     out = {k: [] for k in maps}
-    for i, (name, line) in enumerate(NAMES):
+    for i, (name, line) in enumerate(names):
         row = {k: np.roll(np.roll(m, -i * 530, 1), -i * 448, 0)[32:32 + H].copy() for k, m in maps.items()}
         m = letters(name, line)
         chip = gaussian_filter(rnd.standard_normal((H, W)), 5) * 16 + gaussian_filter(rnd.standard_normal((H, W)), 2) * 4
@@ -64,10 +66,11 @@ def main():
         out['orm'].append(row['orm'])
     for k, rows in out.items():
         im = Image.fromarray((np.clip(np.concatenate(rows), 0, 1) * 255).astype(np.uint8))
-        im.save(os.path.join(TEX, f'sign_{k}.png'))
-        size = (1024, 352) if k != 'color' else (1536, 528)
-        im.resize(size, Image.LANCZOS).save(os.path.join(ROOT, 'site', 'assets', 'shops', f'sign_{k}.webp'), quality=86, method=6)
+        im.save(os.path.join(TEX, f'{name_}_{k}.png'))
+        size = (1024, 176 * len(names)) if k != 'color' else (1536, 264 * len(names))
+        im.resize(size, Image.LANCZOS).save(os.path.join(ROOT, 'site', 'assets', 'shops', f'{name_}_{k}.webp'), quality=86, method=6)
 
 
 if __name__ == '__main__':
-    main()
+    only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else SHEETS
+    for n in only: sheet(n, SHEETS[n])

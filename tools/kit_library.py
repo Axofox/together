@@ -37,6 +37,9 @@ PARTS = [
     ('Wood', 'Brace', 'Between post and beam', lambda k: k.beam((0, 0, 0), (.6, 0, .6), .13, .13)),
     ('Wood', 'Board wall 2 x 2.5 m', 'Boards standing up', lambda k: k.prism([(-1, 0), (1, 0), (1, 2.5), (-1, 2.5)], .10, WALL, 'boards', 'up')),
     ('Wood', 'Log', 'With cut ends', lambda k: k.log((-.6, 0, .16), (.6, 0, .16), .16)),
+    ('Wood', 'Rail fence 2 m', 'Set end to end, every 2 m; the left post hides the next one', lambda k: S.rail_fence(k)),
+    ('Wood', 'Rail fence gate', 'Stands open, 1.5 m between the posts', lambda k: S.gate(k)),
+    ('Wood', 'Picket fence 2 m', 'Chipped teal pickets, for gardens', lambda k: S.fence(k, (((-1, 0), (1, 0)),))),
     ('Stone and brick', 'Plinth 3 x 2 m', 'House base, corners worn round', lambda k: k.plinth(-1.5, -1, 1.5, 1, .5)),
     ('Stone and brick', 'Corner stones 2.5 m', 'Long and short stones up a corner', quoin),
     ('Stone and brick', 'Stone block', 'One dressed stone', lambda k: k.block((.5, .4, .35), T(0, 0, .175))),
@@ -58,6 +61,7 @@ PARTS = [
     ('Metal and machines', 'Weathervane', 'For the ridge', lambda k: S.vane(k, 0, 0, 0)),
     ('Signs', 'Sign Knot & Plank', 'Wood workshop', lambda k: k.signboard(WALL, 3.5, .60, 0)),
     ('Signs', 'Sign Crank & Spanner', 'Tool shop', lambda k: k.signboard(WALL, 4.1, .56, 1)),
+    ('Signs', 'Sign Kettle & Keg', 'Tavern', lambda k: k.signboard(WALL, 3.2, .56, 0, 'tavernsign', 1)),
     ('Tools and props', 'Axe', '', lambda k: S.axe(k, T(), .84)),
     ('Tools and props', 'Hammer', '', lambda k: S.hammer(k, T(), .74)),
     ('Tools and props', 'Wrench', '', lambda k: S.wrench(k, T(), .56, 'steel')),
@@ -72,7 +76,7 @@ PARTS = [
 ]
 NOTES = {'boards': 'Planks', 'timber': 'Dark beams', 'door': 'Door wood', 'stone': 'Field stone', 'block': 'Dressed stone', 'brick': 'Old brick', 'plaster': 'Cream plaster', 'roof': 'Roof tiles',
          'clay': 'Clay pot and ridge', 'paint': 'Chipped teal paint', 'copper': 'Copper with patina', 'iron': 'Rusty iron', 'brass': 'Brass', 'steel': 'Steel', 'endgrain': 'Cut wood end', 'glow': 'Window glow',
-         'dark': 'Dark inside', 'rope': 'Rope', 'sign': 'Name boards', 'lit': 'Lamp-lit plaster', 'gold': 'Coin gold', 'leaf': 'Leaf', 'sprout': 'Young leaf', 'petal': 'Violet petal'}
+         'dark': 'Dark inside', 'rope': 'Rope', 'sign': 'Name boards', 'tavernsign': 'Tavern name board', 'softcopper': 'Clean copper', 'lit': 'Lamp-lit plaster', 'gold': 'Coin gold', 'leaf': 'Leaf', 'sprout': 'Young leaf', 'petal': 'Violet petal'}
 
 
 def tag(block, cat, text):

@@ -27,7 +27,7 @@ MATS = {
     'roof': ('roof', (1, 1, 1)), 'clay': ('block', (1.12, .47, .30)), 'paint': ('paint', (1, 1, 1)),
     'copper': ('copper', (1, 1, 1)), 'softcopper': ('softcopper', (1, 1, 1)), 'iron': ('iron', (1, 1, 1)), 'brass': ('metal', (.80, .50, .17)), 'steel': ('metal', (.52, .53, .55)),
     'endgrain': (None, (.52, .31, .14)), 'glow': (None, (1.0, .62, .22)), 'dark': (None, (.030, .018, .013)), 'rope': (None, (.42, .30, .15)),
-    'sign': ('sign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
+    'sign': ('sign', (1, 1, 1)), 'tavernsign': ('tavernsign', (1, 1, 1)), 'lit': ('plaster', (1.0, .84, .60)), 'gold': ('metal', (1.0, .50, .045)),
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
 }
 PLANTS = ('leaf', 'sprout', 'petal')                          # uv.y is how far a point sways: 0 at the root, 1 at the tip
@@ -284,11 +284,11 @@ class Kit:
         for mat, (v, f, u) in sets.items():
             if f: self.add(mat, v, f, u)
 
-    def signboard(self, M, w, h, row):
+    def signboard(self, M, w, h, row, mat='sign', rows=2):
         """A company's name on a framed board (tools/shop_signs.py), facing -y."""
         self.box((w + .06, .07, h + .06), M @ T(0, .05, 0), 'timber', .02)
         x, z = w / 2, h / 2
-        self.add('sign', [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, .5 - row * .5), (1, .5 - row * .5), (1, 1 - row * .5), (0, 1 - row * .5)]], M)
+        self.add(mat, [(-x, -.010, -z), (x, -.010, -z), (x, -.010, z), (-x, -.010, z), (0, .04, 0)], [(0, 1, 2, 3)], [[(0, 1 - (row + 1) / rows), (1, 1 - (row + 1) / rows), (1, 1 - row / rows), (0, 1 - row / rows)]], M)
         for s in (-1, 1):
             self.box((w + .20, .13, .09), M @ T(0, .02, s * (z + .025)), 'timber', .025)
             self.box((.09, .12, h), M @ T(s * (x + .025), .022, 0), 'timber', .025)
@@ -852,6 +852,49 @@ def shovel(k, M, L):
     k.prism([(-.12, L * .72), (.12, L * .72), (.13, L * .95), (0, L * 1.08), (-.13, L * .95)], .035, M @ T(0, -.02), 'steel')
 
 
+def fence(k, runs, h=.62):
+    """Painted pickets on two rails."""
+    for (xa, ya), (xb, yb) in runs:
+        L = math.hypot(xb - xa, yb - ya); a = math.atan2(yb - ya, xb - xa); M = T(xa, ya, 0, rz=a)
+        for z in (.20, .46): k.plain((L, .035, .06), M @ T(L / 2, .035, z), 'paint')
+        n = max(2, round(L / .30))
+        for i in range(n + 1):
+            post = i in (0, n)
+            k.plain((.10 if post else .085, .08 if post else .03, h + (.16 if post else k.rnd.uniform(-.03, .03))), M @ T(L * i / n, 0, h / 2), 'timber' if post else 'paint')
+
+
+def rail_fence(k, M=None, L=2.0):
+    """A country fence: two posts and two worn rails, set end to end. The left post is a little thicker, so it swallows
+    the right post of the next piece and a row of them reads as one fence."""
+    M = M or T(); r = k.rnd
+    for s, w, h in ((-1, .20, 1.16), (1, .17, 1.12)):
+        k.box((w, w, h + .30), M @ T(s * L / 2, 0, h / 2 - .15, ry=r.uniform(-.012, .012)), ch=.04)
+        k.lathe([(w * .60, 0), (w * .60, .035), (w * .16, .11), (.0005, .115)], M @ T(s * L / 2, 0, h - .012, rz=pi / 4), 'timber', 8)
+    for z, t in ((.42, .014), (.86, -.018)):
+        k.box((L + .06, .085, .17), M @ T(0, -.105, z, ry=t), 'boards', .035, .008)
+        for s in (-1, 1): k.lathe([(.024, 0), (.024, .014), (.0005, .026)], M @ T(s * (L / 2 - .03), -.138, z - s * L / 2 * t, rx=pi / 2), 'iron', 6, False)
+
+
+def gate(k, M=None, L=1.5):
+    """A gate for the rail fence, standing open, on two iron hinges."""
+    M = M or T()
+    for s, w, h in ((-1, .21, 1.34), (1, .20, 1.30)):
+        k.box((w, w, h + .30), M @ T(s * L / 2, 0, h / 2 - .15), ch=.04)
+        k.lathe([(w * .60, 0), (w * .60, .035), (w * .16, .11), (.0005, .115)], M @ T(s * L / 2, 0, h - .012, rz=pi / 4), 'timber', 8)
+    G = M @ T(-L / 2 + .10, -.10, 0, rz=-1.15); w = L - .26                              # the leaf, hinged on the left post
+    for x in (.06, w): k.box((.11, .08, .98), G @ T(x, 0, .66), 'boards', .025)
+    for z in (.32, .96): k.box((w, .07, .13), G @ T(w / 2, -.012, z), 'boards', .025)
+    k.beam(G @ Vector((.12, -.03, .36)), G @ Vector((w - .06, -.03, .94)), .11, .06, 'boards', .02, G.to_3x3() @ Vector((0, -1, 0)))
+    for z in (.32, .96):
+        k.box((.34, .022, .055), G @ T(.13, -.055, z), 'iron', .008); k.cyl(.028, .13, G @ T(-.02, -.01, z - .065), 'iron', 7)
+
+
+def solo(seed, make):
+    """One kit part as a model of its own, for the game and the Studio."""
+    def build(): k = Kit(seed); make(k); return k
+    return build
+
+
 def coin():
     """One gold coin, 32 cm so it reads from the game camera: a raised rim, a sunk field and a four-point star on both sides."""
     k = Kit(3)
@@ -885,7 +928,7 @@ def lantern():
     return k
 
 
-BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin, 'lantern': lantern}
+BUILD = {'workshop': workshop, 'toolshop': toolshop, 'coin': coin, 'lantern': lantern, 'fence': solo(71, rail_fence), 'gate': solo(72, gate)}
 
 
 # ------------------------------------------------------------------ into Blender
@@ -980,7 +1023,11 @@ def to_blender(k, name, mats):
                 except ValueError: continue
                 fc.material_index = used.index(mat); new.append(fc)
                 for lp, q in zip(fc.loops, uv): lp[uvl].uv = q
-            if mat != 'sign': bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
+            if 'sign' not in mat: bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
+            if new and all(len(e.link_faces) == 2 for f in new for e in f.edges):     # Blender sometimes turns a thin slab inside out: its volume tells
+                c = new[0].calc_center_median()
+                if sum((lp.vert.co - c).cross(lp.link_loop_next.vert.co - c).dot(f.verts[0].co - c) for f in new for lp in f.loops) < 0:
+                    bmesh.ops.reverse_faces(bm, faces=new); print('turned right side out:', mat, tuple(round(t, 2) for t in c))
         me = bpy.data.meshes.new(f'{name}_{node}'); bm.to_mesh(me); bm.free()
         for m in used: me.materials.append(mats[m])
         o = bpy.data.objects.new(node if node != 'shell' else name + '_shell', me); o.location = piv
@@ -1183,13 +1230,13 @@ def shot(path, target, yaw, pitch, dist, res, lens=50):
     bpy.ops.render.render(write_still=True)
 
 
-VIEWS = {'hero': (-30, 14, 13.5), 'right': (42, 16, 13.5), 'back': (150, 18, 13.5), 'left': (-125, 18, 13.5), 'top': (-25, 58, 14), 'front': (0, 8, 13.5), 'corner': (-20, 6, 4.5), 'saw': (55, 10, 6.5)}
+VIEWS = {'hero': (-30, 14, 13.5), 'right': (42, 16, 13.5), 'back': (150, 18, 13.5), 'left': (-125, 18, 13.5), 'top': (-25, 58, 14), 'front': (0, 8, 13.5), 'corner': (-20, 6, 4.5), 'saw': (55, 10, 6.5), 'part': (-28, 16, 4.2)}
 
 def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}):
     ap = argparse.ArgumentParser()
     ap.add_argument('--macro', action='store_true', help='bake shade and dirt again (after any change to the model)')
     ap.add_argument('--export', action='store_true'); ap.add_argument('--blend', action='store_true')
-    ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(views))
+    ap.add_argument('--shots', choices=['clay', 'paint']); ap.add_argument('--views', default=','.join(v for v in views if v != 'part'))
     ap.add_argument('--only', default=only); ap.add_argument('--size', type=int, default=560); ap.add_argument('--out', default='/tmp/shops')
     a = ap.parse_args(sys.argv[1:])
     os.makedirs(a.out, exist_ok=True)
@@ -1198,7 +1245,8 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
         k = build[name](); bad = settle(k)
         root = to_blender(k, name, materials('clay' if a.shots == 'clay' else 'plain'))
         if a.shots != 'clay':
-            if a.macro: bake_macro(root, name)
+            size = 512 if name in ('fence', 'gate') else 2048               # a small part needs few pixels
+            if a.macro: bake_macro(root, name, size)
             else: macro_uv(root)
         loose = floating(k)
         by = {}
@@ -1210,7 +1258,7 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
             bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + '.glb'), export_format='GLB', export_yup=True,
                                       export_image_format='NONE', export_apply=True)
             from PIL import Image                                         # the shade and dirt map, next to the model
-            Image.open(os.path.join(TEX, name + '_macro.png')).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(out, name + '_macro.webp'), quality=70, method=6)
+            Image.open(os.path.join(TEX, name + '_macro.png')).convert('RGB').resize((min(1024, size),) * 2, Image.LANCZOS).save(os.path.join(out, name + '_macro.webp'), quality=70, method=6)
         if a.shots == 'paint':
             full = materials('paint', name)
             for o in root.children:
@@ -1219,7 +1267,7 @@ def main(build, only, lamps=LAMPS, views=VIEWS, target={'workshop': (0, 0, 2.3)}
         if a.shots:
             stage(a.shots == 'clay', lamps.get(name, []))
             for v in a.views.split(','):
-                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
+                shot(f'{a.out}/{name}_{a.shots}_{v}.png', (-2, -1.8, .9) if v == 'corner' else (2, -.6, 1.1) if v == 'saw' else (-1.7, 0, 6.2) if v == 'joint' else (0, 0, .6) if v == 'part' else target.get(v) or target.get(name, (0, 0, 2.6)), *views[v], (a.size, a.size))
         if a.blend:
             for im in bpy.data.images:
                 if im.filepath: im.pack()

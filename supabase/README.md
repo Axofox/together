@@ -27,7 +27,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223000000_tree_numbers.sql` | Permanent tree numbers: `publish_island` writes each tree's number into the live island and keeps it, so stumps and planted trees stay with their tree when others are deleted in the Studio. Changes functions only, no data. Test: `tests/tree_numbers.sql` |
 | `20261223010000_chat_since_login_only.sql` | Replaces the 30 days: `tidy_chat` deletes a message once everyone who was here in the last 7 days has seen it, 7 days at most. On the live database since 2026-12-22. Test: `tests/chat.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
-| `20261223020000_fishing_net.sql` | Fishing nets from the hut, three levels: `fish_nets` (prices, fish per cast, bag), `_bites` (chances), `buy_tool` sells them, `cast_line` takes the net you throw, `land_fish`. **Not applied yet**: waits for Tina. Test: `tests/net.sql` |
+| `20261223020000_fishing_net.sql` | Fishing nets from the hut, three levels: `fish_nets` (prices, fish per cast, bag), `_bites` (chances), `buy_tool` sells them, `cast_line` takes the net you throw, `land_fish`. Applied 2026-12-22. Test: `tests/net.sql` |
 
 ## Island accounts
 

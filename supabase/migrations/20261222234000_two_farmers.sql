@@ -1,5 +1,5 @@
 -- Two farmers share the farm (Cluck & Cog). Each one has six nests and a field with nine beds beside the house, and needs a home of level 2 first.
--- Comes after 20261222230000_farm.sql. The same numbers as RULES.farm in site/net.js. Whoever locks more than one thing takes them in this order: farm, garden, player.
+-- Comes after 20261222233000_farm.sql. The same numbers as RULES.farm in site/net.js. Whoever locks more than one thing takes them in this order: farm, garden, player.
 alter table public.farm drop constraint farm_id_check;
 alter table public.farm add constraint farm_id_check check (id in (1, 2));
 alter table public.farm add column beds jsonb not null default '[null,null,null,null,null,null,null,null,null]';     -- the field, like beds in gardens: six for vegetables, three for fruit

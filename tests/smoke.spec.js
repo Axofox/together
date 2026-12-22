@@ -333,7 +333,7 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   expect(errors).toEqual([]);
 });
 
-test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people', async ({ page }) => {
+test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people, the tavern buys the catch', async ({ page }) => {
   const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FISHHUT '.length));
   expect(r.solid, 'fish, ropes and lake block').toEqual({ fish: true, rope: true, beside: true, lake: true });
@@ -343,7 +343,11 @@ test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for tw
   expect(r.walked.low, 'feet on the planks, above the water').toBeGreaterThan(1);
   expect(r.friend, 'a friend takes one rod, you get the other spot').toEqual({ rodTaken: true, other: 1, over: true });
   expect(r.second).toEqual({ spot: 1, seconds: 10, caught: 1 });
-  expect(r, 'walking off ends it, the fish are in the bag').toMatchObject({ left: true, bag: 2, place: true });
+  expect(r, 'walking off ends it, the fish are in the bag').toMatchObject({ left: true, bag: 2, place: true, hook: true, release: 2 });
+  expect(r.full, 'a full bag: sell first').toEqual({ task: null, pill: 'Sell fish' });
+  expect(r.pill.text).toBe('Sell fish');
+  expect(r.sold, 'the tavern buys the catch').toMatchObject({ right: true, bag: 0 });
+  expect(r.both, 'two carrots and a golden fish in one tap').toBe(18);
   expect(errors).toEqual([]);
 });
 

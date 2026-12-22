@@ -645,8 +645,9 @@ if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>cli
  return scenery.drawHomes(b.data.map(toBuilding),g.data.map(toGarden))
 }).catch(e=>{console.warn('Homes',e);say('Could not load the homes of friends. Reload to try again.')}))
 if(mirrorRun)Promise.all(drawn).then(()=>{
+ rebuild()   // first: it finds out what the game leaves out
  const shown=state.objects.filter(o=>!hidden.has(o.id)),spots=list=>list.map(o=>[o.x,o.y])
- rebuild();console.log('MIRROR '+JSON.stringify({...snapshot({x:L.start[0],y:L.start[1]},height,spots(shown.filter(o=>!isTree(o))),spots(shown.filter(isTree)),scenery.bushes()),scenery:scenery.group.getObjectsByProperty('visible',true).filter(o=>o.userData.label).map(o=>o.userData.label)}))
+ console.log('MIRROR '+JSON.stringify({...snapshot({x:L.start[0],y:L.start[1]},height,spots(shown.filter(o=>!isTree(o))),spots(shown.filter(isTree)),scenery.bushes()),scenery:scenery.group.getObjectsByProperty('visible',true).filter(o=>o.userData.label).map(o=>o.userData.label)}))
 })
 say('Island ready • Select a tool below')
 let prev=0

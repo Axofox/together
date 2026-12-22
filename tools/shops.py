@@ -1102,7 +1102,7 @@ def bake_macro(root, name, size=2048):
     em, out = add('Emission'), add('OutputMaterial'); put(em.inputs[0], rgb.outputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
     img = bpy.data.images.new(name + '_macro', size, size); img.colorspace_settings.name = 'Non-Color'
     tex = add('TexImage'); tex.image = img; nt.nodes.active = tex
-    panes = [o for o in obs if o.name.startswith(('glass', 'turntable'))]            # light passes through glass, and what turns must not keep the shade of one spot: both are baked on their own
+    panes = [o for o in obs if o.name.startswith(('glass', 'turntable', 'eyes'))]    # light passes through glass, and what moves about must not keep (or leave) the shade of one spot: these are baked on their own
     for o in panes: o.location.z += 500
     keep = [[s.material for s in o.material_slots] for o in obs]
     bpy.ops.object.select_all(action='DESELECT')

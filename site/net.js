@@ -187,6 +187,7 @@ class OnlineWorld extends Emitter {
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
+    this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
@@ -241,6 +242,7 @@ class OnlineWorld extends Emitter {
   sendPos(p) {            // a few times a second while moving
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, robots: this.me.robots, ...p } });
   }
+  saveChat(text) { this.sb.rpc('save_chat', { p_id: this.id, p_secret: this.secret, p_text: text }).then(() => {}); }   // for the history
   sendAct(act, extra = {}) { this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
   savePos(x,y) {
     this.sb.rpc('save_position',{p_id:this.id,p_secret:this.secret,p_x:x,p_y:y}).then(()=>{});
@@ -398,6 +400,7 @@ class OfflineWorld extends Emitter {
   sendPos() {}
   retrack() {}
   sendAct() {}
+  saveChat() {}
   savePos(x, y) { if (this.me) { this.me.x = x; this.me.y = y; this.persist(); } }
   async chop(tree) {
     const at = this.cut.get(tree);

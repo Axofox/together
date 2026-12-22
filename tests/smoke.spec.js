@@ -72,10 +72,10 @@ test('friends: three simulated friends show up', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('give: a tap on a friend, beside them, among flowers, while they walk or the one-tap button hands over the bouquet', async ({ page }) => {
+test('give: a tap on a friend, beside them, among flowers or while they walk hands over the bouquet', async ({ page }) => {
   const { text, errors } = await openGame(page, 'give', 'GIVE');
   const g = JSON.parse(text.slice('GIVE '.length));
-  for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway', 'withButton']) {
+  for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway']) {
     expect(g[how].given, how + ': ' + text).toMatchObject({ to: 'g1', n: 3 });
     expect(g[how].left, how + ': hands are empty after giving').toBe(0);
     expect(g[how].apart, how + ': you stand in front of your friend').toBeLessThan(2);
@@ -198,6 +198,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
 test('shops: sell a log at the wood workshop, buy tools at the tool shop', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shop', 'SHOP');
   const s = JSON.parse(text.slice('SHOP '.length));
+  expect(s.pill, 'a log in your hands is a task beside the coins, one tap delivers it').toBe('Deliver wood+5');
   expect(s.sold, 'the log is paid for').toMatchObject({ coins: 45, carrying: false });
   expect(s.sold.saw, 'the steam saw speeds up').toBeGreaterThan(0.5);
   expect(s.open, 'the counter opens').toBe(true);
@@ -256,6 +257,7 @@ test('robot store: walk to the counter, buy Glim and Lug, deliver two logs, frie
   const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('ROBOTS '.length));
   expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   1000 coins', rows: 3, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
+  expect(r.eyes, 'the eyes of the house follow you').toEqual({ left: true, right: true });
   expect(r.bought, 'Glim 60, Lug 200, nothing left to buy').toEqual({ coins: 740, robots: ['glim', 'lug'], buttons: 1 });
   expect(r.twice).toBe('This robot already lives with you');
   expect(r.packed, 'Lug carries the second log').toBe(true);
@@ -316,16 +318,16 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
     const clashes = await page.evaluate(async () => {
       const $ = (id) => document.getElementById(id), found = [];
       const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button, #chatShow, .netlify';
-      $('chat').hidden = false;
-      $('chat').textContent = 'Mia: Meet at the wood workshop?';
+      $('chat').innerHTML = '<div><b>Mia: </b>Meet at the wood workshop?</div>';
       const netlify = document.createElement('iframe');      // the size and place of Netlify's own button on the live site
       netlify.className = 'netlify';
       netlify.style = 'position:fixed;right:0;bottom:0;width:201px;height:64px;border:0';
       document.body.append(netlify);
       for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
         document.body.dataset.layout = layout;
-        for (const state of ['bag', 'watching', 'folded', 'building']) {
-          if ((state === 'folded') === (document.body.dataset.chat === 'open')) $(state === 'folded' ? 'chatHide' : 'chatShow').click();
+        for (const state of ['bag', 'watching', 'chat', 'building']) {
+          if ((state === 'chat') !== (document.body.dataset.chat === 'open')) $(state === 'chat' ? 'chatShow' : 'chatHide').click();
+          $('chat').classList.toggle('fresh', state === 'watching');   // a new message, not faded yet
           $('buildbar').hidden = state !== 'building';
           $('buildBtn').hidden = state === 'building';
           $('watchBar').hidden = state !== 'watching';
@@ -334,7 +336,7 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
           $('toast').textContent = 'Mia gave you 3 flowers!';
           $('toast').classList.add('on');
           await new Promise((r) => setTimeout(r, 60));
-          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
+          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast, .chat').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
           const shown = [...document.querySelectorAll(parts)].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && getComputedStyle(e).visibility !== 'hidden');
           shown.forEach(([a, p], i) => shown.slice(i + 1).forEach(([b, q]) => {
             if (a.contains(b) || b.contains(a)) return;
@@ -352,5 +354,23 @@ test('HUD: nothing covers anything else in any menu style, the bag opens next to
     });
     expect(clashes).toEqual([]);
   }
+  expect(errors).toEqual([]);
+});
+
+test('Chat: a message fades by itself, the history stays one tap away', async ({ page }) => {
+  const { errors } = await openGame(page, '', 'DEMO');
+  const chat = page.locator('#chat');
+  await expect(chat).toBeHidden();
+  await page.evaluate(() => {
+    document.getElementById('sayIn').value = 'Anybody there?';
+    document.getElementById('sayForm').requestSubmit();
+  });
+  await expect(chat).toBeVisible();
+  await expect(chat).toBeHidden({ timeout: 20000 });
+  await page.evaluate(() => document.getElementById('chatShow').click());
+  await expect(chat).toContainText('Anybody there?');
+  await expect(page.locator('#sayIn')).toBeVisible();
+  await page.evaluate(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await expect(chat).toBeHidden();
   expect(errors).toEqual([]);
 });

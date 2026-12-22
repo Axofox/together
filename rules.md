@@ -89,7 +89,7 @@ Build → work → earn → spend → hang out → build more.
 
 ## Robots
 
-- **Decided (Tina, 2026-12-22):** the island has a robot store.
+- **Decided (Tina, 2026-12-22):** the island has a robot store. The eyes of the house follow whoever stands in front of it.
 - **Proposal:** it is called Bolt & Buddy and sells three robots, one of each per player. They don't get used up and can't be sold back.
 
 | Robot | Coins | What it does |

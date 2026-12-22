@@ -121,13 +121,16 @@ def lug():
 
 # ------------------------------------------------------------------ the store
 def face(k, W):
-    """Two round windows: brass rims, lamp light behind, a pupil that looks down at the customers. The lids are one moving part."""
+    """Two round windows: brass rims, lamp light behind, a pupil that looks down at the customers. Pupils and lids are moving parts."""
     ez, ex, r = 3.10, .92, .36
     for s in (-1, 1):
         M = W @ T(s * ex, 0, ez) @ T(rx=pi / 2)
         k.cyl(r, .05, M @ T(0, 0, -.02), 'glow', 16)
         k.lathe([(r * .92, .02), (r * 1.30, .02), (r * 1.30, .12), (r * 1.12, .18), (r * .94, .12), (r * .92, .02)], M, 'softcopper', 18, False)
         for i in range(8): k.lathe([(.030, 0), (.024, .022), (.0005, .030)], M @ T(rz=i * pi / 4 + .39) @ T(r * 1.22, 0, .135), 'brass', 6, False)
+    k.moving('eyes', W @ Vector((0, 0, ez)))                                         # both pupils: the game slides them towards whoever stands in front
+    for s in (-1, 1):
+        M = W @ T(s * ex, 0, ez) @ T(rx=pi / 2)
         k.cyl(r * .40, .03, M @ T(-s * .055, -.095, .025), 'dark', 14); k.cyl(r * .11, .012, M @ T(-s * .055 - .055, -.045, .044), 'plaster', 8)
     k.moving('lids', W @ Vector((0, -.09, ez + r * .96)))
     for s in (-1, 1):

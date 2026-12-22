@@ -1750,6 +1750,18 @@ async function buildRobotStore() {
     [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]], ROBOTS.yaw);   // house, wing, boiler, crate, sign post
 }
 
+// The head of the nearest person in front of a building (you or a friend), up to 16 m away: the robot store's eyes follow it.
+const headAt = new THREE.Vector3();
+function whoStandsAt(site) {
+  let who = null, best = 16;
+  for (const w of [player, ...peers.values()]) {
+    if (!w) continue;
+    const d = Math.hypot(w.x - site.x, w.y - site.y);
+    if (d < best && islandToSite(site, w.x, w.y)[1] < site.fp[1] + 1.5) { best = d; who = w; }
+  }
+  return who && headAt.copy(who.obj.position).setY(who.obj.position.y + 1.1);
+}
+
 // The giant lantern tree stands on the meadow south of the lake. You can't chop it.
 let lanternTree = null;
 let streetGlow = null;                    // halos and ground light of the Studio's street lights
@@ -1949,10 +1961,11 @@ function speak(text) {
   if (!text || !player) return;
   say(player, text);
   WORLD.sendAct('say', { text });
+  WORLD.saveChat(text);
   chatLine(player.name || WORLD.me?.name || 'You', text, true);
   closeSheet();
 }
-// Keep a rolling conversation in memory. Append only new lines for screen readers.
+// The log holds what was said since your last login and everything new. Append only new lines for screen readers.
 function scrollChatToBottom() {
   const box = $('chat');
   box.scrollTop = box.scrollHeight;
@@ -1962,17 +1975,31 @@ new ResizeObserver(scrollChatToBottom).observe($('chat'));
 $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
-function chatLine(name, text, mine = false) {
-  const box = $('chat'), row = document.createElement('div'), label = document.createElement('b');
+const CHAT_ROWS = 200;
+function chatTime(at) {
+  const t = new Date(at), clock = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return t.toDateString() === new Date().toDateString() ? clock : `${t.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${clock}`;
+}
+function chatRow(name, text, mine, at = Date.now()) {
+  const row = document.createElement('div'), label = document.createElement('b'), when = document.createElement('time');
   label.textContent = name + ': ';
-  row.append(label, text);
-  if (mine) row.className = 'mine';
-  box.hidden = false;
-  box.append(row);
-  if (box.childElementCount > 40) box.firstElementChild.remove();
+  when.textContent = chatTime(at);
+  row.append(when, label, text);
+  if (mine) row.classList.add('mine');
+  return row;
+}
+function chatHistory(messages) {
+  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); return row; });
+  $('chat').prepend(...rows);
+  scrollChatToBottom();
+}
+function chatLine(name, text, mine = false) {
+  const box = $('chat');
+  box.append(chatRow(name, text, mine));
+  if (box.childElementCount > CHAT_ROWS) box.firstElementChild.remove();
   scrollChatToBottom();
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
-  if (!mine && !box.getClientRects().length) toast(`${name}: ${text}`);
+  if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2173,19 +2200,19 @@ function goChop(sl) {
   task = { kind: 'chop', tree: sl.item[3], at: [sl.x + (player.x - sl.x) / d * 1.3, sl.y + (player.y - sl.y) / d * 1.3], near: 2.6, look: [sl.x, sl.y] };
   player.walkTo(...task.at);
 }
-// The next thing to do, for the one-tap button above the chat (site/hud.js). null: no button.
+// Your next task, for the one-tap pill beside the coins (site/hud.js). null: no pill. The log in your hands is a task until it is delivered.
+// Not for flowers (Tina, 2026-12-22): you give them with a tap on your friend.
 function nextAction() {
+  if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${RULES.pay * logsOf(WORLD.me)}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing || drop || !player || (player.acting && !player.acting.loop)) return null;
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
-  if (WORLD.me.carrying === 'wood') return storeObj && { text: `Deliver wood · +${RULES.pay * logsOf(WORLD.me)} coins`, run: visitStore };
-  const friend = bouquet ? [...peers.values()].find((w) => w && far(w.x, w.y) < 6) : null;
-  if (friend) return { text: `Give flowers to ${friend.name || 'your friend'}`, run: () => goMeet(friend) };
+  if (WORLD.me.carrying) return null;
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
-  if (tavern && near(barObj)) return { text: countOf(WORLD.me.basket) ? `Sell harvest · +${worthOf(WORLD.me.basket)} coins` : `Buy a drink · ${RULES.drink} coins`, run: go('bar', barObj.userData.spot, 1.4) };
+  if (tavern && near(barObj)) return { ...(countOf(WORLD.me.basket) ? { text: 'Sell harvest', coins: `+${worthOf(WORLD.me.basket)}` } : { text: 'Buy a drink', coins: RULES.drink }), run: go('bar', barObj.userData.spot, 1.4) };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
     if (sl.hidden || cleared || stumps.has(id)) continue;
@@ -2977,11 +3004,12 @@ function edgeArrow(key, pos3, label, onTap) {
   if (behind || Math.abs(x) > 0.92 || Math.abs(y) > 0.78) { x *= k; y *= k; }
   el.hidden = false;
   const room = hudClear();                   // stay clear of the buttons and the chat
-  const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left, room.right);
+  const text = el.querySelector('span');
+  if (text.textContent !== label) { text.textContent = label; el.half = el.offsetWidth / 2; }
+  const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left + el.half, room.right - el.half);
   const py = THREE.MathUtils.clamp((1 - y) / 2 * innerHeight, room.top, room.bottom);
   el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
-  el.querySelector('span').textContent = label;
 }
 function pointersUpdate(dt) {
   if (!player) return;
@@ -3670,6 +3698,7 @@ async function spawnPeople() {
     clearPanels,
     context: nextAction
   });
+  chatHistory(me.chat ?? []);
   refreshHud();
   playerView();
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
@@ -3997,7 +4026,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -4070,7 +4099,9 @@ spawnPeople().then(async () => {
   if (/demo=play/.test(location.search)) { playTest(); return; }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop
     WORLD.me.coins = 40; WORLD.me.carrying = 'wood'; setCarrying(player, 'wood'); refreshHud();
-    visitStore();
+    await new Promise(r => setTimeout(r, 700));
+    const pill = $('nearAction').hidden ? '' : $('nearAction').textContent;
+    $('nearAction').click();
     for (let t = 0; t < 40 && WORLD.me.carrying; t++) { await run(0.5); await new Promise(r => setTimeout(r, 30)); }
     await run(0.1);
     const sold = { coins: WORLD.me.coins, carrying: !!WORLD.me.carrying, saw: +woodShop.speed.toFixed(2) };
@@ -4084,7 +4115,7 @@ spawnPeople().then(async () => {
       await run(1);
     }
     const solid = [storeObj, workshopObj].every(o => blocked(o.position.x, -o.position.z, groundAt(o.position.x, -o.position.z)));
-    console.log('SHOP ' + JSON.stringify({ sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
+    console.log('SHOP ' + JSON.stringify({ pill, sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
     closeShop();
     camMode = 'free';
     window.__look = (which, yaw, up, dist, h = 2) => {                       // for screenshots
@@ -4547,6 +4578,10 @@ async function robotTest(test) {
   visitRobots();
   for (let t = 0; t < 90 && $('shopSheet').hidden; t++) { await run(0.5); await wait(5); }
   log.shop = { open: !$('shopSheet').hidden, title: $('shopTitle').textContent, rows: $('shopList').children.length, noGarden: $('shopList').children[0].querySelector('button').textContent, blocks: solid(ROBOTS.x, ROBOTS.y), gap: +(groundAt(ROBOTS.x, ROBOTS.y) - groundAt(...robotStore.obj.userData.spot)).toFixed(2) };
+  const gaze = async (x) => { const [gx, gy] = siteToIsland(ROBOTS, x, -4.5); Object.assign(player, { x: gx, y: gy, yS: null, path: [], target: null }); player.place(); for (let t = 0; t < 30; t++) robotStore.update(0.05, whoStandsAt(ROBOTS)); return robotStore.gaze.x; };
+  const spot = [player.x, player.y];
+  log.eyes = { left: await gaze(-5) < -0.3, right: await gaze(5) > 0.3 };
+  Object.assign(player, { x: spot[0], y: spot[1], yS: null }); player.place();
   await press(1); await press(2);
   log.bought = { coins: WORLD.me.coins, robots: WORLD.me.robots, buttons: $('shopList').querySelectorAll('button').length };
   log.twice = await WORLD.buyBuddy('lug').then(() => 'sold', e => e.message);
@@ -4594,7 +4629,7 @@ async function friendsTest() {
   console.log('FRIENDS ' + peers.size);
 }
 
-// Give a bouquet with a real tap on the screen: on a friend, beside them (fingers are wide), one who stands in flowers, one who walks on, and with the one-tap button.
+// Give a bouquet with a real tap on the screen: on a friend, beside them (fingers are wide), one who stands in flowers, one who walks on.
 async function giveTest() {
   const sent = [], send = WORLD.sendAct.bind(WORLD), out = {};
   WORLD.sendAct = (act, extra) => { sent.push({ act, ...extra }); send(act, extra); };
@@ -4609,7 +4644,7 @@ async function giveTest() {
   const bloom = slots.filter(sl => free(sl.x, sl.y)).sort((a, b) => from(a) - from(b))[0];
   let sx = bloom.x, sy = bloom.y;
   for (let k = 0; k < 900 && !(free(sx, sy) && slots.every(sl => Math.hypot(sl.x - sx, sl.y - sy) > 3)); k++) { sx = bloom.x + Math.cos(k) * k * 0.05; sy = bloom.y + Math.sin(k) * k * 0.05; }
-  for (const [name, x, y, beside] of [['onFriend', sx, sy, 0], ['besideFriend', sx, sy, 0.4], ['inFlowers', bloom.x, bloom.y, 0], ['walkingAway', sx, sy, 0], ['withButton', sx, sy, 0]]) {
+  for (const [name, x, y, beside] of [['onFriend', sx, sy, 0], ['besideFriend', sx, sy, 0.4], ['inFlowers', bloom.x, bloom.y, 0], ['walkingAway', sx, sy, 0]]) {
     player.x = x; player.y = y - 5; player.yaw = Math.PI; player.yS = null; player.path = []; player.target = null; task = null;
     WORLD.emit('leave', 'g1');
     WORLD.emit('peer', { id: 'g1', name: 'Martin', look: 2, x, y, yaw: 0 });
@@ -4619,7 +4654,7 @@ async function giveTest() {
     camera.updateMatrixWorld();
     const c = headOf(w); c.y -= name === 'inFlowers' ? 0.75 : 0.3;
     const metre = Math.abs(px(headOf(w).add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0))) - px(headOf(w)));
-    if (name === 'withButton') $('nearAction').click(); else tapAt(c, beside * metre);
+    tapAt(c, beside * metre);
     const first = task?.kind ?? null;
     if (name === 'walkingAway') WORLD.emit('peer', { id: 'g1', x: x + 1, y: y + 6, yaw: 0 });
     let t = 0;

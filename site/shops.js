@@ -166,8 +166,9 @@ export async function loadShop(name, tools) {
   const obj = await loadModel(name, tools);
   const node = n => obj.getObjectByName(n), hookAt = n => node('hook_' + n)?.position;
   const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: node(n), axis, speed })).filter(w => w.node);
-  const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), lids = node('lids'), flywheel = node('flywheel');
+  const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), lids = node('lids'), eyes = node('eyes'), flywheel = node('flywheel');
   const pistonZ = piston?.position.z, phase = name.length;
+  const gaze = new THREE.Vector2(0, -0.6), look = new THREE.Vector3(), eyesAt = eyes?.position.clone();   // where the eyes look: right and up, a circle of 1
   const pose = new THREE.Object3D();
   // steam from the engine, slower and greyer smoke from the chimney
   const clouds = [['steam', '#fffaf0', 0.55, 7, 0.25, 1.5, 0.75], ['smoke', '#b9aeb4', 0.5, 9, 0.10, 2.8, 1.5]].filter(c => hookAt(c[0])).map(([n, color, opacity, count, pace, rise, size]) => {
@@ -185,13 +186,20 @@ export async function loadShop(name, tools) {
     return s;
   });
   let speed = IDLE, t = phase * 3;
-  function update(dt) {
+  function update(dt, someone) {              // someone: the world position the eyes follow, if any
     t += dt;
     wind.value = t;
     speed += (IDLE - speed) * Math.min(1, dt * 0.8);
     for (const w of wheels) w.node.rotation[w.axis] += w.speed * speed * dt;
     if (piston) piston.position.z = pistonZ + Math.sin(flywheel.rotation.x) * 0.10;
     if (lids) { const u = t % 5.3, shut = Math.max(0, 1 - Math.abs(u - 0.12) / 0.12, u > 2.6 ? 1 - Math.abs(u - 2.72) / 0.12 : 0); lids.scale.y = 1 + 0.95 * shut; }   // the robot store blinks
+    if (eyes) {                                                                              // nobody there: they look about, slowly
+      if (someone) { obj.worldToLocal(look.copy(someone)).sub(eyesAt); look.multiplyScalar(1.5 / Math.max(look.length(), 0.1)); }
+      else look.set(Math.sin(t * 0.5) * 0.7, -0.35, 0);
+      const far = Math.max(1, Math.hypot(look.x, look.y)), ease = 1 - Math.exp(-dt * 7);
+      gaze.x += (look.x / far - gaze.x) * ease; gaze.y += (look.y / far - gaze.y) * ease;
+      eyes.position.x = eyesAt.x + gaze.x * 0.11; eyes.position.y = eyesAt.y + 0.095 + gaze.y * 0.12;   // the model rests with its pupils 0.095 below the middle
+    }
     const gust = Math.sin(t * 0.37) * 0.6 + Math.sin(t * 0.83 + 1) * 0.4;                    // slow, uneven wind
     if (swing) swing.rotation.z = Math.sin(t * 1.55) * (0.045 + 0.03 * gust);
     if (board) board.rotation.x = Math.sin(t * 2.3) * (0.06 + 0.05 * gust);
@@ -213,7 +221,7 @@ export async function loadShop(name, tools) {
   }
   update(0);
   return {
-    obj, update,
+    obj, update, gaze,
     remove() { obj.removeFromParent(); clouds.forEach(c => { c.puffs.material.dispose(); c.puffs.dispose(); }); halos.forEach(h => h.material.dispose()); },
     kick() { speed = 1.6; },
     get speed() { return speed; },

@@ -133,8 +133,9 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Trees, step 1 (2026-12-22): a new oak in the locked style replaces all old oaks (`tools/trees.py`, `site/trees.js`), with sway, falling leaves and its own stump
 - [x] Trees, step 2 (2026-12-22): birch, pine, apple tree and a second oak replace all old trees, in several sizes
 - [x] Trees, step 3 (2026-12-22): Island Studio shows the same new trees, seasons included
-- [x] Robot store, Bolt & Buddy (2026-12-22): a house with a face and a giant wind-up key; sells Pip, and two new robots that follow you, Glim and Lug (`tools/robotstore.py`, `site/buddies.js`)
+- [x] Robot store, Bolt & Buddy (2026-12-22): a house with a face, eyes that follow whoever stands in front, and a giant wind-up key; sells Pip, and two new robots that follow you, Glim and Lug (`tools/robotstore.py`, `site/buddies.js`)
 - [x] Greenhouse shop, Sprout & Sprocket (2026-12-22): sells garden plots and seeds (`tools/greenhouse.py`)
 - [x] Gardens (2026-12-22): six vegetables, a burger bush and three fruits to sow, pick and sell at the tavern, and Pip, a hovering robot that picks for you (`tools/garden.py`, `site/garden.js`)
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)
 - [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)
+- [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)

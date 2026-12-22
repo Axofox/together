@@ -963,6 +963,10 @@ def to_blender(k, name, mats):
                 fc.material_index = used.index(mat); new.append(fc)
                 for lp, q in zip(fc.loops, uv): lp[uvl].uv = q
             if 'sign' not in mat: bmesh.ops.recalc_face_normals(bm, faces=new)       # a single face has no inside to measure
+            if new and all(len(e.link_faces) == 2 for f in new for e in f.edges):     # Blender sometimes turns a thin slab inside out: its volume tells
+                c = new[0].calc_center_median()
+                if sum((lp.vert.co - c).cross(lp.link_loop_next.vert.co - c).dot(f.verts[0].co - c) for f in new for lp in f.loops) < 0:
+                    bmesh.ops.reverse_faces(bm, faces=new); print('turned right side out:', mat, tuple(round(t, 2) for t in c))
         me = bpy.data.meshes.new(f'{name}_{node}'); bm.to_mesh(me); bm.free()
         for m in used: me.materials.append(mats[m])
         o = bpy.data.objects.new(node if node != 'shell' else name + '_shell', me); o.location = piv

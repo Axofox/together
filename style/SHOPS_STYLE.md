@@ -2,7 +2,7 @@
 
 "We need to lock this style, I am loving it." The wood workshop (Knot & Plank) and the tool shop (Crank & Spanner) are the reference for every new building. Where an older note disagrees, this file wins.
 
-Look at first: `references/ours-shops-day.jpg`, `references/ours-shops-night.jpg`, `references/ours-shops-textures.jpg` (top: wood, stone, block, brick, roof; bottom: plaster, paint, iron, copper, metal).
+Look at first: `references/ours-tavern.jpg`, `references/ours-shops-day.jpg`, `references/ours-shops-night.jpg`, `references/ours-shops-textures.jpg` (top: wood, stone, block, brick, roof; bottom: plaster, paint, iron, copper, metal).
 
 ## Models
 - **One kit:** `tools/shops.py`, class `Kit`. A new building is a new function made of kit parts, added to `BUILD`. No new one-off way of making a beam, a stone or a window.

@@ -14,11 +14,12 @@ import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, bedSpot, gardenSolid, gardenPart, l
 import { createBuddies } from './buddies.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
-import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
+import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
 import { createAir } from './air.js';
 import { loadTrees, treeModel, treeWood, fallingLeaves } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
-import { layPaving, pavingHeights, pieceTile, PAVING, TILE } from './paving.js';
+import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
+import { letPigeons } from './pigeons.js';
 import { createSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
@@ -975,6 +976,9 @@ const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILL
 const CAMP = findCamp();
 // The landing: a paved square where you arrive, and a path to every building. Tiles of 3 m, [east, north] of the start spot.
 const LANDING = {
+  // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
+  lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
+    ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
   cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
 };
 for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
@@ -1735,7 +1739,26 @@ async function buildLanding() {
   scene.add(paving.obj);
   pavedTiles.push(...paving.tiles);
   stonesAt = pavingHeights(pavedTiles);
+  // grass along the border and in a few joints, as a mesh of its own beside the wild flowers
+  if (FLOWERS) {
+    const grass = FLOWERS.add(verge(paving.tiles).map((g, k) => ({ kind: 'grass', i: k % 3, x: g.x, y: g.y, z: terrainGroundAt(g.x, g.y) + (g.inside ? 0.03 : -0.03), sc: g.scale, rot: g.rot })));
+    grass.name = 'landing grass';
+    scene.add(grass); flowerMeshes.push(grass); settle(grass);
+  }
+  await Promise.all(LANDING.lights.map(async ([name, dx, dy, turn]) => {
+    const m = await loadPiece(name, { loader, renderer, prepare: () => {} }), x = CAMP.x + dx, y = CAMP.y + dy;
+    m.position.set(x, terrainGroundAt(x, y) - 0.02, -y); m.rotation.y = turn * Math.PI / 180; m.name = 'landing light';
+    scene.add(m); streetLights.push(m);
+    addObstacle(x, y, 0.3, 'street light');
+  }));
   return paving;
+}
+let pigeons = null;                       // they need the finished landing: they never land where something stands
+async function buildPigeons() {
+  const flat = (x, y) => { const h = groundAt(x, y) - terrainGroundAt(x, y); return h > 0.03 && h < 0.1; };
+  const free = (x, y) => [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].every(([a, b]) => flat(x + a, y + b)) && !blocked(x, y, groundAt(x, y));
+  const spots = LANDING.cells.flatMap(([i, j]) => Array(Math.abs(i) < 2 && Math.abs(j) < 2 ? 3 : 1).fill([CAMP.x + i * TILE, CAMP.y + j * TILE]));   // mostly on the square
+  pigeons = await letPigeons({ scene, loader, spots, free, groundAt });
 }
 async function buildWoodShop() {
   woodShop = await placeShop('workshop', WORKSHOP.x, WORKSHOP.y, 'storehouse', [[-3.9, -1.6, 3.6, 1.9], [-2.6, -2.9, -1.3, -2.4], [-4.0, -2.9, -3.9, -2.9], [2.6, 2.4, 3.3, 2.5]], WORKSHOP.yaw);
@@ -3714,8 +3737,11 @@ async function spawnPeople() {
     console.error("Wood workshop unavailable", error);
     toast("The wood workshop could not load. Reload to try again.");
   }
-  streetGlow = lightStreet({ scene, lights: streetLights, groundAt });     // after the plots are level
+  // the sheets of light on the ground have a point every metre: over paving they lie just above the border, or the stones would hide them
+  const paved = (x, y) => [-1, 0, 1].some(i => [-1, 0, 1].some(j => stonesAt?.(x + i, y + j) > 0));
+  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
   buildNav();
+  if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
   for (const [tree, at] of WORLD.cut) if (at > Date.now()) cutTree(tree, false);
@@ -4070,6 +4096,7 @@ function tick(dt) {
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
   woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -4762,8 +4789,20 @@ async function pathsTest() {
     for (; t < 30 && Math.hypot(player.x - sx, player.y - sy) > 0.6; t += 0.25) { await run(0.25); all++; if (high(player.x, player.y) > 0.01) paved++; }
     log[name] = { left: +Math.hypot(player.x - sx, player.y - sy).toFixed(2), paved: +(paved / all).toFixed(2), opening: +Math.min(...doors.map(([x, y]) => Math.hypot(x - sx, y - sy))).toFixed(2) };
   }
+  // a pigeon keeps its distance: walk up to one and it is gone; it lands on the stones again
+  Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, target: null, path: [] }); player.place();
+  await run(20);
+  const bird = pigeons.birds.find(b => !b.fly), before = bird.flights;
+  Object.assign(player, { x: bird.x + 0.9, y: bird.y, yS: null }); player.place();
+  await run(0.3);
+  const scared = bird.flights - before, up = !!bird.fly;
+  Object.assign(player, { x: CAMP.x + 60, y: CAMP.y, yS: null }); player.place();
+  await run(12);
+  const street = { pigeons: pigeons.birds.length, scared, up, landed: pigeons.birds.every(b => !b.fly && high(b.x, b.y) > 0.03 && high(b.x, b.y) < 0.1),
+    lights: streetLights.filter(m => m.name === 'landing light').length, inTheWay: streetLights.filter(m => m.name === 'landing light' && high(m.position.x, -m.position.z) > 0).length,
+    grass: flowerMeshes[1]?.userData.slots.filter(sl => !sl.hidden).length };
   const own = LIVE?.objects.find(o => PAVING[o.type]);
-  console.log('PATHS ' + JSON.stringify({ shops: log, floor: +high(CAMP.x, CAMP.y).toFixed(3), kerb: +high(CAMP.x + 2.6, CAMP.y + 4.35).toFixed(3), beside: +high(CAMP.x + 2.6, CAMP.y + 5).toFixed(3),
+  console.log('PATHS ' + JSON.stringify({ shops: log, street, floor: +high(CAMP.x, CAMP.y).toFixed(3), kerb: +high(CAMP.x + 2.6, CAMP.y + 4.35).toFixed(3), beside: +high(CAMP.x + 2.6, CAMP.y + 5).toFixed(3),
     studio: own ? +high(own.x, own.y).toFixed(3) : null, home: siteProblem(CAMP.x + 13, CAMP.y + 3, 0), onPaths: LIVE ? LIVE.objects.filter(o => o.type === 'Bench' && scene.getObjectByName('studio objects').children.some(m => m.position.x === o.x && m.position.z === -o.y)).length : 0 }));
 }
 

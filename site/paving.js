@@ -91,6 +91,29 @@ export function pavingHeights(tiles) {
     return best;
   };
 }
+// Grass for laid tiles: small clumps in loose groups along the outside of the border, and a few blades where the floor meets it
+// and in the joints between two tiles. Never in an opening. Same for everyone. Returns [{ x, y, inside, scale, rot }].
+export function verge(tiles) {
+  let s = 4711;
+  const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646, out = [];
+  for (const t of tiles) t.sides.forEach((side, n) => {
+    const put = (u, v, inside, scale) => {                 // u along the side, v outwards from it
+      const [x, y] = [[u, -HALF - v], [HALF + v, u], [-u, HALF + v], [-HALF - v, -u]][n];
+      out.push({ x: t.x + x, y: t.y + y, inside, scale, rot: rand() * 6.283 });
+    };
+    if (side === 'path') { if (n < 2 && rand() < 0.7) for (let k = 1 + Math.floor(rand() * 2); k > 0; k--) put((rand() - 0.5) * 2.4, 0, true, 0.28 + rand() * 0.18); return; }
+    const gate = side === 'gate', away = () => gate ? (rand() < 0.5 ? -1 : 1) * (GATE + 0.12 + rand() * 0.4) : (rand() - 0.5) * 2.8;
+    for (let g = gate ? 2 : 2 + Math.floor(rand() * 2); g > 0; g--) {
+      const u = away();
+      for (let k = 3 + Math.floor(rand() * 4); k > 0; k--) {
+        const w = u + (rand() - 0.5) * 0.7;
+        if (!gate || Math.abs(w) > GATE + 0.1) put(w, 0.05 + rand() * rand() * 0.45, false, 0.6 + rand() * rand() * 1.0);
+      }
+    }
+    if (!gate) for (let k = Math.floor(rand() * 3); k > 0; k--) put((rand() - 0.5) * 2.2, -KERB - 0.01, true, 0.3 + rand() * 0.22);
+  });
+  return out;
+}
 export const pieceTile = (o) => ({ x: o.x, y: o.y, rot: (o.rot || 0) * Math.PI / 180, scale: o.scale || 1, ...describePiece(PAVING[o.type]) });
 
 // at: the middle of tile [0, 0]. ground(x, y): height of the land.

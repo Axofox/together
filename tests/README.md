@@ -18,7 +18,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | roads | feet on the road surface, roadside boulders block |
 | loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are |
 | water | feet on the banks, deep water blocks, fish swim |
-| paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable |
+| paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |

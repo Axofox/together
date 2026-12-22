@@ -306,6 +306,21 @@ def bark(u, v):
                    gap=(1 - body) * .9, age=moss * .6, blotch=fbm(u, v, 3, 671, 4) * .5 + .5)
 
 
+def birch(u, v):
+    """White birch bark: smooth paper skin, short dark dashes across, a few black scars, edges that peel."""
+    rng = np.random.default_rng(701)
+    paper = fbm(u, v, 3, 711, 4, 9) * .0020
+    dash = smooth(.40, .62, perlin(u, v, 5, 42, 721)) * smooth(-.1, .3, perlin(u, v, 3, 8, 731))
+    scar = np.zeros_like(u)
+    for _ in range(5):
+        x, y = (u - rng.random() + .5) % 1 - .5, (v - rng.random() + .5) % 1 - .5
+        x, y = x + fbm(u, v, 9, 741, 2) * .012, y + abs(x) * .35 + fbm(u, v, 9, 751, 2) * .010          # a drooping eyebrow
+        scar = np.maximum(scar, smooth(1.0, .7, np.sqrt((x / rng.uniform(.10, .17)) ** 2 + (y / rng.uniform(.022, .036)) ** 2)))
+    peel = smooth(.30, .36, fbm(u, v, 3, 761, 4, 7))
+    h = paper + peel * .0035 - dash * .003 - scar * .006 + scar * fbm(u, v, 26, 771, 2) * .003
+    return h, dict(piece=fbm(u, v, 3, 781, 3) * .4 + .5, hue=peel * .7, grain=0 * u, dark=np.clip(dash * .8 + scar, 0, 1), gap=0 * u, blotch=fbm(u, v, 3, 791, 4) * .5 + .5)
+
+
 # colours are sRGB hex. low/high: the per-piece range. gap: deepest colour. edge: worn edge. dirt: soft stain
 # alt: a second hue some pieces lean to. age: what time adds (moss, soot, bare wood, rust, verdigris), with its own roughness
 LOOK = {
@@ -331,6 +346,7 @@ LOOK = {
                  age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
     'bark': dict(f=bark, size=1, low='7d573d', high='a47a55', alt='8a7360', gap='38241b', grain='654632', edge='d6a878', dirt='6d5844',
                  age='6c7a3a', rough=(.80, .96), up=0.0, px=512, wear=.8),                                         # trees, tools/trees.py
+    'birch': dict(f=birch, size=1, low='d8cfbf', high='efe8da', alt='e0bd97', gap='3b322d', grain='b9ad9c', edge='fbf5e8', dirt='b3a892', rough=(.70, .90), up=0.0, px=512, wear=.3),
     'plaster': dict(f=plaster, size=2, low='ddd0b6', high='efe5d0', gap='bfa988', grain='cdbd9e', edge='f9f2e3', dirt='c4ad88',
                     age='b4977a', rough=(.86, .96), up=.04, wear=.35, px=512),
 }

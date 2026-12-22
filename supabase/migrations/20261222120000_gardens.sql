@@ -19,6 +19,8 @@ alter publication supabase_realtime add table public.gardens;
 
 alter table public.players add column basket jsonb not null default '{}';        -- what you carry to the tavern, {crop: count}
 
+alter table public.players add column shed jsonb not null default '{}';          -- bought at the greenhouse and not used yet, {crop: seeds} and {plot: 1}
+
 -- the same numbers as RULES.garden.crops in site/net.js
 create function public.crops() returns table (crop text, seed int, pay int, minutes int, fruit boolean)
 language sql immutable set search_path = public as $$
@@ -72,6 +74,33 @@ begin
   if not found then raise exception 'You need % coins', p_coins; end if;
 end $$;
 
+-- the greenhouse: p_n seeds of a crop, or one garden plot ('plot', 20 coins). Returns what you have now
+create function public.buy_seeds(p_id text, p_secret text, p_item text, p_n int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s jsonb; price int;
+begin
+  if not _me(p_id, p_secret) then raise exception 'unknown player'; end if;
+  select shed into s from players where id = p_id for update;
+  if p_item = 'plot' then
+    if p_n is distinct from 1 or s ? 'plot' or exists (select 1 from gardens where owner = p_id) then raise exception 'One garden is enough for one gardener'; end if;
+    price := 20;
+  else
+    select seed into price from crops() where crop = p_item;
+    if not found or p_n is null or p_n not between 1 and 99 then raise exception 'The greenhouse does not sell that'; end if;
+  end if;
+  perform _pay_coins(p_id, price * p_n);
+  update players set shed = _put(shed, p_item, p_n), updated_at = now() where id = p_id returning shed into s;
+  return s;
+end $$;
+create function public._use_shed(p_id text, p_item text, p_n int) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  update players set shed = case when (shed ->> p_item)::int = p_n then shed - p_item else _put(shed, p_item, -p_n) end, updated_at = now()
+    where id = p_id and (shed ->> p_item)::int >= p_n;
+  return found;
+end $$;
+
+-- place the plot you bought; the fence takes 5 village wood
 create function public.garden_make(p_id text, p_secret text, p_x real, p_y real, p_yaw real) returns public.gardens
 language plpgsql security definer set search_path = public as $$
 declare g public.gardens;
@@ -81,14 +110,14 @@ begin
   if exists (select 1 from gardens where owner = p_id) then raise exception 'You already have a garden'; end if;
   if exists (select 1 from buildings where kind = 'home' and (x - p_x) ^ 2 + (y - p_y) ^ 2 < 81) then raise exception 'Too close to a home'; end if;
   if exists (select 1 from gardens where (x - p_x) ^ 2 + (y - p_y) ^ 2 < 81) then raise exception 'Too close to another garden'; end if;
-  perform _pay_coins(p_id, 20);
+  if not _use_shed(p_id, 'plot', 1) then raise exception 'Buy a garden plot at the greenhouse first'; end if;
   update village set wood = wood - 5 where village.id = 1 and wood >= 5;
   if not found then raise exception 'The wood workshop needs 5 wood'; end if;
   insert into gardens (owner, x, y, yaw) values (p_id, p_x, p_y, p_yaw) returning * into g;
   return g;
 end $$;
 
--- sow one crop in one or more empty beds
+-- sow one crop in one or more empty beds, one seed from your shed for each
 create function public.garden_plant(p_id text, p_secret text, p_beds int[], p_crop text) returns public.gardens
 language plpgsql security definer set search_path = public as $$
 declare g public.gardens := _my_garden(p_id, p_secret); c record; i int;
@@ -100,7 +129,7 @@ begin
     if jsonb_typeof(g.beds -> i) <> 'null' then raise exception 'Something grows here already'; end if;
     g.beds := jsonb_set(g.beds, array[i::text], jsonb_build_object('crop', p_crop, 'at', _now_ms(), 'n', 0));
   end loop;
-  perform _pay_coins(p_id, c.seed * cardinality(p_beds));
+  if not _use_shed(p_id, p_crop, cardinality(p_beds)) then raise exception 'You have no seeds left. The greenhouse sells them.'; end if;
   return _save_garden(g);
 end $$;
 
@@ -175,11 +204,13 @@ begin
   return left_over;
 end $$;
 
+create function public.my_shed(p_id text, p_secret text) returns jsonb
+language sql stable security definer set search_path = public as $$ select shed from players where id = p_id and secret = p_secret $$;
 create function public.my_basket(p_id text, p_secret text) returns jsonb
 language sql stable security definer set search_path = public as $$ select basket from players where id = p_id and secret = p_secret $$;
 
-revoke execute on function public._now_ms, public._count, public._put, public._tend, public._my_garden, public._save_garden, public._pay_coins from public, anon, authenticated;
-grant execute on function public.crops, public.garden_make, public.garden_plant, public.garden_pick, public.garden_clear, public.garden_empty, public.garden_robot, public.garden_remove, public.sell_harvest, public.my_basket to anon, authenticated;
+revoke execute on function public._now_ms, public._count, public._put, public._tend, public._my_garden, public._save_garden, public._pay_coins, public._use_shed from public, anon, authenticated;
+grant execute on function public.crops, public.buy_seeds, public.my_shed, public.garden_make, public.garden_plant, public.garden_pick, public.garden_clear, public.garden_empty, public.garden_robot, public.garden_remove, public.sell_harvest, public.my_basket to anon, authenticated;
 
 -- homes keep off gardens too
 create or replace function public.build(p_id text, p_secret text, p_kind text, p_x real, p_y real, p_yaw real)

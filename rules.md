@@ -90,8 +90,9 @@ Build → work → earn → spend → hang out → build more.
 ## Gardens
 
 - **Decided (Tina, 2026-12-22):** players build gardens with 6 kinds of vegetables and 3 kinds of fruit, plus an extra burger plant. They pick themselves, or buy a tiny steampunk robot that hovers around the garden and does it for them.
-- **Proposal:** a garden costs 20 coins and 5 village wood, one per player: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
-- **Proposal:** vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins, picks what is ripe, sows it again for free, and stops when its crate holds 18.
+- **Decided (Tina, 2026-12-22):** players buy seeds in a shop before they can plant, and buy the garden plot too. The shop is a greenhouse, Sprout & Sprocket (name: Proposal).
+- **Proposal:** the greenhouse sells the plot for 20 coins, one per player. You place it with Build, the fence takes 5 village wood: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
+- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins, picks what is ripe, sows it again for free, and stops when its crate holds 18.
 
 | Crop | Seed | Ripe after | Sells for |
 |---|---|---|---|

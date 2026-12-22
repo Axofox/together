@@ -19,8 +19,9 @@ export const RULES = { pay: 5, drink: 2, startCoins: 20, regrowMs: 20 * 60 * 100
     { name: 'Manor', coins: 400, wood: 60, what: 'An observatory, a winter garden and a golden teapot' },
   ],
   // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
+  // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
   garden: { coins: 20, wood: 5, crate: 18, robot: { name: 'Pip', price: 150 },
-    // seed: coins per bed, pay: coins at the tavern, minutes: until ripe. Fruit stays and grows again, vegetables are sown anew.
+    // seed: coins per bed at the greenhouse, pay: coins at the tavern, minutes: until ripe. Fruit stays and grows again, vegetables are sown anew.
     crops: {
       carrot: { name: 'Carrots', seed: 1, pay: 3, minutes: 3, what: 'Plain, honest and quick' },
       beet: { name: 'Gear beets', seed: 2, pay: 5, minutes: 6, what: 'Every root wears a brass cog' },
@@ -39,6 +40,8 @@ export const worthOf = (basket) => Object.entries(basket || {}).reduce((sum, [cr
 export const gardenRefund = (g) => Math.floor(RULES.garden.coins / 2) + (g.robotAt ? Math.floor(RULES.garden.robot.price / 2) : 0);
 export const ripeAt = (bed) => bed.at + RULES.garden.crops[bed.crop].minutes * 60000;
 const put = (basket, crop, n = 1) => ({ ...basket, [crop]: (basket[crop] || 0) + n });
+const take = (shed, item, n = 1) => { const { [item]: had = 0, ...rest } = shed; return had > n ? { ...rest, [item]: had - n } : rest; };
+export const seedText = (n, crop) => `${n} ${RULES.garden.crops[crop].fruit ? 'plant' : 'seed'}${n > 1 ? 's' : ''}`;
 // What the robot has done up to now: it picks whatever was ripe first and sows it again, until the crate is full.
 // Same rules as _tend in the database, so every screen shows the same without asking.
 export function tend(g, now = Date.now()) {
@@ -175,6 +178,7 @@ class OnlineWorld extends Emitter {
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
+    this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) this.emit('peer', payload); })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
@@ -298,14 +302,19 @@ class OnlineWorld extends Emitter {
     return data;
   }
   async refreshBasket() { this.me.basket = await this.gardenCall('my_basket') || {}; }
+  // buy n seeds of a crop, or 'plot'
+  async buySeeds(item, n = 1) {
+    this.me.shed = await this.gardenCall('buy_seeds', { p_item: item, p_n: n });
+    this.me.coins -= n * (item === 'plot' ? RULES.garden.coins : RULES.garden.crops[item].seed);
+  }
   async makeGarden(x, y, yaw) {
     const r = await this.gardenCall('garden_make', { p_x: x, p_y: y, p_yaw: yaw });
-    this.me.coins -= RULES.garden.coins;
+    this.me.shed = take(this.me.shed, 'plot');
     return this.keepGarden(r);
   }
   async plant(beds, crop) {
     const r = await this.gardenCall('garden_plant', { p_beds: beds, p_crop: crop });
-    this.me.coins -= RULES.garden.crops[crop].seed * beds.length;
+    this.me.shed = take(this.me.shed, crop, beds.length);
     return this.keepGarden(r);
   }
   async pick(bed, crop) {
@@ -360,7 +369,7 @@ class OfflineWorld extends Emitter {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, tools: old?.tools ?? [], basket: old?.basket ?? {} };
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, tools: old?.tools ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {} };
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
     this.emit('count', 1);
@@ -439,16 +448,25 @@ class OfflineWorld extends Emitter {
     this.persist(); this.emit('garden', g);
     return g;
   }
+  async buySeeds(item, n = 1) {
+    const plot = item === 'plot';
+    if (plot && (this.me.shed.plot || this.gardens.some(g => g.owner === this.id))) throw new Error('One garden is enough for one gardener');
+    this.pay({ coins: n * (plot ? RULES.garden.coins : RULES.garden.crops[item].seed), wood: 0 });
+    this.me.shed = put(this.me.shed, item, n); this.persist();
+  }
   async makeGarden(x, y, yaw) {
     if (this.gardens.some(g => g.owner === this.id)) throw new Error('You already have a garden');
-    this.pay(RULES.garden); this.emit('village', this.village);
+    if (!this.me.shed.plot) throw new Error('Buy a garden plot at the greenhouse first');
+    this.pay({ coins: 0, wood: RULES.garden.wood }); this.emit('village', this.village);
+    this.me.shed = take(this.me.shed, 'plot');
     return this.saveGarden({ id: rid(8), owner: this.id, x, y, yaw, beds: Array(9).fill(null), crate: {}, robotAt: null, rev: 0 });
   }
   async plant(beds, crop) {
     const g = this.myGarden(), c = RULES.garden.crops[crop];
     if (beds.some(i => (i >= VEG_BEDS) !== !!c.fruit)) throw new Error('That does not grow in this bed');
     if (beds.some(i => g.beds[i])) throw new Error('Something grows here already');
-    this.pay({ coins: c.seed * beds.length, wood: 0 });
+    if ((this.me.shed[crop] || 0) < beds.length) throw new Error('You have no seeds left. The greenhouse sells them.');
+    this.me.shed = take(this.me.shed, crop, beds.length);
     return this.saveGarden({ ...g, beds: g.beds.map((b, i) => (beds.includes(i) ? { crop, at: Date.now(), n: 0 } : b)) });
   }
   async pick(i) {
@@ -488,7 +506,7 @@ class OfflineWorld extends Emitter {
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 200 }; this.cut = new Map(); this.buildings = []; this.gardens = []; }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 1000, carrying: null, tools: ['hammer'], basket: {} };
+    this.me = { id: this.id, name, look, x, y, coins: 1000, carrying: null, tools: ['hammer'], basket: {}, shed: {} };
     this.emit('count', 1);
     return this.me;
   }

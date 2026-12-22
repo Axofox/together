@@ -75,17 +75,17 @@ Build → work → earn → spend → hang out → build more.
 
 - **Decided:** You upgrade your own house, and the upgrade level unlocks better jobs.
 - **Decided (Tina, 2026-12-22):** 5 house levels, poorest to richest. You invest coins and materials to reach level 5.
-- **Proposal:** the names and the price of each step (`RULES.homes` in `site/net.js`, `home_costs` in the database). A log you deliver brings 5 coins and 1 village wood, so level 5 is about 160 logs of work in total.
+- **Decided (Tina, 2026-12-22):** the price of each step, and that levels unlock the robots (`RULES.homes` in `site/net.js`, `home_costs` in the database). Alone, at 30 minutes a day, the Manor takes about 5 days. The names are a Proposal.
 
 | Level | Home | Coins | Village wood | What you get |
 |---|---|---|---|---|
 | 1 | Hut | 30 | 10 | one room of old boards, patched roof |
-| 2 | Cottage | 60 | 15 | stone corners, tiled roof, brick chimney |
-| 3 | Timber house | 120 | 25 | a second floor, a water tank |
-| 4 | Stone house | 220 | 40 | a stone wing with a steam engine, a porch |
-| 5 | Manor | 400 | 60 | an observatory, a winter garden, a golden teapot |
+| 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; you can buy Pip |
+| 3 | Timber house | 250 | 40 | a second floor, a water tank; you can buy Lug |
+| 4 | Stone house | 700 | 80 | a stone wing with a steam engine, a porch |
+| 5 | Manor | 1,600 | 140 | an observatory, a winter garden, a golden teapot |
 
-- **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you put in.
+- **Proposal:** one home per player, upgraded on the same plot. Taking it down gives back half of all the coins you really paid.
 
 ## Robots
 
@@ -94,16 +94,26 @@ Build → work → earn → spend → hang out → build more.
 
 | Robot | Coins | What it does |
 |---|---|---|
-| Pip | 150 | works in your garden (see Gardens); you need a garden first |
+| Pip | 150 | works in your garden (see Gardens); you need a garden and a level 2 home (**Decided**) |
 | Glim | 60 | a firefly that hovers beside you and lights your way in the evening |
-| Lug | 200 | trots behind you and carries a second log: a delivery pays 10 coins and gives 2 village wood |
+| Lug | 300 | trots behind you and carries a second log: a delivery pays double and gives 2 village wood; you need a level 3 home (**Decided**) |
+
+## Stamina, drinks and sleep (next, not in the game yet)
+
+- **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
+- **Decided (Tina, 2026-12-22):** later there is a fishing hut, where players fish.
+- **Proposal:** 100 stamina. A log costs 3, an oak 4, a fishing cast 1; walking, chatting and gardening cost nothing. So a full rest lasts about 30 logs.
+- **Proposal:** cider costs 2 coins and gives 20. A hot kettle drink costs 5 coins and gives 60. Drinks are quicker than sleep, sleep is free.
+- **Proposal:** sleeping in your home fills you up: 60 seconds in the hut, 20 in the manor. Without a home you rest on a bench, 90 seconds. Being away from the game counts as sleep.
+- **Proposal:** below 20 you walk slowly, at 0 you can't chop. Nothing is ever lost, and you can always walk home or to the tavern.
 
 ## Gardens
 
 - **Decided (Tina, 2026-12-22):** players build gardens with 6 kinds of vegetables and 3 kinds of fruit, plus an extra burger plant. They pick themselves, or buy a tiny steampunk robot that hovers around the garden and does it for them.
 - **Decided (Tina, 2026-12-22):** players buy seeds in a shop before they can plant, and buy the garden plot too. The shop is a greenhouse, Sprout & Sprocket (name: Proposal).
 - **Proposal:** the greenhouse sells the plot for 20 coins, one per player. You place it with Build, the fence takes 5 village wood: six vegetable beds and three fruit beds. Sell the harvest at the tavern. Taking the garden down gives half the coins back.
-- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins at the robot store, picks what is ripe, sows it again for free, and stops when its crate holds 18.
+- **Proposal:** one seed fills one bed; digging up a bed loses the seed. Vegetables are sown anew after picking, fruit is planted once and grows again. Pip, the robot, costs 150 coins at the robot store and picks what is ripe.
+- **Decided (Tina, 2026-12-22):** Pip sows vegetables again from your own seeds; without a seed the bed stays empty. Its crate has room for 12 vegetables and 6 fruits, so fruit never pushes vegetables out.
 
 | Crop | Seed | Ripe after | Sells for |
 |---|---|---|---|
@@ -123,8 +133,8 @@ Build → work → earn → spend → hang out → build more.
 These are live in the first playable version (`RULES` in `site/net.js` and the database functions). Change them freely.
 
 - **Start:** 20 coins.
-- **Chop a tree:** you carry 1 wood (hands full until you deliver). The tree leaves a stump and regrows after 20 minutes.
-- **Deliver to the storehouse:** +5 coins for you, +1 wood in the shared storehouse.
+- **Chop a tree:** you carry 1 wood (hands full until you deliver). The tree leaves a stump. **Decided (Tina, 2026-12-22):** it regrows after 20 minutes divided by the number of players on the island, at least 2 minutes, so friends don't cost each other income.
+- **Deliver to the wood workshop (Decided, Tina, 2026-12-22):** pine and apple 5 coins, birch 6, oak 8, and +1 village wood. An oak needs an axe. With a log in your hands you can't teleport.
 - **A drink at the tavern:** 2 coins.
 - **Build a home:** the first level costs 30 coins from you and 10 village wood (the other levels: Houses, above). Every level takes about 20 seconds, on a levelled plot of 10 x 6 m, anywhere that isn't too steep, too close to the shore, a road, a stream or another building. Trees on the spot are cleared.
 
@@ -170,7 +180,7 @@ These are live in the first playable version (`RULES` in `site/net.js` and the d
 - Sell fish at the tavern for a coin or two, or cook them at the hearth.
 
 ## Workshop, tools, your hut, chat (Decided)
-- Bring logs to the wood workshop to get coins. The tool shop beside it sells tools: axe 8 coins (chop twice as fast), hammer 12 coins (needed to build a home). Bought once, kept forever (database: players.tools, function buy_tool).
+- Bring logs to the wood workshop to get coins. The tool shop beside it sells tools: axe 8 coins (chop twice as fast, and cut oaks), hammer 12 coins (needed to build a home). Bought once, kept forever (database: players.tools, function buy_tool).
 - Tap your own home to see its level, upgrade it (function upgrade_home) or take it down for half the coins back (function remove_building). Friends see it change.
 - Chat: messages show in a small box for 25 s; tap the box to see the last 30 and write. Not saved.
 

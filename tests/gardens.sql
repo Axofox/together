@@ -49,9 +49,12 @@ begin
   assert sell_harvest(me, k) is null;
 
   -- the robot: works from the moment you buy it, stops when the crate is full
+  insert into buildings (owner, kind, level, x, y) values (me, 'home', 2, 400, 400);
+  perform buy_seeds(me, k, 'carrot', 30); update players set coins = coins + 30 where id = me;
+  g := garden_plant(me, k, array[0, 2, 3, 4], 'carrot');
   g := garden_robot(me, k);
   assert (select coins from players where id = me) = 321;
-  update gardens set robot_at = robot_at - 3600000 where owner = me;
+  update gardens set robot_at = robot_at - 3600000, beds = (select jsonb_agg(case when jsonb_typeof(v) = 'null' then v else v || jsonb_build_object('at', (v ->> 'at')::bigint - 3600000) end order by i) from jsonb_array_elements(beds) with ordinality e(v, i)) where owner = me;
   g := garden_empty(me, k);
   assert _count(my_basket(me, k)) = 18 and g.crate = '{}'::jsonb and (g.beds -> 1 ->> 'crop') = 'carrot';
   begin perform garden_robot(me, k); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'You already have a robot', said; end;

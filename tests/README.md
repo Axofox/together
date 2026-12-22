@@ -20,9 +20,9 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink; the kettle speeds up, house, kettle and table block, the plot is level |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
-| garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot fills its crate and sows again, remove |
-| robot store | walk to the counter, buy Glim and Lug, deliver two logs for ten coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
-| trees | every planted tree is drawn with one of the five models, chopping gives wood and leaves a stump, the tree grows back |
+| garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
+| robot store | walk to the counter, no Lug without a level 3 home, buy Glim and Lug, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
+| trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the tree grows back (faster with friends) |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
 | street | street lights brighten at night and swing, fences, bench and crate block, the way leads through the gate |

@@ -281,6 +281,23 @@ def plaster(u, v):
                    blotch=fbm(u, v, 3, 591, 4, 2) * .5 + .5)
 
 
+def straw(u, v):
+    """Loose straw, combed along u: four layers of round stalks, each cut to its own length, lying over each other."""
+    top = np.full_like(u, -1.0); piece = np.zeros_like(u); edge = np.zeros_like(u)
+    for i, n in enumerate((30, 26, 34, 28)):
+        rng = np.random.default_rng(400 + i)
+        w = v * n + perlin(u, v, 2, 5, 410 + i) * 1.3 + perlin(u, v, 4, 9, 420 + i) * .35                    # the stalks wander, and cross the other layers
+        row = np.floor(w).astype(int) % n; t = w % 1
+        along = u * 2 + rng.random(n)[row]; cut = np.floor(along).astype(int) % 2; end = np.minimum(along % 1, 1 - along % 1) / 2
+        round_ = np.sqrt(np.maximum(0, 1 - (2 * t - 1) ** 2)) * smooth(0, .010, end)
+        h = rng.random((n, 2))[row, cut] * .016 + round_ * .009 - (round_ < .05) * .02
+        on = h > top
+        top = np.where(on, h, top); piece = np.where(on, rng.random((n, 2))[row, cut], piece); edge = np.where(on, round_, edge)
+    top = np.maximum(top, 0)
+    fibre = np.clip(perlin(u, v, 6, 200, 431) * 1.4, 0, 1)
+    return top, dict(piece=piece, grain=np.clip(fibre * .5 + smooth(.45, .1, edge) * .5, 0, 1), dark=smooth(.007, .001, top) * .8, gap=smooth(.006, .0, top), blotch=perlin(u, v, 3, 4, 432) * .5 + .5)
+
+
 def bark(u, v):
     """Old tree bark: long corky ridges that split and join again, moss in the deep cracks. v runs up the trunk."""
     rng = np.random.default_rng(601)
@@ -344,6 +361,7 @@ LOOK = {
                        age='8d9a80', aged=.28, age_rough=.7, rough=(.32, .52), up=0.0, metallic=.9, px=512),        # homes: looked after, a hint of green
     'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',
                  age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
+    'straw': dict(f=straw, size=1, low='c89a45', high='ecca7c', gap='6b4720', grain='b08238', edge='fbe7ae', dirt='b58f4c', rough=(.78, .94), up=0.0, px=512, wear=.5),      # the farm, tools/farm.py
     'bark': dict(f=bark, size=1, low='7d573d', high='a47a55', alt='8a7360', gap='38241b', grain='654632', edge='d6a878', dirt='6d5844',
                  age='6c7a3a', rough=(.80, .96), up=0.0, px=512, wear=.8),                                         # trees, tools/trees.py
     'birch': dict(f=birch, size=1, low='d8cfbf', high='efe8da', alt='e0bd97', gap='3b322d', grain='b9ad9c', edge='fbf5e8', dirt='b3a892', rough=(.70, .90), up=0.0, px=512, wear=.3),

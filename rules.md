@@ -86,6 +86,11 @@ Bought once, kept forever.
 | Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
 | Hammer | 12 | needed to build a home |
 
+## The farm (Cluck & Cog)
+
+- **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
+- **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake. For now it is only a building: who can become a farmer, and what the farm buys or sells, is open (see `ideas.md`).
+
 ## Fishing (Gill & Gear)
 
 - **Decided (Tina, 2026-12-22):** a fishing hut on the lake with two fishing spots, one person per spot. Catching a fish takes 10 seconds, every time. You can sell fish.
@@ -106,7 +111,8 @@ Bought once, kept forever.
 ## Homes
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
-- **Proposal:** the names; one home per player, upgraded on the same plot.
+- **Decided (Tina, 2026-12-22):** one home per player, upgraded on the same plot. To build somewhere else, take the old one down first.
+- **Proposal:** the names.
 
 | Level | Home | Coins | Village wood | What you get |
 |---|---|---|---|---|
@@ -170,7 +176,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 ## Your villager (Decided)
 
-- Pick a name and a villager, change both at any time. Guests are remembered in the browser. An account restores your villager on another device.
+- Pick a name and a villager, change both at any time. **Decided (Tina, 2026-12-22):** no two players share a name; capitals and extra spaces make no difference. Guests are remembered in the browser. An account restores your villager on another device.
 - Your bag shows tools, wood, seeds, harvest and flowers.
 
 ## Getting around

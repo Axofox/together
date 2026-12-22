@@ -17,6 +17,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | workshop | buying the axe and hammer takes coins and gives the tools |
 | roads | feet on the road surface, roadside boulders block |
 | loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are |
+| names | the form refuses a name that is in use, and asks again when someone else took it a moment earlier |
 | water | feet on the banks, deep water blocks, fish swim |
 | paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again, no bush on a path or taller than a villager |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
@@ -26,6 +27,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim and Lug, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
+| farm | walk there from the end of the stone path, the hen wakes up, the house blocks, its step is free, no home fits in the yard |
 | fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it, a full bag stops you, the tavern buys the catch |
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |

@@ -46,7 +46,7 @@ function countTo(el,value){
   step(start);
   if(from!==value)el.animate([{scale:1},{scale:1.25},{scale:1}],{duration:300,easing:'ease-out'});
 }
-export function installHud({context,clearPanels}){
+export function installHud({context,clearPanels,fitView}){
   const $=id=>document.getElementById(id);
   const key='together.hud.v1';
   const actions={placesBtn:'Places',bagBtn:'Bag',buildBtn:'Build',actBtn:'Actions'};
@@ -254,17 +254,33 @@ export function installHud({context,clearPanels}){
   window.addEventListener('resize',()=>{badge();placeOpen();measure()});
   const sizes=new ResizeObserver(measure);
   for(const e of [$('hudBar'),document.querySelector('.dock')])sizes.observe(e);
-  // Phone keyboards cover the bottom of the page: lift the chat above them while you type.
+  // A phone keyboard either covers the bottom of the page (Safari) or makes the page lower (Chrome on iPhone).
+  // While you type: the chat sits on the keyboard, the picture fills what is left (fitView), your villager stays in the free part.
   const view=window.visualViewport;
+  let fullHeight=innerHeight,fullWidth=innerWidth;
   function keyboard(){
-    const covered=view.scale>1.01?0:innerHeight-view.height-view.offsetTop;
-    const typing=document.activeElement===$('sayIn')&&covered>80;
+    if(innerWidth!==fullWidth){fullWidth=innerWidth;fullHeight=0}
+    fullHeight=Math.max(fullHeight,innerHeight);
+    const covered=view.scale>1.01?0:Math.max(0,innerHeight-view.height-view.offsetTop);
+    const typing=document.activeElement===$('sayIn')&&(covered>80||fullHeight-innerHeight>150);
+    const was=document.body.classList.contains('typing');
     document.body.classList.toggle('typing',typing);
-    if(typing)document.body.style.setProperty('--keyboard',covered+'px');
+    if(typing){
+      document.body.style.setProperty('--keyboard',covered+'px');
+      badge();
+      const top=view.offsetTop,height=innerHeight-covered-top,chatTop=document.querySelector('.dock').getBoundingClientRect().top;
+      fitView({top,height,hidden:Math.max(0,top+height-chatTop)});
+    }else if(was){
+      fitView(null);
+      badge();
+    }
+    if(scrollX||scrollY)scrollTo(0,0);          // iPhones scroll the page to the field and leave it there
   }
   if(view){
     for(const e of ['resize','scroll'])view.addEventListener(e,keyboard);
     for(const e of ['focus','blur'])$('sayIn').addEventListener(e,keyboard);
+    for(const e of ['resize','scroll'])window.addEventListener(e,keyboard);
+    new ResizeObserver(keyboard).observe(document.querySelector('.dock'));
   }
   document.addEventListener('touchstart',()=>{},{passive:true});   // iPhones only show the press effect with a touch listener
   let saved;

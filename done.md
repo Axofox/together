@@ -16,6 +16,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 
 ## Tools
 - [x] Water kit v5 (`tools/water_kit.py`, `site/water.js`): river and lake tiles with banks, animated water, fish, lily pads, swaying reeds, physics (2026-12-20)
+- [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)
 - [x] Fishing hut Gill & Gear: a mechanical fish on a deck in the lake, bridge, two fishing spots, ten seconds per catch, water that moves around the piles (`tools/fishhut.py`, `site/fishhut.js`, `site/fishing.js`, 2026-12-22)
 - [x] New water look: sea, lake and river share one painted look, shore foam, glitter, lily pads and a jumping fish on the lake (`site/waterlook.js`, `site/waterlife.js`, 2026-12-22)
 - [x] Water in the Blender island: lake, river and sea filled into the dug beds, reeds, pads, rocks, fish, colliders (2026-12-20)
@@ -141,7 +142,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)
 - [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)
 - [x] Roomier landing with stone paths (2026-12-22): a paved square, dark grey paths with a raised border and an opening for every building; the paving is a set in the Studio too (`tools/paving.py`, `site/paving.js`); street lights along it, grass at the border, wild bushes in loose groups and six pigeons, one of them a wind-up toy (`tools/pigeon.py`, `site/pigeons.js`)
-- [x] Island Studio mirrors the game (2026-12-22): it draws the shops, stone paths, fishing hut, lantern tree and the homes of friends, in the game's light and with its sea; what makes room in the game makes room there; tree tints, leaning trees and older lamps come through to the game (`site/scenery.js`, `site/plots.js`)
+- [x] Island Studio mirrors the game (2026-12-22): it draws the shops, stone paths, fishing hut, farm, lantern tree and the homes of friends, in the game's light and with its sea; what makes room in the game makes room there; tree tints, leaning trees and older lamps come through to the game (`site/scenery.js`, `site/plots.js`)
 
 ## Balance (2026-12-22)
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds
@@ -149,3 +150,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Planting trees (2026-12-22): stumps stay, everyone sees how many trees are left, the last 10 are protected, seeds from the greenhouse, a tree grows in 50 seconds
 - [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
+- [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)

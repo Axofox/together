@@ -3,6 +3,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {villager as makeVillager} from './islanders.js'
 import {studioWorld,seasonColors,shapes} from './world.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {loadTrees,treeModel} from './trees.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
 let timer
@@ -24,6 +26,13 @@ orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
 const {library,catalog,treeNames,land,height,water,depot,props,mat,template,instances,position,treeMat,painted}=await studioWorld(scene,renderer,L,get)
+// the same tree models as the game (trees.js); if they can't load, the old ones from the collection stay
+const treeModels=await loadTrees({loader:new GLTFLoader(),renderer,prepare:()=>{}}).catch(e=>{console.warn('New trees could not load',e);return null})
+const treeMaterial=type=>treeModels?treeModels[treeModel(type)[0]].materials:treeMat
+if(treeModels)for(const type of treeNames){
+ const [model,size]=treeModel(type),g=treeModels[model].geometry.clone().scale(size,size,size)
+ g.computeBoundingBox();instances.set(type,g)
+}
 const villager=await makeVillager(1) // Pip
 scene.add(villager);villager.visible=false
 const seedObjects=L.trees.map(([x,y,type],i)=>({id:'tree:'+type+':'+i,type,x,y,rot:i*137%360,scale:1}))
@@ -51,7 +60,7 @@ function rebuild(){
   position(m,o);group.add(m);lookup.set(o.id,m)
  }
  for(let [type,items] of trees){
-  let m=new T.InstancedMesh(instances.get(type),treeMat,items.length);m.userData.items=items;group.add(m)
+  let m=new T.InstancedMesh(instances.get(type),treeMaterial(type),items.length);m.userData.items=items;group.add(m)
   items.forEach((o,i)=>{
    position(dummy,o);m.setMatrixAt(i,dummy.matrix);m.setColorAt(i,new T.Color(o.tint||seasonColors[state.season]))
    lookup.set(o.id,{bounds:m.geometry.boundingBox.clone().applyMatrix4(dummy.matrix)})
@@ -130,9 +139,12 @@ function btn(title,fn,active=false,parent=panel){
  let b=document.createElement('button');b.textContent=title;b.onclick=fn;b.classList.toggle('active',active);parent.append(b);return b
 }
 function el(tag,text='',parent=panel){let n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+// saved islands keep the old type names; the beeches are drawn as apple trees and an oak now
+const renamed={beech_A:'apple tree A',beech_B:'oak E',beech_C:'apple tree B'}
+const plainName=n=>String(n).replace(/^beech_[ABC]/,k=>renamed[k]).replaceAll('_',' ')
 function options(title,values,value,fn){
  let label=el('label',title),s=el('select','',label)
- for(let v of values)s.add(new Option(v.replaceAll('_',' '),v))
+ for(let v of values)s.add(new Option(plainName(v),v))
  s.value=value;s.onchange=()=>fn(s.value)
 }
 function slider(title,min,max,step,v,fn,live=false){
@@ -190,7 +202,7 @@ function preview(name){
  if(thumbs.has(cache))return thumbs.get(cache)
  const model=new T.Group()
  for(let item of items){
-  const child=isTree(item)?new T.Mesh(instances.get(item.type),miniatureTree):template(item.type).clone()
+  const child=isTree(item)?new T.Mesh(instances.get(item.type),treeModels?treeMaterial(item.type):miniatureTree):template(item.type).clone()
   position(child,item);child.position.y=item.z||0;child.updateMatrix();model.add(child)
  }
  catalogScene.add(model)
@@ -206,7 +218,7 @@ function preview(name){
  renderer.setScissorTest(false);renderer.setViewport(vp);renderer.shadowMap.needsUpdate=need
  model.removeFromParent();let url=img.toDataURL();thumbs.set(cache,url);return url
 }
-const labelName=n=>n.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
+const labelName=n=>plainName(n).replace(/^./,c=>c.toUpperCase())
 function inventory(){
  const saved=state.groups.map((_,i)=>'Set '+(i+1))
  const all={Featured:['Twin lantern','oak_A_young','Brass Kettle 2','Painted House','Boiler','Forest nook','White House B','Garden light','Kit lamp post'],Trees:treeNames,Rocks:[...rocks,...catalog.Pond.filter(n=>n.startsWith('Bank'))],Lighting:[...Object.keys(lights),'Kit lamp post'],Utilities:[...utilities,'Bench','Fence','Fence gate','Crate','Barrel'],Buildings:[...catalog.Buildings,'Warehouse'],Steamworks:catalog.Steamworks,Paths:catalog.Paths,'Road kit':catalog['Road kit'],Pond:catalog.Pond,Sets:Object.keys(sets),Saved:saved}

@@ -130,4 +130,5 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Wild flowers in 46 natural patches: poppies, daisies, buttercups, cosmos, lupins, bluebells; a real bouquet in your hand (`tools/flowers.py`, `site/flowers.js`) (2026-12-22)
 - [x] Trees, step 1 (2026-12-22): a new oak in the locked style replaces all old oaks (`tools/trees.py`, `site/trees.js`), with sway, falling leaves and its own stump
 - [x] Trees, step 2 (2026-12-22): birch, pine, apple tree and a second oak replace all old trees, in several sizes
+- [x] Trees, step 3 (2026-12-22): Island Studio shows the same new trees, seasons included
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)

@@ -171,7 +171,7 @@ function preview(signal){
     scene.add(actor);
   };
 }
-export async function profileForm({first,name='',look=1,online,account=false,authenticate,notice}){
+export async function profileForm({first,name='',look=1,online,account=false,authenticate,notice,taken}){
   const models=await load();
   const dialog=$('join'),input=$('nameIn'),form=$('joinForm');
   const controller=new AbortController(),signal=controller.signal;
@@ -240,7 +240,9 @@ export async function profileForm({first,name='',look=1,online,account=false,aut
     }
     select(notice?'login':'guest');
     if(notice)$('nameErr').textContent=notice;
+    if(name&&first)refuse();                                   // the name you asked for went to someone else
     for(const b of modes.children)b.addEventListener('click',()=>{select(b.dataset.mode);if(mode==='login')input.focus()},{signal});
+    function refuse(){input.setAttribute('aria-invalid','true');$('nameErr').textContent='That name is taken. Choose another one'+(online&&!account?', or log in if it is yours.':'.')}
     async function run(action){
       if(busy)return;
       busy=true;form.setAttribute('aria-busy','true');
@@ -248,6 +250,10 @@ export async function profileForm({first,name='',look=1,online,account=false,aut
       const details={name:input.value.trim(),password:password.value,look:who+1+16*tint};
       controls.forEach(el=>el.disabled=true);
       try{
+        if(action==='guest'){
+          if(!account&&await taken?.(details.name)){refuse();return}
+          busy=false;finish({name:details.name.slice(0,24),look:details.look});return;
+        }
         const result=await authenticate(action,details);
         if(result){busy=false;finish(result)}
       }catch(error){$('nameErr').textContent=error.message}
@@ -263,9 +269,8 @@ export async function profileForm({first,name='',look=1,online,account=false,aut
       if(!input.value.trim()){input.setAttribute('aria-invalid','true');$('nameErr').textContent='Enter a name your friends will see.';input.focus();return}
       if(mode!=='guest'){
         if(!password.value){$('nameErr').textContent='Enter a password.';password.focus();return}
-        return run(mode);
       }
-      finish({name:input.value.trim().slice(0,24),look:who+1+16*tint});
+      run(mode);
     },{signal});
   });
 }

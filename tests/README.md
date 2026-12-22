@@ -17,6 +17,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | workshop | buying the axe and hammer takes coins and gives the tools |
 | roads | feet on the road surface, roadside boulders block |
 | loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are |
+| names | the form refuses a name that is in use, and asks again when someone else took it a moment earlier |
 | water | feet on the banks, deep water blocks, fish swim |
 | paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again, no bush on a path or taller than a villager |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |

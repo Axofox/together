@@ -46,6 +46,38 @@ test('loading: the picture and video show first, then makes room for the questio
   await expect(page.locator('#loading')).toHaveCount(0);
 });
 
+test('names: a taken name is refused in the form, also when someone else was faster', async ({ page }) => {
+  const joined = [];
+  await page.route(/supabase\.co/, (r) => {                // a made-up database: Axo is taken, Moss is snatched away at the last moment
+    const url = r.request().url(), body = r.request().postDataJSON?.() ?? {};
+    const answer = (json, status = 200) => r.fulfill({ json, status, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    if (r.request().method() === 'OPTIONS') return answer({});
+    if (/rpc\/name_free/.test(url)) return answer(body.p_name !== 'Axo');
+    if (/rpc\/join_island/.test(url)) {
+      joined.push(body.p_name);
+      return body.p_name === 'Moss' ? answer({ code: '23505', message: 'That name is taken. Choose another one.' }, 409)
+        : answer([{ id: body.p_id, name: body.p_name, look: 1, x: 0, y: 0, coins: 20, carrying: null }]);
+    }
+    if (/rpc\//.test(url)) return answer(null);
+    if (/village/.test(url)) return answer({ wood: 5 });
+    return answer([]);
+  });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/index.html');
+  const name = page.locator('#nameIn'), error = page.locator('#nameErr'), go = page.locator('#joinGo');
+  await expect(name).toBeVisible({ timeout: 150_000 });
+  await name.fill('Axo'); await go.click();
+  await expect(error).toContainText('That name is taken');
+  expect(joined).toEqual([]);
+  await name.fill('Moss'); await expect(error).toBeEmpty(); await go.click();
+  await expect(error).toContainText('That name is taken', { timeout: 30_000 });
+  await expect(name).toHaveValue('Moss');
+  await page.screenshot({ path: test.info().outputPath('taken.png') });
+  await name.fill('Fern'); await go.click();
+  await expect.poll(() => joined, { timeout: 30_000 }).toEqual(['Moss', 'Fern']);
+  await expect(page.locator('#join')).toBeHidden();
+});
+
 test.skip('inside: the villager walks through the door into the tavern', async ({ page }) => {
   const { text, errors } = await openGame(page, 'inside', 'DEMO');
   // position in the tavern's own coordinates; the target was (0.5, 1.0)

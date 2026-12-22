@@ -21,10 +21,11 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222190000_stamina.sql` | Stamina: `stamina`, `stamina_at` and `rest` on players, `rest` (sit, sleep, get up), `chop_tree` costs stamina, `buy_drink` sells cider and kettle brew. Test: `tests/stamina.sql` |
 | `20261222200000_roomier_landing.sql` | The plots of the shops and the stone paths after the landing was rearranged (`_shop_plots`), so the count of trees left fits. **Not applied yet**: waits for Tina |
 | `20261222210000_fish.sql` | Fish: `fish`, `line` and `line_at` on players, `fish_kinds` (chances and prices), `cast_line`, `land_fish` ten seconds later, `release_fish`, `sell_fish`, `my_fish`. Test: `tests/fish.sql` |
+| `20261222220000_unique_names.sql` | No two players share a name (`_name_key`, index `one_player_per_name`), `name_free` for the name form; players who already shared one get a number. **Not applied yet**: waits for Tina. Test: `tests/names.sql` |
 
 ## Island accounts
 
-Registered island names are case-insensitive. Guest names are unreserved. A player can register an existing guest on the same browser to preserve online inventory and ownership. Solo saves stay on their original device. Accounts are separate from Studio developer access.
+Registered island names are case-insensitive. Guest names are unique too, across guests and accounts (`one_player_per_name`). A player can register an existing guest on the same browser to preserve online inventory and ownership. Solo saves stay on their original device. Accounts are separate from Studio developer access.
 
 The picker sends credentials only to the island_account RPC. Passwords are never stored in the browser by the game. The tab keeps a random token in session storage. Login and logout rotate the credential used by the game RPCs. Signing in on another device ends the previous session. Five wrong attempts pause login for a minute. There is no email or password recovery.
 

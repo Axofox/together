@@ -13,6 +13,7 @@ import { studioWorld } from './world.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, setShopLight, easeShopLight } from './shops.js';
 import { loadTrees, treeModel, fallingLeaves } from './trees.js';
+import { growLanternTree, TREE } from './lanterntree.js';
 import { createSky, MOODS } from './sky.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
@@ -1056,7 +1057,7 @@ if (WATER_PLAN) {
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
 L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4]])   // [x, y, kind, id, Studio scale, Studio turn]           // keep each tree's id (its place in the layout)
-  .filter(([x, y]) => !VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22);  // a clearing for the village
+  .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > 12 && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
 buildTrees();
 buildRiverBits();
 buildRocks();
@@ -1682,6 +1683,18 @@ async function buildToolShop() {
   workshopObj = toolShop.obj;
 }
 
+// The giant lantern tree stands on the meadow south of the lake. You can't chop it.
+let lanternTree = null;
+async function buildLanternTree() {
+  if (!NEW?.giant) return;
+  lanternTree = await growLanternTree({ model: NEW.giant, tools: { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') }, groundAt, groundUnder });
+  scene.add(lanternTree.obj);
+  for (const [x, y, r] of lanternTree.solid) addObstacle(x, y, r, 'lantern tree');
+  clearFlowers((x, y) => Math.hypot(x - TREE.x, y - TREE.y) < 6.5);
+  for (const s of [2.6, 3.4]) shedding.push({ x: TREE.x, y: TREE.y, scale: [s], hidden: false });          // it loses a leaf now and then
+  lanternTree.tree.userData.what = 'lantern tree';
+}
+
 function visitStore() {
   const at = storeObj.userData.spot;
   task = { kind: 'storehouse', at, near: .85, look: [storeObj.position.x, -storeObj.position.z] };
@@ -1748,7 +1761,7 @@ function updateDrop(dt) {
 
 async function buildCamp() {
   if (!VILLAGE) {
-    await Promise.all([buildWoodShop(), buildToolShop().catch(error => {
+    await Promise.all([buildWoodShop(), buildLanternTree().catch(e => console.warn('No lantern tree', e)), buildToolShop().catch(error => {
       console.error('Tool shop could not load', error);
       toast('Tool shop unavailable. Reload to try again.');
     })]);
@@ -2060,7 +2073,8 @@ function clearTreesFor(st) {             // building sites: trees on them are cl
 // what did the tap hit? trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(Boolean);
-  const hits = ray.intersectObjects([...treeMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true);
+  const hits = ray.intersectObjects([...treeMeshes, ...people.map(w => w.obj), storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame])].filter(Boolean), true)
+    .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const bloom = FLOWERS?.tapped(ray.ray), h = bloom && !(hits[0]?.distance < bloom.distance) ? bloom : hits[0];
   if (!h || (groundHit && groundHit.distance < h.distance - 0.5)) return false;
   if (flowerMeshes.includes(h.object)) {
@@ -2093,6 +2107,7 @@ function onTapThing(ray, groundHit) {
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
+  if (o === lanternTree?.tree) { toast('The lantern tree · Older than the island’s first cottage. Nobody chops this one.'); return true; }
   if (o === storeObj) {
     if (!WORLD.me.carrying) toast(`Wood workshop · Bring a log for ${RULES.pay} coins.`);
     else visitStore();
@@ -2222,6 +2237,7 @@ function siteProblem(x, y, yaw) {
   if (hi - lo > (STUDIO ? 2.2 : 0.7)) return 'Too steep here';
   for (const h of homes.values()) if (Math.hypot(h.st.x - x, h.st.y - y) < APART) return 'Too close to another home';
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
+  if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
       if (!String(tag).startsWith('tree:') && outside(...islandToSite(st, ox, oy)) < r + 0.3) return 'Something is in the way';
@@ -2932,6 +2948,7 @@ function buildPlaces() {
   if (!VILLAGE) {
     if (storeObj) addPlace('Wood workshop', ...storeObj.userData.spot, { stone: false });
     if (workshopObj) addPlace('Tool shop', ...workshopObj.userData.spot, { stone: false });
+    if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
   const T = tavernB.obj;
@@ -3564,7 +3581,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt);
+  woodShop?.update(dt); toolShop?.update(dt); lanternTree?.update(dt, camera.position);
   if (player) updateHomes(dt);
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -3718,6 +3735,22 @@ spawnPeople().then(async () => {
     const stump = stumps.has(id), hidden = oak.hidden;
     WORLD.cut.set(id, 0); await run(9);
     console.log('OAK ' + JSON.stringify({ kinds: treeMeshes.length, trees: treeById.size, planted: L.trees.length, triangles: Math.max(...models), chopped: hidden && stump, carrying: WORLD.me.carrying, regrown: !oak.hidden && !stumps.has(id) && (oak.grow ?? 1) >= 1 }));
+    return;
+  }
+  if (/demo=lantern/.test(location.search)) {              // test: walk to the giant lantern tree, look at it by day and by night
+    const T = lanternTree, y = T.obj.position.y;
+    const look = (turn, up, far, at = 7) => { camMode = 'free'; controls.target.set(TREE.x, y + at, -TREE.y); camera.position.set(TREE.x + Math.sin(turn) * far, y + at + up, -TREE.y + Math.cos(turn) * far); controls.update(); };
+    player.x = TREE.x - 16; player.y = TREE.y + 3; player.place();
+    window.__tree = { look, run, setMood, player, playerView };
+    look(-0.6, 4, 40);
+    if (/hold/.test(location.search)) { window.__shot1 = true; return; }      // tools take pictures from here
+    const lamps = [];
+    for (const mood of ['day', 'night']) { setMood(mood); await run(4); renderer.render(scene, camera); lamps.push(+T.level.toFixed(2)); }
+    player.walkTo(TREE.x + 16, TREE.y); let nearest = 99;                      // the way leads around the trunk
+    for (let i = 0; i < 40; i++) { await run(0.4); nearest = Math.min(nearest, Math.hypot(player.x - TREE.x, player.y - TREE.y)); }
+    const low = Math.min(...T.lanterns.map(l => l.at.y - l.rope - 0.87 * l.size + y - groundAt(TREE.x + l.at.x, TREE.y - l.at.z)));
+    console.log('LANTERN ' + JSON.stringify({ lanterns: T.lanterns.length, low: +low.toFixed(2), lamps, triangles: T.triangles, nearest: +nearest.toFixed(1), left: +Math.hypot(player.x - TREE.x - 16, player.y - TREE.y).toFixed(1),
+      others: L.trees.filter(t => Math.hypot(t[0] - TREE.x, t[1] - TREE.y) < 12).length, home: siteProblem(TREE.x + 9, TREE.y, 0), place: PLACES.some(p => p.name === 'Lantern tree') }));
     return;
   }
   if (/demo=trees/.test(location.search)) {                // test: close look at a pine and a round tree

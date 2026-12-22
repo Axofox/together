@@ -1,7 +1,8 @@
 // Fishing: ten seconds from the cast to the fish in your hands (RULES.fishing.seconds). The same show runs for you and for every friend
 // who fishes, each on their own screen; what is caught is known from the start, so all see the same fish.
+// With the rod that is one fish, with the net from the hut two: thrown, it opens in the air, floats on its corks and closes around them.
 //   fishing = createFishing({ scene, kit, ring, headOf, say })
-//   fishing.start(walker, { bob, stand: [x, y], level, fish, size, done })   fishing.stop(walker)   fishing.of(walker) -> { t } or undefined   fishing.update(dt)
+//   fishing.start(walker, { bob, stand: [x, y], level, caught: [{ fish, size }], net: true or false, done })   fishing.stop(walker)   fishing.of(walker) -> { t } or undefined   fishing.update(dt)
 import * as THREE from 'three';
 import { RULES } from './net.js';
 import { kitShape } from './waterlife.js';
@@ -18,7 +19,7 @@ const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k
 export function createFishing({ scene, kit, ring, headOf, say }) {
   const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...more });
   const wood = mat('#8a4f28'), cork = mat('#c98f5a'), brass = mat('#d9a441', { metalness: 0.5, roughness: 0.4 }), red = mat('#e0503c'), white = mat('#fbf1dc');
-  const lineMat = new THREE.LineBasicMaterial({ color: '#f4eee2', transparent: true, opacity: 0.85 });
+  const lineMat = new THREE.LineBasicMaterial({ color: '#f4eee2', transparent: true, opacity: 0.85 }), hawser = new THREE.LineBasicMaterial({ color: '#d9bd84' });
   const cyl = (a, b, h, m, y = h / 2) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(b, a, h, 6), m); o.position.y = y; o.castShadow = true; return o; };
   // a rod of five pieces, each turned a little against the last, so it bends
   function makeRod() {
@@ -33,6 +34,42 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     rod.position.set(0, -0.5, 0.1); rod.rotation.x = 1.75;
     return rod;
   }
+  // the net: a round mesh hanging from a rope with corks. shape(R, B, D): how wide it is open, how far it bulges, how deep it hangs
+  const SPOKES = 18, RINGS = 6, CORKS = 9;
+  const mesh = (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
+    g.strokeStyle = '#fff'; g.lineWidth = 9;
+    for (const [x, y] of [[0, 0], [64, 0], [-64, 0], [0, 64], [0, -64]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 64, y + 64); g.moveTo(x + 64, y); g.lineTo(x, y + 64); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(SPOKES, RINGS); t.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ color: '#ecd9a6', map: t, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 });
+  })();
+  const ropeMat = mat('#c9a469'), corkShape = new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.8, 1);
+  function makeNet() {
+    const net = new THREE.Group(), hem = SPOKES * 2, at = new Float32Array((SPOKES + 1) * (RINGS + 1) * 3), uv = [], index = [];
+    for (let j = 0; j <= RINGS; j++) for (let i = 0; i <= SPOKES; i++) {
+      uv.push(i / SPOKES, j / RINGS);
+      if (i < SPOKES && j < RINGS) { const a = j * (SPOKES + 1) + i, b = a + SPOKES + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
+    }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+    const bag = new THREE.Mesh(g, mesh), rim = Array.from({ length: hem }, () => new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 5), ropeMat));
+    const corks = Array.from({ length: CORKS }, (_, i) => { const m = new THREE.Mesh(corkShape, i % 3 ? cork : red); m.castShadow = true; return m; });
+    bag.frustumCulled = false; bag.castShadow = true; net.add(bag, ...rim, ...corks);
+    const from = new THREE.Vector3(), to = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    net.shape = (R, B, D, t = 0, wave = 0) => {
+      const edge = (a, v) => v.set(Math.cos(a) * R, wave * Math.sin(a * 3 + t * 2.2), Math.sin(a) * R);
+      for (let j = 0, k = 0; j <= RINGS; j++) for (let i = 0; i <= SPOKES; i++, k += 3) {
+        const s = j / RINGS, a = i / SPOKES * Math.PI * 2, q = R * s + B * Math.sin(Math.PI * s);
+        at[k] = Math.cos(a) * q; at[k + 1] = -D * (1 - s * s) + wave * (s * Math.sin(a * 3 + t * 2.2) + (1 - s) * Math.sin(t * 3 + s * 9)); at[k + 2] = Math.sin(a) * q;
+      }
+      g.attributes.position.needsUpdate = true; g.computeVertexNormals();
+      rim.forEach((m, i) => {
+        edge(i / hem * Math.PI * 2, from); edge((i + 1) / hem * Math.PI * 2, to);
+        m.position.lerpVectors(from, to, 0.5); m.scale.y = from.distanceTo(to) + 0.01; m.quaternion.setFromUnitVectors(up, to.sub(from).normalize());
+      });
+      corks.forEach((m, i) => edge(i / CORKS * Math.PI * 2, m.position));
+    };
+    return net;
+  }
   const shapes = new Map();
   function makeFish({ look, tint, glow, slim = 1 }, size) {
     const g = new THREE.Group(), src = kit?.fish[look];
@@ -41,7 +78,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: !tint, color: tint || '#ffffff', emissive: glow || '#000000', flatShading: true, roughness: 0.55, side: THREE.DoubleSide });
     const [body, tail] = shapes.get(look).map(s => new THREE.Mesh(s, m));
     tail.position.x = src.pivot / 1000; g.tail = tail; g.add(body, tail); body.castShadow = true;
-    const k = Math.min(3, Math.max(1.4, size / 20)); g.scale.set(k, k * slim, k * slim);
+    const k = Math.min(3, Math.max(1.4, size / 20)); g.scale.set(k, k * slim, k * slim); g.full = g.scale.clone(); g.size = k;
     return g;
   }
   // drops that fly up when something hits the water
@@ -67,22 +104,81 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     drops.visible = flying = any;
   }
 
-  const running = new Map(), tip = new THREE.Vector3(), hand = new THREE.Vector3(), P = 14;
-  function start(w, { bob, stand, level, fish, size, done }) {
+  const WIDE = 1.25, running = new Map(), tip = new THREE.Vector3(), hand = new THREE.Vector3(), P = 14;
+  function start(w, { bob, stand, level, caught, net, done }) {
     stop(w);
-    const f = FISH[fish], g = new THREE.Group(), rod = makeRod();
+    const g = new THREE.Group(), rod = net ? null : makeRod(), bag = net ? makeNet() : null;
     const float = new THREE.Group(); float.add(new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), red), cyl(0.087, 0.087, 0.03, white, 0), cyl(0.012, 0.012, 0.16, white, 0.11));
-    const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(P * 3), 3)), lineMat);
+    const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(P * 3), 3)), net ? hawser : lineMat);
     line.frustumCulled = false;
-    const caught = makeFish(f, size); caught.visible = false;
-    g.add(float, line, caught); scene.add(g); (w.parts.arm_R || w.obj).add(rod);
-    running.set(w, { t: 0, g, rod, float, line, caught, water: new THREE.Vector3(bob[0], level + 0.03, -bob[1]), at: stand, done, bend: 0, pull: 0 });
+    const fish = caught.map(c => makeFish(FISH[c.fish], c.size)); fish.forEach(f => { f.visible = false; });
+    g.add(line, ...fish, net ? bag : float); scene.add(g); if (rod) (w.parts.arm_R || w.obj).add(rod);
+    running.set(w, { t: 0, g, rod, net: bag, float, line, fish, water: new THREE.Vector3(bob[0], level + 0.03, -bob[1]), at: stand, done, bend: 0, pull: 0 });
   }
   function stop(w) {
     const F = running.get(w);
     if (!F) return;
-    F.g.removeFromParent(); F.rod.removeFromParent(); F.line.geometry.dispose(); running.delete(w);
+    F.g.removeFromParent(); F.rod?.removeFromParent(); F.line.geometry.dispose(); F.net?.traverse(o => { if (o.geometry && o.geometry !== corkShape) o.geometry.dispose(); }); running.delete(w);
     if (w.tag) w.tag.visible = true;
+  }
+  // from the water into your hands, and then held up where your name was. The second fish hangs above the first.
+  const raise = (w, t) => {
+    const a = w.yaw, up = ease((t - T + 0.15) / 0.35);
+    if (w.tag) w.tag.visible = up < 0.5;
+    return hand.copy(w.obj.position).add({ x: Math.sin(a) * 0.55, y: 0.72, z: Math.cos(a) * 0.55 }).lerp(headOf(w).add({ x: Math.sin(a) * 0.1, y: 0.72, z: Math.cos(a) * 0.1 }), up);
+  };
+  const wag = (f, t) => { if (f.tail) f.tail.rotation.y = Math.sin(t * (t < T ? 24 : 9)) * 0.5; };
+  function drawLine(F, a, b, sag) {
+    const p = F.line.geometry.attributes.position, d = a.distanceTo(b);
+    for (let i = 0; i < P; i++) { const k = i / (P - 1); p.setXYZ(i, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - sag * 0.32 * d * k * (1 - k), a.z + (b.z - a.z) * k); }
+    p.needsUpdate = true;
+  }
+  function stepNet(w, F, dt) {
+    const was = F.t, t = F.t += dt, passed = (s) => was < s && t >= s, P1 = w.parts, water = F.water, net = F.net, c = net.position, a = w.yaw;
+    const mix = (x, y, k) => x + (y - x) * k, held = new THREE.Vector3(Math.sin(a) * 0.5, 0.78, Math.cos(a) * 0.5).add(w.obj.position);
+    let arm = -1.1, lean = 0, sag = 1;
+    if (t < AT.swing) {                                                    // swing it back over the shoulder
+      const k = ease(t / AT.swing);
+      arm = -1.1 - 1.3 * k; lean = -0.16 * k; c.copy(held).add({ x: -Math.cos(a) * 0.42 - Math.sin(a) * 0.55 * k, y: 0.45 * k, z: Math.sin(a) * 0.42 - Math.cos(a) * 0.55 * k }); F.from = c.clone();
+      net.shape(0.12, 0.17, 0.5);
+    } else if (t < AT.land) {                                              // it turns and opens in the air
+      const k = (t - AT.swing) / (AT.land - AT.swing), open = ease(k * 1.25);
+      arm = -2.4 + 1.6 * ease(k * 2.5); lean = -0.16 + 0.42 * ease(k * 2.5) - 0.26 * ease(k * 1.6 - 0.6);
+      c.lerpVectors(F.from, water, k); c.y += Math.sin(k * Math.PI) * 1.15; net.rotation.y = k * 4;
+      net.shape(mix(0.12, WIDE, open), 0.17 * (1 - open), mix(0.5, -0.35 * Math.sin(k * Math.PI), open), t, 0.03);
+    } else if (t < AT.bite) {                                              // it floats on its corks
+      const n = AT.nibbles.find(s => t >= s && t < s + 0.45), dip = n ? Math.sin((t - n) / 0.45 * Math.PI) : 0;
+      arm = -0.85 + 0.03 * Math.sin(t * 1.7); c.copy(water); c.y += 0.02 - 0.03 * dip; net.shape(WIDE, 0, 0, t, 0.022 + 0.05 * dip);
+    } else if (t < AT.leap) {                                              // the rope closes it, hand over hand
+      const k = ease((t - AT.bite) / (AT.leap - AT.bite)), tug = Math.sin(t * 7);
+      arm = -1.25 + 0.4 * tug; lean = -0.20 + 0.05 * tug; sag = 0.05;
+      c.copy(water).lerp(held.clone().setY(water.y), 0.42 * k); c.y += 0.02 + 0.04 * Math.sin(t * 21) * (1 - 0.5 * k); c.x += 0.05 * Math.sin(t * 17);
+      net.shape(mix(WIDE, 0.34, k), 0.10 * k, -0.22 * k, t, 0.05); F.last = c.clone();
+      if ((F.pull -= dt) < 0) { F.pull = 0.26; splash(c.clone().setY(water.y).add({ x: Math.random() * 0.6 - 0.3, y: 0, z: Math.random() * 0.6 - 0.3 }), 4, 1.3); }
+    } else {
+      const k = Math.min(1, (t - AT.leap) / (T - AT.leap));
+      arm = -1.75 + 0.55 * k; lean = -0.20 * (1 - k); sag = 0.05;
+      c.lerpVectors(F.last || water, held, ease(k) * 0.6 + k * 0.4); c.y += Math.sin(k * Math.PI) * 1.2 + 0.15 * ease(k); net.rotation.z = 0.12 * Math.sin(t * 13);
+      net.shape(mix(0.34, 0.10, ease(k * 3)), 0.26 + 0.02 * Math.sin(t * 19), mix(0.05, 0.62, ease(k * 3)));
+      if (k < 0.5 && (F.pull -= dt) < 0) { F.pull = 0.08; splash(c.clone().setY(c.y - 0.5), 2, 0.4); }
+      const top = raise(w, t);
+      F.fish.forEach((f, i) => {
+        f.visible = true; wag(f, t + i);
+        if (t < T) { f.position.copy(c).add({ x: 0.05 * Math.sin(t * 15 + i * 3), y: -0.30 - 0.13 * i, z: 0 }); f.rotation.set(0, a + i * 1.4, (i ? -1 : 1) * 0.9 + 0.3 * Math.sin(t * 16 + i)); f.scale.setScalar(Math.min(f.size, 2.1)); }
+        else { f.position.copy(top); f.position.y += i * 0.30; f.rotation.set(0, a + i * Math.PI, 0.10 * Math.sin(t * 9 + i)); f.scale.copy(f.full); }
+      });
+    }
+    if (t < T) {
+      if (P1.arm_R) P1.arm_R.rotation.x = arm;
+      if (P1.arm_L) P1.arm_L.rotation.x = t > AT.bite && t < AT.leap ? -2.5 - arm : arm;
+      if (P1.body) P1.body.rotation.x = lean;
+    }
+    if (passed(AT.land)) for (let i = 0; i < 6; i++) splash(water.clone().add({ x: Math.cos(i * 1.047) * WIDE, y: 0, z: Math.sin(i * 1.047) * WIDE }), 3, 1.1);
+    for (const s of AT.nibbles) if (passed(s)) ring(water.x, -water.z, water.y - 0.02, 0.6);
+    if (passed(AT.bite)) { say(w, F.fish.length > 1 ? 'Got them!' : 'Got one!'); splash(water, 8, 1.8); }
+    if (passed(AT.leap)) splash((F.last || water).clone().setY(water.y), 14, 2.6);
+    net.visible = F.line.visible = t < T;
+    drawLine(F, held, tip.set(held.x - c.x, 0, held.z - c.z).setLength(t > AT.land && t < AT.bite ? WIDE : 0.1).add(c), sag);
   }
   function step(w, F, dt) {
     const was = F.t, t = F.t += dt, passed = (s) => was < s && t >= s, P1 = w.parts, water = F.water;
@@ -126,24 +222,16 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     if (passed(AT.land)) splash(water, 5, 1.2);
     for (const s of AT.nibbles) if (passed(s)) ring(water.x, -water.z, water.y - 0.02, 0.45);
     if (passed(AT.bite)) { say(w, 'A bite!'); splash(water, 8, 1.8); }
-    if (passed(AT.leap)) { splash((F.last || water).clone().setY(water.y), 12, 2.6); F.caught.visible = true; }
+    if (passed(AT.leap)) { splash((F.last || water).clone().setY(water.y), 12, 2.6); F.fish[0].visible = true; }
 
     if (t >= AT.leap) {
-      const a = w.yaw, head = headOf(w), up = ease((t - T + 0.15) / 0.35);
-      hand.copy(w.obj.position).add({ x: Math.sin(a) * 0.55, y: 0.72, z: Math.cos(a) * 0.55 }).lerp(head.add({ x: Math.sin(a) * 0.1, y: 0.72, z: Math.cos(a) * 0.1 }), up);
-      const k = Math.min(1, (t - AT.leap) / (T - AT.leap)), c = F.caught;
-      c.position.lerpVectors(F.last || water, hand, ease(k) * 0.6 + k * 0.4); c.position.y += Math.sin(k * Math.PI) * 1.25;
-      c.rotation.set(0, a, (1 - k) * 1.1 * Math.cos(k * 3) + 0.10 * Math.sin(t * 9));
-      if (c.tail) c.tail.rotation.y = Math.sin(t * (t < T ? 24 : 9)) * 0.5;
+      const k = Math.min(1, (t - AT.leap) / (T - AT.leap)), c = F.fish[0];
+      c.position.lerpVectors(F.last || water, raise(w, t), ease(k) * 0.6 + k * 0.4); c.position.y += Math.sin(k * Math.PI) * 1.25;
+      c.rotation.set(0, w.yaw, (1 - k) * 1.1 * Math.cos(k * 3) + 0.10 * Math.sin(t * 9)); wag(c, t);
       b.copy(c.position); F.float.visible = t < T; sag = 0.05;
-      if (w.tag) w.tag.visible = up < 0.5;                                   // you hold it up where your name was
     }
     F.line.visible = t < T;
-    const p = F.line.geometry.attributes.position, d = tip.distanceTo(b);
-    for (let i = 0; i < P; i++) { const k = i / (P - 1); p.setXYZ(i, tip.x + (b.x - tip.x) * k, tip.y + (b.y - tip.y) * k - (slack ? 0 : sag * 0.16 * d * 4 * k * (1 - k) * 0.5), tip.z + (b.z - tip.z) * k); }
-    p.needsUpdate = true;
-    if (passed(T)) F.done?.();
-    if (t > T + SHOW) stop(w);
+    drawLine(F, tip, b, slack ? 0 : sag);
   }
   return {
     start, stop,
@@ -152,7 +240,10 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     update(dt) {
       for (const [w, F] of running) {
         if (!w.obj.parent || Math.hypot(w.x - F.at[0], w.y - F.at[1]) > (w.remote ? 3 : 1.1)) { stop(w); continue; }           // walked away, or left the island
-        step(w, F, dt);
+        const was = F.t;
+        (F.net ? stepNet : step)(w, F, dt);
+        if (was < T && F.t >= T) F.done?.();
+        if (F.t > T + SHOW) stop(w);
       }
       if (flying || running.size) updateDrops(dt);
     },

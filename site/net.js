@@ -22,7 +22,8 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
   // seconds: from the cast to the fish in your hands (Tina, 2026-12-22). bag: so many fish fit in. The same numbers as fish_kinds() and cast_line in the database.
   // cm: smallest and biggest, w: how often it bites, pay: coins at the tavern
-  fishing: { seconds: 10, bag: 12, kinds: [
+  // net: from the hut; `brings` fish with every cast. Price in buy_tool, two fish in cast_line
+  fishing: { seconds: 10, bag: 12, net: { price: 40, brings: 2, name: 'Fishing net', what: 'Two fish with every cast instead of one, in the same ten seconds' }, kinds: [
     { name: 'perch', cm: [14, 30], w: 32, pay: 1 },
     { name: 'trout', cm: [22, 45], w: 30, pay: 2 },
     { name: 'carp', cm: [30, 70], w: 22, pay: 2 },
@@ -517,7 +518,7 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.code === 'PGRST202' ? 'Fishing opens again soon.' : 'That didn\'t go through. Try again.');
     return data;
   }
-  castLine() { return this.fishCall('cast_line'); }
+  async castLine() { const hooked = await this.fishCall('cast_line'); return hooked && [].concat(hooked); }      // a list: two fish with the net
   async landFish() {
     const fish = await this.fishCall('land_fish');
     if (fish) this.me.fish = fish;
@@ -629,7 +630,7 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   async buyTool(tool) {
-    const t = RULES.tools[tool];
+    const t = tool === 'net' ? RULES.fishing.net : RULES.tools[tool];
     if (!t || this.me.coins < t.price || this.me.tools.includes(tool)) return null;
     this.me.coins -= t.price; this.me.tools = [...this.me.tools, tool]; this.persist();
     return this.me.coins;
@@ -756,12 +757,15 @@ class OfflineWorld extends World {
   // ---- fishing: the same rules as the database functions
   async castLine() {
     if (this.me.carrying || this.me.fish.length >= RULES.fishing.bag) return null;
-    this.me.line ??= pickFish(); this.persist();                              // walk off and it is still on the hook next time
+    const { bag, net } = RULES.fishing, want = this.me.tools.includes('net') ? Math.min(net.brings, bag - this.me.fish.length) : 1;
+    this.me.line = [].concat(this.me.line ?? []);                             // walk off and it is still on the hook next time
+    while (this.me.line.length < want) this.me.line.push(pickFish());
+    this.persist();
     return this.me.line;
   }
   async landFish() {
     if (!this.me.line) return false;
-    this.me.fish = [...this.me.fish, this.me.line]; this.me.line = null; this.persist();
+    this.me.fish = [...this.me.fish, ...[].concat(this.me.line)]; this.me.line = null; this.persist();
     return true;
   }
   async releaseFish(i) { this.me.fish = this.me.fish.filter((_, k) => k !== i); this.persist(); }

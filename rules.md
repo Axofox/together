@@ -104,9 +104,11 @@ Bought once, kept forever.
 | Pike | 13 of 100 | 4 |
 | Golden fish | 3 of 100 | 12 |
 
+- **Decided (Tina, 2026-12-22):** you can buy a fishing net at the hut and use it instead of the rod.
+- **Proposal:** the net costs 40 coins and brings two fish with every cast, in the same ten seconds and with the same chances. The bag still holds 12, so you fill it in half the time but walk to the tavern just as often. Estimate, with the walk: 10 to 11 coins a minute instead of 7 to 8, so the net has paid for itself after about a quarter of an hour of fishing.
 - A full bag is worth about 27 coins. Estimate, with the walk to the tavern: 7 to 8 coins a minute, about the same as chopping pines. Size doesn't change the price.
 - Fishing costs no stamina, so it is something to do while you are too tired to chop. **Proposal:** casting a line costs 1 stamina (not built).
-- Walk off before the ten seconds are over and the same fish bites next time.
+- Walk off before the ten seconds are over and the same fish bites next time, with the net too.
 
 ## Homes
 

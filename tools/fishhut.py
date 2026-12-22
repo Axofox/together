@@ -472,7 +472,24 @@ def lake():
     m = bpy.data.materials['ground'].node_tree.nodes['Principled BSDF']; m.inputs['Base Color'].default_value = (.045, .20, .21, 1); m.inputs['Roughness'].default_value = .18
 
 
-if __name__ == '__main__':
+def icons():
+    """Pictures for the hut's list, like the ones of the robot store: the hut, and the net on its pole with two fish."""
+    from PIL import Image
+    bpy.ops.wm.read_factory_settings(use_empty=True); mats = S.materials('library')
+    k = S.Kit(1)
+    for x in (-.78, .78): k.box((.12, .12, 1.75), T(x, 0, .875), ch=.02)
+    k.cyl(.04, 1.9, T(-.95, 0, 1.62, ry=pi / 2), 'timber', 7)
+    net(k, T(0, -.06, 1.60), 1.40, 1.15)
+    for x, z, m in ((-.28, .92, 'softcopper'), (.26, .66, 'steel')): little_fish(k, T(x, -.13, z, ry=.25 if x < 0 else -.2), .80, m)
+    S.to_blender(fishhut(), 'fishhut', mats); S.to_blender(k, 'fishnet', mats).location.x = 40
+    S.stage(False)
+    for name, target, yaw, pitch, dist in (('fishhut', (0, -1.4, 2.0), -28, 12, 17), ('fishnet', (40, 0, .95), -16, 8, 3.6)):
+        S.shot('/tmp/icon.png', target, yaw, pitch, dist, (288, 288), 50)
+        Image.open('/tmp/icon.png').convert('RGB').resize((144, 144), Image.LANCZOS).save(os.path.join(S.ROOT, 'site', 'assets', 'shops', name + '.webp'), quality=82, method=6)
+
+
+if __name__ == '__main__' and '--icons' in sys.argv: icons()
+elif __name__ == '__main__':
     stage = S.stage
     S.stage = lambda *a: (stage(*a), a[0] or lake())
     main(BUILD, 'fishhut', LAMPS, VIEWS, {'fishhut': (0, -1.2, 2.0), **AIM})

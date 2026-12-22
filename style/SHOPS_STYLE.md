@@ -15,7 +15,7 @@ Look at first: `references/ours-shops-day.jpg`, `references/ours-shops-night.jpg
 - **Plants as accent:** grass and broad-leaf clumps at the foot of the walls, two to four ivy stems, a few violet flowers. Never in front of a door or counter.
 - **One steampunk machine** that has a real job.
 - **Checks:** 0 flicker, 0 floating (printed by the script), then look at all four sides.
-- **Triangles:** these two have 12,720 and 13,911, far above the 6,000 guideline in section 12 of STYLE.md. Proposal: up to 14,000 for a main shop. Homes (`tools/homes.py`): 5,000 for level 1 up to 17,000 for level 5; `k.light = True` gives timbers flat ends and saves a third. Not tested on a phone yet.
+- **Triangles:** these two have 12,720 and 13,911, far above the 6,000 guideline in section 12 of STYLE.md. Proposal: up to 14,000 for a main shop. Homes (`tools/homes.py`): 5,000 for level 1 up to 18,000 for level 5; `k.light = True` gives timbers flat ends and saves a third. Not tested on a phone yet.
 
 ## Textures
 - **Method:** `tools/shop_textures.py` sculpts a real height mesh, then bakes colour, normal and occlusion/roughness/metal from it. Every map repeats. Grain, chips, gaps and edges come from the sculpt, so they always line up.

@@ -322,7 +322,7 @@ def tower(k, x, y, r, z1):
     M = T(x, y)
     k.lathe([(r + .16, -.35), (r + .13, .50), (r + .08, .62), (r - .02, .64)], M, 'stone', 16, False)
     k.lathe([(r, .5), (r - .02, z1 * .55), (r, z1)], M, 'plaster', 16, False)
-    k.lathe([(r - .1, 2.62), (r + .07, 2.62), (r + .07, 2.82), (r - .1, 2.82)], M, 'timber', 16, False)
+    for z in (2.62, 4.78): k.lathe([(r - .1, z), (r + .07, z), (r + .07, z + .20), (r - .1, z + .20)], M, 'timber', 16, False)
     k.lathe([(r - .1, z1 - .12), (r + .20, z1 - .06), (r + .24, z1 + .10), (r - .1, z1 + .14)], M, 'timber', 16, False)
     k.lathe([(r + .06, z1 + .06), (r + .12, z1 + .16), (r + .06, z1 + .24)], M, 'brass', 16, False)
     D = r + .02
@@ -332,13 +332,21 @@ def tower(k, x, y, r, z1):
         pts = [(x + (D + .015) * cos(t) * cos(a), y + (D + .015) * cos(t) * sin(a), z1 + .22 + (D + .015) * 1.05 * sin(t)) for t in [pi * j / 10 for j in range(11)]]
         for p, q in zip(pts, pts[1:]): k.beam(p, q, .07, .05, 'brass', 0, (Vector(p) - Vector((x, y, z1))))
     k.lathe([(.12, 0), (.12, .06), (.05, .10), (.05, .24), (.09, .32), (.0005, .42)], T(x, y, z1 + .22 + D * 1.05), 'gold', 9, False)
-    # the slit and the telescope, looking up over the garden
-    q = aim(Vector((-.28, -1, .72))); q.translation = Vector((x - .10, y - .42, z1 + .62))
-    k.box((.66, .90, .10), T(x - .19, y - .68, z1 + .80, rx=-radians(52) + pi / 2, rz=-.27), 'dark', .02)
-    k.lathe([(.17, 0), (.17, .62), (.20, .64), (.20, .72), (.155, .74), (.155, 1.22), (.21, 1.26), (.21, 1.40), (.16, 1.40)], q, 'brass', 12, False)
-    k.lathe([(.213, 1.33), (.0005, 1.331)], q, 'glow', 12, False)
-    for a, z, w, h in ((-.12, 1.25, .56, .86), (-.12, 3.42, .56, .86), (-1.25, 2.30 + 1.1, .50, .80), (-1.9, 1.3, .50, .80)):
-        W = T(x, y, 0, rz=a) @ T(0, -r + .02); k.window(W, 0, z, w, h, 2, 2)
+    # a big telescope looks out over the garden: it sits in a dark hatch, with a brass collar where it leaves the dome
+    look = Vector((-.34, -1, .62)).normalized(); c = Vector((x, y, z1 + .30))
+    q = aim(look); q.translation = c
+    k.box((.94, .94, .16), q @ T(0, 0, D - .10), 'dark', .05)
+    k.lathe([(.36, D - .14), (.50, D - .10), (.50, D + .06), (.42, D + .14), (.36, D + .14)], q, 'brass', 14, False)
+    k.lathe([(.35, .5), (.35, 1.86), (.40, 1.88), (.40, 2.00), (.33, 2.02)], q, 'copper', 14, False)
+    k.lathe([(.29, 1.6), (.29, 2.78), (.42, 2.86), (.42, 3.12), (.33, 3.12)], q, 'brass', 14, False)
+    k.lathe([(.425, 2.98), (.0005, 2.99)], q, 'glow', 14, False)
+    k.pipe([q @ Vector((0, .52, D + .30)), q @ Vector((0, .52, 2.45))], .055, 'brass', 7)                         # the finder, a little spyglass on top
+    for z in (D + .42, 2.30): k.box((.07, .30, .07), q @ T(0, .40, z), 'iron', .01)
+    n = max(2, round((z1 - 1.0) / 2.1))
+    for i in range(n):                                                  # one window per floor to the front, others climb round the side like the stairs inside
+        z = 1.25 + i * 2.12
+        k.window(T(x, y, 0, rz=-.12) @ T(0, -r + .02), 0, z, .56, .86, 2, 2)
+        k.window(T(x, y, 0, rz=(-1.9, -1.25)[i % 2]) @ T(0, -r + .02), 0, z + (0, .35)[i % 2], .50, .80, 2, 2)
 
 
 def aim(d): return d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
@@ -374,7 +382,7 @@ def home5():
     front, right = wing(k, 2.42)
     winter_garden(k, 2.46)
     engine(k, WING[2] + .56, .55); k.porthole(right, -.95, 1.45, .22)
-    tower(k, -3.02, .05, 1.18, 5.35)
+    tower(k, -3.02, .05, 1.18, 7.50)
     k.chimney(1.15, .72, 5.0, 7.62, .68, pot=False); teapot(k, 1.15, .72, 7.55, 1.30, 'gold')
     vane(k, X - .15, yc, R.z(0) + .16, small_gear(k))
     # a clock of gears on the gable over the door
@@ -399,7 +407,7 @@ def home5():
 
 HOMES = {'home1': home1, 'home2': home2, 'home3': home3, 'home4': home4, 'home5': home5}
 LAMPS = {n: [((0, -2.35, 1.6), 18), ((.9, -2.7, 1.6), 10)] for n in HOMES}
-VIEWS = {'hero': (-28, 14, 15), 'right': (45, 16, 15), 'back': (150, 18, 15), 'left': (-115, 18, 15), 'top': (-25, 58, 15), 'front': (0, 8, 15), 'near': (-20, 8, 7)}
+VIEWS = {'hero': (-28, 14, 15), 'right': (45, 16, 15), 'back': (150, 18, 15), 'left': (-115, 18, 15), 'top': (-25, 58, 15), 'front': (0, 8, 15), 'far': (-28, 11, 20), 'near': (-20, 8, 7)}
 
 if __name__ == '__main__':
-    main(HOMES, ','.join(HOMES), LAMPS, VIEWS, {n: (.3, 0, h) for n, h in zip(HOMES, (1.8, 2.2, 3.0, 3.1, 3.5))})
+    main(HOMES, ','.join(HOMES), LAMPS, VIEWS, {n: (.3, 0, h) for n, h in zip(HOMES, (1.8, 2.2, 3.0, 3.1, 4.4))})

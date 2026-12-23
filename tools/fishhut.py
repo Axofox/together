@@ -216,11 +216,11 @@ def rod(k, a, b, mat='boards'):
     k.lathe([(.040, 0), (.040, L * .16)], M, 'clay', 6); k.lathe([(.060, -.03), (.060, .03)], M @ T(.075, 0, L * .22, rx=pi / 2), 'brass', 9)
 
 
-def net(k, M, w, h):
+def net(k, M, w, h, cord='rope', n=7, m=5):
     """A net hanging in swags, with cork floats along the top."""
-    n, m = 7, 5; at = lambda i, j: M @ Vector(((i / n - .5) * w * (1 - .10 * j / m), -.02 - .05 * sin(i * 1.7 + j), -h * j / m - .16 * sin(pi * i / n)))
-    for i in range(n + 1): line(k, [at(i, j) for j in range(m + 1)], WIRE, 'rope', 3)
-    for j in range(m + 1): line(k, [at(i, j) for i in range(n + 1)], WIRE if j else .02, 'rope', 3)
+    at = lambda i, j: M @ Vector(((i / n - .5) * w * (1 - .10 * j / m), -.02 - .05 * sin(i * 1.7 + j), -h * j / m - .16 * sin(pi * i / n)))
+    for i in range(n + 1): line(k, [at(i, j) for j in range(m + 1)], WIRE, cord, 3)
+    for j in range(m + 1): line(k, [at(i, j) for i in range(n + 1)], WIRE if j else .02, cord, 3)
     for i in range(1, n, 2): k.lathe([(.03, -.07), (.065, -.04), (.065, .04), (.03, .07)], M @ T((i / n - .5) * w, -.05, -.16 * sin(pi * i / n), ry=pi / 2), 'clay' if i % 4 == 1 else 'plaster', 7)
 
 
@@ -472,7 +472,28 @@ def lake():
     m = bpy.data.materials['ground'].node_tree.nodes['Principled BSDF']; m.inputs['Base Color'].default_value = (.045, .20, .21, 1); m.inputs['Roughness'].default_value = .18
 
 
-if __name__ == '__main__':
+def icons():
+    """Pictures for the hut's list, like the ones of the robot store: the hut, and the three nets on their poles."""
+    from PIL import Image
+    bpy.ops.wm.read_factory_settings(use_empty=True); mats = S.materials('library')
+    S.to_blender(fishhut(), 'fishhut', mats); views = [('fishhut', (0, -1.4, 2.0), -28, 12, 17)]
+    small = [(-.42 + .28 * (i % 4) + .10 * (i // 4 % 2), .50 + .21 * (i // 4), 'steel' if i % 3 else 'softcopper', .42) for i in range(12)]
+    for i, (name, cord, n, m, catch) in enumerate((('fishnet', 'rope', 7, 5, [(-.28, .92, 'softcopper', .80), (.26, .66, 'steel', .80)]), ('fishshoalnet', 'paint', 12, 9, small),
+                                                   ('fishgoldnet', 'gold', 7, 5, [(-.22, .94, 'gold', .85), (.24, .64, 'softcopper', .95)]))):
+        k = S.Kit(1)
+        for x in (-.78, .78): k.box((.12, .12, 1.75), T(x, 0, .875), ch=.02)
+        k.cyl(.04, 1.9, T(-.95, 0, 1.62, ry=pi / 2), 'timber', 7)
+        net(k, T(0, -.06, 1.60), 1.40, 1.15, cord, n, m)
+        for x, z, c, r in catch: little_fish(k, T(x, -.13, z, ry=.25 if x < 0 else -.2), r, c)
+        S.to_blender(k, name, mats).location.x = 14 + 8 * i; views.append((name, (14 + 8 * i, 0, .95), -16, 8, 3.6))
+    S.stage(False)
+    for name, target, yaw, pitch, dist in views:
+        S.shot('/tmp/icon.png', target, yaw, pitch, dist, (288, 288), 50)
+        Image.open('/tmp/icon.png').convert('RGB').resize((144, 144), Image.LANCZOS).save(os.path.join(S.ROOT, 'site', 'assets', 'shops', name + '.webp'), quality=82, method=6)
+
+
+if __name__ == '__main__' and '--icons' in sys.argv: icons()
+elif __name__ == '__main__':
     stage = S.stage
     S.stage = lambda *a: (stage(*a), a[0] or lake())
     main(BUILD, 'fishhut', LAMPS, VIEWS, {'fishhut': (0, -1.2, 2.0), **AIM})

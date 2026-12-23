@@ -117,7 +117,7 @@ Bought once, kept forever.
 ## Fishing (Gill & Gear)
 
 - **Decided (Tina, 2026-12-22):** a fishing hut on the lake with two fishing spots, one person per spot. Catching a fish takes 10 seconds, every time. You can sell fish.
-- **Proposal:** the tavern buys them, the prices, and that 12 fish fit in your bag. A tap on the tavern sells everything, harvest too.
+- **Proposal:** the tavern buys them, the prices, and that 12 fish fit in your bag (24 from the shoal net on). A tap on the tavern sells everything, harvest too.
 
 | Fish | Bites | Sells for |
 |---|---|---|
@@ -127,9 +127,19 @@ Bought once, kept forever.
 | Pike | 13 of 100 | 4 |
 | Golden fish | 3 of 100 | 12 |
 
+- **Decided (Tina, 2026-12-22):** you can buy a fishing net at the hut and use it instead of the rod, and nets have levels: many small fish, up to 15 with one cast, or more rare ones.
+- **Proposal:** the numbers. You buy one level after the other and choose at the hut which of your nets you throw. A cast always takes ten seconds.
+
+| Net | Coins | One cast | Bag | Coins a minute (estimate, with the walk to the tavern) |
+|---|---|---|---|---|
+| Rod | free | 1 fish | 12 | 7 |
+| 1 Fishing net | 40 | 2 fish | 12 | 10 |
+| 2 Shoal net | 120 | 5 to 15 small fish: 85 of 100 perch, 15 trout | 24 | 13 |
+| 3 Golden net | 350 | 2 fish: 12 of 100 perch, 23 trout, 25 carp, 30 pike, 10 golden | 24 | 21 |
+
 - A full bag is worth about 27 coins. Estimate, with the walk to the tavern: 7 to 8 coins a minute, about the same as chopping pines. Size doesn't change the price.
 - Fishing costs no stamina, so it is something to do while you are too tired to chop. **Proposal:** casting a line costs 1 stamina (not built).
-- Walk off before the ten seconds are over and the same fish bites next time.
+- Walk off before the ten seconds are over and the same fish bites next time, with the net too.
 
 ## Homes
 

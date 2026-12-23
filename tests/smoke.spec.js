@@ -228,11 +228,13 @@ test('water: feet on the banks, deep water blocks, fish swim', async ({ page }) 
 });
 
 test('studio island: the published island is drawn, its land edits are walkable ground', async ({ page }) => {
-  const live = require('./fixtures-live-island.json');
+  const live = structuredClone(require('./fixtures-live-island.json'));
+  live.objects.find(o => o.id === 't1').tree = 7; live.objects.find(o => o.id === 't2').tree = 3;                 // as Publish writes them
   const studio = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('STUDIO '), timeout: 0 });
   const { text, errors } = await openGame(page, 'studio', 'STUDIOTEST', live);
   const s = JSON.parse((await studio).text().slice('STUDIO '.length));
   expect(s.trees, 'trees come from the Studio').toBe(2);
+  expect(s.numbers, 'a tree keeps the number Publish gave it, wherever it stands in the list').toEqual([7, 3]);
   expect(s.objects, 'every non-tree object is drawn, but the warehouse and the bench where the stone paths lie').toBe(5);
   expect(s.blocking, 'tall things block, the pebble and the open gate do not').toBe(3);
   const t = JSON.parse(text.slice('STUDIOTEST '.length));
@@ -422,14 +424,16 @@ test('garden thieves: signs show the names, you pick next door, the owner hears 
   expect(g, 'signs block walking, and all nine beds next door can be reached').toMatchObject({ solid: true, reach: 9 });
   expect(g.names, 'you are told who was in your garden').toHaveLength(2);
   expect(g.sheet.title).toBe('Garden thief! 4 things are gone');
-  expect(g.sheet.rows.join(' ')).toContain('Took 2 × carrots, 1 × boiler pumpkins.');
-  expect(g.sheet.rows.join(' ')).toContain('Took 1 × burger bush.');
+  expect(g.sheet.rows.join(' ')).toContain('Took 2 × carrots, 1 × whistle corn.');
+  expect(g.sheet.rows.join(' ')).toContain('Took 1 × strawberries.');
   expect(g.again, 'told once, not every time').toBe(null);
   expect(g.took, 'you walk to the bed and take what is ripe').toMatchObject({ basket: { tomato: 1 }, bed: null });
   expect(g.took.toast).toContain('You took Moss’s lantern tomatoes!');
   expect(g.empty).toContain('Moss’s garden.');
+  const stays = 'The last 2 ripe beds of this stay with the owner';
+  expect(g.enough, 'thieves take only part of a crop').toEqual({ toast: stays + '.', task: null, asked: stays });
   expect(g.own).toBe('This is your own garden');
-  expect(g.live, 'it happens while you are here').toBe('Moss just took 1 × whistle corn from your garden!');
+  expect(g.live, 'it happens while you are here').toBe('Moss just took 1 × strawberries from your garden!');
   expect(g.renamed, 'a new name shows on the signs').toEqual(['Fern\nGARDEN', 'Mossy\nGARDEN', 'Juniper Copperpot\nHOME']);
   expect(g.left, 'the sign goes with its garden or home: only your garden and its sign are left').toBe(2);
   expect(errors).toEqual([]);

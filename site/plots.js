@@ -65,7 +65,7 @@ export function bushPlaces(camp, { SHOPS, PAVED }) {
   return { rand, places: all.filter(b => PAVED.every(p => off(b, p) > 0.3 + 0.95 * b.size) && SHOPS.every(p => off(b, p) > 0.5)) };
 }
 export const bushShade = (b) => [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone];
-export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, home: 14 };        // metres around the middle where the ground may change
+export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, pasture: 18, home: 14 };        // metres around the middle where the ground may change
 export const landingMiddle = (camp) => ({ x: camp.x + 3, y: camp.y });
 
 // The first dirt path of the island ran where the stone paths are now: its paint is not drawn there.

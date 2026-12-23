@@ -31,6 +31,9 @@ MATS = {
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
     'straw': ('straw', (1, 1, 1)), 'comb': ('metal', (.62, .045, .030)),                                    # the farm (tools/farm.py)
+    'cowsign': ('cowsign', (1, 1, 1)), 'pigsign': ('pigsign', (1, 1, 1)), 'goatsign': ('goatsign', (1, 1, 1)),               # the animal farms (tools/farms.py)
+    'rosy': ('plaster', (1.0, .50, .44)), 'fleece': (None, (.80, .75, .64)), 'pink': (None, (.80, .36, .29)), 'tan': (None, (.38, .17, .075)), 'mud': (None, (.115, .058, .028)), 'turf': (None, (.15, .28, .05)), 'horn': (None, (.60, .42, .17)),
+    'wool_teal': (None, (.050, .29, .29)), 'wool_red': (None, (.56, .070, .045)), 'wool_cream': (None, (.80, .68, .48)), 'wool_gold': (None, (.78, .42, .06)),
     'linen': ('cloth', (1.0, .90, .72)), 'plum': ('cloth', (.34, .095, .27)), 'tape': ('cloth', (.95, .56, .10)), 'enamel': ('plaster', (.085, .30, .30)),      # the tailor (tools/tailor.py)
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
@@ -881,7 +884,7 @@ def rail_fence(k, M=None, L=2.0):
         k.lathe([(w * .60, 0), (w * .60, .035), (w * .16, .11), (.0005, .115)], M @ T(s * L / 2, 0, h - .012, rz=pi / 4), 'timber', 8)
     for z, t in ((.42, .014), (.86, -.018)):
         k.box((L + .06, .085, .17), M @ T(0, -.105, z, ry=t), 'boards', .035, .008)
-        for s in (-1, 1): k.lathe([(.024, 0), (.024, .014), (.0005, .026)], M @ T(s * (L / 2 - .03), -.138, z - s * L / 2 * t, rx=pi / 2), 'iron', 6, False)
+        for s in (-1, 1): k.lathe([(.024, 0), (.024, .014), (.0005, .026)], M @ T(s * (L / 2 - .03), -.134, z - s * L / 2 * t, rx=pi / 2), 'iron', 6, False)
 
 
 def gate(k, M=None, L=1.5):

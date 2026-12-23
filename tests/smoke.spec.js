@@ -758,6 +758,8 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   const s = JSON.parse(text.slice('SNOW '.length));
   expect(s, text).toMatchObject({ lies: 1, falling: true, summer: [0, false, false] });
   expect(s.prints, 'footprints').toBeGreaterThan(8);
+  expect(s.seasons.slice(0, 2), 'each player can choose the season').toEqual([['summer', 0], ['winter', 1]]);
+  expect(s.seasons[2][0]).toBe('auto');
   expect(s.year).toMatchObject({ nov: 0, dec: 1, jan: 1, feb: 1, apr: 0, jul: 0 });
   expect(s.year.mar, 'it melts slowly').toBeGreaterThan(0.1);
   expect(s.year.mar).toBeLessThan(0.9);

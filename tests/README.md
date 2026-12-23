@@ -34,7 +34,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
-| snow | it lies and falls in winter, you leave footprints, nothing of it is left in summer, it melts slowly, the shaders compile |
+| snow | it lies and falls in winter, you leave footprints, nothing of it is left in summer, it melts slowly, the Season button goes through summer, winter and the calendar, the shaders compile |
 | street | street lights brighten at night and swing, fences, bench and crate block, the way leads through the gate |
 | bridge and steps | you teleport to the bridge, its planks end flush with the banks, you walk over it, the ropes block, you get from the landing to the quarry and climb the middle of its stone steps, all equally high with no ground showing through, no road is blocked, and the heaped rocks end up in groups on the shore |
 | quarry | the wagon goes one smooth round and tips, the ground is level, rock and rails block, all three places at the heap can be reached, four stones in a row after one tap, walking or tired arms end it, a friend keeps their place, level 4 of a home takes 40 stone |

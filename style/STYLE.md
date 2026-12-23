@@ -233,7 +233,7 @@ Dirt roads are built from the road kit (`tools/road_kit.py`, game: `site/roads.j
 - **Physics (game):** the road surface is part of the ground (`groundAt`), so feet stand on the road, not in it; boulders are obstacles for walking and pathfinding (`addObstacle`, tag `road-rock`); pebbles and tufts don't block.
 - **Placing:** the layout lists `roadTiles` ({kind, x, y, rot, variant}) or `roadCells` ([i, j] grid cells, picked automatically by `autotile`). Tiles are draped over the terrain.
 - **Budget:** about 500 to 1,000 triangles per tile; the kit file is about 240 KB gzipped.
-- Test: `?demo=roads` lays a small network, walks it and walks into a boulder (smoke test).
+- Test: `?demo=roads` lays a small network, walks it and walks into a boulder (run it by hand, no smoke test since 2026-12-23: no such tiles on the island).
 
 ## 18. Water (Decided 2026-12-20)
 
@@ -247,4 +247,4 @@ Rivers and lakes are built from the water kit (`tools/water_kit.py`, game: `site
 - **Placing:** the layout lists `lakeCorners` ([i, j], the grid point i*4, j*4), `riverCells` ([i, j]) and/or `waterTiles`. Water runs downhill: the game picks the flow direction from the terrain.
 - **Blender island (Island_v1):** the lake and river are filled to the beds dug in the terrain (collection `Water_v1`): lake level 3.22 m (its spill height), the river falls to the sea at 0 m. Colliders like `Island_collider`: `Water_Rocks_collider` (every rock bigger than a pebble) and `Water_Deep_collider` (water deeper than 0.5 m); water surfaces carry `water=True`.
 - **Sea, lake and river on the island (Proposal 2026-12-22):** one paint for all three, `site/waterlook.js`: turquoise over sand, blue-green in the deep, painted ripples, a soft net of light in the shallows, lacy foam lines that roll in, wet sand, glitter toward the sun or moon. The deep colour comes from the light mood (`sea` in `MOODS`). Life on it, `site/waterlife.js`: star glints, lily pads with blossoms on the lake, a jumping fish with rings. Keep it calm: few pads, one fish at a time.
-- Test: `?demo=water` lays a small lake and river, walks at the lake, checks the fish and the seams (smoke test).
+- Test: `?demo=water` lays a small lake and river, walks at the lake, checks the fish and the seams (run it by hand, no smoke test since 2026-12-23: no such tiles on the island).

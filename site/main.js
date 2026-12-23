@@ -5355,7 +5355,7 @@ renderer.setAnimationLoop(() => {
   tick(dt);
   controls.update();
   slideView(passed);             // real time: a slow phone slides just as fast
-  renderer.render(scene, camera);
+  if (!window.__still) renderer.render(scene, camera);      // the smoke tests hold the picture still: without a GPU drawing takes most of their time
 });
 // fireflies and mist (site/air.js): they need to know where the trees and the water are
 let AIR = null;
@@ -6596,6 +6596,9 @@ async function giveTest() {
     while (t < 12 && (task || player.acting)) { await run(0.5); t += 0.5; }
     out[name] = { first, seconds: t, left: bouquet, given: sent.find(m => m.act === 'give') ?? null, apart: +Math.hypot(player.x - w.x, player.y - w.y).toFixed(2) };
   }
+  WORLD.emit('leave', 'g1');
+  await friendsTest();                      // and three friends at once
+  out.friends = peers.size;
   console.log('GIVE ' + JSON.stringify(out));
 }
 

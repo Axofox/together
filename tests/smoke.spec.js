@@ -818,3 +818,16 @@ test('special finds: one turns up on open ground, you pick it up, sell it at the
   expect(f.moved, 'taking the home down puts it back into your bag').toEqual({ bag: { musicbox: 1, star: 1 }, stand: false });
   expect(errors).toEqual([]);
 });
+
+test('sea shells: ten lie on the sand by the water, you walk from one to the next, the bag counts them and new ones wash up', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'shellstest', 'SHELLS ', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('SHELLS '.length));
+  expect(s.lie, 'on free ground, low by the water, all three kinds').toMatchObject({ n: 10, kinds: { fan: 7, whelk: 2, clam: 1 }, blocked: 0, float: 0, grown: true });
+  expect(s.lie.high).toBeLessThan(0.7);
+  expect(s.detail, 'the fine shell close by, the light one far away').toEqual({ close: 'fine', off: 'light' });
+  expect(s.pill, 'one tap picks up the nearest').toBe(true);
+  expect(s.walk.left, text).toBe(0);
+  expect(s.mine).toEqual({ fan: 7, whelk: 2, clam: 1 });
+  expect({ bag: s.bag, again: s.again }).toEqual({ bag: true, again: true });
+  expect(errors).toEqual([]);
+});

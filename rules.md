@@ -56,6 +56,24 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - **Proposal:** the seed prices. Planting only works where a stump is, so the island never gets more trees than Tina put there.
 - **Proposal:** for 5 minutes after it has grown only the planter may cut it, then it is free for everyone. A planted tree doesn't open up the protected ones.
 - **Proposal:** with no coins and no seeds, the gardener gives you a pine seed for free, so nobody is ever stuck.
+
+### Clover, the forester
+
+- **Decided (Tina, 2026-12-22):** a robot that everyone buys together, that gathers seeds and plants the trees again. It hovers, resembles nature, has circles of air underneath its propellers, sinks down, waters the tree and leaves. It costs 400 coins.
+- **Proposal:** a flying four-leaf clover called Clover, and all other numbers below.
+
+| What | Number |
+|---|---|
+| Price, paid by everyone into one jar at the robot store | 400 coins (decided), any amount from anyone |
+| Pace | one stump a minute, the nearest one next |
+| 90 stumps | an hour and a half |
+
+- It works day and night, also while nobody is on the island. Without a stump it hovers beside the robot store.
+- It plants the kind that stood there last. Seeds cost nothing, it gathers them from a tree nearby.
+- Its trees grow for 50 seconds like all others, and then everyone may cut them at once.
+- You can still plant yourself: you choose the kind, and the tree is yours first. If you plant the stump it is on its way to, it takes the next one.
+- The jar says who gave how much. Coins in the jar don't come back.
+
 ## Stamina
 
 - **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.
@@ -140,7 +158,7 @@ Bought once, kept forever.
 ## Fishing (Gill & Gear)
 
 - **Decided (Tina, 2026-12-22):** a fishing hut on the lake with two fishing spots, one person per spot. Catching a fish takes 10 seconds, every time. You can sell fish.
-- **Proposal:** the tavern buys them, the prices, and that 12 fish fit in your bag. A tap on the tavern sells everything, harvest too.
+- **Proposal:** the tavern buys them, the prices, and that 12 fish fit in your bag (24 from the shoal net on). A tap on the tavern sells everything, harvest too.
 
 | Fish | Bites | Sells for |
 |---|---|---|
@@ -150,9 +168,19 @@ Bought once, kept forever.
 | Pike | 13 of 100 | 4 |
 | Golden fish | 3 of 100 | 12 |
 
+- **Decided (Tina, 2026-12-22):** you can buy a fishing net at the hut and use it instead of the rod, and nets have levels: many small fish, up to 15 with one cast, or more rare ones.
+- **Proposal:** the numbers. You buy one level after the other and choose at the hut which of your nets you throw. A cast always takes ten seconds.
+
+| Net | Coins | One cast | Bag | Coins a minute (estimate, with the walk to the tavern) |
+|---|---|---|---|---|
+| Rod | free | 1 fish | 12 | 7 |
+| 1 Fishing net | 40 | 2 fish | 12 | 10 |
+| 2 Shoal net | 120 | 5 to 15 small fish: 85 of 100 perch, 15 trout | 24 | 13 |
+| 3 Golden net | 350 | 2 fish: 12 of 100 perch, 23 trout, 25 carp, 30 pike, 10 golden | 24 | 21 |
+
 - A full bag is worth about 27 coins. Estimate, with the walk to the tavern: 7 to 8 coins a minute, about the same as chopping pines. Size doesn't change the price.
 - Fishing costs no stamina, so it is something to do while you are too tired to chop. **Proposal:** casting a line costs 1 stamina (not built).
-- Walk off before the ten seconds are over and the same fish bites next time.
+- Walk off before the ten seconds are over and the same fish bites next time, with the net too.
 
 ## Homes
 

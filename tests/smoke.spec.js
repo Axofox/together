@@ -782,6 +782,24 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   expect(errors, 'the snow shaders compile').toEqual([]);
 });
 
+test('skating: the lake freezes in winter, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'skatetest', 'SKATE ', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('SKATE '.length));
+  expect(s, text).toMatchObject({
+    summer: { water: true, list: false },
+    winter: { ice: true, list: true, finds: true, open: [true, true, true], deck: true, river: true },
+    shore: true, stands: true, skates: true, upright: true, dry: true,
+    pills: [['Twirl', 'twirl'], ['Jump', 'leap'], ['Glide like a swan', 'swan']],
+    friend: { skates: true, there: true },
+    thaw: { dry: true, friend: true, ice: false, list: false, water: true },
+  });
+  expect(s.there, 'you get to the place you tapped').toBeLessThan(1);
+  expect(s.fast, 'faster than walking (3.4)').toBeGreaterThan(5);
+  expect(s.glide, 'you glide on after the last stroke').toBeGreaterThan(0.5);
+  expect(s.lines, 'lines in the ice').toBeGreaterThan(20);
+  expect(errors, 'the ice shader compiles').toEqual([]);
+});
+
 test('forester: everyone fills one jar, Clover gathers seeds, plants and waters the stumps, one a minute, also while nobody is there', async ({ page }) => {
   const { text, errors } = await openGame(page, 'clovertest', 'CLOVER ');
   const h = JSON.parse(text.slice('CLOVER '.length));

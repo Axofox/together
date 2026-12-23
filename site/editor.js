@@ -692,6 +692,6 @@ renderer.setAnimationLoop(time=>{
  scenery.update(dt,camera.position);sky.update(dt,walking?9:orbit.getDistance())
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':cloud)+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
- land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
+ land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);if(!window.__still)renderer.render(scene,camera)   // held still by the smoke tests, as in the game
 })
 

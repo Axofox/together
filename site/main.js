@@ -1344,6 +1344,11 @@ function nearestOk(i, j, maxR = 12) {
   }
   return null;
 }
+// A step across a corner is fine when the way itself is free: else a slanted gate can shut you out, though you fit through it.
+function slantOk(i, j, ni, nj) {
+  const [ax, ay] = centerOf(i, j), [bx, by] = centerOf(ni, nj), h = NAV.height[j * NAV.w + i];
+  return [0.25, 0.5, 0.75].every(t => !blocked(ax + (bx - ax) * t, ay + (by - ay) * t, h));
+}
 function lineOk(a, b) {           // can you walk straight from cell a to cell b?
   const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2);
   let ph = NAV.height[a[1] * NAV.w + a[0]];
@@ -1384,7 +1389,7 @@ function findPath(fx, fy, tx, ty) {
     for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
       const ni = i + di, nj = j + dj;
       if (!okCell(ni, nj)) continue;
-      if (di && dj && (!okCell(i + di, j) || !okCell(i, j + dj))) continue;   // no corner cutting
+      if (di && dj && (!okCell(i + di, j) || !okCell(i, j + dj)) && !slantOk(i, j, ni, nj)) continue;   // no corner cutting
       const m = idx(ni, nj);
       if (Math.abs(NAV.height[m] - NAV.height[n]) > 0.9) continue;            // too steep
       const ng = g[n] + (di && dj ? 1.414 : 1);

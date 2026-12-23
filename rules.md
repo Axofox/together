@@ -60,7 +60,8 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 ### Clover, the forester
 
 - **Decided (Tina, 2026-12-22):** a robot that everyone buys together, that gathers seeds and plants the trees again. It hovers, resembles nature, has circles of air underneath its propellers, sinks down, waters the tree and leaves. It costs 400 coins.
-- **Proposal:** a flying four-leaf clover called Clover, and all other numbers below.
+- **Decided (Tina, 2026-12-23):** it resembles the garden robot, holds a watering can and seeds, has a leaf on its head, moves slowly while it plants and is quicker for a moment when it is done.
+- **Proposal:** the name Clover, and all other numbers below.
 
 | What | Number |
 |---|---|

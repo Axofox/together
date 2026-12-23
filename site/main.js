@@ -227,7 +227,7 @@ if (STUDIO) {
   STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
-  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0 }]);
+  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0, tree: o.tree }]);
 }
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
 if (TERRAIN) {
@@ -1081,7 +1081,7 @@ if (WATER_PLAN) {
 }
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
-L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]           // keep each tree's id (its place in the layout)
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], t[5]?.tree ?? i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]. id: the number Publish gave the tree, else its place in the list, as _island_trees in the database
   .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > TREE.clear && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
 buildTrees();
 buildRiverBits();
@@ -1216,7 +1216,7 @@ if (STUDIO) {                                                     // objects pla
   }
   scene.add(things);
   stonesAt = pavingHeights(pavedTiles);
-  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
+  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, numbers: L.trees.map(t => t[3]), objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
 }
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
 for (const sp of L.spots || []) {
@@ -5130,6 +5130,7 @@ async function gardenTest(test) {
     player.yaw = h.st.yaw + Math.PI; playerView();
     return toast('Try it out: tap a ripe bed to pick, tap the fence to meet the robot, and find the greenhouse on the map. Nothing is saved.', 9000);
   }
+  for (let t = 0; t < 600 && !h.model; t++) await wait(50);                                     // a slow machine is still loading it
   // every bed and the crate can be reached, whatever way the garden is turned
   log.reach = [...BEDS.map((_, i) => bedSpot(i)), CRATE_SPOT].filter(at => { const p = gardenAt(h, at), path = findPath(player.x, player.y, ...p), end = path?.[path.length - 1]; return end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3; }).length;
   log.solid = BEDS.every(at => { const p = gardenAt(h, at); return blocked(...p, groundAt(...p)); });

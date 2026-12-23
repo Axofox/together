@@ -253,7 +253,7 @@ export function installHud({context,clearPanels,fitView}){
   const sizes=new ResizeObserver(measure);
   for(const e of [$('hudBar'),document.querySelector('.dock')])sizes.observe(e);
   // A phone keyboard either covers the bottom of the page (Safari) or makes the page lower (Chrome on iPhone).
-  // While you type: the chat sits on the keyboard, the picture fills what is left (fitView), your villager stays in the free part.
+  // While you type: the chat sits on the keyboard, the picture slides up (fitView), your villager stays in the free part.
   const view=window.visualViewport;
   let fullHeight=innerHeight,fullWidth=innerWidth;
   function keyboard(){
@@ -266,11 +266,11 @@ export function installHud({context,clearPanels,fitView}){
     if(typing){
       document.body.style.setProperty('--keyboard',covered+'px');
       badge();
-      const top=view.offsetTop,height=innerHeight-covered-top,chatTop=document.querySelector('.dock').getBoundingClientRect().top;
-      fitView({top,height,hidden:Math.max(0,top+height-chatTop)});
-    }else if(was){
-      fitView(null);
-      badge();
+      const canvas=document.querySelector('body > canvas'),chatTop=document.querySelector('.dock').getBoundingClientRect().top;
+      fitView({hidden:Math.max(0,Math.round(canvas.clientHeight-chatTop-view.offsetTop))});
+    }else{
+      fitView();
+      if(was)badge();
     }
     if(scrollX||scrollY)scrollTo(0,0);          // iPhones scroll the page to the field and leave it there
   }

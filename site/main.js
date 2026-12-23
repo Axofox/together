@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund } from './net.js';
 import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -167,7 +167,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);   // first: everything else on the page lies on top of it
 
-const picture = { top: 0, width: innerWidth, height: innerHeight, hidden: 0 };   // where the picture stands on the page, see fitView
+const picture = { width: innerWidth, height: innerHeight, hidden: 0, sheet: 0, shift: 0 };   // where the picture stands on the page, see fitView
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -227,7 +227,7 @@ if (STUDIO) {
   STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
-  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0 }]);
+  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0, tree: o.tree }]);
 }
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
 if (TERRAIN) {
@@ -1081,7 +1081,7 @@ if (WATER_PLAN) {
 }
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
-L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]           // keep each tree's id (its place in the layout)
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], t[5]?.tree ?? i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]. id: the number Publish gave the tree, else its place in the list, as _island_trees in the database
   .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > TREE.clear && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
 buildTrees();
 buildRiverBits();
@@ -1216,7 +1216,7 @@ if (STUDIO) {                                                     // objects pla
   }
   scene.add(things);
   stonesAt = pavingHeights(pavedTiles);
-  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
+  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, numbers: L.trees.map(t => t[3]), objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
 }
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
 for (const sp of L.spots || []) {
@@ -2096,18 +2096,20 @@ function speak(text) {
   text = String(text).trim();
   if (!text || !player) return;
   say(player, text);
-  WORLD.sendAct('say', { text });
-  WORLD.saveChat(text);
-  chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  const row = chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  WORLD.sendChat(text).then(sent => sent ? row.classList.add('sent') : notSent(row, text));
   closeSheet();
 }
 // The log holds what was said since your last login and everything new. Append only new lines for screen readers.
+let readingBack = false;                      // you scrolled up to read: new messages leave you there
 function scrollChatToBottom() {
   const box = $('chat');
   box.scrollTop = box.scrollHeight;
+  readingBack = false;
 }
+$('chat').addEventListener('scroll', () => { const box = $('chat'); readingBack = box.scrollHeight - box.scrollTop - box.clientHeight > 40; }, { passive: true });
 // The log shrinks when typing ends and changes size when the dock reappears.
-new ResizeObserver(scrollChatToBottom).observe($('chat'));
+new ResizeObserver(() => { if (!readingBack) scrollChatToBottom(); }).observe($('chat'));
 $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
@@ -2124,18 +2126,31 @@ function chatRow(name, text, mine, at = Date.now()) {
   if (mine) row.classList.add('mine');
   return row;
 }
+// No connection: your message says so and can be sent again.
+function notSent(row, text) {
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'Not sent. Try again';
+  again.addEventListener('mousedown', (e) => e.preventDefault());     // the keyboard stays open
+  again.addEventListener('click', (e) => { e.stopPropagation(); row.remove(); speak(text); });
+  row.classList.add('failed');
+  row.append(again);
+  if (!readingBack) scrollChatToBottom();
+}
 function chatHistory(messages) {
-  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); return row; });
+  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); if (m.mine) row.classList.add('sent'); return row; });
   $('chat').prepend(...rows);
   scrollChatToBottom();
 }
 function chatLine(name, text, mine = false) {
   const box = $('chat');
-  box.append(chatRow(name, text, mine));
+  const row = chatRow(name, text, mine);
+  box.append(row);
   if (box.childElementCount > CHAT_ROWS) box.firstElementChild.remove();
-  scrollChatToBottom();
+  if (mine || !readingBack) scrollChatToBottom();
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
   if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
+  return row;
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2164,6 +2179,8 @@ $('sayForm').addEventListener('submit', (e) => {
   }
   field.focus({ preventScroll: true });
  });
+// A tap on Send must not take the field's focus: the phone would fold its keyboard and open it again.
+$('sayForm').querySelector('[type=submit]').addEventListener('mousedown', (e) => e.preventDefault());
 $('meBtn').addEventListener('click', editProfile);
 
 // how to play: the rules as they are right now
@@ -2187,7 +2204,7 @@ function showHelp() {
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
-    `Ripe things in a friend's garden can be picked too: tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
@@ -3147,6 +3164,7 @@ function tapFriendsGarden(h, part) {          // ripe things are anyone's, but t
   if (part === 'crate') return toast(h.g.robotAt ? `${PIP} keeps an eye on this crate. Only what is still on a bed can be picked.` : `${whose} crate. Nothing in it for you.`);
   if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.`);
   if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.`);
+  if (!canSteal(tend(h.g), bed.crop)) return toast(`${stealLimit(bed.crop)}.`);
   walkBed(h, part);
 }
 // what they took, as one line for each friend: [{ name, crop, basket, at }], the latest first
@@ -3573,7 +3591,7 @@ function edgeArrow(key, pos3, label, onTap) {
   const text = el.querySelector('span');
   if (text.textContent !== label) { text.textContent = label; el.half = el.offsetWidth / 2; }
   const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left + el.half, room.right - el.half);
-  const py = THREE.MathUtils.clamp(picture.top + (1 - y) / 2 * picture.height, room.top, room.bottom);
+  const py = THREE.MathUtils.clamp((1 - y) / 2 * picture.height, room.top, room.bottom);
   el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
 }
@@ -3878,7 +3896,8 @@ function renderStock() {
 function peek(on) {
   const sheet = $('shopSheet');
   sheet.classList.toggle('peek', on);
-  fitView(on && innerHeight > innerWidth ? { height: innerHeight, hidden: innerHeight - sheet.getBoundingClientRect().top } : null);
+  picture.sheet = on && innerHeight > innerWidth ? Math.round(innerHeight - sheet.getBoundingClientRect().top) : 0;
+  fitView();
 }
 const peeking = () => !$('shopSheet').hidden && $('shopSheet').classList.contains('peek');
 function lookAtHome({ b, st }) {                                            // the whole front, a little from the side
@@ -4521,7 +4540,7 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math
 scene.add(marker);
 renderer.domElement.addEventListener('contextmenu', e => {
   if (!player) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - (e.clientY - picture.top) / picture.height * 2);
+  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / picture.height * 2);
   ray.setFromCamera(ndc, camera);
   if (!ray.intersectObject(player.obj, true).length) return;
   e.preventDefault();
@@ -4542,13 +4561,13 @@ addEventListener('pointerup', e => {
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = e.timeStamp - press.t < 1500;  // a still finger is a tap, even when the device is busy drawing
   press = null;
   if (moved <= 8 && (e.altKey || e.timeStamp - press0 > 650)) {   // hold (or Alt+click): look at whatever is there
-    ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(scene.children, true).filter(h => h.object.visible && h.object.type !== 'Sprite' && h.object !== marker);
     if (hits[0]) { startLookAt(hits[0].object, hits[0].point); return; }
   }
   if (moved > 8 || !quick) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects([...groundMeshes(), ...floors], false)[0];
   if (placing) { if (hit) movePlacement(hit.point.x, -hit.point.z); return; }
@@ -4606,6 +4625,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 // Second Life style: up/down walk forward and back, left/right turn, the camera stays behind you
 let keyDriving = 0;
+window.__screen = () => { const v = player.obj.position.clone().setY(player.obj.position.y + 1).project(camera); return (1 - v.y) / 2 * picture.height; };   // for the tests: how far down the page you stand
 window.__me = () => player && [+player.x.toFixed(1), +player.y.toFixed(1), +player.yaw.toFixed(2)];
 function keySteer(dt = 1 / 60) {
   if (!$('join').hidden || !keys.size || !player) return null;
@@ -4621,30 +4641,44 @@ function keySteer(dt = 1 / 60) {
   return [Math.sin(player.yaw) * f, -Math.cos(player.yaw) * f, true];
 }
 
-// The picture fills the window. While a phone keyboard is open (site/hud.js) it fills what the keyboard leaves free,
-// and looks a little lower so the chat (hidden: its height) does not cover your villager.
-function fitView(free = null) {
-  const top = free?.top ?? 0, height = Math.max(1, Math.round(free?.height ?? innerHeight)), hidden = Math.round(free?.hidden ?? 0);
-  if (picture.top === top && picture.width === innerWidth && picture.height === height && picture.hidden === hidden) return;
-  const sized = picture.width !== innerWidth || picture.height !== height;
-  Object.assign(picture, { top, width: innerWidth, height, hidden });
-  camera.aspect = innerWidth / height;
-  if (hidden) camera.setViewOffset(innerWidth, height, 0, hidden / 2, innerWidth, height); else camera.clearViewOffset();
-  camera.updateProjectionMatrix();
-  renderer.domElement.style.top = top + 'px';
-  if (!sized) return;
-  renderer.setSize(innerWidth, height);
+// The picture fills the window. While a phone keyboard is open it keeps its size (a new size would flash and make your
+// villager small) and slides up, so your villager stands in the part that is still free. hidden: how much of the picture's
+// height the keyboard and the chat take (site/hud.js), or the sheet you try hats and paint in (peek).
+function fitView({ hidden = picture.sheet } = {}) {
+  picture.hidden = hidden;
+  clearTimeout(fitView.later);
+  if (hidden && innerWidth === picture.width) return;
+  // The page is lower while a keyboard folds away (Chrome on iPhone): wait before making the picture smaller.
+  if (innerWidth === picture.width && innerHeight < picture.height) fitView.later = setTimeout(sizePicture, 600);
+  else sizePicture();
+}
+function sizePicture() {
+  if (picture.width === innerWidth && picture.height === innerHeight) return;
+  if (innerWidth === picture.width && innerHeight < picture.height && document.activeElement === $('sayIn') && matchMedia('(pointer:coarse)').matches) return;   // a keyboard is coming
+  Object.assign(picture, { width: innerWidth, height: innerHeight });
+  camera.aspect = innerWidth / innerHeight;
+  slideView(0);
+  renderer.setSize(innerWidth, innerHeight);
   WATER_LIFE.resize(renderer);
 }
-addEventListener('resize', () => { if (!document.body.classList.contains('typing')) fitView(); });
+const CALM = matchMedia('(prefers-reduced-motion:reduce)');
+function slideView(dt) {                     // you stand a little below the middle of the picture: a little more shows you above the chat
+  const to = picture.hidden && picture.hidden / 2 + (picture.sheet ? 0 : picture.height * 0.035), was = picture.shift;
+  if (dt && was === to) return;
+  picture.shift = CALM.matches || Math.abs(to - was) < 0.5 ? to : was + (to - was) * (1 - Math.exp(-14 * dt));
+  if (picture.shift) camera.setViewOffset(picture.width, picture.height, 0, picture.shift, picture.width, picture.height); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { fitView({ hidden: picture.hidden }); });
 
 const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
 const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const passed = clock.getDelta(), dt = Math.min(passed, 0.05);
   tick(dt);
   controls.update();
+  slideView(passed);             // real time: a slow phone slides just as fast
   renderer.render(scene, camera);
 });
 // fireflies and mist (site/air.js): they need to know where the trees and the water are
@@ -5186,6 +5220,7 @@ async function gardenTest(test) {
     player.yaw = h.st.yaw + Math.PI; playerView();
     return toast('Try it out: tap a ripe bed to pick, tap the fence to meet the robot, and find the greenhouse on the map. Nothing is saved.', 9000);
   }
+  for (let t = 0; t < 600 && !h.model; t++) await wait(50);                                     // a slow machine is still loading it
   // every bed and the crate can be reached, whatever way the garden is turned
   log.reach = [...BEDS.map((_, i) => bedSpot(i)), CRATE_SPOT].filter(at => { const p = gardenAt(h, at), path = findPath(player.x, player.y, ...p), end = path?.[path.length - 1]; return end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3; }).length;
   log.solid = BEDS.every(at => { const p = gardenAt(h, at); return blocked(...p, groundAt(...p)); });
@@ -5228,11 +5263,11 @@ async function thiefTest(test) {
     if (kind === 'garden') { WORLD.saveGarden({ ...row, beds, crate: {}, seeds: {}, robotAt: null, rev: 0 }); await wait(0); return gardens.get(row.id); }
     const b = { ...row, kind, level: 3, doneAt: 0 }; WORLD.buildings.push(b); await raiseHome(b); return homes.get(b.id);
   }
-  const mine = await put('garden', WORLD.id, grown(['carrot', 'corn', 'carrot', 'pumpkin', 'beet', 'burger', 'strawberry', 'apple', 'grape']));
-  const moss = await put('garden', 'moss', grown(['carrot', 'beet', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
+  const mine = await put('garden', WORLD.id, grown(['carrot', 'carrot', 'carrot', 'corn', 'corn', 'corn', 'strawberry', 'strawberry', 'strawberry']));
+  const moss = await put('garden', 'moss', grown(['tomato', 'tomato', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
   const all = [mine, moss, house];
   for (let i = 0; i < 200 && !all.every(h => h.sign && h.model); i++) await wait(50);
-  for (const [who, bed] of [['moss', 0], ['moss', 2], ['moss', 3], ['juniper', 5]]) await WORLD.steal(mine.g.id, bed, null, who);
+  for (const [who, bed] of [['moss', 0], ['moss', 1], ['moss', 3], ['juniper', 6]]) await WORLD.steal(mine.g.id, bed, null, who);
   window.__thief = { WORLD, mine, moss, house, run, setMood, showThieves, look: (h, at, turn, up, far, high = 0.9) => { camMode = 'free'; const [x, y] = siteToIsland(h.st, ...at), a = h.st.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, h.st.level + high, -y); camera.position.set(x + Math.sin(a) * far, h.st.level + high + up, -y + Math.cos(a) * far); controls.update(); }, HOME_SIGN, GARDEN_SIGN };
   if (!test) { await showThieves(); return; }
   log.signs = all.map(h => h.sign.text);
@@ -5246,8 +5281,9 @@ async function thiefTest(test) {
   for (let t = 0; t < 90 && !countOf(WORLD.me.basket); t++) { await run(0.5); await wait(5); }
   log.took = { basket: { ...WORLD.me.basket }, bed: moss.g.beds[2], toast: $('toast').textContent };
   tapGarden(moss, new THREE.Vector3(tx, 0, -ty)); log.empty = $('toast').textContent;
-  log.own = await WORLD.steal(mine.g.id, 1, 'corn').then(() => 'taken', e => e.message);
-  await WORLD.steal(mine.g.id, 1, 'corn', 'moss'); await caughtThief(); log.live = $('toast').textContent;
+  { const [x, y] = gardenAt(moss, BEDS[1]); task = null; tapGarden(moss, new THREE.Vector3(x, 0, -y)); log.enough = { toast: $('toast').textContent, task: task?.kind ?? null, asked: await WORLD.steal(moss.g.id, 1, 'tomato').then(() => 'taken', e => e.message) }; }
+  log.own = await WORLD.steal(mine.g.id, 3, 'corn').then(() => 'taken', e => e.message);
+  await WORLD.steal(mine.g.id, 7, 'strawberry', 'moss'); await caughtThief(); log.live = $('toast').textContent;
   WORLD.heard('moss', 'Mossy'); WORLD.me.name = 'Fern'; renameSigns(WORLD.id);
   log.renamed = all.map(h => h.sign.text); WORLD.me.name = name;
   removeGarden(moss.g.id); removeHome(house.b.id); log.left = scene.children.filter(o => o.userData.what && ['home', 'garden'].includes(o.userData.what)).length;
@@ -5383,6 +5419,7 @@ async function dressTest(test) {
   const [ax, ay] = freePlotNear(player.x, player.y, PLOT), at = { x: ax, y: ay, yaw: Math.atan2(player.x - ax, ay - player.y) }, me = WORLD.me, hatOn = (w) => w.parts.head.getObjectByName('hat')?.geometry, tops = (w) => { w.parts.head.geometry.computeBoundingBox(); return +w.parts.head.geometry.boundingBox.max.y.toFixed(2); };
   const b = { id: 'trial', owner: WORLD.id, kind: 'home', level: test ? 1 : 3, ...at, doneAt: 0 };
   WORLD.buildings.push(b); await raiseHome(b);
+  window.__log = log;                                                      // how far it got, for the test report
   const h = homes.get('trial'), coat = (n) => { let found = null; h.model.obj.traverse(o => { if (o.isMesh && o.material.name === n) found = o.material.customProgramCacheKey().includes('-coat'); }); return found; };
   const stand = ([x, y], [tx, ty]) => { Object.assign(player, { x, y, yS: null, path: [], target: null, yaw: Math.atan2(tx - x, -(ty - y)) }); player.place(); playerView(); };
   const press = async (row, text) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelectorAll('button').forEach(e => { if (e.textContent.startsWith(text)) e.click(); }); await wait(60); };

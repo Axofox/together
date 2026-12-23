@@ -358,16 +358,34 @@ test('stamina: chopping tires you, tired feet are slow, sitting, drinks and slee
   expect(s.refused, 'too tired to chop').toMatchObject({ task: false, chop: false });
   expect(s.refused.says).toContain('too tired');
   expect(s.pill, 'without a home the next step is a rest').toBe('Rest');
-  expect(s.sat, '45 of 180 seconds give 25').toEqual({ rest: 'sit', stamina: 27 });
+  expect(s.sat, '90 of 360 seconds give 25').toEqual({ rest: 'sit', stamina: 27 });
   expect(s.up, 'walking ends the rest').toBe(null);
   expect(s.bar).toEqual(['Drink · 2 coins', 'Drink · 5 coins']);
   expect(s.drunk, 'the hot brew gives 60 for 5 coins').toEqual({ coins: 15, stamina: 65 });
   expect(s.asleep, 'you are inside, Zzz over the door').toEqual({ hidden: true, rest: 'sleep', pill: 'Wake up', zzz: true });
-  expect(s.slept, 'a hut fills you up in 60 seconds').toBe(65);
+  expect(s.slept, 'a hut fills you up in 120 seconds').toBe(65);
   expect(s.early, 'walking gets you up').toEqual({ asleep: false, visible: true, rest: null });
   expect(s.morning, 'rested, you wake up by yourself').toEqual({ asleep: false, stamina: 100 });
   expect(s.friend, 'a friend who sleeps is not on the lawn').toEqual({ hidden: true, slow: true });
   expect(s.friendUp).toEqual({ hidden: false, slow: false });
+  expect(errors).toEqual([]);
+});
+
+test('cravings: a wish over the head, the right dish or company makes you happy, a friend can treat you', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'cravetest', 'CRAVE ', require('./fixtures-live-island.json'));
+  const c = JSON.parse(text.slice('CRAVE '.length));
+  expect(c.quiet, 'the first craving takes 4 minutes').toEqual({ craves: null, happy: false, coins: 60, due: 4 });
+  expect(c.comes, 'alone and without eggs: a drink or soup').toEqual({ dish: true, bubble: true, says: true });
+  expect(c).toMatchObject({ pill: 'Get soup', first: true, hearts: true, after: 3, gone: true });
+  expect(c.wrong, 'a cider is no soup').toEqual({ craves: 'soup', happy: false, coins: 58 });
+  expect(c.right).toEqual({ craves: null, happy: true, coins: 54 });
+  expect(c.cost, 'happy, a pine costs 2 and an oak 3').toEqual([2, 3]);
+  expect(c.missed, 'nothing bad happens, the next one comes in 20 minutes').toEqual({ craves: null, happy: false, coins: 54, next: 20 });
+  expect(c.alone, 'a friend far away is no company').toMatchObject({ craves: 'company', happy: false });
+  expect(c.together).toMatchObject({ craves: null, happy: true });
+  expect(c.treat, 'a kettle brew for a friend').toEqual({ craves: null, happy: true, coins: 45 });
+  expect(c.friend, 'nonsense from the network is ignored').toEqual({ craves: null, hearts: true });
+  expect(c.innkeeper, 'everybody left').toMatchObject({ happy: true, here: 1 });
   expect(errors).toEqual([]);
 });
 

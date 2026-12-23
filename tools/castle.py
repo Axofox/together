@@ -6,8 +6,8 @@ through a pipe to the cog wheels on the left tower, and they lift the portcullis
 middle of a stone, because it is the next stage.
 
 Front is -y. Nodes: head (breathes), gear and gear_b, portcullis, flag.
-Six building stages (--stage 1 to 6): 1 foundations, 2 stone feet and arch, 3 scaffold and beams, 4 towers, 5 roof, banners and the
-dragon lifted onto the gate, 6 he is awake. Up to stage 4 he sleeps in the grass beside the building site.
+Five building stages (--stage 1 to 5): 1 foundations, 2 stone feet and arch, 3 scaffold and towers, 4 roof, banners and the
+dragon lifted onto the gate, 5 he is awake. Up to stage 3 he sleeps in the grass beside the building site.
 Run: python3 tools/castle.py [--stage 3] [--macro --export] [--shots clay|paint] [--views hero,front]     (same flags as tools/shops.py)
 Name board: python3 tools/shop_signs.py --only castlesign
 """
@@ -23,7 +23,7 @@ from homes import greens, still
 from livestock import Hull, leaf, loft, patch, tube
 from shops import Kit, T, Vector, main
 
-STAGE = int(sys.argv.pop(sys.argv.index('--stage') + 1)) if '--stage' in sys.argv else 6          # how far the building is, 1 to 6
+STAGE = int(sys.argv.pop(sys.argv.index('--stage') + 1)) if '--stage' in sys.argv else 5          # how far the building is, 1 to 5
 if '--stage' in sys.argv: sys.argv.remove('--stage')
 HALF, SPRING, RISE, Y0, Y1, DECK = 1.25, 1.80, 1.15, -1.35, 1.75, 4.15        # the arch: half width, where it starts to bend, how high; the gatehouse front to back; its roof
 LEFT, RIGHT = (-2.95, .10, 1.62, 6.0), (2.85, .15, 1.42, 4.75)                # the towers: x, y, radius, height of the walls
@@ -84,8 +84,8 @@ def shaft(k, t, foot):
     x, y, r, h = t; M = T(x, y); n = 20
     if STAGE == 1:                                                       # the first course, with a hollow middle
         k.lathe([(r - .35, .1), (r - .35, -.35), (r + .26, -.35), (r + .22, .36), (r + .14, .42), (r - .35, .42), (r - .35, .1)], M, 'stone', n, False); k.lathe([(r - .3, .06), (.0005, .07)], M, 'soil', n, False); return
-    k.lathe([(r + .26, -.35), (r + .20, .5), (r + .12, foot - .12), (r + .05, foot), (r - .05, foot + .02)] + ([(.0005, foot + .03)] if STAGE < 4 else []), M, 'stone', n, False)
-    if STAGE < 4: return
+    k.lathe([(r + .26, -.35), (r + .20, .5), (r + .12, foot - .12), (r + .05, foot), (r - .05, foot + .02)] + ([(.0005, foot + .03)] if STAGE < 3 else []), M, 'stone', n, False)
+    if STAGE < 3: return
     k.lathe([(r, foot - .2), (r - .03, (foot + h) / 2), (r, h)], M, 'plaster', n, False)
     rnd = k.rnd
     for i in range(9):
@@ -102,9 +102,9 @@ def merlons(k, t, z, r, n, skip=()):
 
 def left_tower(k):
     t = LEFT; x, y, r, h = t; M = T(x, y); shaft(k, t, 1.75)
-    if STAGE < 4: return
+    if STAGE < 3: return
     k.window(ring_frame(t, -.42), 0, 4.55, .46, .86, 1, 2); k.window(ring_frame(t, -1.75, 0, -.05), 0, 3.2, .50, .90, 1, 2); k.window(ring_frame(t, 2.75), 0, 3.6, .50, .90, 1, 2)
-    if STAGE < 5: k.lathe([(r + .02, h - .03), (.0005, h - .02)], M, 'boards', 20, False); return
+    if STAGE < 4: k.lathe([(r + .02, h - .03), (.0005, h - .02)], M, 'boards', 20, False); return
     # a jettied room of timber on brackets
     n = 10; R = r + .34; top = h + 1.55
     for i in range(n):
@@ -125,7 +125,7 @@ def left_tower(k):
 
 def right_tower(k):
     t = RIGHT; x, y, r, h = t; M = T(x, y); shaft(k, t, 1.45)
-    if STAGE < 4: return
+    if STAGE < 3: return
     k.window(ring_frame(t, .55), 0, 2.45, .48, .86, 1, 2); k.window(ring_frame(t, 2.6), 0, 1.72, .50, .80, 1, 2)
     n = 12
     for i in range(n):
@@ -133,7 +133,7 @@ def right_tower(k):
     k.lathe([(r - .3, h - .04), (r + .28, h - .02), (r + .30, h + .20), (r + .24, h + .26), (r - .3, h + .26)], M, 'block', 20, False)
     k.lathe([(r - .02, h + .272), (.0005, h + .276)], M, 'boards', 20, False)
     merlons(k, t, h + .22, r + .08, 9)
-    if STAGE < 5: return
+    if STAGE < 4: return
     # the flag, woven from the goats' wool
     px, py = x + .25, y + .3; k.lathe([(.10, h + .15), (.075, h + .3), (.05, h + 3.2)], T(px, py), 'timber', 8); k.lathe([(.05, 0), (.12, .08), (.12, .14), (.0005, .24)], T(px, py, h + 3.16), 'gold', 9)
     k.moving('flag', (px, py, h + 2.6)); rows = []
@@ -160,7 +160,7 @@ SKULL = [(-.86, .22, -.02, .42), (-.62, .60, -.34, .74), (-.18, .76, -.42, .90),
 JAW = [(-.42, .30, -.58, -.30), (0, .60, -.66, -.30), (.6, .46, -.64, -.32), (1.2, .36, -.60, -.30), (1.62, .28, -.54, -.32), (1.76, .10, -.46, -.36)]
 
 
-AWAKE = STAGE == 6
+AWAKE = STAGE == 5
 
 
 def steps(rings, n): a, b = rings[0][0], rings[-1][0]; return [a + (b - a) * i / n for i in range(n + 1)]
@@ -303,7 +303,7 @@ def ground_tail(k):
 
 def dragon(k):
     n = len(k.parts); body(k); wings(k); paws(k); head(k)
-    if STAGE > 4: tail(k); return
+    if STAGE > 3: tail(k); return
     ground_tail(k); D = T(5.4, -5.0, -DECK - .08, rz=-.42)
     for i in range(n, len(k.parts)): a, b, v, f = k.parts[i]; k.parts[i] = (a, b, [D @ p for p in v], f)
     for q in ('head',): k.pivots[q] = D @ k.pivots[q]
@@ -312,7 +312,7 @@ def dragon(k):
 
 def scaffold(k):
     """Poles, ledgers and planks round both towers, and a hoist."""
-    for (x, y, r, h), top in ((LEFT, 5.2 if STAGE < 5 else 7.0), (RIGHT, 4.3)):
+    for (x, y, r, h), top in ((LEFT, 5.2 if STAGE < 4 else 7.0), (RIGHT, 4.3)):
         R = r + .95; c = [(x + a * R, y + b * R) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         c = [(px, py - (.35 if py < 0 else 0)) for px, py in c]
         if x < 0: c[1], c[2] = (c[1][0] - .95, c[1][1]), (c[2][0] - .95, c[2][1] + .5)
@@ -342,13 +342,13 @@ def gate():
     else: arch(k)
     left_tower(k); right_tower(k)
     if STAGE > 2: doors(k)
-    if 3 <= STAGE <= 5: scaffold(k)
-    if STAGE > 4: k.signboard(T(0, Y0 - .10, 3.74), 2.42, .416, 0, 'castlesign', 1); banner(k, LEFT, -.42, 4.1, 1.9, 'plum'); banner(k, RIGHT, -.04, 4.15, 1.75, 'plum')
+    if 3 <= STAGE <= 4: scaffold(k)
+    if STAGE > 3: k.signboard(T(0, Y0 - .10, 3.74), 2.42, .416, 0, 'castlesign', 1); banner(k, LEFT, -.42, 4.1, 1.9, 'plum'); banner(k, RIGHT, -.04, 4.15, 1.75, 'plum')
     dragon(k)
-    if STAGE > 5: works(k)
+    if STAGE > 4: works(k)
     if STAGE > 1: site_things(k)
     k.hook('light', (0, -2.6, 2.6)); k.hook('serve', (0, -3.4, 0))
-    if STAGE > 5:
+    if STAGE > 4:
         greens(k, ((-4.7, -1.1, .44, 1), (-3.4, -1.95, .36, 0), (-1.75, -1.95, .32, 0), (3.6, -1.75, .44, 1), (4.5, -.75, .36, 0), (1.85, -1.75, .30, 0), (-6.9, -.7, .40, 0), (6.4, -.6, .36, 0), (-3.6, 2.1, .44, 1), (3.4, 2.0, .42, 1), (-5.6, .9, .36, 0), (5.3, .9, .36, 0)), ((-4.4, -1.45), (3.9, -1.9), (-7.0, -.4), (6.6, -.3), (-3.2, 2.2)))
         for t, a, z in ((LEFT, -1.15, 4.4), (RIGHT, 1.15, 3.4), (LEFT, 2.2, 3.2)):
             k.ivy([ring_frame(t, a + .10 * sin(i * 2.1), .05 + (z - .05) * i / 5, .20 if .05 + (z - .05) * i / 5 < 1.6 else .03) @ Vector((0, 0, 0)) for i in range(6)], ring_frame(t, a).to_3x3() @ Vector((0, -1, 0)), .10, spread=.2)
@@ -360,5 +360,5 @@ LAMPS = {'gate': [((-2.0, -1.75, 1.7), 16), ((2.0, -1.6, 2.05), 16), ((0, .4, 2.
 AIM = {'gate': (0, 0, 4.1), 'dragon': (0, -.6, 5.2), 'tail': (2.4, .2, 3.4), 'stage': (.9, -1, 3.7)}
 
 if __name__ == '__main__':
-    name = 'gate' if STAGE == 6 else f'gate{STAGE}'
+    name = 'gate' if STAGE == 5 else f'gate{STAGE}'
     main({name: gate}, name, {name: LAMPS['gate'] if STAGE > 1 else []}, VIEWS, {**AIM, name: AIM['gate']})

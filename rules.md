@@ -456,13 +456,13 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 
 ### Stage 1: the gate, Cog & Crown (designed, not in the game yet)
 
-Model: `tools/castle.py` (`--stage 1` to `6` shows every building stage).
+Model: `tools/castle.py` (`--stage 1` to `5` shows every building stage).
 
 **Decided (Tina, 2026-12-23)**
 - The sleepy dragon stays, and building the castle wakes him or gives him his energy back.
 - The place: the slope east of the landing, where the road forks, between the road and the lake.
 - Prices and resources higher than in the first draft, also food, fish, eggs, dishes, shells or special finds. More stone than wood.
-- The gate is built in stages that everybody can see, the building is animated, and players buy the tools each stage needs.
+- The gate is built in five stages that everybody can see, the building is animated, and players buy the tools each stage needs.
 - A tap on the building site shows the prices with a progress bar.
 - What the gate needs comes as a task in the chat, for a certain time. If nobody completes it, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
 
@@ -473,26 +473,24 @@ Model: `tools/castle.py` (`--stage 1` to `6` shows every building stage).
 | Stage | What you see | The dragon |
 |---|---|---|
 | 1 Foundations | two stone rings, the path, stakes with a cord | asleep in the grass beside the site, snoring |
-| 2 Stone feet and arch | the gateway stands | his tail twitches |
-| 3 Scaffold and beams | scaffold, the doors, the portcullis | the first little puff of steam |
-| 4 Towers | both towers grow behind the scaffold | he mumbles in his sleep about soup |
-| 5 Roof and banners | the roof, the flag, the banners | everybody hoists him onto the gate, he sleeps on |
-| 6 Wake him | the scaffold is gone, the cog wheels turn | he opens his eyes, the nightcap becomes a crown, and his steam lifts the gate |
+| 2 Stone feet and arch | the gateway stands | his tail twitches, the first little puff of steam |
+| 3 Scaffold and towers | the scaffold and the doors, then both towers grow behind it | he mumbles in his sleep about soup |
+| 4 Roof and banners | the roof, the flag, the banners | everybody hoists him onto the gate, he sleeps on |
+| 5 Wake him | the scaffold is gone, the cog wheels turn | he opens his eyes, the nightcap becomes a crown, and his steam lifts the gate |
 
 **Tasks and tools.** Two tasks for each stage, one to build and one to bring.
 
 | Stage | Tool, bought once by each player | Build | Bring |
 |---|---|---|---|
-| 1 | Shovel, 15 coins | 120 stone | 40 eggs, 10 fresh omelettes |
-| 2 | Trowel, 25 coins | 150 stone | 2,000 coins for the masons |
-| 3 | Saw, 35 coins | 100 wood | 60 fish of any kind |
-| 4 | Pulley, 45 coins | 130 stone | 80 vegetables or fruits, 20 garden soups |
-| 5 | Ladder, 60 coins | 100 wood, 50 stone | 25 wool |
-| 6 | Oil can, 80 coins | 100 rounds of oiling his cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
-| **All** | **260 coins** | **450 stone, 200 wood** | **5,000 coins**, the food, the wool and the shells |
+| 1 | Shovel, 15 coins | 130 stone | 40 eggs, 10 fresh omelettes |
+| 2 | Trowel, 25 coins | 170 stone | 60 fish of any kind, 2,000 coins for the masons |
+| 3 | Pulley, 45 coins | 100 stone, 100 wood | 80 vegetables or fruits, 20 garden soups |
+| 4 | Ladder, 60 coins | 50 stone, 100 wood | 25 wool |
+| 5 | Oil can, 80 coins | 100 rounds of oiling his cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
+| **All** | **225 coins** | **450 stone, 200 wood** | **5,000 coins**, the food, the wool and the shells |
 
 - The tool shop sells the tool of the stage that is being built, and the ones before. Only building needs it. Whoever has no tool can still bring things, so nobody is left out.
-- **Building is animated:** with the tool in hand you dig, lay stones, saw, hoist, climb or oil for 8 seconds, for up to 5 stones or logs at a time. Friends see it. The next part of the gate rises out of a cloud of dust, piece by piece, while the task fills up.
+- **Building is animated:** with the tool in hand you dig, lay stones, hoist, climb or oil for 8 seconds, for up to 5 stones or logs at a time. Friends see it. The next part of the gate rises out of a cloud of dust, piece by piece, while the task fills up.
 - **A tap on the site** opens the price list: one row with a picture, a price tag and a bar for each thing (for example stone 84 of 120), the time left, the tool you need, a Give button and the thank-you board with everyone who helped.
 
 **How a task runs**
@@ -514,7 +512,7 @@ Model: `tools/castle.py` (`--stage 1` to `6` shows every building stage).
 
 **The place, measured on the live island:** the gate stands at about x -110, y -8 and looks west to the landing. Free there, between the road, the oak and the lake: about 17 m wide and 12 m deep. That is enough for the gate and one building behind it, not for a big courtyard, so the later stages have to grow upwards or along the lake. The ground rises about 2 m and gets levelled.
 
-- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is an hour of breaking for one person, the wood 200 logs, or 100 deliveries with Lug. If every task takes its full day, the gate takes 12 days.
+- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is an hour of breaking for one person, the wood 200 logs, or 100 deliveries with Lug. If every task takes its full day, the gate takes 10 days.
 
 ## Money
 

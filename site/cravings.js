@@ -115,7 +115,7 @@ export function createCravings({ scene }) {
         v.bubble.visible = seen && v.up > 0.02;
         v.bubble.material.opacity = v.up;
         v.bubble.scale.set(1.15 * (0.7 + 0.3 * v.up), 1.29 * (0.7 + 0.3 * v.up), 1);
-        v.bubble.position.set(at.x, at.y + 2.98 + 0.05 * Math.sin(v.t * 1.8), at.z);
+        v.bubble.position.set(at.x, at.y + (w.obj.userData.hat ? 3.43 : 2.98) + 0.05 * Math.sin(v.t * 1.8), at.z);
         if (v.joy && v.happy < 0.02) { v.joy.remove(); v.joy = null; }
         if (!v.joy && v.happy >= 0.02) v.joy = hearts(w, scene);
         v.joy?.update(v.happy, dt, seen, v.t);

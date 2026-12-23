@@ -2234,7 +2234,7 @@ function showHelp() {
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
-    `${R.forester.name}, the flying clover beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
+    `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
@@ -3600,7 +3600,7 @@ function foresterNews(f, old = null) {
 function updateForester(dt) { clover?.update(dt, foresterJob, { awake: foresterPaid(), eye: camera.position }); }
 function foresterRow() {
   const R = RULES.forester, f = WORLD.forester, row = (...a) => { const li = sheetRow('clover', ...a); li.dataset.forester = '1'; return li; };
-  if (!f) return row(`${R.name} · for all of us`, 'A flying clover that plants the forest again. On sale soon.');
+  if (!f) return row(`${R.name} · for all of us`, 'A hovering gardener that plants the forest again. On sale soon.');
   const names = f.givers.slice(0, 6).map(g => `${g.name} ${g.coins}`).join(', ') + (f.givers.length > 6 ? ' and more' : '');
   if (foresterPaid()) return row(`${R.name} · belongs to all of us`, `${f.planted ? `${f.planted} tree${f.planted > 1 ? 's' : ''} planted so far. ` : ''}${f.tree != null && treeById.has(f.tree) ? `Next: ${kindAt(f.tree) === 'oak' || kindAt(f.tree) === 'apple' ? 'an' : 'a'} ${kindAt(f.tree)}, in the ground in ${waitText(f.due - Date.now())}.` : 'No stumps left, so it takes a break.'} Thanks to ${names}.`,
     ...(clover ? [sheetButton('Look at it', () => { closeShop(); watchForester(); })] : []));

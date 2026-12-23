@@ -478,6 +478,14 @@ These worked in the old village and are switched off while the island comes from
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
 
+## Sea shells (2026-12-23)
+
+- **Tina's idea (2026-12-23):** people pick up shells from the beach. Everyone picks a collection to find, maybe 4 collections of 15 shells each, common, special and rare. They swap shells to fill it, then sell it.
+- **Proposal:** the collections Storybook Shore, Deep Blue, Moonlight and Clockwork; 9 common, 4 special and 2 rare kinds in each (75, 20 and 5 of 100).
+- **Proposal:** about 10 shells every 12 minutes on a changing stretch of beach; the same places for everyone, but each player finds their own kinds, half of them from their own collection.
+- **Proposal:** a full collection sells for 300 coins, single shells for 1, 2 or 8. All four collections earn a shell hat.
+- Built so far: three shells of Storybook Shore and a test beach (`?demo=shells`) that saves nothing.
+
 ## Ideas
 
 - Help a friend build: bring wood to their site so it finishes faster.

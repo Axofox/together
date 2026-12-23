@@ -369,3 +369,13 @@ body[data-layout=classic] :is(.actbtn,.big){height:42px;padding:0 14px;font-size
  #hudDialog[open]::backdrop{opacity:1}
  @starting-style{#hudDialog[open]::backdrop{opacity:0}}
 }
+/* paint pots for your home, hats to try on (openPaint and openHats in site/main.js) */
+.pots{display:grid;grid-template-columns:repeat(9,1fr);width:100%}
+body[data-layout] .sheet .pots button:not(:disabled):nth-child(n){position:relative;height:44px;padding:0;border:none;background:none;color:#fff7e6;z-index:0}
+.pots button:before{content:'';position:absolute;z-index:-1;width:30px;height:30px;left:50%;top:50%;translate:-50% -50%;border-radius:50%;background:var(--pot,#c98f56);box-shadow:0 0 0 1px #b99c70}
+.pots button[aria-pressed=true]:before{box-shadow:0 0 0 2px var(--ivory),0 0 0 5px var(--ink)}
+@media(orientation:portrait){
+ body[data-layout] .sheet.peek{top:auto;bottom:var(--panel-bottom);max-height:44dvh}
+ body:has(.sheet.peek:not([hidden])) #notices{top:var(--panel-top)!important;bottom:auto!important}
+}
+body[data-layout] .sheet.peek li>button:not(:disabled){background:var(--ink);color:var(--ivory)}

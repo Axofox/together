@@ -86,15 +86,38 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | Chop an oak | costs 4 | |
 | Cider | gives 20 | 2 coins |
 | Hot kettle brew | gives 60 | 5 coins |
+| Garden soup | gives 45 | 4 coins |
 | Fresh omelette, while there are [farm](#the-farm-cluck--cog) eggs | fills you up to 100 | 6 coins |
-| Sleep at home | from empty to full in 60, 50, 40, 30 or 20 seconds (level 1 to 5) | free |
-| Sit down, anywhere | from empty to full in 3 minutes | free |
+| Sleep at home | from empty to full in 120, 100, 80, 60 or 40 seconds (level 1 to 5) | free |
+| Sit down, anywhere | from empty to full in 6 minutes | free |
 | Away from the game | the same as sitting down | free |
 
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
 - The bar under your coins shows your stamina and the number. It turns red when you are tired.
+
+- **Decided (Tina, 2026-12-22):** free rest is slower than before, so food and drinks are worth their coins. **Proposal:** twice as slow.
+
+## Cravings
+
+- **Decided (Tina, 2026-12-22):** from time to time, not often, a villager craves a dish from the tavern or somebody to eat with. Everyone sees it in a bubble over the head. When it is met the villager is happy for a while. Ignoring it costs nothing.
+- **Decided (Tina, 2026-12-23):** a happy villager has little hearts floating up. No sparkles, no glow.
+- **Proposal:** all numbers below, garden soup as a dish that is always there, treating a friend, and that whoever helps is happy too.
+
+| What | Number |
+|---|---|
+| First craving | 4 minutes after you arrive |
+| The next one | 20 minutes after the last one was met or faded |
+| The bubble fades after | 8 minutes |
+| You are happy for | 5 minutes, with a spring in your step |
+| While you are happy | chopping costs 1 stamina less (a pine 2, an oak 3) |
+| Eating together | a friend within 20 m when you eat or drink at the tavern |
+
+- Villagers only crave what the tavern has. When the omelettes run out, the wish turns into another dish.
+- "Somebody to eat with" only comes up while another player is on the island. If everybody leaves, the innkeeper joins you instead.
+- **Treat a friend:** the tavern lists friends who crave a dish. You pay, they get the dish and its stamina, and you are both happy.
+- When company was the wish, everyone at the table is happy.
 
 ## Tools (tool shop)
 
@@ -104,6 +127,31 @@ Bought once, kept forever.
 |---|---|---|
 | Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
 | Hammer | 12 | needed to build a home |
+
+## Hats and paint (for show only)
+
+- **Decided (Tina, 2026-12-22):** players can buy hats and new colours for their home.
+- **Decided (Tina, 2026-12-23):** these six hats, because they are funny.
+- **Decided (Tina, 2026-12-23):** the prices below, for show only: nothing here makes anybody stronger.
+
+| Hat (tool shop) | Coins |
+|---|---|
+| Bobble hat, in the colour of your outfit | 30 |
+| Sun hat | 50 |
+| Acorn cap | 90 |
+| Toadstool | 150 |
+| Teapot | 350 |
+| Inventor's top hat, with gears that turn | 900 |
+
+- A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
+- The hats are in the tool shop until there is a tailor (**open:** does Tina want one?).
+
+| Paint (tap your home) | Coins, each time | From home level |
+|---|---|---|
+| Door and shutters | 25 | 1 |
+| Roof | 75 | 2 |
+
+- Eight colours: teal, sky, plum, rose, berry, honey, moss, slate. The house shows a colour before you pay. The first colour comes back for free. Paint stays when the home grows, and is gone when you take the home down (no coins back for it).
 
 ## The farm (Cluck & Cog)
 
@@ -244,7 +292,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 ## Tavern (Kettle & Keg)
 
 - **Decided:** a bar where you spend money on drinks.
-- Cider and hot kettle brew, prices under [Stamina](#stamina). The tool shop sells cider too.
+- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina). The tool shop sells cider too.
 - Fresh omelettes while the kitchen has eggs from the farm, see [The farm](#the-farm-cluck--cog).
 - The first tap sells your harvest, fish and eggs, the next one opens the bar.
 

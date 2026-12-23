@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
-import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline } from './homes.js';
+import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -16,6 +16,7 @@ import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
 import { createBuddies } from './buddies.js';
 import { createForester } from './forester.js';
+import { createCravings, WISHES, SHORT } from './cravings.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
@@ -169,7 +170,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);   // first: everything else on the page lies on top of it
 
-const picture = { width: innerWidth, height: innerHeight, hidden: 0, shift: 0 };   // where the picture stands on the page, see fitView
+const picture = { width: innerWidth, height: innerHeight, hidden: 0, sheet: 0, shift: 0 };   // where the picture stands on the page, see fitView
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -1443,6 +1444,7 @@ class Walker {
     const old = this.obj;
     obj.visible = old.visible;
     for (const c of [...old.children]) if (c.isSprite || c === this.log) obj.add(c);
+    if (this.tag) this.tag.position.y = tagHeight(obj);
     scene.remove(old);
     this.obj = obj;
     this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
@@ -1522,6 +1524,7 @@ class Walker {
   }
   animate(dt = 0) {
     this.animateBase();
+    if (!this.acting) this.bounce = this.happy ? Math.abs(Math.sin(this.phase)) * 0.13 * this.move : 0;      // a spring in the step
     const P = this.parts;
     if (!this.acting && P.body) P.body.rotation.x = this.lean * this.move;   // lean into the slope
     if (this.carrying && P.arm_R) P.arm_R.rotation.x = -2.5;          // steadying the log on the shoulder
@@ -2078,17 +2081,23 @@ function firstForm(x, y, given) {
 async function editProfile() {
   if (!player || !WORLD.me) return;
   keys.clear();
-  const v = await profileForm({ online:WORLD.online, first:false, account:WORLD.account, taken:(name)=>WORLD.nameTaken(name), authenticate:(action,details)=>WORLD.authenticate(action,details), name: WORLD.me.name, look: WORLD.me.look });
+  const v = await profileForm({ online:WORLD.online, first:false, account:WORLD.account, taken:(name)=>WORLD.nameTaken(name), authenticate:(action,details)=>WORLD.authenticate(action,details), name: WORLD.me.name, look: WORLD.me.look, hat: WORLD.me.hat });
   if (!v) return;
   try {
     const oldLook = WORLD.me.look;
     await WORLD.rename(v.name, v.look);
     addTag(player, WORLD.me.name, true); renameSigns(WORLD.id);
-    if (v.look !== oldLook) player.swapModel(await villager(v.look));
+    if (v.look !== oldLook) await dress(player, v.look, WORLD.me.hat);
     $('meName').textContent = WORLD.me.name;
     lastSent = '';
     toast(WORLD.me.name === v.name ? `You're ${WORLD.me.name} now.` : `That name was just taken. You're still ${WORLD.me.name}.`);
   } catch (e) { toast(e.message); }
+}
+
+// a villager in other clothes: look and hat. The last wish wins, whichever model loads first
+async function dress(w, look, hat) {
+  const wish = w.wish = {}, model = await villager(look, hat);
+  if (w.wish === wish) w.swapModel(model);
 }
 
 // actions: emotes and things to say
@@ -2204,8 +2213,12 @@ function showHelp() {
     ...(WORLD.stamina == null ? [] : [
       `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The Stamina bar under your coins shows how much you have.`,
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
-    `The tavern sells drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
+    `The tavern sells food and drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
+    ...(WORLD.me?.craveNext == null ? [] : [
+      `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
+      'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
+    `It has hats too, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
@@ -2234,7 +2247,8 @@ function showHelp() {
 $('helpBtn').addEventListener('click', showHelp);
 $('helpClose').addEventListener('click', () => { $('help').hidden = true; });
 
-// name tags over heads
+// name tags over heads, higher over a hat
+const tagHeight = (obj) => (obj.userData.hat ? 2.45 : 2);
 function addTag(w, text, mine = false) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -2252,7 +2266,7 @@ function addTag(w, text, mine = false) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   const h = 0.5;
   sp.scale.set(h * tw / 72, h, 1);
-  sp.position.y = 2.0;
+  sp.position.y = tagHeight(w.obj);
   sp.renderOrder = 10;
   if (w.tag) { w.obj.remove(w.tag); w.tag.material.map.dispose(); }
   w.obj.add(sp);
@@ -2502,7 +2516,7 @@ function nextAction() {
     if (o) return { text: 'Hand in', coins: `+${o.pay}`, run: () => visitBoard(o.slot) };
     if (far(...orderBoard.obj.userData.spot) < 3 && WORLD.orders.list.some(q => !q.done)) return { text: 'Read the orders', run: () => visitBoard() };
   }
-  if (tavern && near(barObj)) return { ...(toSell() ? { text: `Sell ${toSell()}`, coins: `+${sellWorth()}` } : { text: 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
+  if (tavern && near(barObj)) return { ...(toSell() ? { text: `Sell ${toSell()}`, coins: `+${sellWorth()}` } : { text: WORLD.craving && WORLD.craving !== 'company' ? `Get ${SHORT[WORLD.craving]}` : 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
   if (WORLD.tired && player.acting?.kind !== 'sit') return WORLD.sleepLevel() && myHome() ? { text: 'Sleep', run: () => goSleep(myHome()) } : { text: 'Rest', run: () => emote('sit') };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
   if (farm && far(FARM.x, FARM.y) < 11 && WORLD.farms) {
@@ -2522,7 +2536,8 @@ function nextAction() {
   }
   const seed = nextSeed(), stump = seed && nearestStump(player.x, player.y, best);
   if (stump) return { text: `Plant ${/^[ao]/.test(seed) ? 'an' : 'a'} ${seed}`, run: () => { if (stumps.has(stump.id)) goPlant(stump.id, seed); } };
-  return tree && { text: 'Chop this tree', run: () => goChop(tree) };
+  if (tree) return { text: 'Chop this tree', run: () => goChop(tree) };
+  return WORLD.craving && barObj ? { text: WORLD.craving === 'company' ? 'Eat with a friend' : `Get ${SHORT[WORLD.craving]}`, run: go('bar', barObj.userData.spot, 1.4) } : null;
 }
 
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
@@ -2630,7 +2645,7 @@ async function doTask(tk) {
   if (tk.kind === 'give' || tk.kind === 'greet') {
     const w = tk.to;
     player.yaw = Math.atan2(w.x - player.x, -(w.y - player.y));
-    if (tk.kind === 'greet') { act(player, 'wave', EMOTE_TIME.wave || 1.6); WORLD.sendAct('wave'); return; }
+    if (tk.kind === 'greet') { act(player, 'wave', EMOTE_TIME.wave || 1.6); WORLD.sendAct('wave'); if (w.craves) toast(`${w.name || 'Your friend'} fancies ${WISHES[w.craves]}. ${w.craves === 'company' ? 'Go to the tavern together.' : 'Treat them at the tavern!'}`, 5000); return; }
     const n = bouquet;
     act(player, 'bow', 1.0);
     WORLD.sendAct('give', { to: w.netId ?? w.id, n });
@@ -2874,17 +2889,21 @@ function orderNews() {                      // the notes on the board, and a wor
 
 // ---------------------------------------------------------------- stamina: drinks, sleep, tired feet
 // The numbers are in RULES.stamina and RULES.drinks (site/net.js); WORLD.stamina is null on a database without stamina, then all of this stays quiet.
-const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || WORLD.stamina != null);
+const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || (id === 'soup' ? WORLD.me?.craveNext != null : WORLD.stamina != null));     // what this database knows
 const howToRest = () => (WORLD.sleepLevel() ? 'Sleep at home, or get a drink at the tavern.' : 'Get a drink at the tavern, or sit down for a while (Actions).');
 const tooTired = () => `You are too tired to chop. ${howToRest()}`;
+const fancied = (id) => (WORLD.craving === id ? 'This is what you fancy! ' : '');
 function openBar() {
-  const me = WORLD.me;
-  showSheet(`Kettle & Keg   ·   ${me.coins} coins`, drinksOnSale().map(([id, d]) => sheetRow(null, d.name, `${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
-    sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `Drink · ${d.price} coins`, (e) => gardenDo(e, async () => {
+  const me = WORLD.me, rows = drinksOnSale().map(([id, d]) => [id, sheetRow(null, d.name, `${fancied(id)}${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
+    sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `${d.food ? 'Eat' : 'Drink'} · ${d.price} coins`, (e) => gardenDo(e, async () => {
+      await tellPlace();
+      e.want = WORLD.craving;
       if (await WORLD.drink(id) == null) throw new Error('That didn\'t go through. Try again.');
     }, () => {
-      closeShop(); cheers(id); tavern?.kick();                              // the kettle stirs faster
-    }), me.coins < d.price))).concat(omeletteRow(), keptRow()));
+      closeShop(); cheers(id, e.want); tavern?.kick();                      // the kettle stirs faster
+    }), me.coins < d.price))]).concat(omeletteRow().map(row => ['omelette', row]), keptRow().map(row => ['kept', row]));
+  rows.sort(([a], [b]) => (b === WORLD.craving) - (a === WORLD.craving));
+  showSheet(`Kettle & Keg   ·   ${me.coins} coins`, [...treatRows(), ...rows.map(([, row]) => row)]);
 }
 function keptRow() {                       // what the kitchen left in your bag because an order needs it
   const { kept } = WORLD.goods(), worth = goodsWorth(kept);
@@ -2897,18 +2916,79 @@ function omeletteRow() {                    // only while the kitchen has eggs f
   const d = RULES.omelette, me = WORLD.me, left = WORLD.kitchen;
   if (!WORLD.farms) return [];
   if (!left) return [sheetRow('omelette', d.name, WORLD.farms.some(f => f.owner) ? 'Sold out. The kitchen waits for eggs from the farm.' : 'The island has no farmer, so there are no eggs. You could be one!', sheetButton('See the farm', () => { closeShop(); visitFarm(); }))];
-  return [sheetRow('omelette', `${d.name} · ${left} left`, `${d.what}.${WORLD.stamina == null ? '' : ' Gives you all your stamina back.'}${otherFarmers().length ? ` ${RULES.farm.share} coins go to the farmer.` : ''}`,
+  return [sheetRow('omelette', `${d.name} · ${left} left`, `${fancied('omelette')}${d.what}.${WORLD.stamina == null ? '' : ' Gives you all your stamina back.'}${otherFarmers().length ? ` ${RULES.farm.share} coins go to the farmer.` : ''}`,
     sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `Eat · ${d.price} coins`, (e) => gardenDo(e, async () => {
+      await tellPlace();
+      e.want = WORLD.craving;
       if (await WORLD.eatOmelette() == null) throw new Error('Someone ate the last one.');
     }, () => {
       closeShop(); tavern?.kick(); act(player, 'drink', 3.2); WORLD.sendAct('drink');
-      toast(`Delicious! -${d.price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}`);
+      toast(`Delicious! -${d.price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(e.want)}`, e.want ? 6000 : 3200);
     }), me.coins < d.price))];
 }
-function cheers(id) {
+function cheers(id, want) {
   act(player, 'drink', 3.2);
   WORLD.sendAct('drink');
-  toast(`Cheers! -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}`);
+  toast(`${RULES.drinks[id].food ? 'Mmh!' : 'Cheers!'} -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(want)}`, want ? 6000 : 3200);
+}
+
+// ---------------------------------------------------------------- cravings: a wish over the head, hearts once it is met (drawn by site/cravings.js)
+// Rules: RULES.craving and the cravings part of both worlds in site/net.js. Friends get `craves` and `happy` with every position.
+const wishes = createCravings({ scene });
+const guests = [];                          // the innkeeper, when everybody else has left
+WORLD.company = () => [...peers.values()].filter(Boolean).map(w => ({ id: w.netId, name: w.name || 'a friend', d: Math.hypot(w.x - player.x, w.y - player.y) }));
+const tellPlace = () => (WORLD.craving === 'company' ? WORLD.savePos(player.x, player.y) : null);     // the database looks who sits with you
+const dishOf = (id) => (id === 'omelette' ? RULES.omelette : RULES.drinks[id]);
+function treatRows() {                      // friends who fancy something the tavern has
+  if (WORLD.me.craveNext == null) return [];
+  return [...peers.values()].filter(w => w?.craves && w.craves !== 'company' && (w.craves !== 'omelette' || WORLD.kitchen)).map(w => {
+    const what = w.craves, { price } = dishOf(what), name = w.name || 'Your friend';
+    return sheetRow(null, `${name} fancies ${WISHES[what]}`, `Your treat? Then you are both happy for ${RULES.craving.happy / 60} minutes.`,
+      sheetButton(WORLD.me.coins < price ? `Need ${price - WORLD.me.coins} more` : `Treat · ${price} coins`, (e) => gardenDo(e, async () => {
+        if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
+      }, () => {
+        closeShop(); tavern?.kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what });
+        toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
+      }), WORLD.me.coins < price));
+  });
+}
+function delight() { act(player, 'cheer', 1.6); refreshHud(); }
+// what to say after a meal. want: what you fancied before it
+function afterMeal(want) {
+  if (!want || WORLD.me.craveNext == null) return '';
+  if (WORLD.craving) return want === 'company' ? ' Now if only somebody came to eat with you.' : ` You still fancy ${WISHES[want]}.`;
+  if (!WORLD.happy) return '';
+  WORLD.sendAct('feast');                   // whoever sits with you is happy too
+  const long = `You are happy for ${RULES.craving.happy / 60} minutes!`, near = WORLD.company().filter(p => p.d <= RULES.craving.near).map(p => p.name);
+  if (want !== 'company') return ` Just what you fancied. ${long}`;
+  if (near.length) return ` Good company: ${listed(near)}. ${long}`;
+  innkeeper().catch(e => console.warn('No innkeeper', e));
+  return ` Everybody left, so the innkeeper joins you. ${long}`;
+}
+async function innkeeper() {
+  const w = new Walker(await villager(5), ...freeSpot(player.x + 1.3, player.y));
+  addTag(w, 'Innkeeper'); w.yaw = Math.atan2(player.x - w.x, -(player.y - w.y));
+  w.until = performance.now() + 15000; guests.push(w);
+  act(w, 'drink', 5, () => act(w, 'wave', 2.2));
+}
+let feeling = false;
+async function askCraving() {               // something is due, or a friend did something nice
+  if (feeling) return;
+  feeling = true;
+  const had = WORLD.craving, was = WORLD.me.happyUntil;
+  try { await WORLD.crave(); } catch { WORLD.me.craveNext = Date.now() + 60000; } finally { feeling = false; }
+  const now = WORLD.craving;
+  if (now && now !== had) toast(now === 'company' ? 'You would love to eat with somebody. Meet a friend at the tavern.' : `${had ? 'The omelettes are gone. Now you' : 'You'} fancy ${WISHES[now]}. The tavern has it.`, 6000);
+  return WORLD.happy && WORLD.me.happyUntil > was + 1500;                   // true: you just became happy
+}
+function cravingTick(dt) {
+  if (WORLD.craveDue) askCraving();
+  player.craves = WORLD.craving; player.happy = WORLD.happy;
+  for (let i = guests.length - 1; i >= 0; i--) {
+    const w = guests[i]; w.update(dt);
+    if (performance.now() > w.until) { scene.remove(w.obj); scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); guests.splice(i, 1); }
+  }
+  wishes.update([player, ...peers.values()].filter(Boolean), dt);
 }
 const homeDoor = (h) => siteToIsland(h.st, -1, -2.9);
 function goSleep(h) {
@@ -3124,7 +3204,7 @@ async function showHome(h) {              // the old house stays inside the scaf
   const { b, st } = h, level = building(h) ? b.level - 1 : b.level;
   h.shown = b.level + (building(h) ? 0 : 0.5);
   const now = h.shown;
-  const model = level ? await loadShop(designOf(b, level).model, homeTools) : null;
+  const model = level ? await loadShop(designOf(b, level).model, { ...homeTools, paint: paintOf(b) }) : null;
   if (homes.get(b.id) !== h || h.shown !== now) return model?.remove();   // gone or changed while loading
   h.model?.remove(); h.frame?.removeFromParent();
   h.model = model;
@@ -3531,7 +3611,7 @@ const buddies = createBuddies({ tools: { ...homeTools, prepare: () => {} }, scen
 async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
-  const request = villager(p.look);
+  const request = villager(p.look, p.hat);
   pendingPeers.set(p.id, request);
   let model;
   try { model = await request; }
@@ -3542,7 +3622,7 @@ async function addPeer(p) {
   if (pendingPeers.get(p.id) !== request) return;
   pendingPeers.delete(p.id);
   const w = new Walker(model, p.x ?? 0, p.y ?? 0, WALK);
-  w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
+  w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.hat = p.hat ?? null; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
   buddies.set(w, w.robots = p.robots); w.speed = WALK * paceOf(w.robots, false);
@@ -3561,16 +3641,18 @@ function removePeer(id) {
 let heartT = 0, trackT = 0, placeT = 0;
 function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
-  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y });
+  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, robots: m.robots, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
     if (p.name && p.name !== w.name) addTag(w, p.name);
-    if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
+    const look = p.look || w.look, hat = 'hat' in p ? p.hat ?? null : w.hat;
+    if (look !== w.look || hat !== w.hat) { Object.assign(w, { look, hat }); dress(w, look, hat).then(() => { if (peers.get(p.id) !== w) scene.remove(w.obj); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
     if (p.robots) buddies.set(w, w.robots = p.robots);
     if ('asleep' in p) setAsleep(w, !!p.asleep);
+    if ('craves' in p) { w.craves = Object.hasOwn(WISHES, p.craves) ? p.craves : null; w.happy = !!p.happy; }
     w.tired = !!p.tired; w.speed = WALK * paceOf(w.robots, w.tired);
   });
   WORLD.on('leave', (id) => {
@@ -3583,6 +3665,12 @@ function hookNetwork() {
     if (!w) return;
     if (p.act === 'chop') { act(w, 'chop', p.axe ? 1.2 : 2.4); if (p.axe) holdTool(w, 'axe', 1.2); }
     if (p.act === 'drink') act(w, 'drink', 3.2);
+    if (p.act === 'feast' || (p.act === 'treat' && p.to === WORLD.id)) askCraving().then(cheered => {
+      if (!cheered) return;
+      delight();
+      toast(p.act === 'treat' && Object.hasOwn(WISHES, p.what) ? `${w.name || 'A friend'} treats you to ${WISHES[p.what]}! You are both happy.` : `You eat with ${w.name || 'a friend'}. You are both happy!`, 6000);
+      if (p.act === 'treat') WORLD.rest(WORLD.me.rest ?? null);               // the meal gave you stamina: ask how much
+    });
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
     if (p.act === 'carry') setCarrying(w, true);
     if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
@@ -3618,6 +3706,7 @@ function hookNetwork() {
   WORLD.on('village', () => refreshHud());
   WORLD.on('building', (b) => raiseHome(b));
   WORLD.on('upgraded', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showHome(h); } });
+  WORLD.on('painted', (b) => { const h = homes.get(b.id); if (h) { h.b = b; h.model?.paint(paintOf(b)); } });
   WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('farm', farmNews);
   WORLD.on('forester', foresterNews);
@@ -3662,7 +3751,7 @@ function openFriends() {
     .map(w => ({ w, d: Math.hypot(w.x - player.x, w.y - player.y) })).sort((a, b) => a.d - b.d);
   list.replaceChildren(...(people.length ? people.map(({ w, d }) => {
     const li = document.createElement('li'), b = document.createElement('button');
-    li.append(`${w.name || 'friend'} · ${Math.round(d)} m`);
+    li.append(`${w.name || 'friend'} · ${Math.round(d)} m${w.craves ? ` · fancies ${WISHES[w.craves]}` : ''}`);
     b.textContent = 'Go to';
     b.addEventListener('click', () => { closeFriends(); goTo(w.x, w.y); });
     const look = document.createElement('button'); look.textContent = 'Look';
@@ -3921,7 +4010,8 @@ async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.p
   workshopObj.userData.what = 'workshop';
   workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
-function closeShop() { shopping = false; $('shopSheet').hidden = true; }
+let leaveSheet = null;                       // what to put back when a sheet closes: a hat you only tried on, paint you only looked at
+function closeShop() { shopping = false; $('shopSheet').hidden = true; const back = leaveSheet; leaveSheet = null; back?.(); }
 // your bag: what you carry and what you've collected
 function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
 function openBag() {
@@ -3974,6 +4064,11 @@ function openBag() {
     slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':'Plant them in your garden');
     const img=document.createElement('img');img.src=`./assets/shops/${item==='plot'?'garden':'crop_'+item}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
+  if(me.hats?.length){
+    slot('flower','Hats',me.hats.length,me.hat?`You wear the ${RULES.hats[me.hat].name.toLowerCase()}`:'None on your head');
+    const li=rows[rows.length-1],img=document.createElement('img');img.src=`./assets/shops/hat_${me.hat??me.hats[0]}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
+    li.querySelector('svg').replaceWith(img); li.append(sheetButton('Change',openHats));
   }
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
   const fish=me.fish;
@@ -4043,9 +4138,79 @@ function renderStock() {
     });
     row.append(info, button);
     return row;
-  }));
+  }), sheetRow('hat_' + (WORLD.me.hat ?? 'straw'), 'Hats', WORLD.me.hats ? 'For show, and your friends will notice.' : 'On sale soon.', sheetButton('See the hats', openHats, !WORLD.me.hats)));
+}
+// Trying things on: on an upright phone the sheet moves to the lower half, and what you look at stands above it.
+function peek(on) {
+  const sheet = $('shopSheet');
+  sheet.classList.toggle('peek', on);
+  picture.sheet = on && innerHeight > innerWidth ? Math.round(innerHeight - sheet.getBoundingClientRect().top) : 0;
+  fitView();
+}
+const peeking = () => !$('shopSheet').hidden && $('shopSheet').classList.contains('peek');
+function lookAtHome({ b, st }) {                                            // the whole front, a little from the side
+  const far = Math.max(12, [3.4, 3.6, 4.4, 5.6, 5.8][b.level - 1] / (Math.tan(camera.fov * Math.PI / 360) * Math.min(1.3, camera.aspect))), up = 0.32, y = st.level + [1.8, 2.4, 3, 3.2, 3.8][b.level - 1];
+  const trees = [...treeById.values()].filter(({ sl }) => !sl.hidden).map(({ sl }) => [sl.x - st.x, sl.y - st.y]);
+  const free = (a) => Math.min(9, ...trees.map(([x, y]) => { const along = x * Math.sin(a) - y * Math.cos(a); return along < 0 || along > far + 3 ? 9 : Math.abs(x * Math.cos(a) + y * Math.sin(a)); }));   // how far the nearest tree stands from the line of sight
+  const a = [-0.35, 0.35, 0, -0.7, 0.7].map(t => st.yaw + t).reduce((best, t) => (free(t) > free(best) + 0.5 ? t : best));
+  playerView(); camMode = 'free';
+  controls.target.set(st.x, y, -st.y);
+  camera.position.set(st.x + Math.sin(a) * Math.cos(up) * far, y + Math.sin(up) * far, -st.y + Math.cos(a) * Math.cos(up) * far); controls.update();
+}
+function lookAtMe() {                                                       // your face, your back to the shop: you turn to where it is open in front of you
+  const { x, y, yaw } = player, open = (a) => [2, 3.5, 5, 6.5].filter(d => !blocked(x + Math.sin(a) * d, y - Math.cos(a) * d, groundAt(x, y))).length;
+  player.yaw = [0, Math.PI, Math.PI / 2, -Math.PI / 2].map(t => yaw + t).reduce((best, a) => (open(a) > open(best) ? a : best));
+  playerView(); camMode = 'free'; player.tag.visible = false;
+  const a = player.yaw + 0.3, far = 6, p = player.obj.position;
+  controls.target.set(p.x, p.y + 1.35, p.z);
+  camera.position.set(p.x + Math.sin(a) * far, p.y + 2.1, p.z + Math.cos(a) * far); controls.update();
+}
+// the hat shelf in the tool shop; away from the shop it shows only the hats you own
+function openHats() {
+  const me = WORLD.me, selling = !!atCounter(), top = peeking() ? $('shopSheet').scrollTop : 0;
+  const show = (hat) => dress(player, me.look, hat).catch(e => console.warn('Hat could not load', e));
+  const put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(me.hat); }, () => { lastSent = ''; toast(said); openHats(); });
+  const rows = Object.entries(RULES.hats).filter(([id]) => selling || me.hats.includes(id)).map(([id, h]) => {
+    const mine = me.hats.includes(id), on = me.hat === id, short = h.price - me.coins;
+    return sheetRow('hat_' + id, h.name + (on ? ' · on your head' : mine ? ' · yours' : ` · ${h.price} coins`), h.what + '.', ...(on ? [sheetButton('Take off', put(() => WORLD.wearHat(null), 'Hat off.'))]
+      : mine ? [sheetButton('Wear', put(() => WORLD.wearHat(id), `${h.name} on.`))]
+      : [sheetButton('Try on', () => { show(id); toast(`${h.name}: only trying it on.`); }),
+        sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); toolShop?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
+  });
+  rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
+  if (peeking()) leaveSheet = null; else lookAtMe();
+  showSheet(selling ? `Hats   ·   ${me.coins} coins` : 'Your hats', rows);
+  peek(true); leaveSheet = () => { peek(false); player.tag.visible = true; show(me.hat); playerView(); };
+  $('shopSheet').scrollTop = top;                                          // stay where you were
 }
 $('shopClose').addEventListener('click', closeShop);
+// paint for your home: tap a colour and the house shows it, pay to keep it
+function openPaint(h, pick = {}) {
+  const { b } = h, P = RULES.paint, me = WORLD.me, seen = { ...b, ...pick };
+  const rows = ['door', 'roof'].map(part => {
+    const { name, price, home } = P[part], now = b[part] ?? null, want = seen[part] ?? null, short = want ? price - me.coins : 0;
+    if (b.level < home) return sheetRow(null, name, `A ${RULES.homes[0].name.toLowerCase()} has no tiled roof. From level ${home} on you can paint it.`);
+    const row = sheetRow(null, `${name} · ${price} coins`, want === now ? 'Tap a colour to see it on your house.' : want ? 'Only a look so far. Your friends see it once it is painted.' : 'The way it was built, free.',
+      ...(want === now ? [] : [sheetButton(short > 0 ? `Need ${short} more` : want ? `Paint · ${price} coins` : 'Take it off', (e) => gardenDo(e, () => WORLD.paintHome(part, want), () => {
+        holdTool(player, 'hammer', 1.5); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(want ? 'Freshly painted!' : 'Back to how it was built.');
+        const rest = { ...pick }; delete rest[part]; openPaint(h, rest);
+      }), short > 0)]));
+    const pots = document.createElement('span');
+    pots.className = 'pots'; pots.setAttribute('role', 'group'); pots.setAttribute('aria-label', name);
+    pots.append(...[[null, 'As it was built'], ...Object.keys(P.colors).map(c => [c, c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => {
+      const pot = sheetButton('', () => openPaint(h, { ...pick, [part]: c }));
+      pot.title = label; pot.setAttribute('aria-label', label); pot.setAttribute('aria-pressed', String(c === want));
+      if (c) pot.style.setProperty('--pot', P.colors[c]); else pot.textContent = '✦';
+      return pot;
+    }));
+    row.style.flexWrap = 'wrap'; row.append(pots);
+    return row;
+  });
+  if (peeking()) leaveSheet = null; else lookAtHome(h);                       // from one colour to the next nothing flips back
+  showSheet(`Paint your home   ·   ${me.coins} coins`, rows);
+  h.model?.paint(paintOf(seen));
+  peek(true); leaveSheet = () => { peek(false); h.model?.paint(paintOf(h.b)); playerView(); };
+}
 // a home's sheet: what it is, what the next level looks like and costs, and taking it down
 function openHome(h) {
   shopping = false;
@@ -4079,6 +4244,7 @@ function openHome(h) {
     const designs = designsOf(b.level + 1).length;
     rows.push(row(designs > 1 ? `home${b.level + 1}_surprise` : designOf(b, b.level + 1).model, `Next: ${next.name}`, `${next.what}.${designs > 1 ? ` One of ${designs} designs, yours is a surprise.` : ''} Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
   }
+  if (mine && WORLD.me.hats) rows.push(row(0, 'Paint', `A new colour for the door and shutters, ${RULES.paint.door.price} coins${b.level >= RULES.paint.roof.home ? `, or the roof, ${RULES.paint.roof.price} coins` : ''}.`, button('Choose colours', () => openPaint(h), building(h))));       // hats and paint came to the database together
   if (mine) rows.push(row(0, 'Move away', `Take this home down. You get ${homeRefund(b)} coins back.`, button('Take down', async (e) => {
     if (e.textContent === 'Take down') { e.textContent = 'Yes, take it down'; return; }
     const before = WORLD.me.coins, coins = await WORLD.removeBuilding(b.id);
@@ -4396,6 +4562,7 @@ function playTick(dt) {
   }
   if (!player || !WORLD.me) return;
   staminaTick();
+  cravingTick(dt);
   if (task?.to && (!player.acting || player.acting.loop)) {   // on the way to a friend: stop in front of them (you can't stand where they stand), follow if they move
     const w = task.to, d = Math.hypot(w.x - player.x, w.y - player.y);
     if (peers.get(w.netId) !== w) { task = null; player.target = null; player.path = []; toast(`${w.name || 'Your friend'} just left.`); }
@@ -4411,7 +4578,7 @@ function playTick(dt) {
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
-    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired };
+    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, craves: WORLD.craving, happy: WORLD.happy };
     const k = JSON.stringify(msg);
     heartT += 0.15; trackT += 0.15;
     if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
@@ -4450,7 +4617,7 @@ async function spawnPeople() {
     ({ name, look } = await firstForm(sx, sy, { name, look }));      // someone else has this name: ask for another
   }
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
-  player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, WALK);
+  player = new Walker(await villager(look, me.hat), back ? me.x : sx, back ? me.y : sy, WALK);
   player.name = me.name;
   addTag(player, me.name, true);
   $('meName').textContent = me.name;
@@ -4762,8 +4929,8 @@ function keySteer(dt = 1 / 60) {
 
 // The picture fills the window. While a phone keyboard is open it keeps its size (a new size would flash and make your
 // villager small) and slides up, so your villager stands in the part that is still free. hidden: how much of the picture's
-// height the keyboard and the chat take (site/hud.js).
-function fitView({ hidden = 0 } = {}) {
+// height the keyboard and the chat take (site/hud.js), or the sheet you try hats and paint in (peek).
+function fitView({ hidden = picture.sheet } = {}) {
   picture.hidden = hidden;
   clearTimeout(fitView.later);
   if (hidden && innerWidth === picture.width) return;
@@ -4782,7 +4949,7 @@ function sizePicture() {
 }
 const CALM = matchMedia('(prefers-reduced-motion:reduce)');
 function slideView(dt) {                     // you stand a little below the middle of the picture: a little more shows you above the chat
-  const to = picture.hidden && picture.hidden / 2 + picture.height * 0.035, was = picture.shift;
+  const to = picture.hidden && picture.hidden / 2 + (picture.sheet ? 0 : picture.height * 0.035), was = picture.shift;
   if (dt && was === to) return;
   picture.shift = CALM.matches || Math.abs(to - was) < 0.5 ? to : was + (to - was) * (1 - Math.exp(-14 * dt));
   if (picture.shift) camera.setViewOffset(picture.width, picture.height, 0, picture.shift, picture.width, picture.height); else camera.clearViewOffset();
@@ -4878,6 +5045,8 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
+  if (/demo=dress(test)?\b/.test(location.search)) return dressTest(/demo=dresstest/.test(location.search));
+  if (/demo=crave(test)?\b/.test(location.search)) return craveDemo(/demo=cravetest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
     const seen = [];
@@ -5304,7 +5473,7 @@ async function homesTest(show) {
     openHome(h);
     const buttons = [...$('shopList').querySelectorAll('button')];
     log.push({ level: h.b.level, coins: WORLD.me.coins, wood: WORLD.village.wood, solid, free, gap: +(groundAt(h.st.x, h.st.y) - h.st.level).toFixed(2) });
-    if (level < 5) buttons[0].click(); else { buttons[0].click(); buttons[0].click(); }
+    if (level < 5) buttons[0].click(); else { const down = buttons.find(b => b.textContent === 'Take down'); down.click(); down.click(); }
     await pause();
   }
   await wait(200);
@@ -5528,10 +5697,10 @@ async function farmTest(test) {
   openBar(); log.soldOut = /Sold out/.test(sheet()); closeShop();
   const purse = WORLD.me.coins; await doTask({ kind: 'bar' }); await until(() => !player.acting);
   log.sold = { coins: WORLD.me.coins - purse, kitchen: WORLD.kitchen };
-  WORLD.setStamina(5); openBar(); await press('Eat'); log.omelette = { stamina: Math.round(WORLD.stamina), coins: WORLD.me.coins - purse - log.sold.coins, left: WORLD.kitchen };
+  WORLD.setStamina(5); openBar(); await press('Eat · 6'); log.omelette = { stamina: Math.round(WORLD.stamina), coins: WORLD.me.coins - purse - log.sold.coins, left: WORLD.kitchen };
   fern({}); goEggs(0, WORLD.farms[1]); log.fern = { task: task?.kind ?? null, says: $('toast').textContent };
   WORLD.setFarm(WORLD.farm, { owner: 'another', name: 'Moss' }); later(5); goEggs(); log.thief = { task: task?.kind ?? null, says: $('toast').textContent };
-  await until(() => !player.acting); openBar(); await press('Eat'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
+  await until(() => !player.acting); openBar(); await press('Eat · 6'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
 }
 // ?demo=clover: 30 stumps and full pockets, nothing is saved. ?demo=clovertest: fill the jar, watch it plant two stumps, let a night pass; logs what happened.
@@ -5614,6 +5783,47 @@ async function robotTest(test) {
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));
 }
+// ?demo=dress: full pockets, a cottage of your own and three friends in hats. ?demo=dresstest: try on, buy, change and take off hats, paint the cottage; logs what happened.
+async function dressTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await wait(50); };
+  const [ax, ay] = freePlotNear(player.x, player.y, PLOT), at = { x: ax, y: ay, yaw: Math.atan2(player.x - ax, ay - player.y) }, me = WORLD.me, hatOn = (w) => w.parts.head.getObjectByName('hat')?.geometry, tops = (w) => { w.parts.head.geometry.computeBoundingBox(); return +w.parts.head.geometry.boundingBox.max.y.toFixed(2); };
+  const b = { id: 'trial', owner: WORLD.id, kind: 'home', level: test ? 1 : 3, ...at, doneAt: 0 };
+  WORLD.buildings.push(b); await raiseHome(b);
+  window.__log = log;                                                      // how far it got, for the test report
+  const h = homes.get('trial'), coat = (n) => { let found = null; h.model.obj.traverse(o => { if (o.isMesh && o.material.name === n) found = o.material.customProgramCacheKey().includes('-coat'); }); return found; };
+  const stand = ([x, y], [tx, ty]) => { Object.assign(player, { x, y, yS: null, path: [], target: null, yaw: Math.atan2(tx - x, -(ty - y)) }); player.place(); playerView(); };
+  const press = async (row, text) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelectorAll('button').forEach(e => { if (e.textContent.startsWith(text)) e.click(); }); await wait(60); };
+  const shelf = workshopObj.userData.spot;
+  if (!test) {
+    stand(siteToIsland(h.st, 1.6, -5.2), [at.x, at.y]);
+    for (const [i, hat] of ['teapot', 'mushroom', 'inventor'].entries()) { const [x, y] = siteToIsland(h.st, -3.2 + 1.5 * i, -4.3); await addPeer({ id: 'pal' + i, name: ['Fern', 'Otto', 'Juno'][i], look: [7, 10, 12][i], hat, x, y, yaw: h.st.yaw }); }
+    window.__dress = { WORLD, player, run, h, openHome, openPaint, openHats, shelf, counter: [workshopObj.position.x, -workshopObj.position.z], stand, setView, setMood };
+    return toast('Try it out: tap your home and choose Paint, or visit the tool shop for hats. Nothing is saved.', 9000);
+  }
+  stand(shelf, [shelf[0], shelf[1] + 1]);
+  openHats(); log.shelf = { rows: $('shopList').children.length, title: $('shopTitle').textContent };
+  await press('Teapot', 'Try on'); await until(() => hatOn(player)); log.tried = { on: !!hatOn(player), coins: me.coins, hat: me.hat, flat: tops(player) };
+  closeShop(); await until(() => !hatOn(player)); log.back = { on: !!hatOn(player) };
+  openHats(); await press('Teapot', 'Buy'); await until(() => hatOn(player)); log.bought = { on: !!hatOn(player), coins: me.coins, hats: me.hats, hat: me.hat };
+  log.twice = await WORLD.buyHat('teapot').catch(e => e.message); log.notMine = await WORLD.wearHat('straw').catch(e => e.message);
+  closeShop(); await wait(100); log.kept = !!hatOn(player);
+  stand(siteToIsland(h.st, -1, -7), [at.x, at.y]);
+  openBag(); [...$('bagList').querySelectorAll('button')].find(e => e.textContent === 'Change').click(); log.mine = $('shopList').children.length;
+  await press('Teapot', 'Take off'); await until(() => !hatOn(player)); log.off = { on: !!hatOn(player), hat: me.hat, hats: me.hats.length };
+  openHome(h); await press('Paint', 'Choose'); log.hut = { roof: $('shopList').children[1].textContent, pots: $('shopList').querySelectorAll('.pots button').length, noRoof: await WORLD.paintHome('roof', 'sky').catch(e => e.message) };
+  const pot = async (row, label) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelector(`[aria-label="${label}"]`).click(); await wait(300); };
+  await pot('Door', 'Berry'); log.look = { door: coat('door'), saved: b.door ?? null, coins: me.coins };
+  closeShop(); await wait(100); log.lookedOnly = coat('door');
+  openPaint(h); await pot('Door', 'Berry'); await press('Door', 'Paint'); await wait(300); log.painted = { door: coat('door'), shutters: coat('paint'), saved: b.door, coins: me.coins };
+  b.level = 2; await showHome(h); log.grown = { door: coat('door'), roof: coat('roof') };
+  openPaint(h); await pot('Roof', 'Sky'); await press('Roof', 'Paint'); await wait(300); log.roof = { roof: coat('roof'), ridge: coat('clay'), saved: b.roof, coins: me.coins };
+  await pot('Door', 'As it was built'); await press('Door', 'Take it off'); await wait(300); log.plain = { door: coat('door'), roof: coat('roof'), saved: b.door, coins: me.coins };
+  closeShop();
+  const pal = await addPeer({ id: 'pal', name: 'Fern', look: 1, hat: 'mushroom', x: player.x + 2, y: player.y, yaw: 0 }), news = async (more) => { WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, ...more }); await wait(300); return !!hatOn(pal); };
+  log.friend = { comes: !!hatOn(pal), stays: await news({ look: 5 }), off: await news({ hat: null }), odd: await news({ hat: 'crown' }), straw: await news({ hat: 'straw' }) };
+  removePeer('pal');
+  console.log('DRESS ' + JSON.stringify(log));
+}
 // ?demo=stamina: a tired villager with a cottage and coins, yours to play with. ?demo=staminatest: chop, get tired, sit, drink, sleep; logs what happened.
 async function staminaDemo(test) {
   const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, full = () => Math.round(WORLD.stamina);
@@ -5642,7 +5852,7 @@ async function staminaDemo(test) {
   log.refused = { task: !!task, says: $('toast').textContent, chop: await WORLD.chop(tree.item[3], 'pine') };
   log.pill = nextAction()?.text;
   emote('sit'); await run(0.2);
-  WORLD.me.staminaAt -= 45000; await run(0.1);
+  WORLD.me.staminaAt -= 90000; await run(0.1);
   log.sat = { rest: WORLD.me.rest, stamina: full() };
   await stroll();
   log.up = WORLD.me.rest;
@@ -5658,13 +5868,13 @@ async function staminaDemo(test) {
   [...$('shopList').querySelectorAll('button')].find(e => e.textContent === 'Sleep').click();
   for (let t = 0; t < 60 && !player.asleep; t++) { await run(0.5); await wait(5); }
   log.asleep = { hidden: !player.obj.visible, rest: WORLD.me.rest, pill: nextAction()?.text, zzz: !!player.zzz.parent };
-  WORLD.me.staminaAt -= 15000; await run(0.1);
-  log.slept = Math.round(WORLD.stamina / 5) * 5;                             // 40 and 25 more in a quarter of a minute
+  WORLD.me.staminaAt -= 30000; await run(0.1);
+  log.slept = Math.round(WORLD.stamina / 5) * 5;                             // 40 and 25 more in half a minute
   await stroll();
   log.early = { asleep: player.asleep, visible: player.obj.visible, rest: WORLD.me.rest };
   goSleep(h());
   for (let t = 0; t < 60 && !player.asleep; t++) { await run(0.5); await wait(5); }
-  WORLD.me.staminaAt -= 60000; await run(0.2);
+  WORLD.me.staminaAt -= 120000; await run(0.2);
   log.morning = { asleep: player.asleep, stamina: full() };
   addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y });
   for (let t = 0; t < 200 && !peers.get('pal'); t++) await wait(50);
@@ -5673,6 +5883,47 @@ async function staminaDemo(test) {
   await news({ asleep: false, tired: false }); log.friendUp = { hidden: !pal.obj.visible, slow: pal.speed < 2 };
   renderer.render(scene, camera);
   console.log('STAMINA ' + JSON.stringify(log));
+}
+// ?demo=crave: beside the tavern with two friends, you fancy soup, nothing is saved. ?demo=cravetest: the right and the wrong dish, company, a treat, the innkeeper; logs what happened.
+async function craveDemo(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, { spot } = barObj.userData, C = RULES.craving;
+  const stand = (x, y) => { Object.assign(player, { x, y, yS: null, path: [], target: null }); player.place(); };
+  const friend = async (id, name, look, x, y, more) => { addPeer({ id, name, look, x, y }); for (let t = 0; t < 200 && !peers.get(id); t++) await wait(50); WORLD.emit('peer', { id, x, y, yaw: 0, ...more }); return peers.get(id); };
+  const wish = (what) => { WORLD.me.happyUntil = 0; WORLD.keepCraving({ what, left: C.lasts, next: 0, happy: 0 }); return run(0.1); };
+  const press = async (text) => { [...$('shopList').querySelectorAll('button')].find(b => b.textContent.startsWith(text) || b.closest('li').textContent.startsWith(text)).click(); await wait(80); await run(0.3); };
+  const how = () => ({ craves: WORLD.craving, happy: WORLD.happy, coins: WORLD.me.coins });
+  stand(...freeSpot(spot[0], spot[1] - 5)); player.yaw = Math.PI; playerView();
+  WORLD.me.coins = 60; WORLD.me.tools = ['axe', 'hammer']; WORLD.setStamina(40); refreshHud();
+  window.__crave = { WORLD, player, peers, wishes, run, wish, friend, stand, spot, openBar, setMood, innkeeper, freeSpot, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+    cam: (at, from) => { camMode = 'free'; controls.minDistance = 0.5; controls.target.set(...at); camera.position.set(...from); controls.update(); } };
+  if (!test) {
+    const [fx, fy] = freeSpot(player.x + 2.4, player.y + 1.5), [gx, gy] = freeSpot(player.x - 2.4, player.y + 1.2);
+    await friend('pal', 'Pal', 2, fx, fy, { craves: 'cider', happy: false }); await friend('fern', 'Fern', 6, gx, gy, { craves: null, happy: true });
+    await wish('soup');
+    const treat = WORLD.treat.bind(WORLD);                                  // a made-up friend is happy as soon as you treat them
+    WORLD.treat = async (id, what) => { const left = await treat(id, what); if (left != null) { const w = peers.get(id); WORLD.emit('peer', { id, x: w.x, y: w.y, yaw: 0, craves: null, happy: true }); act(w, 'cheer', 1.6); } return left; };
+    return toast('Try it out: you fancy garden soup. Tap the tavern, and treat Pal to a cider. Nothing is saved.', 9000);
+  }
+  log.quiet = { ...how(), due: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
+  WORLD.me.craveNext = Date.now() - 1; await run(0.2); await wait(20); await run(0.2);
+  log.comes = { dish: ['cider', 'kettle', 'soup'].includes(WORLD.craving), bubble: !!wishes.of(player)?.bubble.visible, says: $('toast').textContent.includes('fancy') };
+  await wish('soup'); log.pill = nextAction()?.text;
+  openBar(); log.first = $('shopList').children[0].textContent.includes('what you fancy');
+  await press('Cider'); log.wrong = how();
+  openBar(); await press('Garden soup'); log.right = how(); log.hearts = !!wishes.of(player)?.joy;
+  log.cost = [WORLD.costOf('pine'), WORLD.costOf('oak')];
+  WORLD.me.happyUntil = Date.now() - 1; await run(0.1); log.after = WORLD.costOf('pine');
+  await wish('cider'); WORLD.me.craving.until = Date.now() - 1; await run(0.1); await wait(20); log.missed = { ...how(), next: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
+  await friend('pal', 'Pal', 2, player.x + 40, player.y, { craves: 'kettle' });
+  await wish('company'); openBar(); await press('Cider'); log.alone = how();
+  const pal = peers.get('pal'); Object.assign(pal, { x: player.x + 2, y: player.y }); Object.assign(pal.net, { x: pal.x, y: pal.y }); await run(0.1);
+  openBar(); await press('Cider'); log.together = how();
+  WORLD.me.happyUntil = 0; openBar(); await press('Treat'); log.treat = how();
+  WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, craves: 'rubbish', happy: true }); await run(0.5); log.friend = { craves: pal.craves, hearts: !!wishes.of(pal)?.joy };
+  removePeer('pal'); await run(0.1); log.gone = !wishes.of(pal);
+  await wish('company'); openBar(); await press('Cider'); for (let t = 0; t < 100 && !guests.length; t++) await wait(50); log.innkeeper = { ...how(), here: guests.length };
+  await run(0.2); renderer.render(scene, camera);
+  console.log('CRAVE ' + JSON.stringify(log));
 }
 // ?demo=fish: on the shore in front of the fishing hut, nothing is saved. ?demo=fishtest: walk in, fish at both spots; logs what happened.
 async function fishTest(test) {

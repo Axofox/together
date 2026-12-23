@@ -12,11 +12,15 @@ export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   
 export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
   // Stamina, 0 to 100. Same numbers as chop_cost, buy_drink and _stamina_now in the database. Below `tired` you walk slowly, without enough left you can't chop.
   // chop: what a tree costs you. sit: seconds from empty to full while you sit down or are away. sleep: the same in your own bed, by home level.
-  stamina: { full: 100, tired: 20, slow: 0.55, chop: { pine: 3, apple: 3, birch: 3, oak: 4 }, sit: 180, sleep: [60, 50, 40, 30, 20] },
+  stamina: { full: 100, tired: 20, slow: 0.55, chop: { pine: 3, apple: 3, birch: 3, oak: 4 }, sit: 360, sleep: [120, 100, 80, 60, 40] },
   drinks: {
     cider: { name: 'Cider', price: 2, gives: 20, what: 'Cold and fizzy, from the island apples' },
     kettle: { name: 'Hot kettle brew', price: 5, gives: 60, what: 'Spiced and steaming, wakes up tired arms' },
+    soup: { name: 'Garden soup', price: 4, gives: 45, food: true, what: 'Whatever the gardens gave today, slowly cooked' },
   },
+  // Cravings: now and then your villager fancies one of the dishes or company. first, every: until the first and the next one, lasts: then the bubble fades,
+  // happy: so long you are happy when you got it, and chopping costs `less`. near: metres, so close counts as eating together. Same numbers as crave() and _glow in the database.
+  craving: { first: 4 * 60, every: 20 * 60, lasts: 8 * 60, happy: 5 * 60, less: 1, near: 20 },
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
   trees: { seeds: { pine: 1, apple: 1, birch: 2, oak: 3 }, growMs: 50 * 1000, keep: 10, ownMs: 5 * 60 * 1000 },
@@ -94,6 +98,18 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     lug: { name: 'Lug', price: 300, home: 3, logs: 2, what: 'A barrel on four legs. Trots behind you and carries a second log, so every delivery pays double' },
     gust: { name: 'Gust', price: 400, home: 4, pace: 1.25, what: 'A flying bellows. Blows you along from behind, so you walk a quarter faster. When you are tired, it rests too' },
   },
+  // For show only, they make nobody stronger. Hats: bought once at the tool shop, worn as often as you like. Models: tools/hats.py. Same prices as buy_hat in the database.
+  hats: {
+    beanie: { name: 'Bobble hat', price: 30, what: 'Warm wool in the colour of your outfit' },
+    straw: { name: 'Sun hat', price: 50, what: 'Straw, a ribbon in your colour and two daisies' },
+    acorn: { name: 'Acorn cap', price: 90, what: 'Fell from a very big oak' },
+    mushroom: { name: 'Toadstool', price: 150, what: 'Dry feet, dry shoulders, dry everything' },
+    teapot: { name: 'Teapot', price: 350, what: 'Copper, with a brass lid. Please do not pour' },
+    inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
+  },
+  // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
+  paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
+    colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
   // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
   // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
   garden: { coins: 20, wood: 5, crate: 18, crateVeg: 12, crateFruit: 6, robot: { name: 'Pip', price: 150, home: 2 },
@@ -252,6 +268,22 @@ class World extends Emitter {
   get tired() { return this.stamina != null && this.stamina < RULES.stamina.tired; }
   get farm() { return this.farms?.find(f => f.owner === this.id) ?? null; }                      // your place at the farm; null: you are no farmer
   get kitchen() { return (this.farms ?? []).reduce((n, f) => n + f.kitchen, 0); }               // eggs the tavern can cook
+  canChop(wood) { return this.stamina == null || this.stamina >= this.costOf(wood); }
+  costOf(wood) { return chopCost(wood) - (this.happy ? RULES.craving.less : 0); }
+  // ---- cravings. me.craving: { what, until } or null, what: a dish or 'company'; me.craveNext: when the next one comes, undefined on a database without cravings
+  get craving() { return this.me?.craving && this.me.craving.until > Date.now() ? this.me.craving.what : null; }
+  get happy() { return (this.me?.happyUntil ?? 0) > Date.now(); }
+  company = () => [];                 // who else is here: [{ id, name, d: metres }], set by site/main.js
+  // is it time to ask crave() again? A craving begins or ends, or the omelettes ran out
+  get craveDue() {
+    const { me } = this;
+    if (me?.craveNext == null) return false;
+    return me.craving ? me.craving.until <= Date.now() || (me.craving.what === 'omelette' && !this.kitchen) : me.craveNext <= Date.now() && !this.happy;
+  }
+  keepCraving({ what, left, next, happy }) {        // seconds from now
+    const now = Date.now();
+    Object.assign(this.me, { craving: what ? { what, until: now + left * 1000 } : null, craveNext: now + next * 1000, happyUntil: now + happy * 1000 });
+  }
   // ---- daily orders. me.orders: the day you last handed something in and which slots are done; null on a database without orders, then there are none
   get orders() {                      // { list: today's three orders with `done`, left: milliseconds until the next ones }
     const o = this.me?.orders;
@@ -264,7 +296,6 @@ class World extends Emitter {
     for (const { done, needs } of this.orders?.list ?? []) if (!done) for (const [a, n, b, m] of needs) { want[a] = (want[a] || 0) + n; if (b) want[b] = (want[b] || 0) + m; }
     return setAside(this.me, want);
   }
-  canChop(wood) { return this.stamina == null || this.stamina >= chopCost(wood); }
 }
 
 // ---------------------------------------------------------------- shared shape
@@ -283,10 +314,12 @@ export async function loadWorld() {
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   if (/[?&]demo=orders(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the daily orders');
+  if (/[?&]demo=dress(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out hats and paint');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // like the garden
     return new TrialWorld(id, secret, 'trying out the farm');
   }
+  if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -388,16 +421,20 @@ class OnlineWorld extends World {
   async join(name, look, x, y) {
     if(!this.account){store.set('name', name); store.set('look', look);}
     const rested = await this.sb.rpc('rest', { p_id: this.id, p_secret: this.secret, p_kind: null });     // before joining: the time you were away counts as rest
+    const crave = await this.sb.rpc('crave', { p_id: this.id, p_secret: this.secret });                     // before joining too: just back, you first settle in
     const { data, error } = await this.sb.rpc('join_island', { p_id: this.id, p_secret: this.secret, p_name: name, p_look: this.account ? look : 1 + (look - 1) % 4, p_x: x, p_y: y });
     if (error) throw Object.assign(new Error(error.message), { taken: error.code === '23505' });
     // Guests remain compatible with pre-account databases.
     this.me = { ...data[0], look };
     if (!this.account) store.set('name', this.me.name);      // you may have kept another name: no two players share one
     this.setStamina(rested.error ? null : rested.data ?? RULES.stamina.full, null);     // an error: this database has no stamina yet. No answer: you are new here
+    if (!crave.error) this.keepCraving(crave.data ?? { what: null, left: 0, next: RULES.craving.first, happy: 0 });
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     if (this.me.carrying) this.me.log = (await this.sb.rpc('my_log', { p_id: this.id, p_secret: this.secret })).data;
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
+    const { hats = null, hat = null } = (await this.sb.rpc('my_hats', { p_id: this.id, p_secret: this.secret })).data || {};                         // null: this database has no hats yet
+    Object.assign(this.me, { hats, hat });
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
@@ -415,7 +452,7 @@ class OnlineWorld extends World {
           if (pid === this.id) continue;
           const m = metas[0];
           this.heard(pid, m.name);
-          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
+          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
         }
         this.here = Object.keys(here).length;
         this.emit('count', this.here);
@@ -436,8 +473,9 @@ class OnlineWorld extends World {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         const b = this.buildings.find(o => o.id === r.id);
-        if (!b || b.level === r.level) return;
-        Object.assign(b, toBuilding(r)); this.emit('upgraded', b);
+        if (!b) return;
+        if (b.level !== r.level) { Object.assign(b, toBuilding(r)); this.emit('upgraded', b); }
+        else if (b.door !== r.door || b.roof !== r.roof) { Object.assign(b, toBuilding(r)); this.emit('painted', b); }
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
         this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
@@ -451,7 +489,7 @@ class OnlineWorld extends World {
     if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
-    await this.channel.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x, y });
+    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y });
     await this.countForest(0);
     await this.askForester();
     return this.me;
@@ -493,12 +531,12 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
-    await this.channel?.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x: this.me.x, y: this.me.y });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x: this.me.x, y: this.me.y });
     return this.me;
   }
-  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
+  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving
-    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, robots: this.me.robots, ...p } });
+    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, robots: this.me.robots, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).
   async sendChat(text) {
@@ -512,19 +550,20 @@ class OnlineWorld extends World {
   }
   sendAct(act, extra = {}) { return this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
   savePos(x,y) {
-    this.sb.rpc('save_position',{p_id:this.id,p_secret:this.secret,p_x:x,p_y:y}).then(()=>{});
+    const saved=this.sb.rpc('save_position',{p_id:this.id,p_secret:this.secret,p_x:x,p_y:y}).then(()=>{});
     if(this.account && Date.now()>(this.nextSessionCheck||0)){
       this.nextSessionCheck=Date.now()+30000;
       this.accountRequest('resume').catch(error=>{
         if(error.code==='expired')location.reload();
       });
     }
+    return saved;
   }
   async chop(tree, wood) {              // wood: what kind of tree it is; the database looks that up itself
     const { data, error } = await this.sb.rpc('chop_tree', { p_id: this.id, p_secret: this.secret, p_tree: tree });
     if (!error && data) {
       this.me.carrying = 'wood'; this.me.log = wood; this.cut.set(tree, { ...this.cut.get(tree), at: null, by: null }); this.countForest();
-      if (this.stamina != null) this.setStamina(this.stamina - chopCost(wood), null);
+      if (this.stamina != null) this.setStamina(this.stamina - this.costOf(wood), null);
     } else await this.rest(null);                                             // maybe too tired: ask how much stamina is left
     return !error && data;
   }
@@ -561,6 +600,23 @@ class OnlineWorld extends World {
     this.me.coins = data; this.me.robots = [...(this.me.robots || []), robot];
     this.retrack(this.me.x, this.me.y);
   }
+  async buyHat(hat) {               // bought is worn
+    const { data, error } = await this.sb.rpc('buy_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
+    if (error) throw new Error(error.message);
+    Object.assign(this.me, { coins: data, hats: [...(this.me.hats || []), hat], hat });
+    this.retrack(this.me.x, this.me.y);
+  }
+  async wearHat(hat) {              // null: take it off
+    const { error } = await this.sb.rpc('wear_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
+    if (error) throw new Error(error.message);
+    this.me.hat = hat; this.retrack(this.me.x, this.me.y);
+  }
+  async paintHome(part, color) {    // part: door or roof; color null: as it was built, free
+    const { data, error } = await this.sb.rpc('paint_home', { p_id: this.id, p_secret: this.secret, p_part: part, p_color: color });
+    if (error) throw new Error(error.message);
+    if (color) this.me.coins -= RULES.paint[part].price;
+    return Object.assign(this.buildings.find(o => o.id === data.id), toBuilding(data));
+  }
   // sit down ('sit'), go to bed ('sleep') or get up (null)
   async rest(kind) {
     if (this.stamina == null) return;
@@ -573,6 +629,20 @@ class OnlineWorld extends World {
     if (error || data == null) return null;
     this.me.coins = data;
     if (this.stamina != null) this.setStamina(this.stamina + RULES.drinks[kind].gives);
+    if (this.me.craving) await this.crave();
+    return data;
+  }
+  async crave() {                     // how your villager feels: the database decides
+    if (this.me.craveNext == null) return;
+    const { data } = await this.sb.rpc('crave', { p_id: this.id, p_secret: this.secret });
+    if (data) this.keepCraving(data); else this.me.craveNext = Date.now() + 60000;                   // no answer: ask again in a minute
+  }
+  // buy a friend the dish they crave: both of you are happy
+  async treat(friend, what) {
+    const { data, error } = await this.sb.rpc('treat_friend', { p_id: this.id, p_secret: this.secret, p_friend: friend, p_what: what });
+    if (error || data == null) return null;
+    this.me.coins = data;
+    await this.crave();
     return data;
   }
   async build(kind, x, y, yaw) {
@@ -734,6 +804,7 @@ class OnlineWorld extends World {
     if (coins == null) return null;
     this.me.coins = coins;
     if (this.stamina != null) this.setStamina(RULES.stamina.full);
+    if (this.me.craving) await this.crave();
     return coins;
   }
   async refreshFarm() {
@@ -785,8 +856,9 @@ class OfflineWorld extends World {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {},
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
       fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
+    this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
@@ -815,7 +887,7 @@ class OfflineWorld extends World {
     if (this.me.carrying || treeState(c) !== 'tree' || (wood === 'oak' && !this.me.tools.includes('axe'))) return false;
     if (!own && this.forest?.free <= RULES.trees.keep) return false;
     if (!this.canChop(wood)) return false;
-    this.setStamina(this.stamina - chopCost(wood), null);
+    this.setStamina(this.stamina - this.costOf(wood), null);
     this.cut.set(tree, { ...c, at: null, by: null }); this.me.carrying = 'wood'; this.me.log = wood; this.countForest(); this.persist();
     return true;
   }
@@ -891,10 +963,56 @@ class OfflineWorld extends World {
     this.pay({ coins: RULES.robots[robot].price, wood: 0 });
     this.me.robots = [...this.me.robots, robot]; this.persist();
   }
+  async buyHat(hat) {
+    if (this.me.hats.includes(hat)) throw new Error('This hat is yours already');
+    this.pay({ coins: RULES.hats[hat].price, wood: 0 });
+    this.me.hats = [...this.me.hats, hat]; this.me.hat = hat; this.persist();
+  }
+  async wearHat(hat) {
+    if (hat && !this.me.hats.includes(hat)) throw new Error('This hat is not yours');
+    this.me.hat = hat; this.persist();
+  }
+  async paintHome(part, color) {
+    const b = this.buildings.find(o => o.owner === this.id && o.kind === 'home'), { price, home } = RULES.paint[part];
+    if (!b) throw new Error('You have no home yet');
+    if (b.doneAt > Date.now()) throw new Error('The builders are still busy');
+    if (b.level < home) throw new Error(`The roof needs a home of level ${home}`);
+    if ((b[part] ?? null) === color) throw new Error('It has this colour already');
+    if (color) this.pay({ coins: price, wood: 0 });
+    b[part] = color; this.persist();
+    return b;
+  }
   async drink(kind = 'cider') {
     const { price, gives } = RULES.drinks[kind];
     if (this.me.coins < price) return null;
-    this.me.coins -= price; this.setStamina(this.stamina + gives); this.persist();
+    this.me.coins -= price; this.setStamina(this.stamina + gives); this.ate(kind); this.persist();
+    return this.me.coins;
+  }
+  // ---- cravings: the same rules as the database functions
+  async crave() {
+    const { me } = this, now = Date.now(), { every, lasts } = RULES.craving;
+    if (me.craving?.until <= now) Object.assign(me, { craving: null, craveNext: now + every * 1000 });
+    if (me.craving?.what === 'omelette' && !this.kitchen) me.craving.what = this.pickCraving();
+    if (!me.craving && me.craveNext <= now && !this.happy) me.craving = { what: this.pickCraving(), until: now + lasts * 1000 };
+    this.persist();
+  }
+  pickCraving() {
+    const all = [...Object.keys(RULES.drinks), ...(this.kitchen ? ['omelette', 'omelette'] : []), ...(this.company().length ? ['company', 'company'] : [])];
+    return all[Math.floor(Math.random() * all.length)];
+  }
+  ate(what) {
+    const want = this.craving, people = this.company();
+    if (want === what || (want === 'company' && (!people.length || people.some(p => p.d <= RULES.craving.near)))) this.glow(true);
+  }
+  glow(met) {
+    const now = Date.now(), { happy, every } = RULES.craving;
+    this.me.happyUntil = now + happy * 1000;
+    if (met) Object.assign(this.me, { craving: null, craveNext: now + every * 1000 });
+  }
+  async treat(friend, what) {         // solo only for trying it out
+    const { price } = what === 'omelette' ? RULES.omelette : RULES.drinks[what];
+    if (this.me.coins < price) return null;
+    this.me.coins -= price; this.glow(false); this.persist();
     return this.me.coins;
   }
   async build(kind, x, y, yaw) {
@@ -1065,7 +1183,7 @@ class OfflineWorld extends World {
   async eatOmelette() {
     const f = this.farms.reduce((a, b) => (b.kitchen > a.kitchen ? b : a));                     // the eggs of whoever has the most in the kitchen
     if (!f.kitchen || this.me.coins < RULES.omelette.price) return null;
-    this.me.coins -= RULES.omelette.price; this.setStamina(RULES.stamina.full);
+    this.me.coins -= RULES.omelette.price; this.setStamina(RULES.stamina.full); this.ate('omelette');
     this.setFarm(f, { kitchen: f.kitchen - 1, jar: f.jar + (f.owner && f.owner !== this.id ? RULES.farm.share : 0) });
     return this.me.coins;
   }
@@ -1102,9 +1220,9 @@ class TrialWorld extends OfflineWorld {
     this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
-    this.setStamina(RULES.stamina.full, null);
+    this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);
     return this.me;
   }

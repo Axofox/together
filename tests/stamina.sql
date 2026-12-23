@@ -33,13 +33,13 @@ begin
   perform buy_drink(me, k, 'cider');
   assert (select stamina from players where id = me) = 100;
 
-  -- standing around gives nothing, sitting fills up in 180 seconds
-  update players set stamina = 10, stamina_at = now() - interval '45 seconds' where id = me;
+  -- standing around gives nothing, sitting fills up in 360 seconds
+  update players set stamina = 10, stamina_at = now() - interval '90 seconds' where id = me;
   assert rest(me, k, 'sit') = 10;
-  update players set stamina_at = now() - interval '45 seconds' where id = me;
+  update players set stamina_at = now() - interval '90 seconds' where id = me;
   assert rest(me, k, null) = 35;
 
-  -- no home, no bed; a hut takes 60 seconds, a manor 20
+  -- no home, no bed; a hut takes 120 seconds, a manor 40
   perform rest(me, k, 'sleep');
   assert (select rest from players where id = me) is null;
   update players set coins = 100, tools = '{hammer}' where id = me; update village set wood = 100 where id = 1;
@@ -48,16 +48,16 @@ begin
   assert (select rest from players where id = me) is null, 'still a building site';
   update buildings set done_at = now() where id = b.id;
   update players set stamina = 0 where id = me; perform rest(me, k, 'sleep');
-  update players set stamina_at = now() - interval '30 seconds' where id = me;
+  update players set stamina_at = now() - interval '60 seconds' where id = me;
   assert rest(me, k, 'sleep') = 50;
   update buildings set level = 5 where id = b.id;
-  update players set stamina = 0, stamina_at = now() - interval '10 seconds' where id = me;
+  update players set stamina = 0, stamina_at = now() - interval '20 seconds' where id = me;
   assert rest(me, k, 'sleep') = 50;
   update players set stamina_at = now() - interval '1 hour' where id = me;
   assert rest(me, k, null) = 100;
 
   -- being away counts as rest, once
-  update players set stamina = 0, stamina_at = now() - interval '1 hour', updated_at = now() - interval '90 seconds' where id = me;
+  update players set stamina = 0, stamina_at = now() - interval '1 hour', updated_at = now() - interval '180 seconds' where id = me;
   assert rest(me, k, null) = 50;
   assert rest(me, k, null) = 50;
 end $$;

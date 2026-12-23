@@ -9,7 +9,7 @@ import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
-import { solidParts, designOf, scaffold, HOME_SIGN } from './homes.js';
+import { solidParts, designOf, scaffold, paintOf, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, bushPlaces, bushShade, siteToIsland, islandToSite } from './plots.js';
@@ -108,7 +108,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     };
     for (const b of buildings) if (b.kind === 'home') { const st = homePlot(b); add(st, whose(b, 'home'), solidParts(b), async () => {
       const rising = b.doneAt > Date.now(), at = rising ? b.level - 1 : b.level, out = [];
-      if (at) { const m = await loadShop(designOf(b, at).model, homeTools); alive.push(m); out.push(m.obj); }
+      if (at) { const m = await loadShop(designOf(b, at).model, { ...homeTools, paint: paintOf(b) }); alive.push(m); out.push(m.obj); }
       if (rising) out.push(scaffold(b.level));
       return out;
     }); addSign(b, st, HOME_SIGN, 'home'); }

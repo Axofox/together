@@ -24,6 +24,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink in its sheet; the kettle speeds up, house, kettle and table block, the plot is level |
 | stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level; all 15 designs of levels 3 to 5 have their files and a free way to the door |
+| cravings | the first wish comes after 4 minutes, the wrong dish doesn't help, the right one makes you happy and chop for less, a missed one costs nothing, company must be close, treating a friend, the innkeeper when everybody left |
+| homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door but the last ones stay with the owner, the owner's list says who took what and shows once, a new name reaches the signs |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |
@@ -31,6 +33,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim, Lug and Gust, a quarter faster with Gust but not when tired, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
 | daily orders | read the board, the tavern keeps what the orders need, hand in all three for 100 coins, only the right log counts, once a day, new ones tomorrow |
 | farm | walk there from the end of the stone path, the house blocks, no farm without a level 2 home, become a farmer, all 18 beds of both fields can be reached, sow and pick, one round collects your 6 eggs, sell them, an omelette fills your stamina, nobody takes another farmer's eggs, the right farmer gets the share |
+| hats and paint | trying on is free and goes back, a bought hat stays on, take it off; the house shows a colour before you pay, paint stays when it grows, the first colour is free; a friend's hat shows up |
 | fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it, a full bag stops you, the tavern buys the catch; buy the three nets, two fish or a shoal with one cast |
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |

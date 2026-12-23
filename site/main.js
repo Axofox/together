@@ -1480,7 +1480,7 @@ class Walker {
   place() {
     const swims = this.remote ? ice?.swim(this.x, this.y) ?? null : null;       // a friend skates, but on your screen the lake is water: there they swim
     this.swims = swims != null && hutFloor(this.x, this.y) == null;
-    const want = this.swims ? swims - 0.78 + 0.03 * Math.sin(this.phase * 0.8) : groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0) + (this.onIce ? BLADE : 0);
+    const want = this.swims ? swims - 0.78 + 0.03 * Math.sin(this.phase * 0.8) : groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0) + (this.onIce && this.hasSkates ? BLADE : 0);
     // feet follow the ground; a step up onto a floor or deck is smoothed instead of popping
     this.yS = this.yS == null || Math.abs(want - this.yS) > 1.5 ? want : this.yS + (want - this.yS) * (want > this.yS ? 0.35 : 0.5);
     this.obj.position.set(this.x, this.yS, -this.y);
@@ -1565,9 +1565,9 @@ class Walker {
     this.animate(dt);
     this.place();
   }
-  // On the ice you have momentum: long strokes, wide bows, and you glide on when you stop. Twice as fast as walking.
+  // On the ice you have momentum: long strokes, wide bows, and you glide on when you stop. Twice as fast as walking with skates, in boots you slither along.
   skate(dt, dx, dy, d, steer) {
-    const top = this.speed * 1.9, GRIP = 6.5;
+    const top = this.speed * (this.hasSkates ? 1.9 : 0.8), GRIP = this.hasSkates ? 6.5 : 3.2;
     const v = this.v ??= [Math.sin(this.yaw) * this.speed * this.move, -Math.cos(this.yaw) * this.speed * this.move], was = Math.hypot(...v);
     const corner = !steer && this.path?.length;
     if (corner && d < 1.4) this.target = this.path.shift();                    // cut the corners of the way
@@ -1577,7 +1577,7 @@ class Walker {
       ax = dx / d * want - v[0]; ay = dy / d * want - v[1];
       const a = Math.hypot(ax, ay), k = Math.min(1, GRIP * dt / (a || 1));
       ax *= k; ay *= k;
-    } else { const k = Math.min(1, (0.5 + 0.35 / Math.max(was, 0.1)) * dt); ax = -v[0] * k; ay = -v[1] * k; }
+    } else { const k = Math.min(1, ((this.hasSkates ? 0.5 : 1.1) + 0.35 / Math.max(was, 0.1)) * dt); ax = -v[0] * k; ay = -v[1] * k; }
     const side = was > 0.3 ? (v[0] * ay - v[1] * ax) / was / dt : 0;           // how hard you turn: you lean into the bow
     v[0] += ax; v[1] += ay;
     this.bank = (this.bank || 0) + (THREE.MathUtils.clamp(-side * 0.05, -0.28, 0.28) - (this.bank || 0)) * Math.min(1, dt * 5);
@@ -1599,7 +1599,7 @@ class Walker {
     else { this.target = null; this.path = []; }
     return false;
   }
-  stride() { return 1.5 + 3.2 * (this.push || 0) * Math.min(1, this.pace ?? Math.hypot(...(this.v ?? [0, 0])) / 3); }
+  stride() { return !this.hasSkates ? 1.6 + 7 * this.move : 1.5 + 3.2 * (this.push || 0) * Math.min(1, this.pace ?? Math.hypot(...(this.v ?? [0, 0])) / 3); }
   remoteUpdate(dt) {            // other players: glide toward where the network says they are
     const n = this.net;
     this.onIce = ice?.at(this.x, this.y) != null && hutFloor(this.x, this.y) == null;
@@ -1633,12 +1633,13 @@ class Walker {
   }
   animate(dt = 0) {
     this.animateBase();
-    if (this.onIce) this.skatePose();
+    if (this.onIce && this.hasSkates) this.skatePose();
     else if (this.skated) {                                          // back on the ground: the skates come off
       this.skated = false; this.bank = 0; if (!this.acting) this.pitch = 0;
       for (const n of ['arm_L', 'arm_R', 'leg_L', 'leg_R']) if (this.parts[n]) this.parts[n].rotation.z = 0;
       wearSkates(this, false);
     }
+    if (this.onIce && !this.hasSkates) this.slipPose();
     if (this.swims) this.swimPose(dt);
     if (!this.acting) this.bounce = this.happy ? Math.abs(Math.sin(this.phase)) * 0.13 * this.move : 0;      // a spring in the step
     const P = this.parts;
@@ -1713,6 +1714,15 @@ class Walker {
     const low = -0.035 * go + 0.03 * Math.abs(s) * u * go;
     for (const n of ['body', 'head', 'arm_L', 'arm_R']) if (P[n]) P[n].position.y = this.baseY[n] + low;
     if (P.head) P.head.rotation.x = -this.pitch * 0.7;
+  }
+  slipPose() {                   // boots on ice: small careful steps, arms out, a wobble now and then
+    const P = this.parts, go = this.move, w = Math.sin(this.phase * 0.43) * Math.sin(this.phase * 0.17 + 1);
+    this.skated = true;
+    for (const [n, side] of [['L', 1], ['R', -1]]) {
+      if (P['leg_' + n]) P['leg_' + n].rotation.x *= 0.5;
+      if (P['arm_' + n] && !this.acting) { P['arm_' + n].rotation.x = 0.25 * w * side; P['arm_' + n].rotation.z = side * (0.15 + 0.75 * go + 0.3 * w * side * go); }
+    }
+    this.bank = 0.09 * w * go;
   }
   swimPose(dt) {
     const P = this.parts, s = Math.sin(this.phase * 0.55);
@@ -2467,7 +2477,7 @@ function showHelp() {
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'Phone getting hot? Island menu, Preferences, Season: choose Summer and the snow is gone, on your screen only.',
-    ...(ice ? ['In winter the lake is frozen. Walk onto it and you skate: tap far ahead, you glide on by yourself, and the button beside your coins does a trick. The fishing hut keeps its water open.'] : []),
+    ...(ice ? ['In winter the lake is frozen. The tailor sells ice skates (${R.skates.price} coins): tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.'] : []),
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
@@ -2783,8 +2793,10 @@ function nextAction() {
   }
   if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Stop', run: stopDigging } : { text: 'Break stone', coins: `+${RULES.quarry.coins}`, run: () => goDig() };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
+  if (ice?.frozen && !player.hasSkates && tailor && near(tailor.obj)) return { text: 'Get skates', run: visitTailor };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
+  if (player.onIce && !player.hasSkates) return { text: 'Get skates', run: visitTailor };
   if (player.onIce) return { text: TRICKS[nextTrick()].text, run: doTrick };
   if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.goods().rest.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
   if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
@@ -2802,7 +2814,7 @@ function nextAction() {
 
 // ---------------------------------------------------------------- skating on the frozen lake (site/ice.js), just for fun
 // The lake is frozen while snow lies on your screen. Your season is your own choice: a friend who skates where you see water swims there.
-let tricks = 0, toldIce = false;
+let tricks = 0, toldIce = null;
 const nextTrick = () => Object.keys(TRICKS)[tricks % 3];
 function doTrick() { const kind = nextTrick(); tricks++; emote(kind); }
 function freeze(on) {
@@ -2826,9 +2838,10 @@ function skateTick(dt) {
   if (!ice) return;
   const on = SNOW.lies > 0.5;
   if (on !== ice.frozen) freeze(on);
+  if (player) player.hasSkates = !!WORLD.me.tools?.includes('skates');
   if (!on || !player) return;
-  ice.lines.update(dt, [player, ...peers.values()].filter(w => w && !w.asleep), (x, y) => (hutFloor(x, y) == null ? ice.at(x, y) : null));
-  if (player.onIce && !toldIce) { toldIce = true; toast('The lake is frozen! Tap far ahead to skate, and you glide on by yourself. The button beside your coins does a trick.', 7000); }
+  ice.lines.update(dt, [player, ...peers.values()].filter(w => w?.hasSkates && !w.asleep), (x, y) => (hutFloor(x, y) == null ? ice.at(x, y) : null));
+  if (player.onIce && toldIce !== player.hasSkates) { toldIce = player.hasSkates; toast(toldIce ? 'You are on skates! Tap far ahead, you glide on by yourself. The button beside your coins does a trick.' : `Slippery! The tailor sells ice skates for ${RULES.skates.price} coins.`, 7000); }
 }
 
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
@@ -4174,6 +4187,7 @@ function hookNetwork() {
     if (p.robots) buddies.set(w, w.robots = p.robots);
     if ('asleep' in p) setAsleep(w, !!p.asleep);
     if ('craves' in p) { w.craves = Object.hasOwn(WISHES, p.craves) ? p.craves : null; w.happy = !!p.happy; }
+    if ('skates' in p) w.hasSkates = !!p.skates;
     w.tired = !!p.tired; w.speed = WALK * paceOf(w.robots, w.tired);
   });
   WORLD.on('leave', (id) => {
@@ -4566,6 +4580,11 @@ function openBag() {
     const owned=me.tools?.includes(id);
     slot(id==='axe'?'axe':'buildBtn',tool.name,owned?'Owned':'',(owned?'Ready to use':'Sold at the tool shop'));
   }
+  if(me.tools?.includes('skates')){
+    slot('flower',RULES.skates.name,'Owned','You wear them on the frozen lake');
+    const img=document.createElement('img');img.src='./assets/shops/skates.webp';img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
+    rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
   for(const n of netsOf(me))slot('fish',n.name,'Owned',n===myNet()?'You fish with this one':'Choose it at the fishing hut');
   if(WORLD.orders){
     const open=WORLD.orders.list.filter(o=>!o.done),ready=open.filter(o=>canFill(me,o)).length;
@@ -4731,6 +4750,11 @@ function openHats() {
         sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
   });
   rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
+  if (selling) {
+    const S = RULES.skates, mine = me.tools?.includes('skates'), short = S.price - me.coins;
+    rows.splice(1, 0, sheetRow('skates', S.name + (mine ? ' · yours' : ` · ${S.price} coins`), mine ? (ice?.frozen ? 'You put them on by yourself on the ice. The lake is frozen!' : 'You put them on by yourself on the ice, as soon as the lake is frozen.') : S.what + '.', ...(mine ? [] : [
+      sheetButton(short > 0 ? `Need ${short} more` : 'Buy', (e) => gardenDo(e, async () => { if (await WORLD.buyTool('skates') == null) throw new Error('That didn\'t go through. Try again.'); }, () => { tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`The skates are yours. ${ice?.frozen ? 'Off to the frozen lake!' : 'Now wait for winter!'}`); openHats(); }), short > 0)])));
+  }
   if (peeking()) leaveSheet = null; else lookAtMe();
   showSheet(selling ? `Bobbin & Brass   ·   ${me.coins} coins` : 'Your hats', rows);
   peek(true); leaveSheet = () => { peek(false); player.tag.visible = true; show(me.hat); playerView(); };
@@ -5140,7 +5164,7 @@ function playTick(dt) {
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
-    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, craves: WORLD.craving, happy: WORLD.happy };
+    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: !!player.hasSkates, craves: WORLD.craving, happy: WORLD.happy };
     const k = JSON.stringify(msg);
     heartT += 0.15; trackT += 0.15;
     if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
@@ -6681,22 +6705,28 @@ async function skateTest(test) {
   if (!ice) return test ? console.log('SKATE ' + JSON.stringify({ ice: false })) : toast('The lake is only on an island from the Studio.', 9000);
   const put = (x, y, look = RINK) => { Object.assign(player, { x, y, yS: null, target: null, path: [], v: null, yaw: Math.atan2(look[0] - x, y - look[1]) }); player.place(); playerView(); };
   const { x: LX, y: LY } = ice.middle, [RX, RY] = RINK, log = window.__log = {}, winter = (on) => { SNOW.hold = { lies: on ? 1 : 0, falls: 0 }; }, solid = (x, y) => blocked(x, y, groundAt(x, y)), at = (x, y) => siteToIsland(HUT, x, y);
-  const friend = async (x, y) => addPeer({ id: 'skater', name: 'Fern', look: 21, x, y });
+  const friend = async (x, y) => { const w = await addPeer({ id: 'skater', name: 'Fern', look: 21, x, y }); w.hasSkates = true; return w; };
   window.__skate = { player, peers, ice, SNOW, setMood, run, tick, put, freeze, friend, iceEdge, act, TRICKS, nextAction, RIVER, blocked, groundAt, camera, controls, setSeason, steer: (x, y) => player.walkTo(x, y), skates: () => player.skates,
     draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
     look: (turn, up, far, high = 1, x = player.x, y = player.y) => { camMode = 'free'; const h = groundAt(x, y) + high; controls.minDistance = 0.5; controls.target.set(x, h, -y); camera.position.set(x + Math.sin(turn) * far, h + up, -y + Math.cos(turn) * far); controls.update(); } };
   const shore = () => { for (let a = 0.4; a < 7; a += 0.2) { const p = [LX + Math.cos(a) * 30, LY + Math.sin(a) * 30], path = !solid(...p) && findPath(...p, RX, RY); if (path && Math.hypot(path.at(-1)[0] - RX, path.at(-1)[1] - RY) < 1) return p; } };
   if (!test) {
-    winter(true); await run(0.2); put(...(shore() ?? RINK));
+    winter(true); await run(0.2); put(...freeSpot(tailor.obj.userData.spot[0] + 1, tailor.obj.userData.spot[1]), [tailor.obj.position.x, -tailor.obj.position.z]);
     const w = await friend(RX, RY); let t = 0;
     setInterval(() => { t += 0.1; w.net = { x: RX + 1 + 3.5 * Math.sin(t * 0.9), y: RY + 1 + 7 * Math.sin(t * 0.45), yaw: null }; if (Math.random() < 0.012 && !w.acting) { const k = Object.keys(TRICKS)[Math.floor(Math.random() * 3)]; act(w, k, TRICKS[k].time); } }, 100);
-    return toast('The lake is frozen. Walk onto it and skate with Fern. Nothing is saved.', 9000);
+    return toast('The lake is frozen. Buy skates here at the tailor, then open Places and go to Frozen lake. Fern is there already. Nothing is saved.', 9000);
   }
   winter(false); await run(0.2);
   const slots = [1, 2, 3, 4, 5, 6].map(i => finds?.placeOf(i)?.join());
   log.summer = { water: solid(RX, RY), list: PLACES.some(p => p.name === SKATING) };
   winter(true); await run(0.2);
   log.winter = { ice: !solid(RX, RY), list: PLACES.some(p => p.name === SKATING), finds: slots.every((s, i) => s === finds?.placeOf(i + 1)?.join()), open: [solid(...at(...SPOTS[0].bob)), solid(...at(...SPOTS[1].bob)), solid(...at(-6.3, 1))], deck: !solid(...at(0, -4.6)) && !solid(...at(0, -10)), river: solid(-38, -13) };
+  // in boots you slither, slower than on land; then a pair from the tailor
+  put(RX, RY); await run(0.1); player.walkTo(RX, RY + 6); let boots = 0; for (let i = 0; i < 15; i++) { await run(0.1); boots = Math.max(boots, Math.hypot(...(player.v ?? [0, 0]))); }
+  log.boots = { slow: boots > 1 && boots < 3.4, bare: !player.skates, pill: nextAction()?.text };
+  put(...tailor.obj.userData.spot); const purse = WORLD.me.coins; openHats();
+  [...$('shopList').children].find(li => li.textContent.startsWith(RULES.skates.name)).querySelector('button').click(); await run(0.2);
+  log.bought = { coins: WORLD.me.coins - purse, mine: WORLD.me.tools.includes('skates'), twice: await WORLD.buyTool('skates'), row: [...$('shopList').children][1].textContent.slice(0, 18) }; closeShop(); await run(1.5);
   // from the shore onto the ice, and gliding on after the last stroke
   const from = shore(); log.shore = !!from; if (from) put(...from);
   player.walkTo(RX, RY);

@@ -169,7 +169,7 @@ function skateLines(scene) {
 // A pair of skates: a steel runner with a curled toe on two brass posts. The same foot for every villager (site/islanders.json).
 export const BLADE = 0.075;                                 // so much taller you are on them
 let runner = null;
-function skate() {
+export function skate() {
   if (!runner) {
     const s = new THREE.Shape(), B = -0.4175 - BLADE;        // seen from the side: x is forward
     s.moveTo(-0.14, B + 0.012); s.lineTo(-0.12, B); s.lineTo(0.17, B); s.quadraticCurveTo(0.262, B + 0.004, 0.258, B + 0.075); s.quadraticCurveTo(0.25, B + 0.118, 0.212, B + 0.104);

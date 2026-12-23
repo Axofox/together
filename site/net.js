@@ -107,6 +107,17 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     teapot: { name: 'Teapot', price: 350, what: 'Copper, with a brass lid. Please do not pour' },
     inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
   },
+  // Special things that turn up somewhere on the island, the same for everyone: one every six minutes, gone after ten. Whoever is there first has it.
+  // Sell it at the tool shop (pay), or show one of each kind on the stand in front of your home, where friends see it. w: how often each kind comes, out of 100.
+  // The same numbers as find_kinds() and _find_slots() in the finds migration. Models: tools/treasures.py.
+  finds: { everyMs: 6 * 60 * 1000, lastsMs: 10 * 60 * 1000, kinds: {
+    cog: { name: 'Lost cog', w: 30, pay: 3, what: 'Some machine is missing it' },
+    key: { name: 'Brass key', w: 25, pay: 6, what: 'Nobody knows which door it opens' },
+    spyglass: { name: 'Spyglass', w: 18, pay: 12, what: 'Good for looking out for more finds' },
+    musicbox: { name: 'Music box', w: 13, pay: 25, what: 'Turn the crank and the bird turns too' },
+    beetle: { name: 'Clockwork beetle', w: 8, pay: 50, what: 'It still ticks' },
+    star: { name: 'Fallen star', w: 6, pay: 100, what: 'Somebody caught it in a lantern' },
+  } },
   // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
   paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
     colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
@@ -136,6 +147,12 @@ function countTrees(world) {
   const all = world.standing().map(tree => world.cut.get(tree)), n = (state) => all.filter(c => treeState(c) === state).length, left = n('tree');
   return { left, free: left - all.filter(c => treeState(c) === 'tree' && treeOwner(c)).length, growing: n('growing'), stumps: n('stump'), open: false };
 }
+// ---- special finds. A find's number says when it turned up: number * everyMs
+export const findSlots = (now = Date.now()) => { const { everyMs, lastsMs } = RULES.finds, last = Math.floor(now / everyMs), out = []; for (let s = last; s * everyMs + lastsMs > now; s--) out.push(s); return out; };
+export const findWorth = (finds) => Object.entries(finds || {}).reduce((sum, [kind, n]) => sum + n * (RULES.finds.kinds[kind]?.pay || 0), 0);
+export const seeded = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };      // the same numbers on every screen
+const kindOfFind = (slot) => { let r = seeded(slot)() * 100; return Object.entries(RULES.finds.kinds).find(([, k]) => (r -= k.w) < 0)[0]; };       // solo only, online the database draws it
+const NO_FINDS = () => /[?&]demo/.test(location.search) && !/[?&]demo=finds/.test(location.search);          // the other test modes stay as they are
 export const FORESTER = 'forester';                    // `by` of a tree the forester planted
 // whoever planted a tree cuts it first. Returns the planter while that lasts
 export const treeOwner = (c, now = Date.now()) => (c?.by && c.by !== FORESTER && c.at + RULES.trees.ownMs > now ? c.by : null);
@@ -263,6 +280,11 @@ class World extends Emitter {
     if (me?.stamina == null) return null;
     return Math.min(RULES.stamina.full, me.stamina + (Date.now() - me.staminaAt) / 1000 * RULES.stamina.full / this.fillSeconds());
   }
+  // ---- special finds. finds: what lies on the island now, [{ slot, kind, until }]; null on a database without them. me.finds: { kind: how many } in your bag; shown on a home: the kinds on its stand
+  finds = null;
+  myHome() { return this.buildings.find(b => b.owner === this.id && b.kind === 'home') ?? null; }
+  showStand(shown) { const b = this.myHome(); if (b) { b.shown = shown; this.emit('shown', b); } }
+  setFinds(list) { this.finds = list; this.emit('finds', list); }
   setForester(next) { const old = this.forester; this.forester = next; this.emit('forester', next, old); }
   setStamina(value, rest = this.me.rest ?? null) { Object.assign(this.me, { stamina: value == null ? null : Math.max(0, Math.min(RULES.stamina.full, value)), staminaAt: Date.now(), rest }); }
   get tired() { return this.stamina != null && this.stamina < RULES.stamina.tired; }
@@ -320,6 +342,7 @@ export async function loadWorld() {
     return new TrialWorld(id, secret, 'trying out the farm');
   }
   if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
+  if (/[?&]demo=finds(test)?\b/.test(location.search)) { RULES.finds.everyMs /= 12; RULES.finds.lastsMs /= 4; return new TrialWorld(id, secret, 'trying out special finds'); }      // one every half minute
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -441,6 +464,8 @@ class OnlineWorld extends World {
     this.me.eggs = this.farms ? (await this.sb.rpc('my_eggs', { p_id: this.id, p_secret: this.secret })).data || 0 : 0;
     if (this.farms) await this.askFarmers();
     await this.askOrders();
+    const mine = (await this.sb.rpc('my_finds', { p_id: this.id, p_secret: this.secret })).data;                                    // nothing: this database has no finds yet
+    this.me.finds = mine ?? {};
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
@@ -476,6 +501,7 @@ class OnlineWorld extends World {
         if (!b) return;
         if (b.level !== r.level) { Object.assign(b, toBuilding(r)); this.emit('upgraded', b); }
         else if (b.door !== r.door || b.roof !== r.roof) { Object.assign(b, toBuilding(r)); this.emit('painted', b); }
+        if (String(b.shown) !== String(r.shown)) { b.shown = r.shown; this.emit('shown', b); }
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
         this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
@@ -487,13 +513,35 @@ class OnlineWorld extends World {
         this.gardens = this.gardens.filter(g => g.id !== r.id); this.emit('ungarden', r.id);
       });
     if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
+    if (mine) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'finds' }, ({ new: r }) => { if (r.taken) this.setFinds((this.finds ?? []).filter(f => f.slot !== Number(r.slot))); });
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
     await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y });
     await this.countForest(0);
     await this.askForester();
+    if (mine) await this.askFinds();
     return this.me;
   }
+  // What lies on the island. Asking is also what makes the next thing turn up, nothing runs in the background.
+  async askFinds() {
+    clearTimeout(this.nextFind);
+    const { data } = await this.sb.rpc('island_finds');
+    if (data) this.setFinds(data.list.map(f => ({ slot: Number(f.slot), kind: f.kind, until: Date.now() + f.ms })));
+    this.nextFind = setTimeout(() => this.askFinds(), data ? data.next + 200 + Math.random() * 1500 : 30000);        // not all friends in the same moment
+  }
+  async findCall(name, args) {
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) throw new Error(error.message);
+    Object.assign(this.me, { coins: data.coins, finds: data.finds });
+    if (data.shown) this.showStand(data.shown);
+  }
+  async pickFind(slot) {
+    try { await this.findCall('pick_find', { p_slot: slot }); }
+    finally { this.setFinds((this.finds ?? []).filter(f => f.slot !== slot)); }       // yours now, or somebody else's
+  }
+  async sellFind(kind, n = 1) { await this.findCall('sell_find', { p_kind: kind, p_n: n }); }
+  async showFind(kind) { await this.findCall('show_find', { p_kind: kind }); }
+  async unshowFind(kind) { await this.findCall('unshow_find', { p_kind: kind }); }      // back into your bag
   // How many trees are left: the database counts, so everyone sees the same number. Several changes at once are one question.
   async countForest(wait = 300) {
     clearTimeout(this.counting);
@@ -585,6 +633,7 @@ class OnlineWorld extends World {
   async removeBuilding(bid) {
     const { data, error } = await this.sb.rpc('remove_building', { p_id: this.id, p_secret: this.secret, p_building: bid });
     if (error || data == null) return null;
+    for (const kind of this.myHome()?.shown ?? []) this.me.finds = put(this.me.finds, kind);        // what stood in front of it is in your bag again
     this.me.coins = data; this.buildings = this.buildings.filter(b => b.id !== bid);
     return data;
   }
@@ -851,18 +900,19 @@ class OfflineWorld extends World {
   savedLook() { return store.get('look',1); }
   async nameTaken() { return false; }
   persist() {
-    store.set('solo', { wood: this.village.wood, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, forester: this.forester, me: this.me });
+    store.set('solo', { wood: this.village.wood, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, forester: this.forester, taken: this.taken, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
-      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, finds: old?.finds ?? {}, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
+    this.askFinds();
     this.emit('count', 1);
     return this.me;
   }
@@ -947,6 +997,7 @@ class OfflineWorld extends World {
   async removeBuilding(bid) {
     const b = this.buildings.find(o => o.id === bid);
     if (!b) return null;
+    for (const kind of b.shown ?? []) this.me.finds = put(this.me.finds, kind);
     this.buildings = this.buildings.filter(o => o !== b); this.me.coins += homeRefund(b); this.persist();
     return this.me.coins;
   }
@@ -971,6 +1022,38 @@ class OfflineWorld extends World {
   async wearHat(hat) {
     if (hat && !this.me.hats.includes(hat)) throw new Error('This hat is not yours');
     this.me.hat = hat; this.persist();
+  }
+  // ---- special finds: the same rules as the database functions. findSkew: the test's clock runs ahead
+  taken = store.get('solo', {}).taken ?? [];
+  askFinds() {
+    if (NO_FINDS()) return;
+    clearTimeout(this.nextFind);
+    const now = Date.now() + (this.findSkew || 0), { everyMs, lastsMs } = RULES.finds, slots = findSlots(now);
+    this.taken = this.taken.filter(s => slots.includes(s));
+    this.setFinds(slots.filter(s => !this.taken.includes(s)).map(slot => ({ slot, kind: this.nextKind?.[slot] ?? kindOfFind(slot), until: Date.now() + slot * everyMs + lastsMs - now })));
+    this.nextFind = setTimeout(() => this.askFinds(), (slots[0] + 1) * everyMs - now + 50);
+  }
+  async pickFind(slot) {
+    const f = this.finds.find(o => o.slot === slot);
+    if (!f || f.until <= Date.now()) throw new Error('It is gone. Somebody was faster.');
+    this.taken = [...this.taken, slot]; this.me.finds = put(this.me.finds, f.kind); this.persist();
+    this.setFinds(this.finds.filter(o => o !== f));
+  }
+  async sellFind(kind, n = 1) {
+    if (n < 1 || (this.me.finds[kind] || 0) < n) throw new Error('You don\'t have that many');
+    this.me.finds = take(this.me.finds, kind, n); this.me.coins += n * RULES.finds.kinds[kind].pay; this.persist();
+  }
+  async showFind(kind) {
+    const shown = this.myHome()?.shown ?? [];
+    if (!this.myHome()) throw new Error('You have no home yet');
+    if (shown.includes(kind)) throw new Error('One of these stands there already');
+    if (!this.me.finds[kind]) throw new Error('You don\'t have that many');
+    this.me.finds = take(this.me.finds, kind); this.showStand([...shown, kind]); this.persist();
+  }
+  async unshowFind(kind) {
+    const shown = this.myHome()?.shown ?? [];
+    if (!shown.includes(kind)) throw new Error('It does not stand there');
+    this.me.finds = put(this.me.finds, kind); this.showStand(shown.filter(k => k !== kind)); this.persist();
   }
   async paintHome(part, color) {
     const b = this.buildings.find(o => o.owner === this.id && o.kind === 'home'), { price, home } = RULES.paint[part];
@@ -1220,7 +1303,8 @@ class TrialWorld extends OfflineWorld {
     this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, finds: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.taken = []; this.askFinds();
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);

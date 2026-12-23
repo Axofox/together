@@ -1,6 +1,7 @@
 // Homes, level 1 to 5: the plot they share, their solid parts and the scaffold while building.
 // Models: tools/homes.py. Names and costs: RULES.homes in site/net.js, the same numbers as home_costs in the database.
 import * as THREE from 'three';
+import { RULES } from './net.js';
 
 // Metres from the middle of the first room, the front door looks to -y. Every level fits on the same plot.
 export const PLOT = [-4.6, -3.4, 5.4, 2.6];
@@ -15,6 +16,8 @@ const SOLID = [
   [ROOM, ...FENCE, WING, [-4.1, -3, -4.1, 1.6]],
   [ROOM, ...FENCE, WING, TOWER],
 ];
+// the colours a home (a row of buildings) was painted in, for loadShop; an unknown colour is no colour
+export const paintOf = (b) => ({ door: RULES.paint.colors[b.door] ?? null, roof: RULES.paint.colors[b.roof] ?? null });
 // circles that block walking: [x, y, radius] in the home's own metres
 export function solidParts(level) {
   return [...SOLID[level - 1], [HOME_SIGN[0] - 0.7, HOME_SIGN[1], HOME_SIGN[0] + 0.7, HOME_SIGN[1]]].flatMap(([x0, y0, x1, y1]) => {

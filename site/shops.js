@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', straw: 'straw', comb: 'metal', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
-const GLOWS = { tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // garden crops that shine in the evening: colour, by day, by night
+const GLOWS = { clover: ['#58c22a', 0.22, 0.4], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 // what a coat of paint covers (homes): the part it belongs to and how bright its texture is on average, so every colour comes out as chosen

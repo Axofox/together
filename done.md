@@ -153,6 +153,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds
 - [x] `rules.md` rewritten: the rules in the game now come first, with every number
 - [x] Planting trees (2026-12-22): stumps stay, everyone sees how many trees are left, the last 10 are protected, seeds from the greenhouse, a tree grows in 50 seconds
+- [x] Clover, the forester (2026-12-22): a flying four-leaf clover that everyone buys together, it gathers seeds, plants the stumps and waters them, one a minute (`tools/forester.py`, `site/forester.js`)
 - [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)

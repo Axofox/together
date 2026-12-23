@@ -33,6 +33,7 @@ MATS = {
     'straw': ('straw', (1, 1, 1)), 'comb': ('metal', (.62, .045, .030)),                                    # the farm (tools/farm.py)
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
+    'clover': ('plaster', (.46, .96, .17)), 'sprig': ('plaster', (.70, .96, .20)), 'dew': (None, (.035, .30, .40)),       # the forester (tools/forester.py): green enamel, water
     'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
     'pumpkin': (None, (.80, .22, .015)), 'berry': (None, (.70, .020, .025)), 'tomato': (None, (.80, .060, .015)), 'grape': (None, (.30, .085, .56)),
     'bun': (None, (.74, .36, .095)), 'patty': (None, (.115, .042, .020)), 'cheese': (None, (.95, .52, .045)), 'sesame': (None, (.92, .80, .55)),
@@ -1197,6 +1198,7 @@ def floating(k, gap=.02):
     trees = [BVHTree.FromPolygons([tuple(v) for v in vs], [f for f, _ in fs], epsilon=gap) for _, _, vs, fs in k.parts]
     boxes = [([min(v[i] for v in vs) - gap for i in range(3)], [max(v[i] for v in vs) + gap for i in range(3)]) for _, _, vs, _ in k.parts]
     seen = {i for i, (lo, hi) in enumerate(boxes) if lo[2] <= 0}
+    if not seen: seen = {min((i for i in range(len(boxes)) if i not in getattr(k, 'grown', ())), key=lambda i: boxes[i][0][2])}       # it flies: grow from its lowest part
     todo = list(seen)
     while todo:
         i = todo.pop()

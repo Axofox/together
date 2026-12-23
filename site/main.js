@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
-import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
+import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -170,7 +170,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);   // first: everything else on the page lies on top of it
 
-const picture = { width: innerWidth, height: innerHeight, hidden: 0, shift: 0 };   // where the picture stands on the page, see fitView
+const picture = { width: innerWidth, height: innerHeight, hidden: 0, sheet: 0, shift: 0 };   // where the picture stands on the page, see fitView
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -1444,6 +1444,7 @@ class Walker {
     const old = this.obj;
     obj.visible = old.visible;
     for (const c of [...old.children]) if (c.isSprite || c === this.log) obj.add(c);
+    if (this.tag) this.tag.position.y = tagHeight(obj);
     scene.remove(old);
     this.obj = obj;
     this.parts = Object.fromEntries(['body', 'head', 'arm_L', 'arm_R', 'leg_L', 'leg_R'].map(n => [n, obj.getObjectByName(n)]));
@@ -2080,17 +2081,23 @@ function firstForm(x, y, given) {
 async function editProfile() {
   if (!player || !WORLD.me) return;
   keys.clear();
-  const v = await profileForm({ online:WORLD.online, first:false, account:WORLD.account, taken:(name)=>WORLD.nameTaken(name), authenticate:(action,details)=>WORLD.authenticate(action,details), name: WORLD.me.name, look: WORLD.me.look });
+  const v = await profileForm({ online:WORLD.online, first:false, account:WORLD.account, taken:(name)=>WORLD.nameTaken(name), authenticate:(action,details)=>WORLD.authenticate(action,details), name: WORLD.me.name, look: WORLD.me.look, hat: WORLD.me.hat });
   if (!v) return;
   try {
     const oldLook = WORLD.me.look;
     await WORLD.rename(v.name, v.look);
     addTag(player, WORLD.me.name, true); renameSigns(WORLD.id);
-    if (v.look !== oldLook) player.swapModel(await villager(v.look));
+    if (v.look !== oldLook) await dress(player, v.look, WORLD.me.hat);
     $('meName').textContent = WORLD.me.name;
     lastSent = '';
     toast(WORLD.me.name === v.name ? `You're ${WORLD.me.name} now.` : `That name was just taken. You're still ${WORLD.me.name}.`);
   } catch (e) { toast(e.message); }
+}
+
+// a villager in other clothes: look and hat. The last wish wins, whichever model loads first
+async function dress(w, look, hat) {
+  const wish = w.wish = {}, model = await villager(look, hat);
+  if (w.wish === wish) w.swapModel(model);
 }
 
 // actions: emotes and things to say
@@ -2211,6 +2218,7 @@ function showHelp() {
       `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
       'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
+    `It has hats too, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
@@ -2239,7 +2247,8 @@ function showHelp() {
 $('helpBtn').addEventListener('click', showHelp);
 $('helpClose').addEventListener('click', () => { $('help').hidden = true; });
 
-// name tags over heads
+// name tags over heads, higher over a hat
+const tagHeight = (obj) => (obj.userData.hat ? 2.45 : 2);
 function addTag(w, text, mine = false) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -2257,7 +2266,7 @@ function addTag(w, text, mine = false) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
   const h = 0.5;
   sp.scale.set(h * tw / 72, h, 1);
-  sp.position.y = 2.0;
+  sp.position.y = tagHeight(w.obj);
   sp.renderOrder = 10;
   if (w.tag) { w.obj.remove(w.tag); w.tag.material.map.dispose(); }
   w.obj.add(sp);
@@ -3195,7 +3204,7 @@ async function showHome(h) {              // the old house stays inside the scaf
   const { b, st } = h, level = building(h) ? b.level - 1 : b.level;
   h.shown = b.level + (building(h) ? 0 : 0.5);
   const now = h.shown;
-  const model = level ? await loadShop('home' + level, homeTools) : null;
+  const model = level ? await loadShop('home' + level, { ...homeTools, paint: paintOf(b) }) : null;
   if (homes.get(b.id) !== h || h.shown !== now) return model?.remove();   // gone or changed while loading
   h.model?.remove(); h.frame?.removeFromParent();
   h.model = model;
@@ -3602,7 +3611,7 @@ const buddies = createBuddies({ tools: { ...homeTools, prepare: () => {} }, scen
 async function addPeer(p) {
   if (p.id === WORLD.id || peers.has(p.id)) return peers.get(p.id);
   peers.set(p.id, null);                               // reserve while the model loads
-  const request = villager(p.look);
+  const request = villager(p.look, p.hat);
   pendingPeers.set(p.id, request);
   let model;
   try { model = await request; }
@@ -3613,7 +3622,7 @@ async function addPeer(p) {
   if (pendingPeers.get(p.id) !== request) return;
   pendingPeers.delete(p.id);
   const w = new Walker(model, p.x ?? 0, p.y ?? 0, WALK);
-  w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
+  w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.hat = p.hat ?? null; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
   addTag(w, p.name || 'friend');
   setCarrying(w, !!p.carrying);
   buddies.set(w, w.robots = p.robots); w.speed = WALK * paceOf(w.robots, false);
@@ -3632,13 +3641,14 @@ function removePeer(id) {
 let heartT = 0, trackT = 0, placeT = 0;
 function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
-  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y });
+  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, robots: m.robots, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
     if (p.name && p.name !== w.name) addTag(w, p.name);
-    if (p.look && w.look && p.look !== w.look) { w.look = p.look; villager(p.look).then(o => { if(peers.get(p.id)===w && w.look===p.look)w.swapModel(o); }); }
+    const look = p.look || w.look, hat = 'hat' in p ? p.hat ?? null : w.hat;
+    if (look !== w.look || hat !== w.hat) { Object.assign(w, { look, hat }); dress(w, look, hat).then(() => { if (peers.get(p.id) !== w) scene.remove(w.obj); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
     if (p.robots) buddies.set(w, w.robots = p.robots);
     if ('asleep' in p) setAsleep(w, !!p.asleep);
@@ -3696,6 +3706,7 @@ function hookNetwork() {
   WORLD.on('village', () => refreshHud());
   WORLD.on('building', (b) => raiseHome(b));
   WORLD.on('upgraded', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showHome(h); } });
+  WORLD.on('painted', (b) => { const h = homes.get(b.id); if (h) { h.b = b; h.model?.paint(paintOf(b)); } });
   WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('farm', farmNews);
   WORLD.on('forester', foresterNews);
@@ -3999,7 +4010,8 @@ async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.p
   workshopObj.userData.what = 'workshop';
   workshopObj.userData.spot = siteToIsland(st, 0, -3.2);
 }
-function closeShop() { shopping = false; $('shopSheet').hidden = true; }
+let leaveSheet = null;                       // what to put back when a sheet closes: a hat you only tried on, paint you only looked at
+function closeShop() { shopping = false; $('shopSheet').hidden = true; const back = leaveSheet; leaveSheet = null; back?.(); }
 // your bag: what you carry and what you've collected
 function closeBag() { $('bagSheet').hidden = true; $('bagBtn').setAttribute('aria-expanded', 'false'); }
 function openBag() {
@@ -4052,6 +4064,11 @@ function openBag() {
     slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':'Plant them in your garden');
     const img=document.createElement('img');img.src=`./assets/shops/${item==='plot'?'garden':'crop_'+item}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
+  if(me.hats?.length){
+    slot('flower','Hats',me.hats.length,me.hat?`You wear the ${RULES.hats[me.hat].name.toLowerCase()}`:'None on your head');
+    const li=rows[rows.length-1],img=document.createElement('img');img.src=`./assets/shops/hat_${me.hat??me.hats[0]}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
+    li.querySelector('svg').replaceWith(img); li.append(sheetButton('Change',openHats));
   }
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
   const fish=me.fish;
@@ -4121,9 +4138,79 @@ function renderStock() {
     });
     row.append(info, button);
     return row;
-  }));
+  }), sheetRow('hat_' + (WORLD.me.hat ?? 'straw'), 'Hats', WORLD.me.hats ? 'For show, and your friends will notice.' : 'On sale soon.', sheetButton('See the hats', openHats, !WORLD.me.hats)));
+}
+// Trying things on: on an upright phone the sheet moves to the lower half, and what you look at stands above it.
+function peek(on) {
+  const sheet = $('shopSheet');
+  sheet.classList.toggle('peek', on);
+  picture.sheet = on && innerHeight > innerWidth ? Math.round(innerHeight - sheet.getBoundingClientRect().top) : 0;
+  fitView();
+}
+const peeking = () => !$('shopSheet').hidden && $('shopSheet').classList.contains('peek');
+function lookAtHome({ b, st }) {                                            // the whole front, a little from the side
+  const far = Math.max(12, [3.4, 3.6, 4.4, 5.6, 5.8][b.level - 1] / (Math.tan(camera.fov * Math.PI / 360) * Math.min(1.3, camera.aspect))), up = 0.32, y = st.level + [1.8, 2.4, 3, 3.2, 3.8][b.level - 1];
+  const trees = [...treeById.values()].filter(({ sl }) => !sl.hidden).map(({ sl }) => [sl.x - st.x, sl.y - st.y]);
+  const free = (a) => Math.min(9, ...trees.map(([x, y]) => { const along = x * Math.sin(a) - y * Math.cos(a); return along < 0 || along > far + 3 ? 9 : Math.abs(x * Math.cos(a) + y * Math.sin(a)); }));   // how far the nearest tree stands from the line of sight
+  const a = [-0.35, 0.35, 0, -0.7, 0.7].map(t => st.yaw + t).reduce((best, t) => (free(t) > free(best) + 0.5 ? t : best));
+  playerView(); camMode = 'free';
+  controls.target.set(st.x, y, -st.y);
+  camera.position.set(st.x + Math.sin(a) * Math.cos(up) * far, y + Math.sin(up) * far, -st.y + Math.cos(a) * Math.cos(up) * far); controls.update();
+}
+function lookAtMe() {                                                       // your face, your back to the shop: you turn to where it is open in front of you
+  const { x, y, yaw } = player, open = (a) => [2, 3.5, 5, 6.5].filter(d => !blocked(x + Math.sin(a) * d, y - Math.cos(a) * d, groundAt(x, y))).length;
+  player.yaw = [0, Math.PI, Math.PI / 2, -Math.PI / 2].map(t => yaw + t).reduce((best, a) => (open(a) > open(best) ? a : best));
+  playerView(); camMode = 'free'; player.tag.visible = false;
+  const a = player.yaw + 0.3, far = 6, p = player.obj.position;
+  controls.target.set(p.x, p.y + 1.35, p.z);
+  camera.position.set(p.x + Math.sin(a) * far, p.y + 2.1, p.z + Math.cos(a) * far); controls.update();
+}
+// the hat shelf in the tool shop; away from the shop it shows only the hats you own
+function openHats() {
+  const me = WORLD.me, selling = !!atCounter(), top = peeking() ? $('shopSheet').scrollTop : 0;
+  const show = (hat) => dress(player, me.look, hat).catch(e => console.warn('Hat could not load', e));
+  const put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(me.hat); }, () => { lastSent = ''; toast(said); openHats(); });
+  const rows = Object.entries(RULES.hats).filter(([id]) => selling || me.hats.includes(id)).map(([id, h]) => {
+    const mine = me.hats.includes(id), on = me.hat === id, short = h.price - me.coins;
+    return sheetRow('hat_' + id, h.name + (on ? ' · on your head' : mine ? ' · yours' : ` · ${h.price} coins`), h.what + '.', ...(on ? [sheetButton('Take off', put(() => WORLD.wearHat(null), 'Hat off.'))]
+      : mine ? [sheetButton('Wear', put(() => WORLD.wearHat(id), `${h.name} on.`))]
+      : [sheetButton('Try on', () => { show(id); toast(`${h.name}: only trying it on.`); }),
+        sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); toolShop?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
+  });
+  rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
+  if (peeking()) leaveSheet = null; else lookAtMe();
+  showSheet(selling ? `Hats   ·   ${me.coins} coins` : 'Your hats', rows);
+  peek(true); leaveSheet = () => { peek(false); player.tag.visible = true; show(me.hat); playerView(); };
+  $('shopSheet').scrollTop = top;                                          // stay where you were
 }
 $('shopClose').addEventListener('click', closeShop);
+// paint for your home: tap a colour and the house shows it, pay to keep it
+function openPaint(h, pick = {}) {
+  const { b } = h, P = RULES.paint, me = WORLD.me, seen = { ...b, ...pick };
+  const rows = ['door', 'roof'].map(part => {
+    const { name, price, home } = P[part], now = b[part] ?? null, want = seen[part] ?? null, short = want ? price - me.coins : 0;
+    if (b.level < home) return sheetRow(null, name, `A ${RULES.homes[0].name.toLowerCase()} has no tiled roof. From level ${home} on you can paint it.`);
+    const row = sheetRow(null, `${name} · ${price} coins`, want === now ? 'Tap a colour to see it on your house.' : want ? 'Only a look so far. Your friends see it once it is painted.' : 'The way it was built, free.',
+      ...(want === now ? [] : [sheetButton(short > 0 ? `Need ${short} more` : want ? `Paint · ${price} coins` : 'Take it off', (e) => gardenDo(e, () => WORLD.paintHome(part, want), () => {
+        holdTool(player, 'hammer', 1.5); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(want ? 'Freshly painted!' : 'Back to how it was built.');
+        const rest = { ...pick }; delete rest[part]; openPaint(h, rest);
+      }), short > 0)]));
+    const pots = document.createElement('span');
+    pots.className = 'pots'; pots.setAttribute('role', 'group'); pots.setAttribute('aria-label', name);
+    pots.append(...[[null, 'As it was built'], ...Object.keys(P.colors).map(c => [c, c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => {
+      const pot = sheetButton('', () => openPaint(h, { ...pick, [part]: c }));
+      pot.title = label; pot.setAttribute('aria-label', label); pot.setAttribute('aria-pressed', String(c === want));
+      if (c) pot.style.setProperty('--pot', P.colors[c]); else pot.textContent = '✦';
+      return pot;
+    }));
+    row.style.flexWrap = 'wrap'; row.append(pots);
+    return row;
+  });
+  if (peeking()) leaveSheet = null; else lookAtHome(h);                       // from one colour to the next nothing flips back
+  showSheet(`Paint your home   ·   ${me.coins} coins`, rows);
+  h.model?.paint(paintOf(seen));
+  peek(true); leaveSheet = () => { peek(false); h.model?.paint(paintOf(h.b)); playerView(); };
+}
 // a home's sheet: what it is, what the next level looks like and costs, and taking it down
 function openHome(h) {
   shopping = false;
@@ -4156,6 +4243,7 @@ function openHome(h) {
     const need = [coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`].filter(Boolean).join(' and ');
     rows.push(row(b.level + 1, `Next: ${next.name}`, `${next.what}. Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
   }
+  if (mine && WORLD.me.hats) rows.push(row(0, 'Paint', `A new colour for the door and shutters, ${RULES.paint.door.price} coins${b.level >= RULES.paint.roof.home ? `, or the roof, ${RULES.paint.roof.price} coins` : ''}.`, button('Choose colours', () => openPaint(h), building(h))));       // hats and paint came to the database together
   if (mine) rows.push(row(0, 'Move away', `Take this home down. You get ${homeRefund(b)} coins back.`, button('Take down', async (e) => {
     if (e.textContent === 'Take down') { e.textContent = 'Yes, take it down'; return; }
     const before = WORLD.me.coins, coins = await WORLD.removeBuilding(b.id);
@@ -4528,7 +4616,7 @@ async function spawnPeople() {
     ({ name, look } = await firstForm(sx, sy, { name, look }));      // someone else has this name: ask for another
   }
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
-  player = new Walker(await villager(look), back ? me.x : sx, back ? me.y : sy, WALK);
+  player = new Walker(await villager(look, me.hat), back ? me.x : sx, back ? me.y : sy, WALK);
   player.name = me.name;
   addTag(player, me.name, true);
   $('meName').textContent = me.name;
@@ -4840,8 +4928,8 @@ function keySteer(dt = 1 / 60) {
 
 // The picture fills the window. While a phone keyboard is open it keeps its size (a new size would flash and make your
 // villager small) and slides up, so your villager stands in the part that is still free. hidden: how much of the picture's
-// height the keyboard and the chat take (site/hud.js).
-function fitView({ hidden = 0 } = {}) {
+// height the keyboard and the chat take (site/hud.js), or the sheet you try hats and paint in (peek).
+function fitView({ hidden = picture.sheet } = {}) {
   picture.hidden = hidden;
   clearTimeout(fitView.later);
   if (hidden && innerWidth === picture.width) return;
@@ -4860,7 +4948,7 @@ function sizePicture() {
 }
 const CALM = matchMedia('(prefers-reduced-motion:reduce)');
 function slideView(dt) {                     // you stand a little below the middle of the picture: a little more shows you above the chat
-  const to = picture.hidden && picture.hidden / 2 + picture.height * 0.035, was = picture.shift;
+  const to = picture.hidden && picture.hidden / 2 + (picture.sheet ? 0 : picture.height * 0.035), was = picture.shift;
   if (dt && was === to) return;
   picture.shift = CALM.matches || Math.abs(to - was) < 0.5 ? to : was + (to - was) * (1 - Math.exp(-14 * dt));
   if (picture.shift) camera.setViewOffset(picture.width, picture.height, 0, picture.shift, picture.width, picture.height); else camera.clearViewOffset();
@@ -4956,6 +5044,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
+  if (/demo=dress(test)?\b/.test(location.search)) return dressTest(/demo=dresstest/.test(location.search));
   if (/demo=crave(test)?\b/.test(location.search)) return craveDemo(/demo=cravetest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
   if (/demo=light/.test(location.search)) {                // test: press the light button through all moods
@@ -5383,7 +5472,7 @@ async function homesTest(show) {
     openHome(h);
     const buttons = [...$('shopList').querySelectorAll('button')];
     log.push({ level: h.b.level, coins: WORLD.me.coins, wood: WORLD.village.wood, solid, free, gap: +(groundAt(h.st.x, h.st.y) - h.st.level).toFixed(2) });
-    if (level < 5) buttons[0].click(); else { buttons[0].click(); buttons[0].click(); }
+    if (level < 5) buttons[0].click(); else { const down = buttons.find(b => b.textContent === 'Take down'); down.click(); down.click(); }
     await pause();
   }
   await wait(200);
@@ -5684,6 +5773,47 @@ async function robotTest(test) {
   const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));
+}
+// ?demo=dress: full pockets, a cottage of your own and three friends in hats. ?demo=dresstest: try on, buy, change and take off hats, paint the cottage; logs what happened.
+async function dressTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {}, until = async (ok) => { for (let i = 0; i < 100 && !ok(); i++) await wait(50); };
+  const [ax, ay] = freePlotNear(player.x, player.y, PLOT), at = { x: ax, y: ay, yaw: Math.atan2(player.x - ax, ay - player.y) }, me = WORLD.me, hatOn = (w) => w.parts.head.getObjectByName('hat')?.geometry, tops = (w) => { w.parts.head.geometry.computeBoundingBox(); return +w.parts.head.geometry.boundingBox.max.y.toFixed(2); };
+  const b = { id: 'trial', owner: WORLD.id, kind: 'home', level: test ? 1 : 3, ...at, doneAt: 0 };
+  WORLD.buildings.push(b); await raiseHome(b);
+  window.__log = log;                                                      // how far it got, for the test report
+  const h = homes.get('trial'), coat = (n) => { let found = null; h.model.obj.traverse(o => { if (o.isMesh && o.material.name === n) found = o.material.customProgramCacheKey().includes('-coat'); }); return found; };
+  const stand = ([x, y], [tx, ty]) => { Object.assign(player, { x, y, yS: null, path: [], target: null, yaw: Math.atan2(tx - x, -(ty - y)) }); player.place(); playerView(); };
+  const press = async (row, text) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelectorAll('button').forEach(e => { if (e.textContent.startsWith(text)) e.click(); }); await wait(60); };
+  const shelf = workshopObj.userData.spot;
+  if (!test) {
+    stand(siteToIsland(h.st, 1.6, -5.2), [at.x, at.y]);
+    for (const [i, hat] of ['teapot', 'mushroom', 'inventor'].entries()) { const [x, y] = siteToIsland(h.st, -3.2 + 1.5 * i, -4.3); await addPeer({ id: 'pal' + i, name: ['Fern', 'Otto', 'Juno'][i], look: [7, 10, 12][i], hat, x, y, yaw: h.st.yaw }); }
+    window.__dress = { WORLD, player, run, h, openHome, openPaint, openHats, shelf, counter: [workshopObj.position.x, -workshopObj.position.z], stand, setView, setMood };
+    return toast('Try it out: tap your home and choose Paint, or visit the tool shop for hats. Nothing is saved.', 9000);
+  }
+  stand(shelf, [shelf[0], shelf[1] + 1]);
+  openHats(); log.shelf = { rows: $('shopList').children.length, title: $('shopTitle').textContent };
+  await press('Teapot', 'Try on'); await until(() => hatOn(player)); log.tried = { on: !!hatOn(player), coins: me.coins, hat: me.hat, flat: tops(player) };
+  closeShop(); await until(() => !hatOn(player)); log.back = { on: !!hatOn(player) };
+  openHats(); await press('Teapot', 'Buy'); await until(() => hatOn(player)); log.bought = { on: !!hatOn(player), coins: me.coins, hats: me.hats, hat: me.hat };
+  log.twice = await WORLD.buyHat('teapot').catch(e => e.message); log.notMine = await WORLD.wearHat('straw').catch(e => e.message);
+  closeShop(); await wait(100); log.kept = !!hatOn(player);
+  stand(siteToIsland(h.st, -1, -7), [at.x, at.y]);
+  openBag(); [...$('bagList').querySelectorAll('button')].find(e => e.textContent === 'Change').click(); log.mine = $('shopList').children.length;
+  await press('Teapot', 'Take off'); await until(() => !hatOn(player)); log.off = { on: !!hatOn(player), hat: me.hat, hats: me.hats.length };
+  openHome(h); await press('Paint', 'Choose'); log.hut = { roof: $('shopList').children[1].textContent, pots: $('shopList').querySelectorAll('.pots button').length, noRoof: await WORLD.paintHome('roof', 'sky').catch(e => e.message) };
+  const pot = async (row, label) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelector(`[aria-label="${label}"]`).click(); await wait(300); };
+  await pot('Door', 'Berry'); log.look = { door: coat('door'), saved: b.door ?? null, coins: me.coins };
+  closeShop(); await wait(100); log.lookedOnly = coat('door');
+  openPaint(h); await pot('Door', 'Berry'); await press('Door', 'Paint'); await wait(300); log.painted = { door: coat('door'), shutters: coat('paint'), saved: b.door, coins: me.coins };
+  b.level = 2; await showHome(h); log.grown = { door: coat('door'), roof: coat('roof') };
+  openPaint(h); await pot('Roof', 'Sky'); await press('Roof', 'Paint'); await wait(300); log.roof = { roof: coat('roof'), ridge: coat('clay'), saved: b.roof, coins: me.coins };
+  await pot('Door', 'As it was built'); await press('Door', 'Take it off'); await wait(300); log.plain = { door: coat('door'), roof: coat('roof'), saved: b.door, coins: me.coins };
+  closeShop();
+  const pal = await addPeer({ id: 'pal', name: 'Fern', look: 1, hat: 'mushroom', x: player.x + 2, y: player.y, yaw: 0 }), news = async (more) => { WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, ...more }); await wait(300); return !!hatOn(pal); };
+  log.friend = { comes: !!hatOn(pal), stays: await news({ look: 5 }), off: await news({ hat: null }), odd: await news({ hat: 'crown' }), straw: await news({ hat: 'straw' }) };
+  removePeer('pal');
+  console.log('DRESS ' + JSON.stringify(log));
 }
 // ?demo=stamina: a tired villager with a cottage and coins, yours to play with. ?demo=staminatest: chop, get tired, sit, drink, sleep; logs what happened.
 async function staminaDemo(test) {

@@ -10,6 +10,7 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
 import { QUARRY, quarryLevel, runQuarry } from './quarry.js';
+import { loadStand, STAND } from './finds.js';
 import { ANIMAL_FARMS, letGraze } from './livestock.js';
 import { solidParts, designOf, scaffold, paintOf, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
@@ -117,6 +118,12 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
       sign.set(names.get(row.owner) ?? 'A friend', what.toUpperCase());
       all.add(put(sign.obj, { x, y, yaw: st.yaw }, st.level, whose(row, what + ' sign'))); h.objects.push(sign.obj); alive.push(sign);
     }));
+    const addStand = (row, st) => jobs.push(part('a stand', async () => {
+      const h = homes.find(o => o.st === st);
+      if (!h) return;
+      const stand = await loadStand(homeTools), [x, y] = siteToIsland(st, ...STAND);
+      stand.set(row.shown); all.add(put(stand.obj, { x, y, yaw: st.yaw }, st.level, whose(row, 'finds'))); h.objects.push(stand.obj); alive.push(stand);
+    }));
     const add = (st, name, solid, load) => {
       if (height(st.x, st.y) < 0.2) return;                              // saved on an older island: the game leaves it out too
       const h = { st, name, solid, reach: LEVEL_REACH.home, objects: [] };
@@ -128,7 +135,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
       if (at) { const m = await loadShop(designOf(b, at).model, { ...homeTools, paint: paintOf(b) }); alive.push(m); out.push(m.obj); }
       if (rising) out.push(scaffold(b.level));
       return out;
-    }); addSign(b, st, HOME_SIGN, 'home'); }
+    }); addSign(b, st, HOME_SIGN, 'home'); if (b.shown?.length) addStand(b, st); }
     for (const g of gardens) { const st = { x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN, margin: 1.6 }; add(st, whose(g, 'garden'), null, async () => { const m = await loadGarden(g, tools); m.set(g); alive.push(m); return [m.obj]; }); addSign(g, st, GARDEN_SIGN, 'garden'); }
     level();
     return Promise.all(jobs);

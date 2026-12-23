@@ -155,6 +155,25 @@ Bought once, kept forever.
 
 - Eight colours: teal, sky, plum, rose, berry, honey, moss, slate. The house shows a colour before you pay. The first colour comes back for free. Paint stays when the home grows, and is gone when you take the home down (no coins back for it).
 
+## Special finds
+
+- **Decided (Tina, 2026-12-23):** special things turn up on the island from time to time, worth more or less, and disappear if nobody picks them up. You sell them, or show them off at home.
+- **Proposal:** the six things and all numbers below.
+
+| Find | Out of 100 | Sells for |
+|---|---|---|
+| Lost cog | 30 | 3 |
+| Brass key | 25 | 6 |
+| Spyglass | 18 | 12 |
+| Music box | 13 | 25 |
+| Clockwork beetle | 8 | 50 |
+| Fallen star | 6 | 100 |
+
+- One every 6 minutes, the same for everyone, gone after 10. Whoever is there first has it. It lies on open ground, at most 45 m from a place with a name.
+- A notice says roughly where it is, the bag does too. Friends read who found what.
+- The tool shop buys them. Average 18 coins, so a player who runs after every single one gets about 3 coins a minute on top.
+- **At home:** a stand in front of your home, right of the name sign, holds one of each kind. It comes with the first thing you show. You can take things back any time, and they go into your bag when the home is taken down.
+
 ## The farm (Cluck & Cog)
 
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.

@@ -777,3 +777,24 @@ test('forester: everyone fills one jar, Clover gathers seeds, plants and waters 
   expect(h.night.says).toMatch(/30 trees planted so far\. No stumps left/);
   expect(errors).toEqual([]);
 });
+
+test('special finds: one turns up on open ground, you pick it up, sell it at the tool shop or show it at home, and what nobody takes is gone', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'findstest', 'FINDS ');
+  const f = JSON.parse(text.slice('FINDS '.length));
+  expect(f.places, 'every place is free and reachable, all over the island, the same on every screen').toMatchObject({ found: 40, blocked: 0, same: true });
+  expect(f.places.wide).toBeGreaterThan(60);
+  expect(f.news).toMatchObject({ n: 1, kind: 'musicbox' });
+  expect(f.news.says).toMatch(/Something special turned up (near|about \d+ m from) the /);
+  expect(f.pill).toBe('Pick up the music box');
+  expect(f.ground, 'it lies on the ground').toBeLessThan(0.02);
+  expect(f.picked).toEqual({ finds: { musicbox: 1 }, left: 0, near: true });
+  expect(f.late, 'nobody gets it twice').toMatch(/somebody was faster/i);
+  expect(f.gone).toEqual({ seen: false, pill: null, kept: false });
+  expect(f.sellPill).toEqual({ text: 'Sell finds', coins: '+134' });
+  expect(f.sold).toEqual({ coins: 9, finds: { star: 1, musicbox: 1 }, more: 'You don\'t have that many' });
+  expect(f.shown, 'the stand blocks, the way to the door stays free').toEqual({ row: ['star', 'musicbox'], stand: ['star', 'musicbox'], bag: {}, blocks: true, door: true });
+  expect(f.home).toBe(true);
+  expect(f.back).toEqual({ row: ['star'], stand: ['star'], bag: { musicbox: 1 } });
+  expect(f.moved, 'taking the home down puts it back into your bag').toEqual({ bag: { musicbox: 1, star: 1 }, stand: false });
+  expect(errors).toEqual([]);
+});

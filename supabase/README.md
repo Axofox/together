@@ -30,6 +30,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
 | `20261223021000_fishing_net.sql` | Fishing nets from the hut, three levels: `fish_nets` (prices, fish per cast, bag), `_bites` (chances), `buy_tool` sells them, `cast_line` takes the net you throw, `land_fish`. Applied 2026-12-22. Test: `tests/net.sql` |
 | `20261223020000_partial_theft.sql` | Thieves take only part of a crop: `garden_steal` leaves 1 to 3 ripe beds of a kind, by selling price (`_beds_left`). Applied 2026-12-23. Test: `tests/thieves.sql` |
+| `20261223030000_forester.sql` | Clover, everyone's planting robot: table `forester` (one row: jar, its next stump, when it is planted), private `forester_givers`, `forester` (what it is up to, and does what fell due), `forester_give`; `_forest` leaves its trees free for all. Applied 2026-12-23. Test: `tests/forester.sql` |
 | `20261223040000_orders.sql` | Daily orders: `orders_day` and `orders_done` on players, `order_pool` (the lists), `my_orders`, `fill_order`; `sell_harvest`, `sell_fish` and `sell_eggs` keep what open orders need (`p_all` sells it too). Applied 2026-12-23. Test: `tests/orders.sql` |
 
 ## Island accounts

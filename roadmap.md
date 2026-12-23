@@ -11,10 +11,12 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Delete the old `claude/*` branches (list in the chat of 2026-12-19)
 - [ ] Approve the kit parts (after the kit test)
 - [ ] Draw the real roads and mountains (placeholders now)
+- [ ] Castle gate: check the look (`tools/castle.py`), the place and the prices (`rules.md`, The castle)
 - [ ] Go through the Proposals in `rules.md`
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
+- [ ] **The castle, stage 1: the gate**, built together (Tina, 2026-12-23); after her check: export, place, giving, building steps, market day, migration
 - [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
 - [ ] Village projects (balance review, 2026-12-22)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)

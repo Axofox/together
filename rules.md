@@ -450,8 +450,33 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 ## The castle (shared goal)
 
 - **Decided:** The group builds **a castle (or something like it) together**.
-- **Proposal:** The castle grows in stages instead of being one finish line, for example wall, gate, tower, great hall, keep. Each finished stage unlocks something for everyone, like new jobs, a market day or a festival.
+- **Decided (Tina, 2026-12-23):** the castle is built next, and the gate comes first.
+- **Proposal:** The castle grows in stages instead of being one finish line: gate, wall, great hall, tower. Each finished stage gives everyone something.
 - **Proposal:** The game shows who delivered what, as a friendly thank-you board rather than a ranking.
+
+### Stage 1: the gate, Cog & Crown (designed, not in the game yet)
+
+All of this is a **Proposal**. Model: `tools/castle.py`.
+
+- **Look:** a round tower with a tiled roof, a lower one with battlements, the arch between them. A copper and teal dragon in a nightcap sleeps on top. His steam turns the cog wheels that lift the portcullis. The wall starts on both sides and stops: it is the next stage.
+- **Place:** the flat meadow in the south, east of the farmers' fields (about x -2, y -62). The gate looks north to the road that leads to the bridge. There are about 25 x 25 m of level ground behind it for the later stages.
+
+| The gate needs, from everyone together | Number | Where it comes from |
+|---|---|---|
+| Coins | 1,200 | anyone, any amount |
+| Village wood | 60 | logs at the wood workshop |
+| Village stone | 120 | the quarry |
+| Milk, for the builders' supper | 20 | cow farm |
+| Eggs | 20 | hen farm |
+| Truffles | 10 | pig farm |
+| Vegetables, any kind | 30 | gardens and fields |
+| Wool, for the banners and the dragon's nightcap | 20 | goat farm |
+
+- You bring things to the building site and they count for everyone. What you gave doesn't come back.
+- Nobody blocks the others: whatever is missing can also be paid in coins, at twice the price the tavern pays for it.
+- The gate goes up in steps while things come in: foot of the towers, arch, towers, roof, and the dragon last.
+- **What everyone gets:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player. So farm goods stay worth something after the gate is done.
+- Estimate: the goods are worth about 700 coins at the tavern, the stone is about 16 minutes of breaking for one person, plus rests (480 stamina). With five people helping, each gives about 240 coins and some goods.
 
 ## Money
 

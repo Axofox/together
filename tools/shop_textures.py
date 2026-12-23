@@ -298,6 +298,19 @@ def straw(u, v):
     return top, dict(piece=piece, grain=np.clip(fibre * .5 + smooth(.45, .1, edge) * .5, 0, 1), dark=smooth(.007, .001, top) * .8, gap=smooth(.006, .0, top), blotch=perlin(u, v, 3, 4, 432) * .5 + .5)
 
 
+def cloth(u, v):
+    """Thick woven cloth, over and under, with a few fat threads. Nearly white, so it takes any dye (tools/tailor.py)."""
+    n = 40; x, y = u + perlin(u, v, 4, 4, 501) * .003, v + perlin(u, v, 4, 4, 502) * .003
+    i, j = np.floor(x * n).astype(int), np.floor(y * n).astype(int); a, b = x * n % 1, y * n % 1
+    over = (i + j) % 2 == 0                                         # which thread lies on top here
+    rng = np.random.default_rng(503); warp, weft = rng.random(n), rng.random(n)
+    along, across = np.where(over, a, b), np.where(over, b, a); fat = np.where(over, weft[j % n], warp[i % n])
+    bump = np.sqrt(np.maximum(0, 1 - (2 * across - 1) ** 2)) * (.45 + .55 * np.sin(np.pi * along))
+    h = bump * (.0045 + .0020 * fat) + perlin(u, v, 3, 3, 504) * .004
+    fibre = np.clip(np.where(over, perlin(u, v, 60, 200, 505), perlin(u, v, 200, 60, 506)), 0, 1)
+    return h, dict(piece=fat, grain=fibre * .7, dark=0 * u, gap=smooth(.30, .05, bump) * .6, blotch=perlin(u, v, 3, 3, 507) * .5 + .5)
+
+
 def bark(u, v):
     """Old tree bark: long corky ridges that split and join again, moss in the deep cracks. v runs up the trunk."""
     rng = np.random.default_rng(601)
@@ -362,6 +375,7 @@ LOOK = {
     'iron': dict(f=iron, size=1, low='3d3e42', high='56575b', alt='9a5228', alt_on='age', gap='241d1a', grain='33312f', edge='8d8a86', dirt='4a403a',
                  age='7a4427', age_rough=.95, rough=(.45, .65), up=0.0, metallic=.8, px=512),
     'straw': dict(f=straw, size=1, low='c89a45', high='ecca7c', gap='6b4720', grain='b08238', edge='fbe7ae', dirt='b58f4c', rough=(.78, .94), up=0.0, px=512, wear=.5),      # the farm, tools/farm.py
+    'cloth': dict(f=cloth, size=1, low='d9d2c6', high='f1ece2', gap='8f8478', grain='c4bcae', edge='ffffff', dirt='cfc4b2', rough=(.86, .97), up=0.0, px=512, wear=.4),      # the tailor, tools/tailor.py
     'bark': dict(f=bark, size=1, low='7d573d', high='a47a55', alt='8a7360', gap='38241b', grain='654632', edge='d6a878', dirt='6d5844',
                  age='6c7a3a', rough=(.80, .96), up=0.0, px=512, wear=.8),                                         # trees, tools/trees.py
     'birch': dict(f=birch, size=1, low='d8cfbf', high='efe8da', alt='e0bd97', gap='3b322d', grain='b9ad9c', edge='fbf5e8', dirt='b3a892', rough=(.70, .90), up=0.0, px=512, wear=.3),

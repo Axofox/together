@@ -89,8 +89,8 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     { name: 'Hut', coins: 30, wood: 10, what: 'One room of old boards, patched where the wind got in' },
     { name: 'Cottage', coins: 90, wood: 20, what: 'Stone corners, a tiled roof and a real chimney' },
     { name: 'Timber house', coins: 250, wood: 40, what: 'A second floor and warm water from the tank' },
-    { name: 'Stone house', coins: 700, wood: 80, what: 'A stone wing with a steam engine, and a porch' },
-    { name: 'Manor', coins: 1600, wood: 140, what: 'An observatory, a winter garden and a golden teapot' },
+    { name: 'Stone house', coins: 700, wood: 80, what: 'More rooms in stone, a steam engine and a roof over the door' },
+    { name: 'Manor', coins: 1600, wood: 140, what: 'A golden teapot, and one grand wonder on the roof or beside it' },
   ],
   // the robots that follow you, from the robot store. Same prices as buy_robot in the database; logs: how many one delivery is worth, pace: how much faster you walk.
   robots: {

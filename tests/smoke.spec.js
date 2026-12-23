@@ -391,7 +391,10 @@ test('cravings: a wish over the head, the right dish or company makes you happy,
 
 test('homes: build, upgrade to level 5, take down', async ({ page }) => {
   const { text, errors } = await openGame(page, 'home', 'HOME ', require('./fixtures-live-island.json'));
-  const { spot, log, after } = JSON.parse(text.slice('HOME '.length));
+  const { designs, drawn, same, spot, log, after } = JSON.parse(text.slice('HOME '.length));
+  expect(designs.length, 'one hut, one cottage, five designs for each higher level').toBe(17);
+  expect(designs.filter(([, ok]) => !ok), 'every design has its files and a free way to the door').toEqual([]);
+  expect({ drawn, same }, 'the surprise finds every design, and a home keeps the one it got').toEqual({ drawn: [5, 5, 5], same: true });
   expect(spot, 'a good spot is found near you').toEqual({ why: null });
   expect(log.map(l => l.level)).toEqual([1, 2, 3, 4, 5]);
   expect(log.map(l => l.coins), 'every level is paid with your coins').toEqual([2970, 2880, 2630, 1930, 330]);

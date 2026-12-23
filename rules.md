@@ -198,8 +198,29 @@ Bought once, kept forever.
 - The field follows the rules of a garden: same seeds, times and prices. Pip works in the garden only, the field is picked by hand.
 - One tap on a nest (or on the pill) walks a round from nest to nest, the oldest egg first. Eggs in your basket stay yours, whatever happens to the farm.
 - Only you can take your eggs and your harvest. Everyone sees the same nests full; the hens themselves walk differently on every screen.
+- A farmer of the hens can't own the cow, pig or goat farm as well, see [Cow, pig and goat farm](#cow-pig-and-goat-farm).
 - The tavern cooks from the eggs of the farmer who has the most in the kitchen, and that farmer gets the share.
 - Estimate: a farmer who empties the nests in time has the 120 coins back after 40 minutes of egg laying, sooner with the field and omelette fans.
+
+## Cow, pig and goat farm
+
+- **Decided (Tina, 2026-12-23):** the three farms are for sale, but not to somebody who already has a farm. The hen farm counts, so everyone has one farm at most.
+- **Proposal:** all numbers below, and what the animals give. No animal is eaten.
+
+| | Cow farm, Moo & Motor | Pig farm, Snout & Steam | Goat farm, Wool & Whistle |
+|---|---|---|---|
+| Price (and a level 2 home) | 150 coins, 25 village wood | 180 coins, 25 village wood | 120 coins, 25 village wood |
+| Gives | a can of milk every 3 minutes | a truffle every 5 minutes | a ball of wool every 2 minutes |
+| So many wait there | 4 | 3 | 5 |
+| The tavern pays | 9 coins each, 36 for all | 16 coins each, 48 for all | 6 coins each, 30 for all |
+| Give it up | 75 coins back | 90 coins back | 60 coins back |
+
+- One owner for each farm, first come, first served. The sign on the fence says "For sale" and the price, or the owner's name.
+- It goes on while you are away, until no more fits. One walk to the counter collects everything, only the owner can.
+- What you carry stays yours if you give up the farm. What still waits there is lost.
+- An owner who is away for 7 days can be replaced and gets half the coins back, as at the hen farm.
+- Every farm brings 180 to 192 coins an hour if you never let it fill up, like the eggs (180).
+- Daily orders never ask for milk, truffles or wool.
 
 ## Fishing (Gill & Gear)
 

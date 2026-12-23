@@ -1,5 +1,5 @@
 // The cow farm, the pig farm and the goat farm, out in the countryside, and the animals that live there.
-// Models: tools/farms.py (buildings), tools/livestock.py (animals, one file for all three). For now they are there to visit: no rules, no prices.
+// Models: tools/farms.py (buildings), tools/livestock.py (animals, one file for all three). They can be bought: rules and prices are RULES.pastures in site/net.js, play is the Animal farms part of site/main.js.
 // Every farm has its own metres: front at -y, the building looks to -x, the paddock is on its right.
 import * as THREE from 'three';
 import { painted } from './pigeons.js';
@@ -22,6 +22,21 @@ export const ANIMAL_FARMS = [
       [2.7, -5.5, 8.7, -5.5], [8.7, -5.4, 8.7, 2.2], [4.9, 2.2, 8.7, 2.2]],
     paddock: [3.2, -4.7, 7.9, 1.4], herd: [[1.05, [1, 1, 1]], [1.0, [0.86, 0.66, 0.46]], [0.62, [1, 1, 1]]], posts: [[2.62, -0.62, 1.82, 0.5, 0.92, 'rock'], [4.05, 0.2, 0.92, 2.74, 0.95, 'rock']] },
 ];
+
+// In the farm's own metres: the name sign on the fence, and where milk, truffles or wool wait for the owner, beside the counter.
+export const FOR_SALE = {
+  cow: { sign: [6.4, -5.5], goods: [[0.9, -3.6], [1.35, -3.75], [1.8, -3.6], [1.55, -3.25]] },
+  pig: { sign: [6.0, -6.15], goods: [[2.0, -4.2], [2.5, -4.35], [2.95, -4.2]] },
+  goat: { sign: [5.8, -5.95], goods: [[2.35, -2.95], [2.75, -2.75], [3.15, -3.0], [2.6, -3.35], [3.0, -3.45]] },
+};
+// goods = await layGoods({ scene, loader, farm, good, groundAt }); goods.show(n): so many wait there now (models: tools/farms.py --goods)
+export async function layGoods({ scene, loader, farm, good, groundAt }) {
+  const node = (await loader.loadAsync('./assets/shops/farmgoods.glb')).scene.getObjectByName(good), spots = FOR_SALE[farm.animal].goods, O = new THREE.Object3D();
+  const mesh = new THREE.InstancedMesh(painted(node), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), spots.length);
+  spots.forEach((p, i) => { const [x, y] = siteToIsland(farm, ...p); O.position.set(x, groundAt(x, y), -y); O.rotation.y = farm.yaw + i * 1.9; O.updateMatrix(); mesh.setMatrixAt(i, O.matrix); });
+  mesh.computeBoundingSphere(); mesh.count = 0; mesh.castShadow = mesh.receiveShadow = true; mesh.name = good; scene.add(mesh);
+  return { mesh, show(n) { mesh.count = n; } };
+}
 
 const near = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from)), rand = (a, b) => a + Math.random() * (b - a);
 const NODES = ['body', 'head', 'tail', 'key', 'leg_a', 'leg_b', 'leg_c', 'leg_d'];
@@ -57,12 +72,16 @@ export async function letGraze({ scene, loader, farm, free, groundAt }) {
       const dx = a.to[0] - a.x, dy = a.to[1] - a.y, d = Math.hypot(dx, dy), turn = near(a.yaw, Math.atan2(-dy, -dx));   // the models look to -x
       a.yaw += Math.sign(turn) * Math.min(Math.abs(turn), dt * 1.6);
       const go = Math.abs(turn) < 0.5 ? Math.min(d, dt * pace) : dt * 0.1;
-      if (Math.abs(turn) < 0.5) { a.x += dx / (d || 1) * go; a.y += dy / (d || 1) * go; }
+      if (Math.abs(turn) < 0.5) {
+        const x = a.x + dx / (d || 1) * go, y = a.y + dy / (d || 1) * go;
+        if (!free(x, y)) { a.to = null; a.wait = 0.5; return; }        // a corner the look ahead missed
+        a.x = x; a.y = y;
+      }
       a.step += go / (leg * a.size) * 2.1;
       if (d < 0.05) { a.to = null; a.wait = rand(1, 3); a.graze = Math.random() < 0.8 ? rand(4, 10) : 0; }
     } else if (a.graze > 0) a.graze -= dt;
     else if ((a.wait -= dt) < 0 && !asleep) {
-      const [x, y] = spot(), d = Math.hypot(x - a.x, y - a.y), n = Math.ceil(d / 0.4);
+      const [x, y] = spot(), d = Math.hypot(x - a.x, y - a.y), n = Math.ceil(d / 0.1);
       const clear = Array.from({ length: n + 1 }, (_, i) => i / n).every(k => free(a.x + (x - a.x) * k, a.y + (y - a.y) * k));
       if (d > 0.8 && clear && !crowded(x, y, 1.3, a) && people.every(p => Math.hypot(p.x - x, p.y - y) > 1)) a.to = [x, y];
       else a.wait = 0.3;

@@ -155,3 +155,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)
 - [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)
+- [x] Daily orders (2026-12-23): a board on the arrival square asks for three things a day, the same for everyone, and pays 15, 30 and 55 coins. Numbers in `rules.md`, all proposals

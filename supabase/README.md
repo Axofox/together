@@ -27,6 +27,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222233000_farm.sql` | The farm: table `farm` (one row: farmer, eggs, the tavern's kitchen, the farmer's jar), `eggs` on players, `farm_claim`, `farm_collect`, `farm_leave`, `sell_eggs`, `buy_omelette`, `my_eggs`, `farmer`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261222234000_two_farmers.sql` | Two farmers at the farm: a second row in `farm`, a level 2 home first, six nests each, the field (`beds`, `field_plant`, `field_pick`, `field_clear`), `farmers` instead of `farmer`. Comes after `20261222233000_farm.sql`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
+| `20261223020000_orders.sql` | Daily orders: `orders_day` and `orders_done` on players, `order_pool` (the lists), `my_orders`, `fill_order`; `sell_harvest`, `sell_fish` and `sell_eggs` keep what open orders need (`p_all` sells it too). **Not applied yet**: waits for Tina. Test: `tests/orders.sql` |
 
 ## Island accounts
 

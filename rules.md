@@ -135,7 +135,7 @@ Bought once, kept forever.
 - **Decided (Tina, 2026-12-23):** these six hats, because they are funny.
 - **Decided (Tina, 2026-12-23):** the prices below, for show only: nothing here makes anybody stronger.
 
-| Hat (tool shop) | Coins |
+| Hat (the tailor, Bobbin & Brass) | Coins |
 |---|---|
 | Bobble hat, in the colour of your outfit | 30 |
 | Sun hat | 50 |
@@ -145,7 +145,7 @@ Bought once, kept forever.
 | Inventor's top hat, with gears that turn | 900 |
 
 - A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
-- The hats are in the tool shop until there is a tailor (**open:** does Tina want one?).
+- **Decided (Tina, 2026-12-23):** a tailor of its own, Bobbin & Brass, sells the hats. Home paint stays at your own home. **Open:** what else the tailor sells.
 
 | Paint (tap your home) | Coins, each time | From home level |
 |---|---|---|

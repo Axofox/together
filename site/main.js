@@ -983,7 +983,7 @@ const WORLD = await loadWorld();          // shared state (online) or this brows
 const HUT_FP = [-2.1, -1.8, 2.1, 1.8];    // the village hut and its plots (VILLAGE)
 const CAMP = findCamp();
 // The landing and the plots of its buildings: site/plots.js, shared with the Island Studio.
-const { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, SHOPS, PAVED: PATHS } = landingPlots(CAMP), PAVED = VILLAGE ? [] : PATHS;
+const { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, TAILOR, SHOPS, PAVED: PATHS } = landingPlots(CAMP), PAVED = VILLAGE ? [] : PATHS;
 DISTRICT = !VILLAGE ? null : (() => {     // off the coast nearest the village, pointing out to sea
   let best = coast[0], bd = 1e9;
   for (const p of coast) { const d = Math.hypot(p[0] - CAMP.x, p[1] - CAMP.y); if (d < bd) { bd = d; best = p; } }
@@ -1345,6 +1345,11 @@ function nearestOk(i, j, maxR = 12) {
   }
   return null;
 }
+// A step across a corner is fine when the way itself is free: else a slanted gate can shut you out, though you fit through it.
+function slantOk(i, j, ni, nj) {
+  const [ax, ay] = centerOf(i, j), [bx, by] = centerOf(ni, nj), h = NAV.height[j * NAV.w + i];
+  return [0.25, 0.5, 0.75].every(t => !blocked(ax + (bx - ax) * t, ay + (by - ay) * t, h));
+}
 function lineOk(a, b) {           // can you walk straight from cell a to cell b?
   const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 2);
   let ph = NAV.height[a[1] * NAV.w + a[0]];
@@ -1385,7 +1390,7 @@ function findPath(fx, fy, tx, ty) {
     for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
       const ni = i + di, nj = j + dj;
       if (!okCell(ni, nj)) continue;
-      if (di && dj && (!okCell(i + di, j) || !okCell(i, j + dj))) continue;   // no corner cutting
+      if (di && dj && (!okCell(i + di, j) || !okCell(i, j + dj)) && !slantOk(i, j, ni, nj)) continue;   // no corner cutting
       const m = idx(ni, nj);
       if (Math.abs(NAV.height[m] - NAV.height[n]) > 0.9) continue;            // too steep
       const ng = g[n] + (di && dj ? 1.414 : 1);
@@ -1711,7 +1716,7 @@ function addGlowLights(o) {
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
-let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null, farm = null;
+let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null, tailor = null, farm = null;
 moodHooks.push(setShopLight);
 async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
   const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
@@ -1802,6 +1807,11 @@ async function buildGreenhouse() {
 // Bolt & Buddy, the robot store: Pip for your garden, Glim, Lug and Gust to walk with you.
 async function buildRobotStore() {
   robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', ROBOTS.solid, ROBOTS.yaw);
+}
+
+// Bobbin & Brass, the tailor: hats. Its sewing machine makes its own awning.
+async function buildTailor() {
+  tailor = await placeShop('tailor', TAILOR.x, TAILOR.y, 'tailor', TAILOR.solid, TAILOR.yaw);
 }
 
 // The order board stands on the square where you arrive. What it does is further down (Daily orders).
@@ -1974,6 +1984,9 @@ async function buildCamp() {
     }), buildOrderBoard().catch(e => console.warn('No order board', e)), buildRobotStore().catch(error => {
       console.error('Robot store could not load', error);
       toast('Robot store unavailable. Reload to try again.');
+    }), buildTailor().catch(error => {
+      console.error('Tailor could not load', error);
+      toast('Tailor unavailable. Reload to try again.');
     }), buildFishHut().catch(error => {
       console.error('Fishing hut could not load', error);
       toast('Fishing hut unavailable. Reload to try again.');
@@ -2219,7 +2232,7 @@ function showHelp() {
       `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
       'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
-    `It has hats too, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
+    `The tailor has hats, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
@@ -2531,6 +2544,7 @@ function nextAction() {
   }
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
+  if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
   if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.goods().rest.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
   if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
   let tree = null, best = 5;
@@ -2548,7 +2562,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2713,6 +2727,10 @@ async function doTask(tk) {
   if (tk.kind === 'robotstore') {
     const [hx, hy] = siteToIsland(ROBOTS, 0, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));
     return openRobots();
+  }
+  if (tk.kind === 'tailor') {
+    const [hx, hy] = siteToIsland(TAILOR, 1.85, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));     // to the hats in the window
+    return openTailor();
   }
   if (tk.kind === 'farm') {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
@@ -4249,7 +4267,7 @@ function renderStock() {
     });
     row.append(info, button);
     return row;
-  }), sheetRow('hat_' + (WORLD.me.hat ?? 'straw'), 'Hats', WORLD.me.hats ? 'For show, and your friends will notice.' : 'On sale soon.', sheetButton('See the hats', openHats, !WORLD.me.hats)), ...(WORLD.finds ? [sheetRow('treasure_key', 'Special finds', countOf(WORLD.me.finds) ? `The shop pays ${findWorth(WORLD.me.finds)} coins for what is in your bag.` : 'The shop buys special things you find on the island.', sheetButton('Your finds', openFinds))] : []));
+  }), ...(WORLD.finds ? [sheetRow('treasure_key', 'Special finds', countOf(WORLD.me.finds) ? `The shop pays ${findWorth(WORLD.me.finds)} coins for what is in your bag.` : 'The shop buys special things you find on the island.', sheetButton('Your finds', openFinds))] : []));
 }
 // Trying things on: on an upright phone the sheet moves to the lower half, and what you look at stands above it.
 function peek(on) {
@@ -4276,9 +4294,22 @@ function lookAtMe() {                                                       // y
   controls.target.set(p.x, p.y + 1.35, p.z);
   camera.position.set(p.x + Math.sin(a) * far, p.y + 2.1, p.z + Math.cos(a) * far); controls.update();
 }
-// the hat shelf in the tool shop; away from the shop it shows only the hats you own
+// The tailor, Bobbin & Brass
+function visitTailor() {
+  if (!tailor) return toast('The tailor is closed right now.');
+  task = { kind: 'tailor', at: tailor.obj.userData.spot, near: 1.4 };
+  playerView();
+  player.walkTo(...task.at);
+}
+const atTailor = () => !!tailor && !!player && Math.hypot(player.x - tailor.obj.userData.spot[0], player.y - tailor.obj.userData.spot[1]) <= 3.1;
+function openTailor() {
+  tailor.kick();
+  if (WORLD.me.hats) return openHats();
+  showSheet('Bobbin & Brass', [sheetRow('hat_straw', 'Hats', 'On sale soon.')]);
+}
+// the hats in the tailor's window; away from the shop it shows only the hats you own
 function openHats() {
-  const me = WORLD.me, selling = !!atCounter(), top = peeking() ? $('shopSheet').scrollTop : 0;
+  const me = WORLD.me, selling = atTailor(), top = peeking() ? $('shopSheet').scrollTop : 0;
   const show = (hat) => dress(player, me.look, hat).catch(e => console.warn('Hat could not load', e));
   const put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(me.hat); }, () => { lastSent = ''; toast(said); openHats(); });
   const rows = Object.entries(RULES.hats).filter(([id]) => selling || me.hats.includes(id)).map(([id, h]) => {
@@ -4286,11 +4317,11 @@ function openHats() {
     return sheetRow('hat_' + id, h.name + (on ? ' · on your head' : mine ? ' · yours' : ` · ${h.price} coins`), h.what + '.', ...(on ? [sheetButton('Take off', put(() => WORLD.wearHat(null), 'Hat off.'))]
       : mine ? [sheetButton('Wear', put(() => WORLD.wearHat(id), `${h.name} on.`))]
       : [sheetButton('Try on', () => { show(id); toast(`${h.name}: only trying it on.`); }),
-        sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); toolShop?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
+        sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
   });
   rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
   if (peeking()) leaveSheet = null; else lookAtMe();
-  showSheet(selling ? `Hats   ·   ${me.coins} coins` : 'Your hats', rows);
+  showSheet(selling ? `Bobbin & Brass   ·   ${me.coins} coins` : 'Your hats', rows);
   peek(true); leaveSheet = () => { peek(false); player.tag.visible = true; show(me.hat); playerView(); };
   $('shopSheet').scrollTop = top;                                          // stay where you were
 }
@@ -4414,6 +4445,7 @@ function buildPlaces() {
     if (barObj) addPlace('Tavern', ...barObj.userData.spot, { stone: false });
     if (greenhouse) addPlace('Greenhouse', ...greenhouse.obj.userData.spot, { stone: false });
     if (robotStore) addPlace('Robot store', ...robotStore.obj.userData.spot, { stone: false });
+    if (tailor) addPlace('Tailor', ...tailor.obj.userData.spot, { stone: false });
     if (fishHut) addPlace('Fishing hut', ...fishHut.obj.userData.spot, { stone: false });
     if (orderBoard) addPlace('Order board', ...orderBoard.obj.userData.spot, { stone: false });
     if (farm) addPlace('Farm', ...farm.obj.userData.spot, { stone: false });
@@ -4533,6 +4565,7 @@ function openPlaces() {
         player.walkTo(...task.at);
       } else if (pl.name === 'Greenhouse') visitGreenhouse();
       else if (pl.name === 'Robot store') visitRobots();
+      else if (pl.name === 'Tailor') visitTailor();
       else if (pl.name === 'Farm') visitFarm();
       else if (pl.name === 'Order board') visitBoard();
       else goTo(pl.x, pl.y);
@@ -5101,7 +5134,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); fishHut?.update(dt); farm?.update(dt); orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); farm?.update(dt); orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   if (player) { updateHomes(dt); updateGardens(dt); }
@@ -5945,15 +5978,17 @@ async function dressTest(test) {
   const h = homes.get('trial'), coat = (n) => { let found = null; h.model.obj.traverse(o => { if (o.isMesh && o.material.name === n) found = o.material.customProgramCacheKey().includes('-coat'); }); return found; };
   const stand = ([x, y], [tx, ty]) => { Object.assign(player, { x, y, yS: null, path: [], target: null, yaw: Math.atan2(tx - x, -(ty - y)) }); player.place(); playerView(); };
   const press = async (row, text) => { [...$('shopList').children].find(li => li.textContent.startsWith(row)).querySelectorAll('button').forEach(e => { if (e.textContent.startsWith(text)) e.click(); }); await wait(60); };
-  const shelf = workshopObj.userData.spot;
+  const shelf = tailor.obj.userData.spot;
   if (!test) {
     stand(siteToIsland(h.st, 1.6, -5.2), [at.x, at.y]);
     for (const [i, hat] of ['teapot', 'mushroom', 'inventor'].entries()) { const [x, y] = siteToIsland(h.st, -3.2 + 1.5 * i, -4.3); await addPeer({ id: 'pal' + i, name: ['Fern', 'Otto', 'Juno'][i], look: [7, 10, 12][i], hat, x, y, yaw: h.st.yaw }); }
-    window.__dress = { WORLD, player, run, h, openHome, openPaint, openHats, shelf, counter: [workshopObj.position.x, -workshopObj.position.z], stand, setView, setMood };
-    return toast('Try it out: tap your home and choose Paint, or visit the tool shop for hats. Nothing is saved.', 9000);
+    window.__dress = { WORLD, player, run, h, openHome, openPaint, openHats, shelf, counter: [tailor.obj.position.x, -tailor.obj.position.z], tailor, TAILOR, groundAt, openTailor, visitTailor, camera, controls, free: () => { camMode = 'free'; }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); }, stand, setView, setMood };
+    return toast('Try it out: tap your home and choose Paint, or visit the tailor for hats. Nothing is saved.', 9000);
   }
-  stand(shelf, [shelf[0], shelf[1] + 1]);
-  openHats(); log.shelf = { rows: $('shopList').children.length, title: $('shopTitle').textContent };
+  stand([CAMP.x + 9, CAMP.y], shelf); visitTailor(); const came = Date.now(); while (!peeking() && Date.now() - came < 60000) { await run(0.25); await wait(5); }
+  const needle = tailor.obj.getObjectByName('needle'), ups = []; for (let i = 0; i < 40; i++) { tailor.update(0.05); ups.push(needle.position.y); }
+  log.tailor = { near: atTailor(), sews: Math.max(...ups) - Math.min(...ups) > 0.05, blocks: blocked(TAILOR.x, TAILOR.y, groundAt(TAILOR.x, TAILOR.y)), place: PLACES.some(p => p.name === 'Tailor'), home: siteProblem(TAILOR.x - 9, TAILOR.y + 5, 0) };
+  log.shelf = { rows: $('shopList').children.length, title: $('shopTitle').textContent };
   await press('Teapot', 'Try on'); await until(() => hatOn(player)); log.tried = { on: !!hatOn(player), coins: me.coins, hat: me.hat, flat: tops(player) };
   closeShop(); await until(() => !hatOn(player)); log.back = { on: !!hatOn(player) };
   openHats(); await press('Teapot', 'Buy'); await until(() => hatOn(player)); log.bought = { on: !!hatOn(player), coins: me.coins, hats: me.hats, hat: me.hat };
@@ -6234,14 +6269,14 @@ async function streetTest() {
 // ---------------------------------------------------------------- landing test (?demo=paths)
 // From the square to every counter: the opening in the border lies in front of it, feet stand on the stones, and you arrive.
 async function pathsTest() {
-  const shops = { workshop: woodShop, toolshop: toolShop, tavern, greenhouse, robots: robotStore }, log = {}, high = (x, y) => groundAt(x, y) - terrainGroundAt(x, y);
+  const shops = { workshop: woodShop, toolshop: toolShop, tavern, greenhouse, robots: robotStore, tailor }, log = {}, high = (x, y) => groundAt(x, y) - terrainGroundAt(x, y);
   const doors = LANDING.gates.map(([i, j, t]) => [CAMP.x + i * TILE + [0, 1.5, 0, -1.5][t], CAMP.y + j * TILE + [-1.5, 0, 1.5, 0][t]]);
   for (const [name, shop] of Object.entries(shops)) {
     const [sx, sy] = shop.obj.userData.spot;
     Object.assign(player, { x: CAMP.x, y: CAMP.y, yS: null, target: null, path: [] }); player.place();
     player.walkTo(sx, sy);
     let paved = 0, all = 0, t = 0;
-    for (; t < 30 && Math.hypot(player.x - sx, player.y - sy) > 0.6; t += 0.25) { await run(0.25); all++; if (high(player.x, player.y) > 0.01) paved++; }
+    for (; t < 30 && (t < 1 || player.target || player.path.length) && Math.hypot(player.x - sx, player.y - sy) > 0.6; t += 0.25) { await run(0.25); all++; if (high(player.x, player.y) > 0.01) paved++; }
     log[name] = { left: +Math.hypot(player.x - sx, player.y - sy).toFixed(2), paved: +(paved / all).toFixed(2), opening: +Math.min(...doors.map(([x, y]) => Math.hypot(x - sx, y - sy))).toFixed(2) };
   }
   // a pigeon keeps its distance: walk up to one and it is gone; it lands on the stones again

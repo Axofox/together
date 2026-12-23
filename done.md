@@ -150,6 +150,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)
 - [x] Roomier landing with stone paths (2026-12-22): a paved square, dark grey paths with a raised border and an opening for every building; the paving is a set in the Studio too (`tools/paving.py`, `site/paving.js`); street lights along it, grass at the border, wild bushes in loose groups and six pigeons, one of them a wind-up toy (`tools/pigeon.py`, `site/pigeons.js`)
 - [x] Island Studio mirrors the game (2026-12-22): it draws the shops, stone paths, fishing hut, farm, lantern tree and the homes of friends, in the game's light and with its sea; what makes room in the game makes room there; tree tints, leaning trees and older lamps come through to the game (`site/scenery.js`, `site/plots.js`)
+- [x] No more accidental text selection on the phone (2026-12-23): a long press selects nothing, except in text fields and in the open chat
 
 ## Balance (2026-12-22)
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds
@@ -165,3 +166,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Thieves take only part of a crop, less of what sells for more (`20261223020000_partial_theft.sql`, 2026-12-22)
 - [x] Daily orders (2026-12-23): a board on the arrival square asks for three things a day, the same for everyone, and pays 15, 30 and 55 coins. Numbers in `rules.md`, all proposals
 - [x] Cravings (2026-12-23): now and then a villager fancies a dish or company, everyone sees the bubble, and whoever gets it is happy, with little hearts; free rest is twice as slow (`site/cravings.js`, `20261223050000_cravings.sql`)
+- [x] The tailor, Bobbin & Brass (2026-12-23): a shop that is one big sewing table, a steam sewing machine on top sews its awning; sells the hats, which moved there from the tool shop (`tools/tailor.py`)

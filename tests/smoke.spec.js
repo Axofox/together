@@ -281,7 +281,7 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
   expect(drawn.bushes.length).toBeGreaterThan(15);
   expect(drawn.trees, 'only the trees in the open').toEqual(['-128.0,-28.0', '-140.0,-7.0', '-158.0,-4.0']);
   drawn.heights.forEach((h, i) => expect(Math.abs(h - game.heights[i]), 'the same ground at point ' + i).toBeLessThan(0.03));
-  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Gill & Gear', 'Cluck & Cog', "A farmer's field", 'The lantern tree', 'Moss’s home', 'Moss’s home sign']) expect(scenery).toContain(name);
+  for (const name of ['The stone paths', 'Kettle & Keg', 'Sprout & Sprocket', 'The wood workshop', 'The tool shop', 'Bolt & Buddy', 'Bobbin & Brass', 'Gill & Gear', 'Cluck & Cog', "A farmer's field", 'The lantern tree', 'Moss’s home', 'Moss’s home sign']) expect(scenery).toContain(name);
   expect(errors).toEqual([]);
 });
 
@@ -488,7 +488,8 @@ test('daily orders: read the board, the tavern keeps what the orders need, hand 
 test('hats and paint: try on, buy, change and take off a hat, paint the home, friends see it', async ({ page }) => {
   const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
   const d = JSON.parse(text.slice('DRESS '.length));
-  expect(d.shelf).toEqual({ rows: 7, title: 'Hats   ·   3000 coins' });
+  expect(d.tailor, 'you walk to the tailor, its machine sews, it blocks, it is on the map').toEqual({ near: true, sews: true, blocks: true, place: true, home: 'Too close to a shop' });
+  expect(d.shelf).toEqual({ rows: 7, title: 'Bobbin & Brass   ·   3000 coins' });
   expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
   expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
   expect(d.bought, 'bought is worn').toEqual({ on: true, coins: 2650, hats: ['teapot'], hat: 'teapot' });
@@ -679,6 +680,9 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   await page.evaluate(() => document.getElementById('chatShow').click());
   await expect(chat).toContainText('Anybody there?');
   await expect(page.locator('#sayIn')).toBeVisible();
+  // a long press must not select the whole screen like a text (Tina's phone, 2026-12-23), only chat messages and fields
+  expect(await page.evaluate(() => ['#hudBar', '#counts', '#shopSheet', '#nameIn', '#sayIn', '#chat'].map(s => getComputedStyle(document.querySelector(s)).userSelect)))
+    .toEqual(['none', 'none', 'none', 'text', 'text', 'text']);
   // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
   const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
   await page.setViewportSize({ width: 390, height: 700 });

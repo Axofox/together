@@ -17,6 +17,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 ## Tools
 - [x] Water kit v5 (`tools/water_kit.py`, `site/water.js`): river and lake tiles with banks, animated water, fish, lily pads, swaying reeds, physics (2026-12-20)
 - [x] Homes of level 3, 4 and 5 come in five designs each, picked at random on every upgrade; the twelve new ones are bigger and built round one big machine each (`tools/home_designs.py`, `designOf` in `site/homes.js`, 2026-12-23)
+- [x] Special finds: six things that turn up on the island and go again, to sell or to show on a stand in front of your home (`tools/treasures.py`, `site/finds.js`, `RULES.finds`, 2026-12-23)
 - [x] Six hats that fit all 16 villagers, and paint for doors, shutters and roofs (`tools/hats.py`, `RULES.hats`, `RULES.paint`, 2026-12-23)
 - [x] The farm can be claimed: hens in the yard, eggs to collect, fresh omelettes at the tavern (`tools/chicken.py`, `RULES.farm`, 2026-12-22)
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)

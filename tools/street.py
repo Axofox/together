@@ -310,6 +310,27 @@ def name_sign(k):
     k.tuft(-.86, -.14, 0, .28, 6, 'grass'); k.tuft(.56, -.20, 0, .26, 6, 'broad'); k.tuft(.86, .16, 0, .24, 5, 'grass'); k.flower(-.52, -.18, 0, .24, .06)
 
 
+# ------------------------------------------------------------------ the stand for special finds, in front of a home
+def find_stand(k):
+    """Two steps of old boards between carved cheeks, for the six special things (tools/treasures.py).
+    The game puts them down (site/finds.js): keep the steps' tops at z .44 (y -.19) and z .80 (y .15)."""
+    for s in (-1, 1):
+        k.block((.24, .72, .16), T(s * .84, -.02, .03))
+        k.box((.10, .30, .74), T(s * .84, .15, .43), ch=.03)
+        k.box((.10, .34, .38), T(s * .84, -.18, .25), ch=.03)
+        ball = [(.0005, 0), (.045, .012), (.055, .05), (.035, .085), (.0005, .095)]
+        k.lathe(ball, T(s * .84, .15, .785), 'brass', 9, False)
+    k.box((1.74, .36, .055), T(0, -.19, .4125), 'boards', .016, .003)
+    k.box((1.74, .34, .055), T(0, .15, .7725), 'boards', .016, .003)
+    k.box((1.60, .05, .26), T(0, -.33, .255), 'paint', .014, .002)                          # teal fronts under the steps
+    k.box((1.60, .05, .27), T(0, .015, .61), 'paint', .014, .002)
+    for x in (-.55, .55): k.lathe([(.034, 0), (.034, .012), (.016, .026), (.0005, .028)], T(x, -.355, .255, rx=pi / 2), 'brass', 6, False)
+    k.moving('gear', (0, -.36, .255))
+    k.gear(.115, 8, .045, T(0, -.395, .255), 'brass')
+    still(k)
+    k.tuft(-.98, -.22, 0, .26, 6, 'grass'); k.tuft(.96, .10, 0, .26, 6, 'broad'); k.flower(-.94, .16, 0, .22, .055)
+
+
 # ------------------------------------------------------------------ order board, on the arrival square
 def order_board(k):
     """A notice board with today's three orders: oak frame, boards, a small tiled-over roof, and a brass bell that a cog rings.
@@ -346,7 +367,7 @@ THINGS = {'streetlight': street_light, 'streetlight2': street_light_double, 'pat
           'picket': picket_fence, 'picketgate': picket_gate, 'stonewall': stone_wall,
           'bench': bench, 'parkbench': park_bench, 'logbench': log_bench,
           'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest,
-          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign, 'orderboard': order_board}
+          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign, 'orderboard': order_board, 'findstand': find_stand}
 BUILD = {name: S.solo(200 + i, make) for i, (name, make) in enumerate(THINGS.items())}
 TALL = ('streetlight', 'streetlight2')
 HALF = ('orderboard',)

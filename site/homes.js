@@ -2,6 +2,7 @@
 // Models: tools/homes.py and tools/home_designs.py. Names and costs: RULES.homes in site/net.js, the same numbers as home_costs in the database.
 import * as THREE from 'three';
 import { RULES } from './net.js';
+import { STAND_SOLID } from './finds.js';
 
 // Metres from the middle of the first room, the front door looks to -y. Every level fits on the same plot.
 export const PLOT = [-4.6, -3.4, 5.4, 2.6];
@@ -51,7 +52,7 @@ export function designOf(b, level = b.level) {
 export const paintOf = (b) => ({ door: RULES.paint.colors[b.door] ?? null, roof: RULES.paint.colors[b.roof] ?? null });
 // circles that block walking: [x, y, radius] in the home's own metres
 export function solidParts(b) {
-  return [...designOf(b).solid, [HOME_SIGN[0] - 0.7, HOME_SIGN[1], HOME_SIGN[0] + 0.7, HOME_SIGN[1]]].flatMap(([x0, y0, x1, y1]) => {
+  return [...designOf(b).solid, ...(b.shown?.length ? [STAND_SOLID] : []), [HOME_SIGN[0] - 0.7, HOME_SIGN[1], HOME_SIGN[0] + 0.7, HOME_SIGN[1]]].flatMap(([x0, y0, x1, y1]) => {
     const thin = x0 === x1 || y0 === y1, r = thin ? 0.15 : 0.42, step = thin ? 0.4 : 0.7;
     const nx = Math.max(1, Math.round((x1 - x0) / step)), ny = Math.max(1, Math.round((y1 - y0) / step)), out = [];
     for (let i = 0; i <= (x1 > x0 ? nx : 0); i++) for (let j = 0; j <= (y1 > y0 ? ny : 0); j++) out.push([x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, r]);

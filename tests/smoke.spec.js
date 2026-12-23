@@ -540,6 +540,7 @@ test('quarry: the wagon goes in and out, one tap breaks stone until you walk awa
   expect(r.place.home, 'no home in the quarry').not.toBe(null);
   expect(r.place.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
   expect(r.reach, 'all three places can be reached').toEqual([true, true, true]);
+  expect(r.fromLanding, 'you can walk there from the landing').toBe(true);
   expect(r.short, 'four stones short: the sheet and the rules say so').toEqual({ text: true, off: true, rule: 'The quarry needs 40 stone' });
   expect(r).toMatchObject({ pill: 'Break stone', walked: true, four: true });
   expect(r.pose).toEqual({ act: 'dig', pick: true, spot: true, pill: 'Stop' });

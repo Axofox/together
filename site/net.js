@@ -1242,7 +1242,7 @@ class TrialWorld extends OfflineWorld {
     this.farms = freshFarms();
     // the robots and the farm ask for a home: one out at sea, never drawn
     this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }]
-      : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -117, y: 33, yaw: 0.9, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
+      : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -60, y: 18, yaw: 0.6, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
   }
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there

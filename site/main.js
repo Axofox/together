@@ -1841,7 +1841,7 @@ async function buildFarm() {
   }
   farm = await placeShop(FARM.model, FARM.x, FARM.y, 'farm', FARM.solid, FARM.yaw);
 }
-// Mole & Mallet, the quarry in the hill behind the lake. Breaking stone is further down (Quarry). The old island is not dug up: there no home needs stone.
+// Mole & Mallet, the quarry in the mountain behind the lake. Breaking stone is further down (Quarry). The old island is not dug up: there no home needs stone.
 async function buildQuarry() {
   if (!STUDIO) { if (!WORLD.online) WORLD.village.stone = null; return; }
   QUARRY.level = quarryLevel(terrainGroundAt);
@@ -2254,7 +2254,7 @@ function showHelp() {
     `The tailor has hats, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood${h.stone && stoneOpen() ? ` + ${h.stone} stone` : ''}`).join(', ')}. Every log you deliver is one village wood.`,
-    ...(stoneOpen() ? [`The big mole in the hill behind the lake is the quarry. Tap it to break stone: one every ${R.quarry.seconds} seconds for all of us, ${R.quarry.coins} coins for you, ${R.stamina.chop.stone} stamina. You keep going until you walk away. The two finest homes are built with it.`] : []),
+    ...(stoneOpen() ? [`The big mole in the mountain behind the lake is the quarry. Tap it to break stone: one every ${R.quarry.seconds} seconds for all of us, ${R.quarry.coins} coins for you, ${R.stamina.chop.stone} stamina. You keep going until you walk away. The two finest homes are built with it.`] : []),
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
@@ -5834,6 +5834,7 @@ async function quarryTest(test) {
   log.wagon = { way: +(Math.max(...zs) - Math.min(...zs)).toFixed(1), smooth: jump < 0.3, round: Math.abs(zs[0] - zs.at(-1)) < 0.01, tip: +Math.max(...tips).toFixed(2), stock: [0, 30, 200].map(n => { wagon.update(n, 0); return [1, 2, 3, 4, 5, 6].filter(i => quarry.obj.getObjectByName('stock_' + i).visible).length; }) };
   log.place = { uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), rails: solid(0, -4), rock: solid(5, 1.5) && solid(-5, 1.5), front: !solid(0, -8), stands: STONES.map(s => !solid(...s.stand)), list: PLACES.some(p => p.name === 'Quarry'), home: siteProblem(QUARRY.x, QUARRY.y, 0) };
   log.reach = STONES.map((_, i) => { const p = digAt(i), end = findPath(player.x, player.y, ...p)?.at(-1); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; });
+  { const p = digAt(1), end = findPath(CAMP.x, CAMP.y, ...p)?.at(-1); log.fromLanding = !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; }          // on foot around the lake
   // break stone: four in a row without another tap, then the home can grow
   const before = { ...WORLD.me, stone: WORLD.village.stone, stamina: WORLD.stamina }, home = homes.get('trial');
   openHome(home); log.short = { text: /4 more stone from the quarry/.test(sheet()), off: [...$('shopList').querySelectorAll('button')].find(b => b.textContent === 'Upgrade').disabled, rule: await WORLD.upgradeHome('trial').then(() => 'built', e => e.message) }; closeShop();

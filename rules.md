@@ -232,7 +232,7 @@ Bought once, kept forever.
 ## The quarry (Mole & Mallet)
 
 - **Decided (Tina, 2026-12-23):** a quarry with a wagon that goes in and out, and its stone is used for homes of level 4 and 5.
-- **Proposal:** the name, the mechanical mole, the place in the hill behind the lake, and all numbers below.
+- **Proposal:** the name, the mechanical mole, the place in the mountain behind the lake, and all numbers below.
 
 | What | Number |
 |---|---|

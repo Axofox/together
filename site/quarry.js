@@ -1,4 +1,4 @@
-// The quarry, Mole & Mallet: a mechanical mole that digs into the hill behind the lake (model: tools/quarry.py). A wagon brings the stone out on
+// The quarry, Mole & Mallet: a mechanical mole that digs into the mountain behind the lake (model: tools/quarry.py). A wagon brings the stone out on
 // rails, tips it onto the heap and is pulled back in by the winch. Its own metres: front at -y. The game and the Studio both read this file.
 import { RULES } from './net.js';
 import { siteToIsland } from './plots.js';
@@ -10,7 +10,7 @@ for (let x = -8.7; x <= 8.75; x += 0.725) rock.push([x, front(x) + 0.35, x, 5.2]
 
 // fp ends behind the front of the rock: from there the hill climbs again and closes behind the ledges.
 export const QUARRY = {
-  x: -94.5, y: 51, yaw: -Math.PI / 2, fp: [-9, -8, 9, 2], margin: 1, model: 'quarry', name: 'Mole & Mallet',
+  x: -42, y: 28, yaw: -0.4, fp: [-9, -8, 9, 2], margin: 1, model: 'quarry', name: 'Mole & Mallet',
   // the parts that block walking
   solid: [...rock, [-1.4, 0.45, -1.4, 0.45], [1.4, 0.45, 1.4, 0.45],                        // the ledges, the posts of the tunnel
     [-0.45, -5.6, 0.45, 1.2],                                                             // the rails: nobody gets run over

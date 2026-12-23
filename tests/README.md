@@ -23,6 +23,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
 | tavern | on the Blender island and on a Studio island: walk to the bar, buy a drink in its sheet; the kettle speeds up, house, kettle and table block, the plot is level |
 | stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
+| cravings | the first wish comes after 4 minutes, the wrong dish doesn't help, the right one makes you happy and chop for less, a missed one costs nothing, company must be close, treating a friend, the innkeeper when everybody left |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
 | garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door but the last ones stay with the owner, the owner's list says who took what and shows once, a new name reaches the signs |

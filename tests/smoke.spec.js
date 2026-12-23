@@ -557,7 +557,7 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
   const d = JSON.parse(text.slice('DRESS '.length));
   expect(d.tailor, 'you walk to the tailor, its machine sews, it blocks, it is on the map').toEqual({ near: true, sews: true, blocks: true, place: true, home: 'Too close to a shop' });
-  expect(d.shelf).toEqual({ rows: 8, title: 'Bobbin & Brass   ·   3000 coins' });
+  expect(d.shelf).toEqual({ rows: 13, title: 'Bobbin & Brass   ·   3000 coins' });
   expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
   expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
   expect(d.bought, 'bought is worn').toEqual({ on: true, coins: 2650, hats: ['teapot'], hat: 'teapot' });
@@ -782,17 +782,18 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   expect(errors, 'the snow shaders compile').toEqual([]);
 });
 
-test('skating: the lake freezes in winter, the tailor sells skates, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {
+test('skating: the lake freezes in winter, the tailor sells five kinds of skates, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {
   const { text, errors } = await openGame(page, 'skatetest', 'SKATE ', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('SKATE '.length));
   expect(s, text).toMatchObject({
     summer: { water: true, list: false },
     winter: { ice: true, list: true, finds: true, open: [true, true, true], deck: true, river: true },
     boots: { slow: true, bare: true, pill: 'Get skates' },
-    bought: { coins: -40, mine: true, twice: null, row: 'Ice skates · yours' },
-    shore: true, stands: true, skates: true, upright: true, dry: true,
+    shelf: ['Soup spoons · 10 coins', 'Frozen trout · 25 coins', 'Curly runners · 60 coins', 'Swan skates · 250 coins', 'Royal steamers · 900 coins'],
+    poor: { coins: -10, wears: 'spoons', twice: null }, rich: { coins: -910, wears: 'royals' }, again: 'spoons', both: ['spoons', 'royals'],
+    shore: true, stands: true, skates: 'royals', cog: true, upright: true, dry: true,
     pills: [['Twirl', 'twirl'], ['Jump', 'leap'], ['Glide like a swan', 'swan']],
-    friend: { skates: true, there: true },
+    friend: { skates: 'trout', there: true },
     thaw: { dry: true, friend: true, ice: false, list: false, water: true },
   });
   expect(s.there, 'you get to the place you tapped').toBeLessThan(1);

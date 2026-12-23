@@ -1,4 +1,4 @@
-// Winter on the lake: a sheet of ice to skate on, the lines the skates leave, and the skates. When it is there: the player's own season
+// Winter on the lake: a sheet of ice to skate on and the lines the skates leave (the skates: site/skates.js). When it is there: the player's own season
 // (SNOW.lies in site/main.js). The hut keeps its water open: its wheel turns and people fish there. The river never freezes.
 // The ice is one solid mesh over the water, so the water below it is not painted: cheaper to draw than the lake in summer.
 import * as THREE from 'three';
@@ -164,29 +164,6 @@ function skateLines(scene) {
       lines.forEach((l, i) => { if (l.age > STAY * 0.45 && l.age < STAY + 3) put(i); });
     },
   };
-}
-
-// A pair of skates: a steel runner with a curled toe on two brass posts. The same foot for every villager (site/islanders.json).
-export const BLADE = 0.075;                                 // so much taller you are on them
-let runner = null;
-export function skate() {
-  if (!runner) {
-    const s = new THREE.Shape(), B = -0.4175 - BLADE;        // seen from the side: x is forward
-    s.moveTo(-0.14, B + 0.012); s.lineTo(-0.12, B); s.lineTo(0.17, B); s.quadraticCurveTo(0.262, B + 0.004, 0.258, B + 0.075); s.quadraticCurveTo(0.25, B + 0.118, 0.212, B + 0.104);
-    s.quadraticCurveTo(0.236, B + 0.088, 0.228, B + 0.064); s.quadraticCurveTo(0.215, B + 0.03, 0.16, B + 0.026); s.lineTo(-0.14, B + 0.026);
-    const steel = new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -0.011).rotateY(-Math.PI / 2);
-    const post = (z) => new THREE.BoxGeometry(0.05, 0.06, 0.045).translate(0, B + 0.05, z), plate = new THREE.BoxGeometry(0.15, 0.018, 0.29).translate(0, B + BLADE - 0.004, 0.035);
-    const mat = (color, roughness, metalness) => { const m = new THREE.MeshStandardMaterial({ color, roughness, metalness }); m.defines.NO_SNOW = ''; return m; };
-    const brass = mat('#c9964a', 0.45, 0.35);
-    runner = [[steel, mat('#dfe8ee', 0.3, 0.35)], [post(-0.07), brass], [post(0.13), brass], [plate, brass]];
-  }
-  const g = new THREE.Group(); g.name = 'skate';
-  for (const [geo, m] of runner) { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); }
-  return g;
-}
-export function wearSkates(w, on) {                          // on the legs, so they swing with them; a new look brings new legs
-  if (on && w.skates?.leg !== w.parts.leg_L) w.skates = { leg: w.parts.leg_L, pair: ['leg_L', 'leg_R'].map(n => { const s = skate(); w.parts[n]?.add(s); return s; }) };
-  for (const s of w.skates?.pair ?? []) s.visible = on;
 }
 
 // ice = freezeLake({ scene, river })    ice.set(true): frozen. ice.at(x, y): height of the ice you may stand on, or null

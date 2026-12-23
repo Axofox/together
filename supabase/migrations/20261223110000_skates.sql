@@ -1,7 +1,7 @@
--- Ice skates from the tailor, 40 coins, bought once. Same price as RULES.skates in site/net.js. They are kept with the tools, so nothing else changes.
+-- Five pairs of ice skates from the tailor, each bought once. Same names and prices as RULES.skates in site/net.js; they all skate alike. They are kept with the tools, so nothing else changes.
 create or replace function public.buy_tool(p_id text, p_secret text, p_tool text) returns integer
 language plpgsql security definer set search_path = public as $$
-declare net record; price int := case p_tool when 'axe' then 8 when 'hammer' then 12 when 'skates' then 40 end; left_over int;
+declare net record; price int := case p_tool when 'axe' then 8 when 'hammer' then 12 when 'spoons' then 10 when 'trout' then 25 when 'runners' then 60 when 'swans' then 250 when 'royals' then 900 end; left_over int;
 begin
   select * into net from fish_nets() n where n.id = p_tool;
   price := coalesce(price, net.price);

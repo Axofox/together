@@ -172,3 +172,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Cow, pig and goat farms (2026-12-23): three buildings that are the animal, out in the countryside, with small wind-up animals that walk and graze; to visit only, the rules are still open (`site/livestock.js`, `tools/farms.py`)
 - [x] Cow, pig and goat farm for sale (2026-12-23): one owner each, one farm for each player, the hen farm counts too; milk, truffles and wool to collect and sell at the tavern (`RULES.pastures`)
 - [x] The island tidied up, layout A (2026-12-23): all farms on one lane south of the lake, a bridge over the river with a paddle wheel, stone steps from the road up to the quarry, new dirt roads on level ground, rocks in groups along the shore (`tools/crossing.py`, `site/bridge.js`, `site/steps.js`, `site/tidy.js`)
+- [x] Update news: when a new version is live, everyone playing gets one line in the chat with a Reload button (`site/updates.js`, 2026-12-23)

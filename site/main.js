@@ -37,6 +37,7 @@ import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './pavi
 import { letPigeons } from './pigeons.js';
 import { createSky, MOODS } from './sky.js';
 import { createSnow, createPrints, winterAt, snowfallAt } from './snow.js';
+import { watchUpdates } from './updates.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
 import { waterLife } from './waterlife.js';
@@ -2279,6 +2280,16 @@ function chatLine(name, text, mine = false) {
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
   if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
   return row;
+}
+// A new version is live. Never says what changed: updates are a surprise (Tina, 2026-12-23).
+function announceUpdate() {
+  const row = chatLine('Island news', 'The game was updated. Please reload.'), reload = document.createElement('button');
+  reload.type = 'button';
+  reload.textContent = 'Reload now';
+  reload.addEventListener('click', (e) => { e.stopPropagation(); location.reload(); });
+  row.classList.add('news');
+  row.append(reload);
+  if (!readingBack) scrollChatToBottom();
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -5032,6 +5043,7 @@ async function spawnPeople() {
     fitView
   });
   chatHistory(me.chat ?? []);
+  watchUpdates(announceUpdate);
   refreshHud();
   playerView();
   endLoading();

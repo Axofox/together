@@ -31,6 +31,9 @@ MATS = {
     'leaf': (None, (.13, .27, .045)), 'sprout': (None, (.36, .50, .075)), 'petal': (None, (.56, .24, .74)),
     'apple': (None, (.62, .075, .035)),
     'straw': ('straw', (1, 1, 1)), 'comb': ('metal', (.62, .045, .030)),                                    # the farm (tools/farm.py)
+    'cowsign': ('cowsign', (1, 1, 1)), 'pigsign': ('pigsign', (1, 1, 1)), 'goatsign': ('goatsign', (1, 1, 1)),               # the animal farms (tools/farms.py)
+    'rosy': ('plaster', (1.0, .50, .44)), 'fleece': (None, (.80, .75, .64)), 'pink': (None, (.80, .36, .29)), 'tan': (None, (.38, .17, .075)), 'mud': (None, (.115, .058, .028)),
+    'wool_teal': (None, (.050, .29, .29)), 'wool_red': (None, (.56, .070, .045)), 'wool_cream': (None, (.80, .68, .48)), 'wool_gold': (None, (.78, .42, .06)),
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
     'clover': ('plaster', (.30, .66, .13)), 'sprig': ('plaster', (.70, .96, .20)), 'dew': (None, (.035, .30, .40)),       # the forester (tools/forester.py): green enamel, water

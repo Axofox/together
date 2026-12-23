@@ -4,6 +4,7 @@ do $$
 declare me text := 'test-fisher'; k text := 'test-fisher-secret'; f jsonb; bag jsonb; seen int;
 begin
   perform join_island(me, k, 'Finn', 2::smallint, 8, 7);
+  update players set orders_day = _order_day(), orders_done = '{0,1,2}' where id = me;      -- today's orders are done: the tavern buys everything
   assert my_fish(me, k) = '[]' and my_fish(me, 'wrong-secret-wrong') is null;
   assert land_fish(me, k) is null and sell_fish(me, k) is null, 'no line, no fish, no coins';
   assert cast_line(me, 'wrong-secret-wrong') is null;

@@ -1,4 +1,4 @@
-"""Things for streets and gardens, built from the shop kit (tools/shops.py): street lights, fences, benches and boxes.
+"""Things for streets and gardens, built from the shop kit (tools/shops.py): street lights, fences, benches, boxes, name sign and order board.
 
 Run: python3 tools/street.py [--macro --export] [--shots clay|paint] [--only bench,crate]     (same flags as tools/shops.py)
      python3 tools/street.py --sheet /tmp/street.png [clay|paint]                               one picture of all of them
@@ -310,13 +310,46 @@ def name_sign(k):
     k.tuft(-.86, -.14, 0, .28, 6, 'grass'); k.tuft(.56, -.20, 0, .26, 6, 'broad'); k.tuft(.86, .16, 0, .24, 5, 'grass'); k.flower(-.52, -.18, 0, .24, .06)
 
 
+# ------------------------------------------------------------------ order board, on the arrival square
+def order_board(k):
+    """A notice board with today's three orders: oak frame, boards, a small tiled-over roof, and a brass bell that a cog rings.
+    The game draws the three notes (site/orders.js): keep the boards' front at y -.045 and the pins at x -.62, 0, .62."""
+    for s in (-1, 1):
+        k.block((.36, .36, .30), T(s * 1.12, 0, .06))
+        k.box((.17, .17, 1.98), T(s * 1.12, 0, 1.12), ch=.04)
+        k.beam((s * 1.12, 0, 1.70), (s * .78, 0, 2.02), .09, .09, out=(0, -1, 0))
+        k.beam((s * 1.12, -.05, .34), (s * 1.12, -.36, .62), .07, .07, out=(1, 0, 0))          # carries the ledge
+    for i in range(6): k.box((2.06, .06, .186), T(0, -.015, .74 + i * .182, rz=pi * (i % 2)), 'boards', .014, .003)
+    for z in (.615, 1.745): k.box((2.10, .13, .11), T(0, -.02, z), ch=.026)
+    k.box((2.34, .34, .06), T(0, -.24, .64), 'boards', .016, .006)                            # the ledge for what you bring
+    for x in (-.62, 0, .62): k.lathe([(.012, 0), (.012, .035), (.036, .045), (.030, .066), (.0005, .074)], T(x, -.036, 1.575, rx=pi / 2), 'brass', 8, False)
+    k.box((2.62, .15, .14), T(0, 0, 2.06), ch=.028)                                           # beam, roof, ridge pipe
+    for t in (-1, 1):
+        for i in range(2): k.box((2.86, .235, .05), T(0, t * (.105 + i * .185), 2.245 - i * .105, rx=-t * .50), 'boards', .015, .007)
+    for s in (-1, 1): k.prism([(-.34, 2.09), (.34, 2.09), (0, 2.278)], .08, T(s * 1.12 - .04, 0, 0, rz=pi / 2), 'timber')
+    k.cyl(.042, 2.90, T(-1.45, 0, 2.285, ry=pi / 2), 'softcopper', 8)
+    for s in (-1, 1): k.lathe([(.042, 0), (.068, .018), (.068, .055), (.025, .085), (.0005, .092)], T(s * 1.44, 0, 2.285, ry=s * pi / 2), 'brass', 8)
+    # the bell hangs from an iron arm on the right post, a cog on the ridge pulls it
+    bar(k, [(1.18, 0, 1.94), (1.42, 0, 1.97), (1.60, 0, 1.90)], .024)
+    bar(k, [(1.19, 0, 1.68), (1.38, 0, 1.80), (1.46, 0, 1.96)], .018)
+    k.moving('bell', (1.585, 0, 1.885))
+    k.lathe([(.0005, 1.89), (.030, 1.885), (.034, 1.83), (.085, 1.79), (.105, 1.70), (.118, 1.62), (.158, 1.565), (.150, 1.545), (.105, 1.60), (.0005, 1.62)][::-1], T(1.585, 0, 0), 'brass', 14, False)
+    k.lathe([(.0005, 1.49), (.034, 1.505), (.040, 1.53), (.020, 1.56), (.014, 1.635), (.0005, 1.64)], T(1.585, 0, 0), 'iron', 7, False)
+    still(k)
+    k.moving('gear', (.74, 0, 2.43))
+    k.gear(.20, 9, .07, T(.74, -.035, 2.43), 'brass')
+    k.cyl(.05, .13, T(.74, .065, 2.43, rx=pi / 2), 'softcopper', 8)
+    still(k)
+
+
 THINGS = {'streetlight': street_light, 'streetlight2': street_light_double, 'pathlight': path_light,
           'picket': picket_fence, 'picketgate': picket_gate, 'stonewall': stone_wall,
           'bench': bench, 'parkbench': park_bench, 'logbench': log_bench,
           'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest,
-          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign}
+          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign, 'orderboard': order_board}
 BUILD = {name: S.solo(200 + i, make) for i, (name, make) in enumerate(THINGS.items())}
 TALL = ('streetlight', 'streetlight2')
+HALF = ('orderboard',)
 VIEWS = {'hero': (-30, 16, 4.4), 'back': (150, 18, 4.4), 'side': (80, 12, 4.4), 'top': (-25, 58, 4.4)}
 
 
@@ -339,4 +372,4 @@ if __name__ == '__main__':
         i = sys.argv.index('--sheet'); rest = sys.argv[i + 2:]
         sheet(sys.argv[i + 1], 'clay' if 'clay' in rest else 'paint', turn=180 if 'back' in rest else 0)
     else:
-        S.main(BUILD, ','.join(BUILD), {}, VIEWS, {**{n: (0, 0, .5) for n in BUILD}, **{n: (0, 0, 1.6) for n in TALL}}, small=tuple(BUILD))
+        S.main(BUILD, ','.join(BUILD), {}, VIEWS, {**{n: (0, 0, .5) for n in BUILD}, **{n: (0, 0, 1.6) for n in TALL}, **{n: (0, 0, 1.25) for n in HALF}}, small=tuple(BUILD))

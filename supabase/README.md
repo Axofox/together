@@ -28,6 +28,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222234000_two_farmers.sql` | Two farmers at the farm: a second row in `farm`, a level 2 home first, six nests each, the field (`beds`, `field_plant`, `field_pick`, `field_clear`), `farmers` instead of `farmer`. Comes after `20261222233000_farm.sql`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261223000000_tree_numbers.sql` | Permanent tree numbers: `publish_island` writes each tree's number into the live island and keeps it, so stumps and planted trees stay with their tree when others are deleted in the Studio. Changes functions only, no data. Applied 2026-12-22. Test: `tests/tree_numbers.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
+| `20261223020000_partial_theft.sql` | Thieves take only part of a crop: `garden_steal` leaves 1 to 3 ripe beds of a kind, by selling price (`_beds_left`). Applied 2026-12-23. Test: `tests/thieves.sql` |
 
 ## Island accounts
 

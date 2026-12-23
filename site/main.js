@@ -11,6 +11,7 @@ import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthO
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
+import { DIRT_ROADS, dirtRoad } from './dirtroads.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
@@ -230,6 +231,7 @@ const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
+  STUDIO.land.trail(dirtRoad);                                    // and goes on to the farms, the quarry and the fishing hut
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
   L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0, tree: o.tree }]);
@@ -3179,6 +3181,11 @@ const myHome = () => [...homes.values()].find(h => h.b.owner === WORLD.id);
 const homeTools = { loader, renderer, light: false, prepare: (m) => addSeeThrough(m, 'shop-see-through') };
 // room between two plots: less than 3 m and their level ground would run into each other
 const tooClose = (a, b) => [[a, b], [b, a]].some(([p, q]) => plotGrid(p.fp).some(c => outside(...islandToSite(q, ...siteToIsland(p, ...c)), q.fp) < 3));
+function onDirtRoad(st) {
+  const [a, b, c, d] = st.fp;
+  for (let u = a; u <= c + 0.5; u++) for (let v = b; v <= d + 0.5; v++) if (dirtRoad(...siteToIsland(st, Math.min(u, c), Math.min(v, d))) > 0.3) return true;
+  return false;
+}
 function siteProblem(x, y, yaw, fp = PLOT) {
   const st = { x, y, yaw, fp }, garden = fp === GARDEN;
   let lo = 1e9, hi = -1e9;
@@ -3198,6 +3205,7 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
   if (quarry && tooClose(st, QUARRY)) return 'Too close to the quarry';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
+  if (STUDIO && onDirtRoad(st)) return 'Keep the road free';
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
@@ -5876,6 +5884,7 @@ async function quarryTest(test) {
   log.place = { uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), rails: solid(0, -4), rock: solid(5, 1.5) && solid(-5, 1.5), front: !solid(0, -8), stands: STONES.map(s => !solid(...s.stand)), list: PLACES.some(p => p.name === 'Quarry'), home: siteProblem(QUARRY.x, QUARRY.y, 0) };
   log.reach = STONES.map((_, i) => { const p = digAt(i), end = findPath(player.x, player.y, ...p)?.at(-1); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; });
   { const p = digAt(1), end = findPath(CAMP.x, CAMP.y, ...p)?.at(-1); log.fromLanding = !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; }          // on foot around the lake
+  log.roads = DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)) || !(dirtRoad(...p) > 0.9))).map(r => r.to); log.roadHome = siteProblem(-98, -37, 0);      // you can walk all of them, nobody builds on them
   // break stone: four in a row without another tap, then the home can grow
   const before = { ...WORLD.me, stone: WORLD.village.stone, stamina: WORLD.stamina }, home = homes.get('trial');
   openHome(home); log.short = { text: /4 more stone from the quarry/.test(sheet()), off: [...$('shopList').querySelectorAll('button')].find(b => b.textContent === 'Upgrade').disabled, rule: await WORLD.upgradeHome('trial').then(() => 'built', e => e.message) }; closeShop();

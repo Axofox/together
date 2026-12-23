@@ -10,6 +10,7 @@ import {createSky} from './sky.js'
 import {makeSea} from './waterlook.js'
 import {createScenery} from './scenery.js'
 import {oldPath,snapshot} from './plots.js'
+import {dirtRoad} from './dirtroads.js'
 import {toBuilding,toGarden,loadLiveIsland} from './net.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
@@ -34,7 +35,7 @@ orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
 const {library,catalog,treeNames,land,height,water,depot,props,mat,template,instances,position,treeMat,painted}=await studioWorld(scene,renderer,L,get)
-land.bare(oldPath({x:L.start[0],y:L.start[1]}))
+land.bare(oldPath({x:L.start[0],y:L.start[1]}));land.trail(dirtRoad)
 // the game's sea; the old flat one stays, unseen, to catch taps on open water
 water.visible=false
 const sea=makeSea({heightAt:height,level:water.position.y,box:[-384,-320,384,320]})

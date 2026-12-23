@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
 import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
+import { BOARD, drawNote, loadOrderBoard } from './orders.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
@@ -1800,6 +1801,17 @@ async function buildRobotStore() {
   robotStore = await placeShop('robotstore', ROBOTS.x, ROBOTS.y, 'robotstore', ROBOTS.solid, ROBOTS.yaw);
 }
 
+// The order board stands on the square where you arrive. What it does is further down (Daily orders).
+let orderBoard = null;
+async function buildOrderBoard() {
+  const x = CAMP.x + BOARD.dx, y = CAMP.y + BOARD.dy, st = { x, y, yaw: 0 }, board = await loadOrderBoard(homeTools);
+  board.obj.position.set(x, groundAt(x, y), -y);
+  board.obj.userData.what = 'orders'; board.obj.userData.spot = siteToIsland(st, ...BOARD.spot);
+  scene.add(board.obj);
+  for (const [x0, y0, x1, y1] of BOARD.solid) for (let i = 0; i <= 4; i++) addObstacle(...siteToIsland(st, x0 + (x1 - x0) * i / 4, y0 + (y1 - y0) * i / 4), 0.3, 'order board');
+  orderBoard = board;
+}
+
 // Cluck & Cog, the farmer's house: a mechanical hen on the meadow between the landing and the lake. The rules of the farm are further down (Farm).
 async function buildFarm() {
   for (const st of [FARM, ...FIELDS]) {                    // one after the other, as in the Studio (level in site/scenery.js)
@@ -1956,7 +1968,7 @@ async function buildCamp() {
     }), buildGreenhouse().catch(error => {
       console.error('Greenhouse could not load', error);
       toast('Greenhouse unavailable. Reload to try again.');
-    }), buildRobotStore().catch(error => {
+    }), buildOrderBoard().catch(e => console.warn('No order board', e)), buildRobotStore().catch(error => {
       console.error('Robot store could not load', error);
       toast('Robot store unavailable. Reload to try again.');
     }), buildFishHut().catch(error => {
@@ -2036,6 +2048,7 @@ function refreshHud() {
   showStamina();
   $('trees').textContent = WORLD.forest ? `${WORLD.forest.left} trees left` : '';
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
+  orderNews();
 }
 
 // The loading video stays until the shops stand and you can play, or until we ask who you are.
@@ -2213,6 +2226,7 @@ function showHelp() {
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
     `Tap the big fish itself to buy nets, which you use instead of the rod: ${R.fishing.nets.map(n => `${n.name.toLowerCase()} ${n.price} coins (${n.brings[0] === n.brings[1] ? n.brings[0] : n.brings.join(' to ')} fish with every cast)`).join(', ')}. The golden net finds more rare fish.`,
+    ...(WORLD.orders ? [`The order board on the square asks for three things a day, the same for everyone: ${listed(R.orders.map(o => o.pay))} coins. That is about twice what the tavern pays. The tavern leaves what an open order needs in your bag. New orders come every day at ${new Date(86400000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`] : []),
     ...(WORLD.farms ? [`The big hen beside the lake is the farm. Two players can be farmers. It takes a level ${R.farm.home} home, ${R.farm.coins} coins and ${R.farm.wood} village wood. A farmer gets a field with ${BEDS.length} more beds and ${R.farm.nests} nests with an egg a minute. The tavern pays ${R.farm.pay} coins for each.`,
       `While the tavern has eggs from the farm it sells omelettes: ${R.omelette.price} coins, all your stamina back, and ${R.farm.share} coins go to the farmer who sold the egg.`] : []),
     'Tap a friend with empty hands to wave hello.',
@@ -2484,12 +2498,19 @@ function goChop(sl) {
 // Not for flowers (Tina, 2026-12-22): you give them with a tap on your friend.
 function nextAction() {
   if (player?.asleep) return { text: 'Wake up', run: wakeUp };
+  const logOrder = !task && player && !placing && !delivering && !drop && orderBoard && WORLD.me.carrying === 'wood' && readyOrder(true);
+  if (logOrder) return { icon: 'log', text: 'Hand in', coins: `+${logOrder.pay}`, run: () => visitBoard(logOrder.slot) };
   if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${payOf(WORLD.me)}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing.of(player) || drop || !player || (player.acting && !player.acting.loop)) return null;
   const far = (x, y) => Math.hypot(player.x - x, player.y - y);
   const near = (obj) => obj?.userData.spot && far(...obj.userData.spot) < 7;
   const go = (kind, at, reach) => () => { task = { kind, at, near: reach }; player.walkTo(...at); };
   if (WORLD.me.carrying) return null;
+  if (near(orderBoard?.obj) && WORLD.orders) {
+    const o = readyOrder();
+    if (o) return { text: 'Hand in', coins: `+${o.pay}`, run: () => visitBoard(o.slot) };
+    if (far(...orderBoard.obj.userData.spot) < 3 && WORLD.orders.list.some(q => !q.done)) return { text: 'Read the orders', run: () => visitBoard() };
+  }
   if (tavern && near(barObj)) return { ...(toSell() ? { text: `Sell ${toSell()}`, coins: `+${sellWorth()}` } : { text: 'Get a drink' }), run: go('bar', barObj.userData.spot, 1.4) };
   if (WORLD.tired && player.acting?.kind !== 'sit') return WORLD.sleepLevel() && myHome() ? { text: 'Sleep', run: () => goSleep(myHome()) } : { text: 'Rest', run: () => emote('sit') };
   if (near(workshopObj)) return { text: 'Visit the tool shop', run: go('workshop', workshopObj.userData.spot, 1.4) };
@@ -2500,7 +2521,7 @@ function nextAction() {
   }
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
-  if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.me.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
+  if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.goods().rest.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
   if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
   let tree = null, best = 5;
   for (const [id, { sl, cleared }] of treeById) {
@@ -2516,7 +2537,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, clover?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, orderBoard?.obj, clover?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2684,6 +2705,10 @@ async function doTask(tk) {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
     return openFarm();
   }
+  if (tk.kind === 'orders') {
+    player.yaw = Math.atan2(orderBoard.obj.position.x - player.x, orderBoard.obj.position.z + player.y);
+    return tk.slot == null ? openOrders() : handIn(tk.slot);
+  }
   if (tk.kind === 'egg') return takeEgg(tk.got);
   if (tk.kind === 'sleep') return goToBed(tk.home);
   if (tk.kind === 'harvest') return pickBed(tk.garden, tk.bed);
@@ -2788,6 +2813,74 @@ function farmNews(f, old) {
   refreshHud();
 }
 
+// ---------------------------------------------------------------- Daily orders: three a day on the board at the square, the same for everyone
+// The lists and coins are in RULES.orders (site/net.js); WORLD.orders is null on a database without them, then the board stays empty.
+const plain = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function itemText(item, n) {
+  const [kind, what] = item.split('_');
+  if (kind === 'fish') return `${n} ${what || 'fish'}`;
+  if (kind === 'log') return `${n === 1 ? (/^[ao]/.test(what) ? 'an' : 'a') : n} ${what} log${n === 1 ? '' : 's'}`;
+  if (item === 'egg') return eggText(n);
+  const many = CROPS[item].name.toLowerCase();
+  return `${n} ${n > 1 ? many : { cabbage: 'copper cabbage', strawberry: 'strawberry', burger: 'burger' }[item] ?? many.replace(/(o)es$|s$/, '$1')}`;
+}
+const hoursText = (ms) => (ms < 3600000 ? waitText(ms) : `${Math.round(ms / 3600000)} hour${ms < 5400000 ? '' : 's'}`);
+const needText = ([a, n, b, m]) => itemText(a, n) + (b ? ` or ${itemText(b, m)}` : '');
+const readyOrder = (log = false) => WORLD.orders?.list.find(o => canFill(WORLD.me, o) && (!log || o.needs.some(([item]) => item.startsWith('log_'))));
+function visitBoard(slot = null) {
+  if (!orderBoard) return;
+  task = { kind: 'orders', slot, at: orderBoard.obj.userData.spot, near: 1.2 };
+  playerView();
+  player.walkTo(...task.at);
+}
+function openOrders() {
+  const orders = WORLD.orders, me = WORLD.me;
+  if (!orders) return toast('The order board is still empty. The first orders come soon.');
+  const rows = orders.list.map(o => {
+    const missing = o.needs.filter(line => !lineFrom(me, line)), ready = canFill(me, o);
+    const have = ([a, n, b, m]) => { const [x, y] = [countItem(me, a), b ? countItem(me, b) : 0]; return b && y / m > x / n ? `${y} of ${itemText(b, m)}` : `${x} of ${itemText(a, n).replace(/^an? /, '1 ')}`; };
+    const row = sheetRow(null, `${o.who} · ${o.pay} coins`, `“${o.says}” Wants ${listed(o.needs.map(needText))}.`,
+      ...(o.done ? [] : [sheetButton(ready ? 'Hand in' : 'Not yet', () => { closeShop(); visitBoard(o.slot); }, !ready)]));
+    const state = document.createElement('small'), note = document.createElement('canvas');
+    state.style.cssText = `display:block;margin-top:3px;font-weight:700;color:${o.done || ready ? '#2f6b47' : '#a0522d'}`;
+    state.textContent = o.done ? 'Done for today' : ready ? 'You have everything' : `You have ${listed(missing.map(have))}`;
+    row.children[0].append(state);
+    note.style.cssText = 'width:62px;height:84px;border-radius:6px;box-shadow:0 1px 4px #0003'; note.setAttribute('aria-hidden', 'true');
+    drawNote(note, o); row.prepend(note);
+    return row;
+  });
+  rows.push(sheetRow(null, `New orders in ${hoursText(orders.left)}`, 'The same for everyone on the island. The tavern does not buy what an open order needs, so it stays in your bag. An order you skip costs nothing.'));
+  if (WORLD.trial) rows.push(sheetRow(null, 'Only in this preview', 'See what the board asks for on other days.', sheetButton('Next day', () => { me.orders.skew += 24 * 60 * 60 * 1000; WORLD.fillPockets(); refreshHud(); openOrders(); })));
+  showSheet(`Orders of the day   ·   ${me.coins} coins`, rows);
+}
+let handing = false;
+async function handIn(slot) {
+  const o = WORLD.orders?.list[slot], log = WORLD.me.carrying;
+  if (!o || handing) return;
+  handing = true;
+  try { await WORLD.fillOrder(slot); } catch (e) { toast(e.message); return openOrders(); } finally { handing = false; refreshHud(); }
+  if (log && !WORLD.me.carrying) setCarrying(player, false);
+  orderBoard.ring(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer');
+  const left = WORLD.orders.list.filter(q => !q.done).length;
+  toast(`${o.who} says thank you! +${o.pay} coins. ${left ? `${plain(left, 'order', 'orders')} left today.` : 'That was the last one for today, well done!'}`, 5000);
+}
+let told = '', shownOrders = '', orderTick = 0;
+function orderNews() {                      // the notes on the board, and a word when you have everything for an order
+  const orders = WORLD.orders;
+  if (!orders || !player) return;
+  const state = orders.day + ':' + orders.list.map(o => +o.done);
+  if (state !== shownOrders) { shownOrders = state; orderBoard?.set(orders); }
+  const o = readyOrder(), key = o ? `${orders.day} ${o.slot}` : '';
+  if (key === told) return;
+  told = key;
+  const tell = () => {                      // it waits until the notice before it is gone, so it never hides what a sale just said
+    if (told !== key || player.asleep || !canFill(WORLD.me, WORLD.orders.list[o.slot]) || !$('shopSheet').hidden) return;
+    if ($('toast').classList.contains('on')) return setTimeout(tell, 600);
+    toast(`You have everything for ${o.who.replace(/^The/, 'the')}! ${o.pay} coins wait at the order board.`, 5000);
+  };
+  if (o) setTimeout(tell, 2600);
+}
+
 // ---------------------------------------------------------------- stamina: drinks, sleep, tired feet
 // The numbers are in RULES.stamina and RULES.drinks (site/net.js); WORLD.stamina is null on a database without stamina, then all of this stays quiet.
 const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || WORLD.stamina != null);
@@ -2800,7 +2893,14 @@ function openBar() {
       if (await WORLD.drink(id) == null) throw new Error('That didn\'t go through. Try again.');
     }, () => {
       closeShop(); cheers(id); tavern?.kick();                              // the kettle stirs faster
-    }), me.coins < d.price))).concat(omeletteRow()));
+    }), me.coins < d.price))).concat(omeletteRow(), keptRow()));
+}
+function keptRow() {                       // what the kitchen left in your bag because an order needs it
+  const { kept } = WORLD.goods(), worth = goodsWorth(kept);
+  if (!worth) return [];
+  const what = [...Object.entries(kept.basket), ...[...new Set(kept.fish.map(f => 'fish_' + f.name))].map(k => [k, countItem(kept, k)]), ...(kept.eggs ? [['egg', kept.eggs]] : [])];
+  return [sheetRow(null, 'Kept for today\'s orders', `${listed(what.map(([item, n]) => itemText(item, n)))}. The orders pay more than the kitchen.`,
+    sheetButton('See the orders', openOrders), sheetButton(`Sell anyway · ${worth} coins`, () => { closeShop(); sellGoods(true); }))];
 }
 function omeletteRow() {                    // only while the kitchen has eggs from the farm
   const d = RULES.omelette, me = WORLD.me, left = WORLD.kitchen;
@@ -3233,20 +3333,20 @@ function takeCrate(h) {
 }
 // what the tavern's kitchen can buy from you: '', 'harvest', 'fish and eggs' ...
 const listed = (words) => words.join(', ').replace(/, ([^,]*)$/, ' and $1');
-const toSell = () => listed([countOf(WORLD.me.basket) && 'harvest', WORLD.me.fish.length && 'fish', WORLD.me.eggs && 'eggs'].filter(Boolean));
-const sellWorth = () => worthOf(WORLD.me.basket) + fishWorth(WORLD.me.fish) + (WORLD.me.eggs || 0) * RULES.farm.pay;
-async function sellGoods() {
+const toSell = (g = WORLD.goods().rest) => listed([countOf(g.basket) && 'harvest', g.fish.length && 'fish', g.eggs && 'eggs'].filter(Boolean));     // not what today's orders need
+const sellWorth = () => goodsWorth(WORLD.goods().rest);
+async function sellGoods(all = false) {
   if (tavern) { const [hx, hy] = siteToIsland(TAVERN, 3.2, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y)); }
-  const n = countOf(WORLD.me.basket), k = WORLD.me.fish.length, eggs = WORLD.me.eggs, sold = [], before = WORLD.me.coins;
+  const g = all ? WORLD.me : WORLD.goods().rest, n = countOf(g.basket), k = g.fish.length, eggs = g.eggs, sold = [], before = WORLD.me.coins;
   try {
-    if (n && await WORLD.sellHarvest() != null) sold.push(n > 1 ? `${n} pieces of harvest` : 'harvest');
-    if (k && await WORLD.sellFish() != null) sold.push(k > 1 ? `${k} fish` : 'fish');
-    if (eggs && await WORLD.sellEggs() != null) sold.push(eggText(eggs));
+    if (n && await WORLD.sellHarvest(all) != null) sold.push(n > 1 ? `${n} pieces of harvest` : 'harvest');
+    if (k && await WORLD.sellFish(all) != null) sold.push(k > 1 ? `${k} fish` : 'fish');
+    if (eggs && await WORLD.sellEggs(all) != null) sold.push(eggText(eggs));
   } catch (e) { if (!sold.length) return toast(e.message); }                    // the harvest may be sold already: then say so
   if (!sold.length) return toast('That didn\'t go through. Try again.');
   tavern?.kick();
   act(player, 'cheer', 1.2); WORLD.sendAct('cheer');
-  toast(`The kitchen buys your ${listed(sold)}. +${WORLD.me.coins - before} coins.${eggs && !WORLD.me.eggs ? ' Fresh omelettes for everyone!' : ''}`);
+  toast(`The kitchen buys your ${listed(sold)}. +${WORLD.me.coins - before} coins.${eggs ? ' Fresh omelettes for everyone!' : ''}${!all && goodsWorth(WORLD.me) ? ' Kept what today\'s orders need.' : ''}`);
   refreshHud();
 }
 
@@ -3861,6 +3961,11 @@ function openBag() {
     slot(id==='axe'?'axe':'buildBtn',tool.name,owned?'Owned':'',(owned?'Ready to use':'Sold at the tool shop'));
   }
   for(const n of netsOf(me))slot('fish',n.name,'Owned',n===myNet()?'You fish with this one':'Choose it at the fishing hut');
+  if(WORLD.orders){
+    const open=WORLD.orders.list.filter(o=>!o.done),ready=open.filter(o=>canFill(me,o)).length;
+    slot('compass','Orders of the day',`${3-open.length} of 3`,!open.length?`New ones in ${hoursText(WORLD.orders.left)}`:ready?`You can hand in ${ready}`:'See what the board asks for',openOrders);
+    Object.assign(rows[rows.length-1].querySelector('button'),{textContent:'Read',ariaLabel:'Read the orders of the day'});
+  }
   const wood=me.carrying==='wood';
   slot('log','Wood',wood?1:0,wood?'Deliver to the wood workshop':'Chop a tree');
   for(const [crop,n] of Object.entries(me.basket||{})){
@@ -4119,6 +4224,7 @@ function buildPlaces() {
     if (greenhouse) addPlace('Greenhouse', ...greenhouse.obj.userData.spot, { stone: false });
     if (robotStore) addPlace('Robot store', ...robotStore.obj.userData.spot, { stone: false });
     if (fishHut) addPlace('Fishing hut', ...fishHut.obj.userData.spot, { stone: false });
+    if (orderBoard) addPlace('Order board', ...orderBoard.obj.userData.spot, { stone: false });
     if (farm) addPlace('Farm', ...farm.obj.userData.spot, { stone: false });
     fieldPlace();
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
@@ -4237,6 +4343,7 @@ function openPlaces() {
       } else if (pl.name === 'Greenhouse') visitGreenhouse();
       else if (pl.name === 'Robot store') visitRobots();
       else if (pl.name === 'Farm') visitFarm();
+      else if (pl.name === 'Order board') visitBoard();
       else goTo(pl.x, pl.y);
     });
     const tp = document.createElement('button'); tp.textContent = 'Teleport';
@@ -4801,7 +4908,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); fishHut?.update(dt); farm?.update(dt); lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); fishHut?.update(dt); farm?.update(dt); orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   if (player) { updateHomes(dt); updateGardens(dt); }
@@ -4853,6 +4960,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
   if (/demo=clover(test)?\b/.test(location.search)) return foresterTest(/demo=clovertest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
+  if (/demo=orders(test)?\b/.test(location.search)) return ordersTest(/demo=orderstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
@@ -5420,6 +5528,42 @@ async function plantTest(test) {
   WORLD.me.coins = 0; WORLD.me.shed = {}; await WORLD.buyTreeSeeds('pine'); log.gift = { ...WORLD.me.shed };
   renderer.render(scene, camera);
   console.log('PLANT ' + JSON.stringify(log));
+}
+// ?demo=orders: beside the order board with what today's orders need, nothing is saved; the sheet can jump to the next day.
+// ?demo=orderstest: a fixed day; read the board, sell at the tavern, hand in all three; logs what happened.
+async function ordersTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), board = orderBoard.obj, spot = board.userData.spot, log = {};
+  const put = (x, y, yaw = Math.PI) => { Object.assign(player, { x, y, yS: null, target: null, path: [], yaw }); player.place(); };
+  const until = async (done, most = 60) => { for (let t = 0; t < most && !done(); t += 0.5) { await run(0.5); await wait(2); } };
+  put(CAMP.x + 1.2, CAMP.y - 2.5); playerView();
+  window.__orders = { WORLD, orderBoard, player, run, setMood, openOrders, openBar, openBag, visitBoard, nextAction, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+    look: (turn, up, far, at = 1.2) => { camMode = 'free'; const { x, y, z } = board.position; controls.minDistance = 0.5; controls.target.set(x, y + at, z); camera.position.set(x + Math.sin(turn) * far, y + at + up, z + Math.cos(turn) * far); controls.update(); } };
+  if (!test) { WORLD.fillPockets(); refreshHud(); return toast('This is the order board. Your bag has what today\'s orders need, except logs. Tap the board to read it. Nothing is saved.', 9000); }
+  const { me } = WORLD, sheet = () => $('shopList').textContent, rows = () => [...$('shopList').children].slice(0, 3).map(r => [...r.querySelectorAll('button')].map(b => (b.disabled ? '-' : '') + b.textContent)[0] ?? null);
+  const day = 20000 + [...Array(504).keys()].find(i => (20000 + i) % 8 === 5 && (20000 + i) % 7 === 0 && (20000 + i) % 9 === 3);      // an apple log and a fish; 5 carrots; 3 eggs or a tomato, and 3 beets
+  me.orders.skew = (day + 0.5) * 24 * 3600000 - Date.now(); me.coins = 0;
+  put(CAMP.x - 3, CAMP.y - 3); visitBoard(); await until(() => !task);
+  log.arrived = +Math.hypot(player.x - spot[0], player.y - spot[1]).toFixed(1);
+  log.blocks = [-1, 0, 1].map(x => blocked(board.position.x + x, -board.position.z, groundAt(board.position.x + x, -board.position.z)));
+  log.ground = +(board.position.y - groundAt(board.position.x, -board.position.z)).toFixed(2); log.place = PLACES.some(p => p.name === 'Order board');
+  log.empty = rows(); log.wants = /5 carrots/.test(sheet()) && /3 eggs or 1 lantern tomato and 3 gear beets/.test(sheet()); closeShop();
+  Object.assign(me, { basket: { carrot: 7, beet: 3, tomato: 2, corn: 1 }, fish: ['pike', 'perch', 'trout'].map(name => ({ name, size: 40 })), eggs: 2 }); refreshHud();
+  toast('An older notice'); await wait(2800); const waits = $('toast').textContent === 'An older notice';      // the word about a full order does not push another notice away
+  await doTask({ kind: 'bar' }); const says = $('toast').textContent; await until(() => !player.acting);
+  log.sold = { coins: me.coins, basket: { ...me.basket }, fish: me.fish.map(f => f.name), eggs: me.eggs, says, waits };
+  openBar(); log.kept = /5 carrots, 3 gear beets, 1 lantern tomato, 1 perch and 2 eggs/.test(sheet()); closeShop();
+  put(...spot); log.pill = nextAction()?.text; openOrders(); log.ready = rows(); closeShop();
+  await doTask({ kind: 'orders', slot: 1 }); await until(() => !player.acting);
+  await doTask({ kind: 'orders', slot: 2 }); await until(() => !player.acting);
+  log.two = { coins: me.coins - log.sold.coins, basket: { ...me.basket }, eggs: me.eggs, rang: orderBoard.ringing };
+  me.carrying = 'wood'; me.log = 'pine'; setCarrying(player, true); log.pine = nextAction()?.text;
+  me.log = 'apple'; log.apple = nextAction()?.text;
+  await doTask({ kind: 'orders', slot: 0 }); const thanks = $('toast').textContent; await until(() => !player.acting);
+  log.all = { coins: me.coins - log.sold.coins, carrying: me.carrying, log: player.log?.visible ?? false, done: me.orders.done, says: thanks };
+  log.twice = await WORLD.fillOrder(1).then(() => 'paid', e => e.message);
+  openOrders(); log.closed = rows(); await wait(50); log.notes = orderBoard.notes.map(n => n.m.visible && / true$/.test(n.c.drawn)); closeShop();
+  me.orders.skew += 24 * 3600000; log.tomorrow = WORLD.orders.list.map(o => o.done);
+  console.log('ORDERS ' + JSON.stringify(log));
 }
 // ?demo=farm: stand in front of the farm with full pockets, nothing is saved. ?demo=farmtest: walk there from the landing, become the farmer, collect the eggs, sell them, eat an omelette; logs what happened.
 async function farmTest(test) {

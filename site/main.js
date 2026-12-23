@@ -3832,9 +3832,16 @@ function gardenStatus(h) {
   const g = tend(h.g), planted = g.beds.filter(Boolean), ripe = planted.filter(b => ripeAt(b) <= Date.now()).length;
   return planted.length ? `${planted.length} of ${BEDS.length} beds planted, ${ripe} ripe` : 'All beds are empty';
 }
+// fruit in your bag that finds no free bed: fruit plants stay for good, so one has to be dug up first (null: there is room, or it would only replace its own kind)
+function fruitWaits(crop) {
+  const mine = [myGarden(), myField()].filter(Boolean), beds = mine.flatMap(h => tend(h.g).beds.slice(VEG_BEDS));
+  return mine.length && CROPS[crop]?.fruit && WORLD.me.shed[crop] && beds.every(Boolean) && beds.some(b => b.crop !== crop) ? `Your fruit beds are full. Dig one up to plant ${CROPS[crop].name.toLowerCase()}.` : null;
+}
 function openGarden(h) {
   if (h.g.owner !== WORLD.id) return;
   const g = tend(h.g), R = RULES.garden, inCrate = countOf(g.crate), rows = [sheetRow('garden', gardenStatus(h), 'Tap an empty bed to sow, a ripe one to pick.')];
+  const waits = Object.keys(CROPS).find(fruitWaits);
+  if (waits) rows.push(sheetRow('crop_' + waits, `${CROPS[waits].name} · ${seedText(WORLD.me.shed[waits], waits)}`, `${fruitWaits(waits)} Tap a fruit bed that is still growing.`));
   if (g.robotAt) rows.push(sheetRow('robot', `${PIP}, your garden robot`, `${inCrate ? `In the crate: ${harvestText(g.crate)}.` : 'The crate is empty.'} Room for ${crateRoom(g.crate).veg} more vegetables and ${crateRoom(g.crate).fruit} more fruits. ${countOf(g.seeds) ? `Seeds to sow: ${harvestText(g.seeds)}.` : 'No vegetable seeds left to sow.'}`,
     sheetButton('Take harvest', () => { closeShop(); walkCrate(h); }, !inCrate)));
   else rows.push(sheetRow('robot', `${PIP}, a garden robot`, `Hovers over the beds, picks what is ripe and sows your seeds. The crate holds ${R.crateVeg} vegetables and ${R.crateFruit} fruits. The robot store sells ${PIP} for ${R.robot.price} coins.`,
@@ -3916,8 +3923,8 @@ function openRobots() {
   showSheet(`Bolt & Buddy   ·   ${me.coins} coins`, rows);
 }
 function openBed(h, i) {                    // still growing: how long, or make room
-  const bed = tend(h.g).beds[i], c = CROPS[bed.crop];
-  showSheet(c.name, [sheetRow('crop_' + bed.crop, `Ripe in ${waitText(ripeAt(bed) - Date.now())}`, `${c.what}. Sells for ${c.pay} coins at the tavern.`, sheetButton('Dig up', (e) => {
+  const bed = tend(h.g).beds[i], c = CROPS[bed.crop], waits = c.fruit && Object.keys(CROPS).find(crop => crop !== bed.crop && fruitWaits(crop));
+  showSheet(c.name, [sheetRow('crop_' + bed.crop, `Ripe in ${waitText(ripeAt(bed) - Date.now())}`, `${c.what}. Sells for ${c.pay} coins at the tavern.${waits ? ` ${fruitWaits(waits)}` : ''}`, sheetButton('Dig up', (e) => {
     if (e.textContent === 'Dig up') { e.textContent = 'Yes, dig it up'; return; }
     gardenDo(e, () => (h.field ? WORLD.clearField(i) : WORLD.clearBed(i)), () => { closeShop(); toast('The bed is free again.'); });
   }))]);
@@ -4442,7 +4449,7 @@ function openBag() {
       slot('tree',treeName(item.slice(5))+' seeds',n,'Tap a stump to plant');
       continue;
     }
-    slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':'Plant them in your garden');
+    slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':fruitWaits(item)??'Plant them in your garden');
     const img=document.createElement('img');img.src=`./assets/shops/${item==='plot'?'garden':'crop_'+item}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
   }
@@ -5970,6 +5977,13 @@ async function gardenTest(test) {
   log.sold = WORLD.me.coins;
   const home = WORLD.buildings; WORLD.buildings = [];
   log.noHome = await WORLD.buyRobot().then(() => 'sold', e => e.message); WORLD.buildings = home;
+  {                                                                                            // fruit in the bag and no free fruit bed: the game says why
+    const { shed } = WORLD.me, { beds } = h.g, fill = (n) => WORLD.saveGarden({ ...h.g, beds: beds.map((b, i) => (i >= VEG_BEDS && i < VEG_BEDS + n ? { crop: 'apple', at: Date.now(), n: 0 } : b)) }), says = () => $('shopList').textContent.includes('Your fruit beds are full. Dig one up to plant glow grapes.');
+    WORLD.me.shed = { grape: 1 }; fill(2); log.hint = { room: fruitWaits('grape') };
+    fill(3); openGarden(h); log.hint.garden = says(); openBed(h, 6); log.hint.bed = says(); openBag(); log.hint.bag = document.body.textContent.includes(fruitWaits('grape'));
+    WORLD.me.shed = { apple: 1 }; log.hint.same = fruitWaits('apple');
+    closeShop(); WORLD.me.shed = shed; WORLD.saveGarden({ ...h.g, beds });
+  }
   await WORLD.plant([7], 'apple'); await WORLD.buySeeds('carrot', 9); await WORLD.buyRobot();
   log.seeds = { shed: { ...WORLD.me.shed }, pip: { ...h.g.seeds } };
   log.robot = WORLD.me.coins;

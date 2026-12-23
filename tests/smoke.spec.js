@@ -486,6 +486,7 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(g.picked, 'you walk to the bed and pick it, then it is empty').toEqual({ basket: { carrot: 1 }, bed: null });
   expect(g.sold, 'the tavern pays 3 for a carrot').toBe(457);
   expect(g.noHome, 'the robot asks for a home').toBe('Pip needs a home of level 2');
+  expect(g.hint, 'fruit with no free bed: garden, bed and bag say what to do').toEqual({ room: null, garden: true, bed: true, bag: true, same: null });
   expect(g.robot, 'nine carrot seeds 9, robot 150').toBe(298);
   expect(g.seeds, 'the robot takes your seeds').toEqual({ shed: {}, pip: { carrot: 9 } });
   // 12 carrots and 6 apples fill the crate; nine seeds are sown, so two carrot beds and the apple tree still grow and come right after

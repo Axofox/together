@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund } from './net.js';
 import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -168,7 +168,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);   // first: everything else on the page lies on top of it
 
-const picture = { top: 0, width: innerWidth, height: innerHeight, hidden: 0 };   // where the picture stands on the page, see fitView
+const picture = { width: innerWidth, height: innerHeight, hidden: 0, shift: 0 };   // where the picture stands on the page, see fitView
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 2500);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -228,7 +228,7 @@ if (STUDIO) {
   STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
-  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0 }]);
+  L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0, tree: o.tree }]);
 }
 const MESH_GRID = new Map(), MESH_CELL = 4;   // Blender terrain triangles in layout metres, for heights
 if (TERRAIN) {
@@ -1082,7 +1082,7 @@ if (WATER_PLAN) {
 }
 for (const r of L.roads) ribbon(r.pts, r.width, C.path, 0.07);
 for (const s of L.streams) { ribbon(s, 5.2, new THREE.Color('#d9c48f'), 0.05, 0.06); river(s, 3.4, 0.11); }   // sandy banks, then the water
-L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]           // keep each tree's id (its place in the layout)
+L.trees = L.trees.map((t, i) => [t[0], t[1], t[2], t[5]?.tree ?? i, t[3], t[4], t[5]])   // [x, y, kind, id, Studio scale, Studio turn, Studio look]. id: the number Publish gave the tree, else its place in the list, as _island_trees in the database
   .filter(([x, y]) => Math.hypot(x - TREE.x, y - TREE.y) > TREE.clear && (!VILLAGE || Math.hypot(x - CAMP.x, y - CAMP.y) > 22));  // a clearing for the village
 buildTrees();
 buildRiverBits();
@@ -1217,7 +1217,7 @@ if (STUDIO) {                                                     // objects pla
   }
   scene.add(things);
   stonesAt = pavingHeights(pavedTiles);
-  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
+  console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, numbers: L.trees.map(t => t[3]), objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
 }
 L.rocks.forEach(([x, y, sz]) => addObstacle(x, y, Math.min(4.5, 0.5 + sz)));
 for (const sp of L.spots || []) {
@@ -2090,18 +2090,20 @@ function speak(text) {
   text = String(text).trim();
   if (!text || !player) return;
   say(player, text);
-  WORLD.sendAct('say', { text });
-  WORLD.saveChat(text);
-  chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  const row = chatLine(player.name || WORLD.me?.name || 'You', text, true);
+  WORLD.sendChat(text).then(sent => sent ? row.classList.add('sent') : notSent(row, text));
   closeSheet();
 }
 // The log holds what was said since your last login and everything new. Append only new lines for screen readers.
+let readingBack = false;                      // you scrolled up to read: new messages leave you there
 function scrollChatToBottom() {
   const box = $('chat');
   box.scrollTop = box.scrollHeight;
+  readingBack = false;
 }
+$('chat').addEventListener('scroll', () => { const box = $('chat'); readingBack = box.scrollHeight - box.scrollTop - box.clientHeight > 40; }, { passive: true });
 // The log shrinks when typing ends and changes size when the dock reappears.
-new ResizeObserver(scrollChatToBottom).observe($('chat'));
+new ResizeObserver(() => { if (!readingBack) scrollChatToBottom(); }).observe($('chat'));
 $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
@@ -2118,18 +2120,31 @@ function chatRow(name, text, mine, at = Date.now()) {
   if (mine) row.classList.add('mine');
   return row;
 }
+// No connection: your message says so and can be sent again.
+function notSent(row, text) {
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.textContent = 'Not sent. Try again';
+  again.addEventListener('mousedown', (e) => e.preventDefault());     // the keyboard stays open
+  again.addEventListener('click', (e) => { e.stopPropagation(); row.remove(); speak(text); });
+  row.classList.add('failed');
+  row.append(again);
+  if (!readingBack) scrollChatToBottom();
+}
 function chatHistory(messages) {
-  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); return row; });
+  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); if (m.mine) row.classList.add('sent'); return row; });
   $('chat').prepend(...rows);
   scrollChatToBottom();
 }
 function chatLine(name, text, mine = false) {
   const box = $('chat');
-  box.append(chatRow(name, text, mine));
+  const row = chatRow(name, text, mine);
+  box.append(row);
   if (box.childElementCount > CHAT_ROWS) box.firstElementChild.remove();
-  scrollChatToBottom();
+  if (mine || !readingBack) scrollChatToBottom();
   // the log steps aside for panels and the build bar: show a friend's message as a notice instead
   if (!mine && document.querySelector('.sheet:not([hidden]), .buildbar:not([hidden])')) toast(`${name}: ${text}`);
+  return row;
 }
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
@@ -2158,6 +2173,8 @@ $('sayForm').addEventListener('submit', (e) => {
   }
   field.focus({ preventScroll: true });
  });
+// A tap on Send must not take the field's focus: the phone would fold its keyboard and open it again.
+$('sayForm').querySelector('[type=submit]').addEventListener('mousedown', (e) => e.preventDefault());
 $('meBtn').addEventListener('click', editProfile);
 
 // how to play: the rules as they are right now
@@ -2180,13 +2197,14 @@ function showHelp() {
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
-    `Ripe things in a friend's garden can be picked too: tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the flying clover beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
     `The big mechanical fish on the lake is the fishing hut. Walk over the bridge and tap one of its two fishing spots: ${R.fishing.seconds} seconds later you hold a fish. It goes into your bag, which holds ${R.fishing.bag}. The tavern buys your catch: ${R.fishing.kinds.map(k => `${k.name} ${k.pay}`).join(', ')} coins. Tap the tavern to sell.`,
+    `Tap the big fish itself to buy nets, which you use instead of the rod: ${R.fishing.nets.map(n => `${n.name.toLowerCase()} ${n.price} coins (${n.brings[0] === n.brings[1] ? n.brings[0] : n.brings.join(' to ')} fish with every cast)`).join(', ')}. The golden net finds more rare fish.`,
     ...(WORLD.farms ? [`The big hen beside the lake is the farm. Two players can be farmers. It takes a level ${R.farm.home} home, ${R.farm.coins} coins and ${R.farm.wood} village wood. A farmer gets a field with ${BEDS.length} more beds and ${R.farm.nests} nests with an egg a minute. The tavern pays ${R.farm.pay} coins for each.`,
       `While the tavern has eggs from the farm it sells omelettes: ${R.omelette.price} coins, all your stamina back, and ${R.farm.share} coins go to the farmer who sold the egg.`] : []),
     'Tap a friend with empty hands to wave hello.',
@@ -2531,8 +2549,9 @@ function onTapThing(ray, groundHit) {
   if (o === lanternTree?.tree) { toast('The lantern tree · Older than the island’s first cottage. Nobody chops this one.'); return true; }
   if (o === fishHut?.obj) {                                 // the planks are for walking: only the fish and its fishing spots start fishing
     const [lx, ly] = islandToSite(HUT, h.point.x, -h.point.z), i = SPOTS.findIndex(s => Math.hypot(s.stand[0] - lx, s.stand[1] - ly) < 1.3 || (Math.sign(lx) === Math.sign(s.stand[0]) && Math.abs(lx) > 5));
-    if (i < 0 && !(h.point.y > hutLevel + DECK + 0.25 && Math.abs(lx) < 2.7 && ly > -3.7)) return false;
-    goFishing(i < 0 ? undefined : i);
+    const up = h.point.y - hutLevel - DECK, onFish = Math.abs(lx) < 2.7 && ly > (up > 2.4 ? -5.6 : -3.7) && up > 0.25, onBoard = ly < -14.5 && up > 1.4;      // high up in front hangs the lure lantern
+    if (i < 0 && !onFish && !onBoard) return false;
+    if (i < 0) visitHut(); else goFishing(i);
     return true;
   }
   if (o === storeObj) {
@@ -2577,6 +2596,7 @@ async function doTask(tk) {
     return openShop();
   }
   if (tk.kind === 'fishing') return startFishing(tk.spot ?? 0);
+  if (tk.kind === 'fishhut') { player.yaw = Math.atan2(HUT.x - player.x, player.y - HUT.y); return openHut(); }
   if (tk.kind === 'pick') {
     act(player, 'bow', 0.9, () => {
       if (!pickFlower(tk.mesh, tk.i)) return toast('Someone picked it first.');
@@ -3141,6 +3161,7 @@ function tapFriendsGarden(h, part) {          // ripe things are anyone's, but t
   if (part === 'crate') return toast(h.g.robotAt ? `${PIP} keeps an eye on this crate. Only what is still on a bed can be picked.` : `${whose} crate. Nothing in it for you.`);
   if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.`);
   if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.`);
+  if (!canSteal(tend(h.g), bed.crop)) return toast(`${stealLimit(bed.crop)}.`);
   walkBed(h, part);
 }
 // what they took, as one line for each friend: [{ name, crop, basket, at }], the latest first
@@ -3472,7 +3493,7 @@ function hookNetwork() {
     if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
     if (p.act === 'fish') showFishing(w, p.spot, p);
     if (p.act === 'stopfish') fishing.stop(w);
-    if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 40)); }
+    if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 60)); }
     if (p.act === 'plant') act(w, 'bow', 1.2);
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
     if (p.act === 'give') {
@@ -3620,7 +3641,7 @@ function edgeArrow(key, pos3, label, onTap) {
   const text = el.querySelector('span');
   if (text.textContent !== label) { text.textContent = label; el.half = el.offsetWidth / 2; }
   const px = THREE.MathUtils.clamp((x + 1) / 2 * innerWidth, room.left + el.half, room.right - el.half);
-  const py = THREE.MathUtils.clamp(picture.top + (1 - y) / 2 * picture.height, room.top, room.bottom);
+  const py = THREE.MathUtils.clamp((1 - y) / 2 * picture.height, room.top, room.bottom);
   el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%)`;
   el.querySelector('i').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
 }
@@ -3827,6 +3848,7 @@ function openBag() {
     const owned=me.tools?.includes(id);
     slot(id==='axe'?'axe':'buildBtn',tool.name,owned?'Owned':'',(owned?'Ready to use':'Sold at the tool shop'));
   }
+  for(const n of netsOf(me))slot('fish',n.name,'Owned',n===myNet()?'You fish with this one':'Choose it at the fishing hut');
   const wood=me.carrying==='wood';
   slot('log','Wood',wood?1:0,wood?'Deliver to the wood workshop':'Chop a tree');
   for(const [crop,n] of Object.entries(me.basket||{})){
@@ -3851,11 +3873,14 @@ function openBag() {
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
   const fish=me.fish;
   if(!fish.length)slot('fish','Fish',0,'Try the fishing hut on the lake');
-  fish.forEach((f,i)=>slot('fish',f.name,f.size+' cm',`Worth ${fishPay(f.name)} coin${fishPay(f.name)>1?'s':''} at the tavern`,async(e)=>{
-    e.target.disabled=true;
-    try{await WORLD.releaseFish(i)}catch(error){e.target.disabled=false;return toast(error.message)}
-    toast(`Splash! The ${f.name} swims away.`); openBag();
-  }));
+  for(const kind of new Set(fish.map(f=>f.name))){                            // one row for each kind: a full bag holds up to 24
+    const same=fish.filter(f=>f.name===kind),pay=fishPay(kind),i=fish.findLastIndex(f=>f.name===kind);
+    slot('fish',kind,same.length>1?same.length:same[0].size+' cm',`Worth ${pay} coin${pay>1?'s':''}${same.length>1?' each':''} at the tavern`,async(e)=>{
+      e.target.disabled=true;
+      try{await WORLD.releaseFish(i)}catch(error){e.target.disabled=false;return toast(error.message)}
+      toast(`Splash! The ${kind} swims away.`); openBag();
+    });
+  }
   if (fishLog.n) slot('fish','Fishing record',fishLog.n,`Fish caught${fishLog.best ? `, biggest a ${fishLog.best.size} cm ${fishLog.best.name}` : ''}`);
   $('bagList').replaceChildren(...rows);
   $('bagSheet').hidden = false; $('bagBtn').setAttribute('aria-expanded', 'true');
@@ -4154,24 +4179,50 @@ function teleport(x, y, name) {
 // ---------------------------------------------------------------- fishing (site/fishing.js): ten seconds from the cast to the fish
 const fishing = createFishing({ scene, kit: WATER_KIT, ring: WATER_LIFE.ring, headOf, say });
 const fishLog = (() => { try { return JSON.parse(localStorage.getItem('together.fish')) || { n: 0, best: null }; } catch { return { n: 0, best: null }; } })();      // your record, kept in this browser; the fish themselves are WORLD.me.fish
-const bagFull = () => WORLD.me.fish.length >= RULES.fishing.bag, sellFirst = () => toast(`Your bag is full: ${RULES.fishing.bag} fish. The tavern buys them.`);
+const bagFull = () => WORLD.me.fish.length >= fishBag(WORLD.me), sellFirst = () => toast(`Your bag is full: ${fishBag(WORLD.me)} fish. The tavern buys them.`);
 const atSpot = (i) => [player, ...peers.values()].find(w => w && w.fishSpot === i && fishing.of(w));     // who fishes there
 function goFishing(want) {                 // to the spot you tapped, or the free one that is nearer
   if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
   if (fishing.of(player)) return;
   if (bagFull()) return sellFirst();
   const far = (i) => Math.hypot(fishingSpots[i].stand[0] - player.x, fishingSpots[i].stand[1] - player.y);
-  const free = fishingSpots.map((_, i) => i).filter(i => !atSpot(i)).sort((a, b) => (b === want) - (a === want) || far(a) - far(b));
+  const inUse = (i) => [...peers.values()].some(w => w && Math.hypot(w.x - fishingSpots[i].stand[0], w.y - fishingSpots[i].stand[1]) < 0.9);      // a friend just stands there: you can't get past
+  const free = fishingSpots.map((_, i) => i).filter(i => !atSpot(i)).sort((a, b) => inUse(a) - inUse(b) || (b === want) - (a === want) || far(a) - far(b));
   if (!free.length) return toast('Both fishing spots are taken. One is free again in a few seconds.');
   task = { kind: 'fishing', spot: free[0], at: fishingSpots[free[0]].stand, near: 0.8 };
   player.walkTo(...task.at);
 }
+// Gill & Gear also sells nets. You fish with your best one, or with the one you chose at the hut (kept in this browser).
+let netPick = null; try { netPick = localStorage.getItem('together.net'); } catch { /* fine */ }
+const myNet = () => { const mine = netsOf(WORLD.me); return mine.find(n => n.id === netPick) ?? mine.at(-1); };
+function pickNet(id) { netPick = id; if (!/demo=fish/.test(location.search)) try { localStorage.setItem('together.net', id); } catch { /* fine */ } }
+function visitHut() {
+  if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come fishing.');
+  task = { kind: 'fishhut', at: fishHut.obj.userData.spot, near: 1.4 };
+  playerView();
+  player.walkTo(...task.at);
+}
+function openHut() {
+  const me = WORLD.me, mine = netsOf(me), { nets } = RULES.fishing;
+  const buy = (n) => sheetButton(me.coins < n.price ? `Need ${n.price - me.coins} more` : `Buy · ${n.price} coins`, (e) => gardenDo(e, async () => {
+    if (await WORLD.buyTool(n.id) == null) throw new Error(WORLD.online ? 'The nets aren\'t on sale yet. Try again later.' : 'That didn\'t go through. Try again.');
+  }, () => { pickNet(n.id); fishHut.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`The ${n.name.toLowerCase()} is yours. You fish with it from now on.`); openHut(); }), me.coins < n.price);
+  showSheet(`Gill & Gear   ·   ${me.coins} coins`, [
+    sheetRow('fishhut', 'Go fishing', mine.length ? `With your ${myNet().name.toLowerCase()}, from one of the two spots.` : 'The rods at the two spots are free to use.', sheetButton('Fish', () => { closeShop(); goFishing(); })),
+    ...nets.map((n, i) => {
+      const own = mine.includes(n), open = !i || mine.includes(nets[i - 1]);
+      return sheetRow('fish' + n.id, `${n.name} · ${own ? 'yours' : `level ${i + 1}`}`, `${n.what}.${own || open ? '' : ` ${n.price} coins, after the ${nets[i - 1].name.toLowerCase()}.`}`,
+        ...(own ? (mine.length > 1 ? [sheetButton(n === myNet() ? 'In use' : 'Use', () => { pickNet(n.id); openHut(); }, n === myNet())] : []) : open ? [buy(n)] : []));
+    }),
+  ]);
+}
 // The same show for you and for friends. What a friend sends is checked: a wrong number must not break your game.
-function showFishing(w, spot, { fish, size }, done) {
-  const f = fishingSpots[spot];
-  if (!f || !FISH[fish] || !(size > 0 && size < 200)) return;
+function showFishing(w, spot, { fish, size, net, more }, done) {
+  const f = fishingSpots[spot], known = RULES.fishing.nets.find(n => n.id === net), rest = known && Array.isArray(more) ? more.slice(0, known.brings[1] - 1) : [];
+  const caught = [[fish, size], ...rest].map(c => ({ fish: c?.[0], size: Math.round(c?.[1]) }));
+  if (!f || !caught.every(c => FISH[c.fish] && c.size > 0 && c.size < 200)) return;
   w.fishSpot = spot;
-  fishing.start(w, { bob: f.bob, stand: f.stand, level: f.level ?? groundAt(...f.bob) + 0.1, fish, size: Math.round(size), done });
+  fishing.start(w, { bob: f.bob, stand: f.stand, level: f.level ?? groundAt(...f.bob) + 0.1, caught, net: known?.id, done });
 }
 let casting = false;                       // asking which fish will bite
 async function startFishing(i) {
@@ -4184,29 +4235,36 @@ async function startFishing(i) {
   player.yaw = Math.atan2(Math.cos(f.a), -Math.sin(f.a));
   let hooked = null;
   casting = true;
-  try { hooked = await WORLD.castLine(); } catch (e) { return toast(e.message); } finally { casting = false; }
-  const c = hooked && { fish: FISH.findIndex(k => k.name === hooked.name), size: hooked.size };
-  if (!c) return toast('That didn\'t go through. Try again.');
+  try { hooked = await WORLD.castLine(myNet()?.id); } catch (e) { return toast(e.message); } finally { casting = false; }
+  const all = (hooked || []).map(h => ({ fish: FISH.findIndex(k => k.name === h.name), size: h.size }));
+  if (!all.length) return toast('That didn\'t go through. Try again.');
   if (task || Math.hypot(player.x - f.stand[0], player.y - f.stand[1]) > 0.9 || atSpot(i)) return;       // you walked on, or a friend was quicker
-  WORLD.sendAct('fish', { spot: i, ...c });
-  showFishing(player, i, c, () => caughtFish(c));
+  const show = { ...all[0], net: myNet()?.id, more: all.slice(1).map(c => [c.fish, c.size]) };            // friends with an older game still see the first fish
+  WORLD.sendAct('fish', { spot: i, ...show });
+  showFishing(player, i, show, () => caughtFish(all));
   refreshHud();
 }
 function stopFishing() {
   if (!fishing.of(player)) return;
   fishing.stop(player); WORLD.sendAct('stopfish');
 }
-async function caughtFish({ fish, size }) {
-  const { name } = FISH[fish], text = `${size} cm ${name}!`, best = !fishLog.best || size > fishLog.best.size;
-  act(player, 'cheer', 1.6); say(player, text); fishHut?.kick();
-  WORLD.sendAct('catch', { text });
+// '34 cm trout and 20 cm perch', or '9 perch and 2 trout' for a whole shoal
+function fishText(fish, a = '') {
+  if (fish.length < 3) return fish.map(f => `${a}${f.size} cm ${f.name}`).join(' and ');
+  return FISH.map(k => [fish.filter(f => f.name === k.name).length, k.name]).filter(([n]) => n).map(([n, name]) => `${n} ${name}`).join(' and ');
+}
+async function caughtFish(all) {
+  const named = all.map(({ fish, size }) => ({ name: FISH[fish].name, size })), text = fishText(named), pay = fishWorth(named);
+  const big = named.reduce((a, b) => (b.size > a.size ? b : a)), best = !fishLog.best || big.size > fishLog.best.size;
+  act(player, 'cheer', 1.6); say(player, text + '!'); fishHut?.kick();
+  WORLD.sendAct('catch', { text: text + '!' });
   const landed = WORLD.landFish().catch(() => false);
-  fishLog.n++;
+  fishLog.n += all.length;
   delete fishLog.bag;                                                      // from before the tavern bought fish
-  if (best) fishLog.best = { size, name };
+  if (best) fishLog.best = big;
   if (!/demo=fish/.test(location.search)) try { localStorage.setItem('together.fish', JSON.stringify(fishLog)); } catch { /* fine */ }
-  if (!await landed) return toast(`The ${name} slipped out of your hands. Try again.`);
-  toast(`You caught a ${size} cm ${name}!${best && fishLog.n > 1 ? ' Your biggest yet!' : ''} ${bagFull() ? `Your bag is full, worth ${fishWorth(WORLD.me.fish)} coins at the tavern.` : `Worth ${fishPay(name)} coin${fishPay(name) > 1 ? 's' : ''} at the tavern.`}`);
+  if (!await landed) return toast(all.length > 1 ? 'They slipped through the net. Try again.' : `The ${big.name} slipped out of your hands. Try again.`);
+  toast(`You caught ${fishText(named, 'a ')}!${best && fishLog.n > all.length ? ' Your biggest yet!' : ''} ${bagFull() ? `Your bag is full, worth ${fishWorth(WORLD.me.fish)} coins at the tavern.` : `Worth ${pay} coin${pay > 1 ? 's' : ''} at the tavern.`}`);
   refreshHud();
 }
 
@@ -4493,7 +4551,7 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math
 scene.add(marker);
 renderer.domElement.addEventListener('contextmenu', e => {
   if (!player) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - (e.clientY - picture.top) / picture.height * 2);
+  ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / picture.height * 2);
   ray.setFromCamera(ndc, camera);
   if (!ray.intersectObject(player.obj, true).length) return;
   e.preventDefault();
@@ -4514,13 +4572,13 @@ addEventListener('pointerup', e => {
   const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y), quick = e.timeStamp - press.t < 1500;  // a still finger is a tap, even when the device is busy drawing
   press = null;
   if (moved <= 8 && (e.altKey || e.timeStamp - press0 > 650)) {   // hold (or Alt+click): look at whatever is there
-    ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+    ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(scene.children, true).filter(h => h.object.visible && h.object.type !== 'Sprite' && h.object !== marker);
     if (hits[0]) { startLookAt(hits[0].object, hits[0].point); return; }
   }
   if (moved > 8 || !quick) return;
-  ndc.set(e.clientX / innerWidth * 2 - 1, -((e.clientY - picture.top) / picture.height) * 2 + 1);
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / picture.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hit = ray.intersectObjects([...groundMeshes(), ...floors], false)[0];
   if (placing) { if (hit) movePlacement(hit.point.x, -hit.point.z); return; }
@@ -4578,6 +4636,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 // Second Life style: up/down walk forward and back, left/right turn, the camera stays behind you
 let keyDriving = 0;
+window.__screen = () => { const v = player.obj.position.clone().setY(player.obj.position.y + 1).project(camera); return (1 - v.y) / 2 * picture.height; };   // for the tests: how far down the page you stand
 window.__me = () => player && [+player.x.toFixed(1), +player.y.toFixed(1), +player.yaw.toFixed(2)];
 function keySteer(dt = 1 / 60) {
   if (!$('join').hidden || !keys.size || !player) return null;
@@ -4593,30 +4652,44 @@ function keySteer(dt = 1 / 60) {
   return [Math.sin(player.yaw) * f, -Math.cos(player.yaw) * f, true];
 }
 
-// The picture fills the window. While a phone keyboard is open (site/hud.js) it fills what the keyboard leaves free,
-// and looks a little lower so the chat (hidden: its height) does not cover your villager.
-function fitView(free = null) {
-  const top = free?.top ?? 0, height = Math.max(1, Math.round(free?.height ?? innerHeight)), hidden = Math.round(free?.hidden ?? 0);
-  if (picture.top === top && picture.width === innerWidth && picture.height === height && picture.hidden === hidden) return;
-  const sized = picture.width !== innerWidth || picture.height !== height;
-  Object.assign(picture, { top, width: innerWidth, height, hidden });
-  camera.aspect = innerWidth / height;
-  if (hidden) camera.setViewOffset(innerWidth, height, 0, hidden / 2, innerWidth, height); else camera.clearViewOffset();
-  camera.updateProjectionMatrix();
-  renderer.domElement.style.top = top + 'px';
-  if (!sized) return;
-  renderer.setSize(innerWidth, height);
+// The picture fills the window. While a phone keyboard is open it keeps its size (a new size would flash and make your
+// villager small) and slides up, so your villager stands in the part that is still free. hidden: how much of the picture's
+// height the keyboard and the chat take (site/hud.js).
+function fitView({ hidden = 0 } = {}) {
+  picture.hidden = hidden;
+  clearTimeout(fitView.later);
+  if (hidden && innerWidth === picture.width) return;
+  // The page is lower while a keyboard folds away (Chrome on iPhone): wait before making the picture smaller.
+  if (innerWidth === picture.width && innerHeight < picture.height) fitView.later = setTimeout(sizePicture, 600);
+  else sizePicture();
+}
+function sizePicture() {
+  if (picture.width === innerWidth && picture.height === innerHeight) return;
+  if (innerWidth === picture.width && innerHeight < picture.height && document.activeElement === $('sayIn') && matchMedia('(pointer:coarse)').matches) return;   // a keyboard is coming
+  Object.assign(picture, { width: innerWidth, height: innerHeight });
+  camera.aspect = innerWidth / innerHeight;
+  slideView(0);
+  renderer.setSize(innerWidth, innerHeight);
   WATER_LIFE.resize(renderer);
 }
-addEventListener('resize', () => { if (!document.body.classList.contains('typing')) fitView(); });
+const CALM = matchMedia('(prefers-reduced-motion:reduce)');
+function slideView(dt) {                     // you stand a little below the middle of the picture: a little more shows you above the chat
+  const to = picture.hidden && picture.hidden / 2 + picture.height * 0.035, was = picture.shift;
+  if (dt && was === to) return;
+  picture.shift = CALM.matches || Math.abs(to - was) < 0.5 ? to : was + (to - was) * (1 - Math.exp(-14 * dt));
+  if (picture.shift) camera.setViewOffset(picture.width, picture.height, 0, picture.shift, picture.width, picture.height); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { fitView({ hidden: picture.hidden }); });
 
 const DEMO = /[?&]demo/.test(location.search);
 const clock = new THREE.Clock();
 const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const passed = clock.getDelta(), dt = Math.min(passed, 0.05);
   tick(dt);
   controls.update();
+  slideView(passed);             // real time: a slow phone slides just as fast
   renderer.render(scene, camera);
 });
 // fireflies and mist (site/air.js): they need to know where the trees and the water are
@@ -4656,7 +4729,7 @@ function tick(dt) {
   fishing.update(dt);                                       // after everyone has moved: it holds their arms
   if (fishHut) {
     const busy = [0, 1].map(i => { const w = atSpot(i); return w ? fishing.of(w).t / RULES.fishing.seconds : 0; });
-    fishHut.rods.forEach((rod, i) => { rod.visible = !busy[i]; });
+    fishHut.rods.forEach((rod, i) => { rod.visible = !busy[i] || !!fishing.of(atSpot(i))?.net; });
     hutLake.update(dt, busy, lampLevel(), fishHut.speed);
   }
   // shadows: a tight, sharp shadow box around what you look at when close, the whole island when far
@@ -5159,6 +5232,7 @@ async function gardenTest(test) {
     player.yaw = h.st.yaw + Math.PI; playerView();
     return toast('Try it out: tap a ripe bed to pick, tap the fence to meet the robot, and find the greenhouse on the map. Nothing is saved.', 9000);
   }
+  for (let t = 0; t < 600 && !h.model; t++) await wait(50);                                     // a slow machine is still loading it
   // every bed and the crate can be reached, whatever way the garden is turned
   log.reach = [...BEDS.map((_, i) => bedSpot(i)), CRATE_SPOT].filter(at => { const p = gardenAt(h, at), path = findPath(player.x, player.y, ...p), end = path?.[path.length - 1]; return end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1.3; }).length;
   log.solid = BEDS.every(at => { const p = gardenAt(h, at); return blocked(...p, groundAt(...p)); });
@@ -5201,11 +5275,11 @@ async function thiefTest(test) {
     if (kind === 'garden') { WORLD.saveGarden({ ...row, beds, crate: {}, seeds: {}, robotAt: null, rev: 0 }); await wait(0); return gardens.get(row.id); }
     const b = { ...row, kind, level: 3, doneAt: 0 }; WORLD.buildings.push(b); await raiseHome(b); return homes.get(b.id);
   }
-  const mine = await put('garden', WORLD.id, grown(['carrot', 'corn', 'carrot', 'pumpkin', 'beet', 'burger', 'strawberry', 'apple', 'grape']));
-  const moss = await put('garden', 'moss', grown(['carrot', 'beet', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
+  const mine = await put('garden', WORLD.id, grown(['carrot', 'carrot', 'carrot', 'corn', 'corn', 'corn', 'strawberry', 'strawberry', 'strawberry']));
+  const moss = await put('garden', 'moss', grown(['tomato', 'tomato', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
   const all = [mine, moss, house];
   for (let i = 0; i < 200 && !all.every(h => h.sign && h.model); i++) await wait(50);
-  for (const [who, bed] of [['moss', 0], ['moss', 2], ['moss', 3], ['juniper', 5]]) await WORLD.steal(mine.g.id, bed, null, who);
+  for (const [who, bed] of [['moss', 0], ['moss', 1], ['moss', 3], ['juniper', 6]]) await WORLD.steal(mine.g.id, bed, null, who);
   window.__thief = { WORLD, mine, moss, house, run, setMood, showThieves, look: (h, at, turn, up, far, high = 0.9) => { camMode = 'free'; const [x, y] = siteToIsland(h.st, ...at), a = h.st.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, h.st.level + high, -y); camera.position.set(x + Math.sin(a) * far, h.st.level + high + up, -y + Math.cos(a) * far); controls.update(); }, HOME_SIGN, GARDEN_SIGN };
   if (!test) { await showThieves(); return; }
   log.signs = all.map(h => h.sign.text);
@@ -5219,8 +5293,9 @@ async function thiefTest(test) {
   for (let t = 0; t < 90 && !countOf(WORLD.me.basket); t++) { await run(0.5); await wait(5); }
   log.took = { basket: { ...WORLD.me.basket }, bed: moss.g.beds[2], toast: $('toast').textContent };
   tapGarden(moss, new THREE.Vector3(tx, 0, -ty)); log.empty = $('toast').textContent;
-  log.own = await WORLD.steal(mine.g.id, 1, 'corn').then(() => 'taken', e => e.message);
-  await WORLD.steal(mine.g.id, 1, 'corn', 'moss'); await caughtThief(); log.live = $('toast').textContent;
+  { const [x, y] = gardenAt(moss, BEDS[1]); task = null; tapGarden(moss, new THREE.Vector3(x, 0, -y)); log.enough = { toast: $('toast').textContent, task: task?.kind ?? null, asked: await WORLD.steal(moss.g.id, 1, 'tomato').then(() => 'taken', e => e.message) }; }
+  log.own = await WORLD.steal(mine.g.id, 3, 'corn').then(() => 'taken', e => e.message);
+  await WORLD.steal(mine.g.id, 7, 'strawberry', 'moss'); await caughtThief(); log.live = $('toast').textContent;
   WORLD.heard('moss', 'Mossy'); WORLD.me.name = 'Fern'; renameSigns(WORLD.id);
   log.renamed = all.map(h => h.sign.text); WORLD.me.name = name;
   removeGarden(moss.g.id); removeHome(house.b.id); log.left = scene.children.filter(o => o.userData.what && ['home', 'garden'].includes(o.userData.what)).length;
@@ -5451,9 +5526,9 @@ async function fishTest(test) {
   const log = {}, at = (x, y) => siteToIsland(HUT, x, y), solid = (x, y) => { const p = at(x, y); return blocked(...p, groundAt(...p)); };
   const put = (x, y) => { const p = at(x, y); Object.assign(player, { x: p[0], y: p[1], yS: null, target: null, path: [] }); player.place(); };
   put(0.3, -21); player.yaw = Math.PI; playerView();
-  window.__fish = { HUT, SPOTS, player, fishing, fishHut, WORLD, FISH, setMood, run, tick, put, goFishing, showFishing, addPeer, peers, seeThroughUpdate, controls, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.9); },
+  window.__fish = { pick: pickNet, HUT, SPOTS, player, fishing, fishHut, WORLD, FISH, setMood, run, tick, put, goFishing, showFishing, addPeer, peers, seeThroughUpdate, controls, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.9); },
     look: (turn, up, far, high = 1.5, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = at(x, y), h = hutLevel + high; controls.minDistance = 0.5; controls.target.set(gx, h, -gy); camera.position.set(gx + Math.sin(turn) * far, h + up, -gy + Math.cos(turn) * far); controls.update(); } };
-  if (!test) return toast('Try it out: tap the big fish or walk over the bridge. Nothing is saved.', 9000);
+  if (!test) return toast('Try it out: tap the big fish to buy nets, or walk over the bridge and fish. Nothing is saved.', 9000);
   log.solid = { fish: solid(0, 0), rope: solid(3.95, -1), beside: solid(1.4, -10), lake: solid(0, 8) };
   log.free = { bridge: !solid(0, -10), deck: !solid(0, -4.6), left: !solid(...SPOTS[0].stand), right: !solid(...SPOTS[1].stand) };
   let low = 9, wet = 0;
@@ -5483,13 +5558,25 @@ async function fishTest(test) {
   goFishing(1); for (let t = 0; t < 40 && !fishing.of(player); t++) await run(0.2);
   put(0, -4.6); await run(0.2); log.left = !fishing.of(player);                      // walk away: the line is gone
   const kept = WORLD.me.line, caught = WORLD.me.fish, worth = fishWorth(caught);
-  log.hook = !!kept && await WORLD.castLine() === kept;                               // the fish you walked away from is still there
-  openBag(); log.release = $('bagList').querySelectorAll('button').length; closeBag();
+  log.hook = !!kept && JSON.stringify(await WORLD.castLine()) === JSON.stringify(kept);                               // the fish you walked away from is still there
+  openBag(); log.release = $('bagList').querySelectorAll('button').length === new Set(caught.map(f => f.name)).size; closeBag();
   WORLD.me.fish = Array(RULES.fishing.bag).fill(caught[0]); goFishing(0); log.full = { task: task?.kind ?? null, pill: nextAction()?.text };
   WORLD.me.fish = caught; WORLD.me.basket = {}; const before = WORLD.me.coins;
   [player.x, player.y] = barObj.userData.spot; player.place(); log.pill = nextAction();
   await doTask({ kind: 'bar' }); log.sold = { right: worth > 0 && WORLD.me.coins - before === worth, bag: WORLD.me.fish.length, pill: nextAction()?.text ?? null, says: $('toast')?.textContent };
   WORLD.me.fish = [{ name: 'golden fish', size: 12 }]; WORLD.me.basket = { carrot: 2 }; await doTask({ kind: 'bar' }); log.both = WORLD.me.coins - before - worth;
+  // the net: tap the fish, buy it, two fish with one cast; friends see it, wrong numbers from outside don't break anything
+  const press = async (text) => { [...$('shopList').querySelectorAll('button')].find(b => b.textContent.startsWith(text))?.click(); await new Promise(r => setTimeout(r, 20)); };
+  const buttons = () => [...$('shopList').querySelectorAll('button')].map(b => b.textContent);
+  WORLD.me.fish = []; WORLD.me.line = null; WORLD.me.coins = 520; put(0, -4.6);
+  await doTask({ kind: 'fishhut' }); log.net = { first: buttons() }; await press('Buy'); log.net.second = buttons(); closeShop(); player.acting = null;
+  const one = await cast(0); Object.assign(log.net, { ...one, bag: WORLD.me.fish.length, rods: fishHut.rods.every(r => r.visible) });
+  WORLD.me.fish = Array(RULES.fishing.bag - 1).fill(caught[0]); log.net.lastPlace = (await WORLD.castLine()).length; WORLD.me.line = null; WORLD.me.fish = [];
+  openHut(); await press('Buy'); closeShop(); player.acting = null; const many = await cast(1); log.net.shoal = many?.caught >= 5 && many.caught <= 15 && WORLD.me.fish.length === many.caught && WORLD.me.fish.every(f => /perch|trout/.test(f.name));
+  openHut(); await press('Buy'); Object.assign(log.net, { third: buttons(), coins: WORLD.me.coins, room: fishBag(WORLD.me) }); await press('Use'); log.net.picked = myNet().id; closeShop();
+  const pal = peers.get('pal'), sent = { fish: 1, size: 30, net: 'shoalnet' };
+  showFishing(pal, 0, { ...sent, more: [[99, 5]] }); showFishing(pal, 0, { ...sent, more: [null] }); log.net.wrong = !fishing.of(pal);
+  showFishing(pal, 0, { ...sent, more: Array(40).fill([0, 20]) }); await run(0.2); log.net.friend = fishing.of(pal)?.fish.length;
   log.bag = caught.length; log.place = PLACES.some(p => p.name === 'Fishing hut');
   renderer.render(scene, camera);
   console.log('FISHHUT ' + JSON.stringify(log));

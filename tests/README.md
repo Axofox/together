@@ -25,18 +25,18 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
-| garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door, the owner's list says who took what and shows once, a new name reaches the signs |
+| garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door but the last ones stay with the owner, the owner's list says who took what and shows once, a new name reaches the signs |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |
 | forester | Clover stands beside the store, its propellers still, 400 coins go into the jar in parts, it flies to a tree and to the stump, sinks down, plants and waters, the same kind grows, everyone may cut it, after a night all stumps are planted |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim, Lug and Gust, a quarter faster with Gust but not when tired, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
 | farm | walk there from the end of the stone path, the house blocks, no farm without a level 2 home, become a farmer, all 18 beds of both fields can be reached, sow and pick, one round collects your 6 eggs, sell them, an omelette fills your stamina, nobody takes another farmer's eggs, the right farmer gets the share |
-| fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it, a full bag stops you, the tavern buys the catch |
+| fishing hut | walk over the bridge, feet on the planks, ten seconds to a fish, a friend on the other spot, walking off ends it, a full bag stops you, the tavern buys the catch; buy the three nets, two fish or a shoal with one cast |
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
 | street | street lights brighten at night and swing, fences, bench and crate block, the way leads through the gate |
 | mirror | the Studio draws the same objects and trees on the same ground as the game, with the shops, paths, lantern tree and a friend's home |
-| studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the tavern stands in the warehouse's place and blocks |
+| studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the tavern stands in the warehouse's place and blocks; its trees keep the numbers Publish gave them |
 
 Paused since 2026-12-20 (village meshes off, island from Blender): inside, play loop, water, bridge, long walk, ground, workshop. They come back with the new buildings.
 

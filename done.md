@@ -20,6 +20,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
 - [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)
 - [x] Fishing hut Gill & Gear: a mechanical fish on a deck in the lake, bridge, two fishing spots, ten seconds per catch, water that moves around the piles (`tools/fishhut.py`, `site/fishhut.js`, `site/fishing.js`, 2026-12-22)
+- [x] Fishing nets, three levels: net (two fish), shoal net (5 to 15 small fish), golden net (more rare fish), sold at the hut (`site/fishing.js`, 2026-12-22)
 - [x] New water look: sea, lake and river share one painted look, shore foam, glitter, lily pads and a jumping fish on the lake (`site/waterlook.js`, `site/waterlife.js`, 2026-12-22)
 - [x] Water in the Blender island: lake, river and sea filled into the dug beds, reeds, pads, rocks, fish, colliders (2026-12-20)
 - [x] Trees re-planted on the Blender island (`tools/island_from_blender.py`): forest on one side, rare trees on the other, 205 instead of 307 (2026-12-20)
@@ -142,6 +143,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Gardens (2026-12-22): six vegetables, a burger bush and three fruits to sow, pick and sell at the tavern, and Pip, a hovering robot that picks for you (`tools/garden.py`, `site/garden.js`)
 - [x] Giant lantern tree (2026-12-22): the biggest tree on the island, 28 hanging lanterns and small lights in the crown, on the meadow south of the lake (`site/lanterntree.js`)
 - [x] Fluid HUD (2026-12-22): nothing covers anything else in all six menu styles, panels open next to their button, soft movement, thumb reach on phones, and one button for the next thing to do (`site/hud.js`, `site/hud.css`)
+- [x] Calmer chat on the phone (2026-12-22): sending no longer makes the keyboard and the island jump, the empty field stays empty while you type, your own messages are green with a tick once sent
 - [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)
 - [x] Roomier landing with stone paths (2026-12-22): a paved square, dark grey paths with a raised border and an opening for every building; the paving is a set in the Studio too (`tools/paving.py`, `site/paving.js`); street lights along it, grass at the border, wild bushes in loose groups and six pigeons, one of them a wind-up toy (`tools/pigeon.py`, `site/pigeons.js`)
 - [x] Island Studio mirrors the game (2026-12-22): it draws the shops, stone paths, fishing hut, farm, lantern tree and the homes of friends, in the game's light and with its sea; what makes room in the game makes room there; tree tints, leaning trees and older lamps come through to the game (`site/scenery.js`, `site/plots.js`)
@@ -155,4 +157,6 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)
+- [x] Stumps and planted trees stay with their tree when other trees are deleted in the Studio (`20261223000000_tree_numbers.sql`, 2026-12-22)
 - [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)
+- [x] Thieves take only part of a crop, less of what sells for more (`20261223020000_partial_theft.sql`, 2026-12-22)

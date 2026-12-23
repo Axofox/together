@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
 import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
@@ -2209,7 +2209,7 @@ function showHelp() {
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
-    `Ripe things in a friend's garden can be picked too: tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
@@ -3250,6 +3250,7 @@ function tapFriendsGarden(h, part) {          // ripe things are anyone's, but t
   if (part === 'crate') return toast(h.g.robotAt ? `${PIP} keeps an eye on this crate. Only what is still on a bed can be picked.` : `${whose} crate. Nothing in it for you.`);
   if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.`);
   if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.`);
+  if (!canSteal(tend(h.g), bed.crop)) return toast(`${stealLimit(bed.crop)}.`);
   walkBed(h, part);
 }
 // what they took, as one line for each friend: [{ name, crop, basket, at }], the latest first
@@ -5276,11 +5277,11 @@ async function thiefTest(test) {
     if (kind === 'garden') { WORLD.saveGarden({ ...row, beds, crate: {}, seeds: {}, robotAt: null, rev: 0 }); await wait(0); return gardens.get(row.id); }
     const b = { ...row, kind, level: 3, doneAt: 0 }; WORLD.buildings.push(b); await raiseHome(b); return homes.get(b.id);
   }
-  const mine = await put('garden', WORLD.id, grown(['carrot', 'corn', 'carrot', 'pumpkin', 'beet', 'burger', 'strawberry', 'apple', 'grape']));
-  const moss = await put('garden', 'moss', grown(['carrot', 'beet', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
+  const mine = await put('garden', WORLD.id, grown(['carrot', 'carrot', 'carrot', 'corn', 'corn', 'corn', 'strawberry', 'strawberry', 'strawberry']));
+  const moss = await put('garden', 'moss', grown(['tomato', 'tomato', 'tomato', 'corn', 'pumpkin', null, 'strawberry', 'apple', 'grape'])), house = await put('home', 'juniper');
   const all = [mine, moss, house];
   for (let i = 0; i < 200 && !all.every(h => h.sign && h.model); i++) await wait(50);
-  for (const [who, bed] of [['moss', 0], ['moss', 2], ['moss', 3], ['juniper', 5]]) await WORLD.steal(mine.g.id, bed, null, who);
+  for (const [who, bed] of [['moss', 0], ['moss', 1], ['moss', 3], ['juniper', 6]]) await WORLD.steal(mine.g.id, bed, null, who);
   window.__thief = { WORLD, mine, moss, house, run, setMood, showThieves, look: (h, at, turn, up, far, high = 0.9) => { camMode = 'free'; const [x, y] = siteToIsland(h.st, ...at), a = h.st.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, h.st.level + high, -y); camera.position.set(x + Math.sin(a) * far, h.st.level + high + up, -y + Math.cos(a) * far); controls.update(); }, HOME_SIGN, GARDEN_SIGN };
   if (!test) { await showThieves(); return; }
   log.signs = all.map(h => h.sign.text);
@@ -5294,8 +5295,9 @@ async function thiefTest(test) {
   for (let t = 0; t < 90 && !countOf(WORLD.me.basket); t++) { await run(0.5); await wait(5); }
   log.took = { basket: { ...WORLD.me.basket }, bed: moss.g.beds[2], toast: $('toast').textContent };
   tapGarden(moss, new THREE.Vector3(tx, 0, -ty)); log.empty = $('toast').textContent;
-  log.own = await WORLD.steal(mine.g.id, 1, 'corn').then(() => 'taken', e => e.message);
-  await WORLD.steal(mine.g.id, 1, 'corn', 'moss'); await caughtThief(); log.live = $('toast').textContent;
+  { const [x, y] = gardenAt(moss, BEDS[1]); task = null; tapGarden(moss, new THREE.Vector3(x, 0, -y)); log.enough = { toast: $('toast').textContent, task: task?.kind ?? null, asked: await WORLD.steal(moss.g.id, 1, 'tomato').then(() => 'taken', e => e.message) }; }
+  log.own = await WORLD.steal(mine.g.id, 3, 'corn').then(() => 'taken', e => e.message);
+  await WORLD.steal(mine.g.id, 7, 'strawberry', 'moss'); await caughtThief(); log.live = $('toast').textContent;
   WORLD.heard('moss', 'Mossy'); WORLD.me.name = 'Fern'; renameSigns(WORLD.id);
   log.renamed = all.map(h => h.sign.text); WORLD.me.name = name;
   removeGarden(moss.g.id); removeHome(house.b.id); log.left = scene.children.filter(o => o.userData.what && ['home', 'garden'].includes(o.userData.what)).length;

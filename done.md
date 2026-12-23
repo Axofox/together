@@ -157,4 +157,5 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)
 - [x] Stumps and planted trees stay with their tree when other trees are deleted in the Studio (`20261223000000_tree_numbers.sql`, 2026-12-22)
 - [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)
+- [x] Thieves take only part of a crop, less of what sells for more (`20261223020000_partial_theft.sql`, 2026-12-22)
 - [x] Daily orders (2026-12-23): a board on the arrival square asks for three things a day, the same for everyone, and pays 15, 30 and 55 coins. Numbers in `rules.md`, all proposals

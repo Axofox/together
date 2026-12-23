@@ -25,7 +25,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | stamina | chopping costs stamina, tired you walk slowly and can't chop, sitting, a drink and sleep at home help, walking wakes you, a sleeping friend is not on the lawn |
 | homes | on levelled Studio ground: build a home, upgrade it to level 5, take it down; coins, wood, walls and a free doorstep at every level |
 | garden | walk to the greenhouse, buy a plot and seeds, make a garden, reach every bed, sow, pick by hand, sell at the tavern, the robot asks for a level 2 home, fills its crate and sows while there are seeds, remove |
-| garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door, the owner's list says who took what and shows once, a new name reaches the signs |
+| garden thieves | the signs show the owners' names and block walking, you pick a ripe bed next door but the last ones stay with the owner, the owner's list says who took what and shows once, a new name reaches the signs |
 | planting | cut down to the last 10 trees (protected), seeds go on sale, plant a pine where a birch stood, it grows step by step, only the planter cuts it first |
 | robot store | walk to the counter, no Lug without a level 3 home, buy Glim, Lug and Gust, a quarter faster with Gust but not when tired, deliver two oak logs for 16 coins; the robots stay close and out of walls, a friend's robot shows up and leaves with them |
 | daily orders | read the board, the tavern keeps what the orders need, hand in all three for 100 coins, only the right log counts, once a day, new ones tomorrow |

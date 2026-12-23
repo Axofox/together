@@ -2819,7 +2819,7 @@ function cheers(id, want) {
 
 // ---------------------------------------------------------------- cravings: a wish over the head, a glow once it is met (drawn by site/cravings.js)
 // Rules: RULES.craving and the cravings part of both worlds in site/net.js. Friends get `craves` and `happy` with every position.
-const wishes = createCravings({ scene });
+const wishes = createCravings({ scene, groundAt, look: new URLSearchParams(location.search).get('glow') });       // ?glow=warm, outline or hearts: other looks to choose from
 const guests = [];                          // the innkeeper, when everybody else has left
 WORLD.company = () => [...peers.values()].filter(Boolean).map(w => ({ id: w.netId, name: w.name || 'a friend', d: Math.hypot(w.x - player.x, w.y - player.y) }));
 const tellPlace = () => (WORLD.craving === 'company' ? WORLD.savePos(player.x, player.y) : null);     // the database looks who sits with you
@@ -5487,7 +5487,7 @@ async function craveDemo(test) {
   await wish('soup'); log.pill = nextAction()?.text;
   openBar(); log.first = $('shopList').children[0].textContent.includes('what you fancy');
   await press('Cider'); log.wrong = how();
-  openBar(); await press('Garden soup'); log.right = how(); log.glow = !!wishes.of(player)?.halo.visible;
+  openBar(); await press('Garden soup'); log.right = how(); log.glow = !!wishes.of(player)?.look;
   log.cost = [WORLD.costOf('pine'), WORLD.costOf('oak')];
   WORLD.me.happyUntil = Date.now() - 1; await run(0.1); log.after = WORLD.costOf('pine');
   await wish('cider'); WORLD.me.craving.until = Date.now() - 1; await run(0.1); await wait(20); log.missed = { ...how(), next: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
@@ -5496,7 +5496,7 @@ async function craveDemo(test) {
   const pal = peers.get('pal'); Object.assign(pal, { x: player.x + 2, y: player.y }); Object.assign(pal.net, { x: pal.x, y: pal.y }); await run(0.1);
   openBar(); await press('Cider'); log.together = how();
   WORLD.me.happyUntil = 0; openBar(); await press('Treat'); log.treat = how();
-  WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, craves: 'rubbish', happy: true }); await run(0.5); log.friend = { craves: pal.craves, glow: !!wishes.of(pal)?.halo.visible };
+  WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, craves: 'rubbish', happy: true }); await run(0.5); log.friend = { craves: pal.craves, glow: !!wishes.of(pal)?.look };
   removePeer('pal'); await run(0.1); log.gone = !wishes.of(pal);
   await wish('company'); openBar(); await press('Cider'); for (let t = 0; t < 100 && !guests.length; t++) await wait(50); log.innkeeper = { ...how(), here: guests.length };
   await run(0.2); renderer.render(scene, camera);

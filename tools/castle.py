@@ -1,12 +1,14 @@
 """The castle, stage 1: the gate, Cog & Crown. Built from the shops' kit (tools/shops.py) by everyone on the island.
 
 A round tower with a tiled roof, a lower one with battlements, and the arch between them. The machine is the guard: a copper and
-teal dragon who sleeps on top of the gate in his nightcap, chin on the parapet, his tail round the right tower. His steam runs
+teal dragon on top of the gate, chin on the parapet, his tail round the right tower. He sleeps in a nightcap until the last stage, then he wears a crown. His steam runs
 through a pipe to the cog wheels on the left tower, and they lift the portcullis. The wall starts on both sides and stops in the
 middle of a stone, because it is the next stage.
 
 Front is -y. Nodes: head (breathes), gear and gear_b, portcullis, flag.
-Run: python3 tools/castle.py [--macro --export] [--shots clay|paint] [--views hero,front]     (same flags as tools/shops.py)
+Six building stages (--stage 1 to 6): 1 foundations, 2 stone feet and arch, 3 scaffold and beams, 4 towers, 5 roof, banners and the
+dragon lifted onto the gate, 6 he is awake. Up to stage 4 he sleeps in the grass beside the building site.
+Run: python3 tools/castle.py [--stage 3] [--macro --export] [--shots clay|paint] [--views hero,front]     (same flags as tools/shops.py)
 Name board: python3 tools/shop_signs.py --only castlesign
 """
 import os
@@ -21,6 +23,8 @@ from homes import greens, still
 from livestock import Hull, leaf, loft, patch, tube
 from shops import Kit, T, Vector, main
 
+STAGE = int(sys.argv.pop(sys.argv.index('--stage') + 1)) if '--stage' in sys.argv else 6          # how far the building is, 1 to 6
+if '--stage' in sys.argv: sys.argv.remove('--stage')
 HALF, SPRING, RISE, Y0, Y1, DECK = 1.25, 1.80, 1.15, -1.35, 1.75, 4.15        # the arch: half width, where it starts to bend, how high; the gatehouse front to back; its roof
 LEFT, RIGHT = (-2.95, .10, 1.62, 6.0), (2.85, .15, 1.42, 4.75)                # the towers: x, y, radius, height of the walls
 
@@ -78,7 +82,10 @@ def doors(k):
 def shaft(k, t, foot):
     """Field stone at the foot, plaster above, single stones showing through it."""
     x, y, r, h = t; M = T(x, y); n = 20
-    k.lathe([(r + .26, -.35), (r + .20, .5), (r + .12, foot - .12), (r + .05, foot), (r - .05, foot + .02)], M, 'stone', n, False)
+    if STAGE == 1:                                                       # the first course, with a hollow middle
+        k.lathe([(r - .35, .1), (r - .35, -.35), (r + .26, -.35), (r + .22, .36), (r + .14, .42), (r - .35, .42), (r - .35, .1)], M, 'stone', n, False); k.lathe([(r - .3, .06), (.0005, .07)], M, 'soil', n, False); return
+    k.lathe([(r + .26, -.35), (r + .20, .5), (r + .12, foot - .12), (r + .05, foot), (r - .05, foot + .02)] + ([(.0005, foot + .03)] if STAGE < 4 else []), M, 'stone', n, False)
+    if STAGE < 4: return
     k.lathe([(r, foot - .2), (r - .03, (foot + h) / 2), (r, h)], M, 'plaster', n, False)
     rnd = k.rnd
     for i in range(9):
@@ -95,6 +102,9 @@ def merlons(k, t, z, r, n, skip=()):
 
 def left_tower(k):
     t = LEFT; x, y, r, h = t; M = T(x, y); shaft(k, t, 1.75)
+    if STAGE < 4: return
+    k.window(ring_frame(t, -.42), 0, 4.55, .46, .86, 1, 2); k.window(ring_frame(t, -1.75, 0, -.05), 0, 3.2, .50, .90, 1, 2); k.window(ring_frame(t, 2.75), 0, 3.6, .50, .90, 1, 2)
+    if STAGE < 5: k.lathe([(r + .02, h - .03), (.0005, h - .02)], M, 'boards', 20, False); return
     # a jettied room of timber on brackets
     n = 10; R = r + .34; top = h + 1.55
     for i in range(n):
@@ -111,18 +121,19 @@ def left_tower(k):
     for i in range(9): s = 1 - i / 8; P.append((max(.05, E * s ** 1.0 * (1 - .22 * sin(pi * s))), z0 + H * (1 - s) ** .92))
     k.lathe([(R - .2, z0 + .10), (E - .02, z0 - .07)] + P, M, 'roof', 20, False)
     for z, q in ((z0 + H - .16, .15),): k.lathe([(q, z), (q * .9, z + .16), (.06, z + .26), (.05, z + .5), (.13, z + .60), (.13, z + .68), (.0005, z + .86)], M, 'gold', 10)
-    # a slit and a window in the shaft
-    k.window(ring_frame(t, -.42), 0, 4.55, .46, .86, 1, 2); k.window(ring_frame(t, -1.75, 0, -.05), 0, 3.2, .50, .90, 1, 2); k.window(ring_frame(t, 2.75), 0, 3.6, .50, .90, 1, 2)
 
 
 def right_tower(k):
     t = RIGHT; x, y, r, h = t; M = T(x, y); shaft(k, t, 1.45)
+    if STAGE < 4: return
+    k.window(ring_frame(t, .55), 0, 2.45, .48, .86, 1, 2); k.window(ring_frame(t, 2.6), 0, 1.72, .50, .80, 1, 2)
     n = 12
     for i in range(n):
         a = 2 * pi * i / n; k.box((.22, .40, .34), T(x, y, 0, rz=a) @ T(0, -r - .06, h - .16), 'block', .06)
     k.lathe([(r - .3, h - .04), (r + .28, h - .02), (r + .30, h + .20), (r + .24, h + .26), (r - .3, h + .26)], M, 'block', 20, False)
-    k.lathe([(r - .02, h + .2), (.0005, h + .21)], M, 'boards', 20, False)
+    k.lathe([(r - .02, h + .272), (.0005, h + .276)], M, 'boards', 20, False)
     merlons(k, t, h + .22, r + .08, 9)
+    if STAGE < 5: return
     # the flag, woven from the goats' wool
     px, py = x + .25, y + .3; k.lathe([(.10, h + .15), (.075, h + .3), (.05, h + 3.2)], T(px, py), 'timber', 8); k.lathe([(.05, 0), (.12, .08), (.12, .14), (.0005, .24)], T(px, py, h + 3.16), 'gold', 9)
     k.moving('flag', (px, py, h + 2.6)); rows = []
@@ -130,7 +141,6 @@ def right_tower(k):
         s = i / 8; w = .56 * (1 - s * .35); X = px + .05 + 1.55 * s; Y = py + .13 * sin(s * 7) * s
         rows.append([Vector((X, Y, h + 2.55 + w * q - .12 * s * s)) for q in (-1, -.33, .33, 1)])
     plate(k, 'tape', rows, .035, (px, py + 9, h + 2)); still(k)
-    k.window(ring_frame(t, .55), 0, 2.45, .48, .86, 1, 2); k.window(ring_frame(t, 2.6), 0, 1.72, .50, .80, 1, 2)
 
 
 def banner(k, t, a, z, L, mat):
@@ -146,8 +156,11 @@ def banner(k, t, a, z, L, mat):
 
 # ------------------------------------------------------------------ the dragon
 HEAD = T(0, -.72, DECK + .86, rz=-pi / 2)                               # local x looks to the front
-SKULL = [(-.86, .22, -.02, .42), (-.62, .60, -.34, .74), (-.18, .76, -.42, .90), (.22, .70, -.42, .74), (.58, .55, -.40, .42), (.95, .52, -.38, .30), (1.28, .50, -.36, .30), (1.52, .38, -.30, .20), (1.62, .12, -.12, .04)]
-JAW = [(-.42, .30, -.58, -.30), (0, .60, -.66, -.30), (.6, .52, -.64, -.32), (1.15, .46, -.60, -.30), (1.42, .30, -.54, -.32), (1.50, .10, -.46, -.36)]
+SKULL = [(-.86, .22, -.02, .42), (-.62, .60, -.34, .74), (-.18, .76, -.42, .90), (.22, .70, -.42, .74), (.56, .50, -.40, .40), (.95, .40, -.38, .27), (1.35, .38, -.36, .26), (1.66, .36, -.33, .27), (1.88, .25, -.26, .16), (1.96, .08, -.12, .02)]
+JAW = [(-.42, .30, -.58, -.30), (0, .60, -.66, -.30), (.6, .46, -.64, -.32), (1.2, .36, -.60, -.30), (1.62, .28, -.54, -.32), (1.76, .10, -.46, -.36)]
+
+
+AWAKE = STAGE == 6
 
 
 def steps(rings, n): a, b = rings[0][0], rings[-1][0]; return [a + (b - a) * i / n for i in range(n + 1)]
@@ -184,14 +197,14 @@ def tail(k):
     idx = list(range(4, m - 2, 2)); scales(k, [P[i] for i in idx], [R[i] for i in idx], lambda j: out(idx[j]), size=.34)
     for i in range(6, m - 4, 6): M = along(P[i], P[i + 1] - P[i - 1]); k.lathe([(R[i] * .9, -.05), (R[i] + .035, -.05), (R[i] + .035, .05), (R[i] * .9, .05)], M, 'brass', 12, False)
     d = (P[-1] - P[-3]).normalized(); o = (Vector((P[-1].x, P[-1].y, 0)) - c).normalized(); w = d.cross(o).normalized()            # a spade at the end
-    M = S.Matrix((w, -o, d)).transposed().to_4x4(); M.translation = P[-1] - d * .06
+    M = S.Matrix((w, -o, d)).transposed().to_4x4(); M.translation = P[-1] - d * .24
     k.prism([(-.06, 0), (.06, 0), (.16, .10), (.34, .06), (.20, .40), (0, .72), (-.20, .40), (-.34, .06), (-.16, .10)], .09, M @ T(0, -.045), 'softcopper')
 
 
 def wings(k):
     """Folded, standing up behind him: brass bones, copper skin."""
     for s in (-1, 1):
-        root = Vector((s * .62, 1.05, DECK + 1.30)); knee = Vector((s * 1.12, 1.95, DECK + 3.05 + .15 * s)); tips = [Vector((s * a, b, DECK + c)) for a, b, c in ((2.75, 2.35, 2.95), (2.35, 2.35, 1.85), (1.55, 2.20, 1.25))]
+        root = Vector((s * .62, 1.05, DECK + 1.30)); knee = Vector((s * 1.12, 1.95, DECK + 3.35 + .15 * s)); tips = [Vector((s * a, b, DECK + c)) for a, b, c in ((3.0, 2.35, 3.30), (2.55, 2.35, 2.05), (1.6, 2.20, 1.25))]
         tube(k, curve([root, root.lerp(knee, .5) + Vector((s * .10, .05, 0)), knee], 4), [.16 - .008 * i for i in range(9)], 'brass', 8)
         k.lathe([(.0005, -.14), (.13, -.06), (.13, .06), (.0005, .14)], T(*knee), 'brass', 8, False); tube(k, [knee, knee + Vector((-s * .04, -.10, .22)), knee + Vector((-s * .14, -.22, .36))], [.09, .06, .008], 'horn', 7)
         for t in tips: tube(k, curve([knee, knee.lerp(t, .5) + Vector((s * .10, .06, .14)), t], 3), [.075, .068, .06, .05, .042, .034, .02], 'brass', 6)
@@ -218,7 +231,7 @@ def head(k):
     j = Hull(JAW, HEAD); loft(k, 'softcopper', j, steps(JAW, 9), 14)
     patch(k, 'softcopper', h, .82, 0, .62, .34, .03, 14, .05, 8)                                     # a plate down his nose
     for s in (-1, 1):
-        E = h.frame(1.36, s * .50, -.02); k.lathe([(.10, -.03), (.155, .02), (.15, .09), (.095, .09), (.085, .02)], E, 'brass', 12, False); k.lathe([(.10, .045), (.0005, .046)], E, 'dark', 10, False)
+        E = h.frame(1.70, s * .55, -.02); k.lathe([(.10, -.03), (.155, .02), (.15, .09), (.095, .09), (.085, .02)], E, 'brass', 12, False); k.lathe([(.10, .045), (.0005, .046)], E, 'dark', 10, False)
         k.hook('steam' if s > 0 else 'steam_b', E @ Vector((0, 0, .25)))
         # eyes: a brass ring, warm glass, the lid nearly down
         E = h.frame(.20, s * .93, -.05, .55); r = .27
@@ -228,14 +241,21 @@ def head(k):
         k.lathe([(.105, .115), (.09, .19), (.0005, .205)], E @ T(0, -.09, 0), 'dark', 10, False)
         rows = []
         for a in range(6):                                                  # the lid: the upper part of a slightly bigger ball
-            y = -.045 + (r + .035 + .045) * (a / 5) ** .85; w = max((r + .035) ** 2 - y * y, .0004) ** .5
+            y0 = .15 if AWAKE else -.13; y = y0 + (r + .035 - y0) * (a / 5) ** .85; w = max((r + .035) ** 2 - y * y, .0004) ** .5
             rows.append([E @ Vector((w * q, y, .02 + (r + .035) * .70 * max(0, 1 - ((w * q) ** 2 + y * y) / (r + .035) ** 2) ** .5 + .02)) for q in (-1, -.75, -.4, 0, .4, .75, 1)])
         plate(k, 'softcopper', rows, .03, E @ Vector((0, 0, -1)))
         # brow, horn, ear, tooth, whiskers
-        p = h.at(-.50, s * -.82, -.06); tube(k, curve([p, p + Vector((s * .26, .12, .30)), p + Vector((s * .46, .40, .66)), p + Vector((s * .36, .52, 1.12))], 3), [.17, .165, .155, .14, .125, .11, .09, .07, .045, .008], 'horn', 9)
+        p = h.at(-.50, s * -.82, -.06); tube(k, curve([p, p + Vector((s * .22, .06, .42)), p + Vector((s * .30, .30, 1.02)), p + Vector((s * .02, .34, 1.62))], 3), [.19, .185, .175, .16, .145, .125, .105, .08, .05, .008], 'horn', 9)
         k.lathe([(.16, -.05), (.215, -.02), (.215, .06), (.16, .09)], along(p + Vector((s * .02, .04, .05)), (s * .62, .25, .75)), 'brass', 12, False)
         p = h.at(-.50, s * -1.45); leaf(k, 'softcopper', p, (s * .9, .55, .22), (0, .35, -1), .74, .50, .035, .22, .10)
-        for x, l in ((1.18, .17), (.86, .12)): e = j.at(x, s * .95); k.lathe([(.055, -.05), (.05, l * .4), (.0005, l + .03)], T(*(e + Vector((s * .035, 0, -.02)))), 'plaster', 7)
+        for x, l in ((1.48, .24), (1.12, .16), (.78, .20)): e = j.at(x, s * .95); k.lathe([(.055, -.05), (.05, l * .4), (.0005, l + .03)], T(*(e + Vector((s * .035, 0, -.02)))), 'plaster', 7)
+    p = h.at(1.42, 0, -.04); tube(k, curve([p, p + Vector((0, -.03, .20)), p + Vector((0, .10, .42))], 3), [.13, .12, .105, .09, .065, .035, .006], 'horn', 9)      # a horn on his nose
+    for s in (-1, 1):
+        for x, a, l in ((-.30, 1.75, .46), (-.02, 1.95, .34)): p = h.at(x, -s * a, -.05); tube(k, [p, p + Vector((s * l * .6, .10, -.02)), p + Vector((s * l, .26, .10))], [.10, .06, .006], 'horn', 7)      # spikes on the cheeks
+    if AWAKE:                                                            # he has earned his crown
+        c = HEAD @ Vector((-.24, 0, .84)); M = along(c, (0, .12, 1)); k.lathe([(.40, -.14), (.44, -.12), (.46, .16), (.42, .18), (.40, -.14)], M, 'gold', 18, False)
+        for i in range(6): a = 2 * pi * i / 6; k.lathe([(.12, 0), (.085, .16), (.02, .30), (.055, .33), (.055, .39), (.0005, .43)], M @ T(.43 * cos(a), .43 * sin(a), .14), 'gold', 7, False)
+        still(k); return
     # the nightcap, knitted from blue wool, with a golden bobble
     c = HEAD @ Vector((-.26, 0, .80)); M = along(c, (.10, .16, 1))
     k.lathe([(.40, -.12), (.50, -.10), (.53, .02), (.49, .13), (.38, .14)], M, 'tape', 16, False)
@@ -269,29 +289,76 @@ def stub(k, s, x0, steps_, y=.15):
 
 def site_things(k):
     stub(k, -1, 4.50, (2.5, 2.3, 1.7, 1.5, .8)); stub(k, 1, 4.15, (2.2, 1.6, 1.4, .7))
-    # stones ready to be laid, a mallet on top, and the builders' supper
-    for x, y, z, r in ((5.0, -1.35, .19, .1), (5.72, -1.28, .19, -.12), (5.35, -1.32, .56, .25)): k.block((.64, .50, .36), T(x, y, z, rz=r))
-    S.hammer(k, T(5.28, -1.36, .765, ry=pi / 2, rz=.4), .55)
+    # stones ready to be laid, and the builders' barrels
+    for x, y, z, r in ((5.0, -1.35, .15, .1), (5.72, -1.28, .15, -.12), (5.35, -1.32, .50, .25)): k.block((.64, .50, .36), T(x, y, z, rz=r))
     k.barrel(-5.35, -1.25, 0, .30, .74); k.barrel(-6.0, -1.05, 0, .27, .62)
     for s in (-1, 1): k.lamp(ring_frame(LEFT if s < 0 else RIGHT, -s * .64), 0, 1.85 if s < 0 else 2.2)
 
 
+def ground_tail(k):
+    """In the grass: the tail lies round him."""
+    P = curve([(0, 1.55, DECK + .55), (.35, 2.35, DECK + .40), (1.35, 2.35, DECK + .34), (1.95, 1.35, DECK + .30), (1.95, .1, DECK + .26), (1.75, -1.0, DECK + .22)], 4); m = len(P); R = [.42 * (1 - i / m) ** .75 + .09 for i in range(m)]
+    bent(k, P, R, 'enamel', 10); idx = list(range(4, m - 2, 2)); scales(k, [P[i] for i in idx], [R[i] for i in idx], lambda j: Vector((0, 0, 1)), size=.34)
+
+
+def dragon(k):
+    n = len(k.parts); body(k); wings(k); paws(k); head(k)
+    if STAGE > 4: tail(k); return
+    ground_tail(k); D = T(5.4, -5.0, -DECK - .08, rz=-.42)
+    for i in range(n, len(k.parts)): a, b, v, f = k.parts[i]; k.parts[i] = (a, b, [D @ p for p in v], f)
+    for q in ('head',): k.pivots[q] = D @ k.pivots[q]
+    for q in ('steam', 'steam_b'): k.hooks[q] = D @ k.hooks[q]
+
+
+def scaffold(k):
+    """Poles, ledgers and planks round both towers, and a hoist."""
+    for (x, y, r, h), top in ((LEFT, 5.2 if STAGE < 5 else 7.0), (RIGHT, 4.3)):
+        R = r + .95; c = [(x + a * R, y + b * R) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        c = [(px, py - (.35 if py < 0 else 0)) for px, py in c]
+        if x < 0: c[1], c[2] = (c[1][0] - .95, c[1][1]), (c[2][0] - .95, c[2][1] + .5)
+        else: c[0], c[3] = (c[0][0] + .95, c[0][1]), (c[3][0] + .95, c[3][1] + .5)
+        for px, py in c: k.box((.13, .13, top + .5), T(px, py, (top + .5) / 2 - .1), ch=.02)
+        levels = [z for z in (1.75, 3.45, 5.15) if z < top]
+        for z in levels:
+            for a, b in zip(c, c[1:] + c[:1]): k.beam((*a, z), (*b, z), .11, .11, ch=.015, out=(0, 0, 1))
+            (ax, ay), (bx, by) = c[0], c[1]
+            for i in range(2): k.box((bx - ax + .5, .30, .06), T((ax + bx) / 2, ay + .12 + i * .32, z + .078, rz=.01 * i), 'boards', .012)
+        k.beam((*c[0], .3), (*c[1], 1.65), .09, .08, ch=.01); k.beam((*c[3], 1.9), (*c[0], 3.35), .09, .08, ch=.01, out=(-1, 0, 0))
+
+
+def stake_out(k):
+    """Stakes and a cord: where the walls will go."""
+    P = [(-7.0, -2.3), (4.9, -2.3), (4.9, 2.3), (-7.0, 2.3)]
+    for x, y in P: k.box((.09, .09, .85), T(x, y, .32), ch=.015)
+    for a, b in zip(P, P[1:] + P[:1]): line(k, [(*a, .62), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .57), (*b, .62)], .014, 'rope', 4)
+
+
 def gate():
     k = Kit(909, lean=0, ground=0); k.light = True
-    arch(k); doors(k); left_tower(k); right_tower(k)
-    k.signboard(T(0, Y0 - .10, 3.74), 2.42, .416, 0, 'castlesign', 1)
-    banner(k, LEFT, -.42, 4.1, 1.9, 'plum'); banner(k, RIGHT, -.04, 4.15, 1.75, 'plum')
-    body(k); tail(k); wings(k); paws(k); head(k); works(k); site_things(k)
+    if STAGE == 1:
+        stake_out(k)
+        for i in range(4):
+            for j in range(3): k.box((.80, .86, .16), T(-.84 + j * .84, -1.75 + i * .92, -.005, rz=.03 * sin(i * 5 + j * 3)), 'block', .04, .012)
+    else: arch(k)
+    left_tower(k); right_tower(k)
+    if STAGE > 2: doors(k)
+    if 3 <= STAGE <= 5: scaffold(k)
+    if STAGE > 4: k.signboard(T(0, Y0 - .10, 3.74), 2.42, .416, 0, 'castlesign', 1); banner(k, LEFT, -.42, 4.1, 1.9, 'plum'); banner(k, RIGHT, -.04, 4.15, 1.75, 'plum')
+    dragon(k)
+    if STAGE > 5: works(k)
+    if STAGE > 1: site_things(k)
     k.hook('light', (0, -2.6, 2.6)); k.hook('serve', (0, -3.4, 0))
-    greens(k, ((-4.7, -1.1, .44, 1), (-3.4, -1.95, .36, 0), (-1.75, -1.95, .32, 0), (3.6, -1.75, .44, 1), (4.5, -.75, .36, 0), (1.85, -1.75, .30, 0), (-6.9, -.7, .40, 0), (6.4, -.6, .36, 0), (-3.6, 2.1, .44, 1), (3.4, 2.0, .42, 1), (-5.6, .9, .36, 0), (5.3, .9, .36, 0)), ((-4.4, -1.45), (3.9, -1.9), (-7.0, -.4), (6.6, -.3), (-3.2, 2.2)))
-    for t, a, z in ((LEFT, -1.15, 4.4), (RIGHT, 1.15, 3.4), (LEFT, 2.2, 3.2)):
-        k.ivy([ring_frame(t, a + .10 * sin(i * 2.1), .05 + (z - .05) * i / 5, .20 if .05 + (z - .05) * i / 5 < 1.6 else .03) @ Vector((0, 0, 0)) for i in range(6)], ring_frame(t, a).to_3x3() @ Vector((0, -1, 0)), .10, spread=.2)
+    if STAGE > 5:
+        greens(k, ((-4.7, -1.1, .44, 1), (-3.4, -1.95, .36, 0), (-1.75, -1.95, .32, 0), (3.6, -1.75, .44, 1), (4.5, -.75, .36, 0), (1.85, -1.75, .30, 0), (-6.9, -.7, .40, 0), (6.4, -.6, .36, 0), (-3.6, 2.1, .44, 1), (3.4, 2.0, .42, 1), (-5.6, .9, .36, 0), (5.3, .9, .36, 0)), ((-4.4, -1.45), (3.9, -1.9), (-7.0, -.4), (6.6, -.3), (-3.2, 2.2)))
+        for t, a, z in ((LEFT, -1.15, 4.4), (RIGHT, 1.15, 3.4), (LEFT, 2.2, 3.2)):
+            k.ivy([ring_frame(t, a + .10 * sin(i * 2.1), .05 + (z - .05) * i / 5, .20 if .05 + (z - .05) * i / 5 < 1.6 else .03) @ Vector((0, 0, 0)) for i in range(6)], ring_frame(t, a).to_3x3() @ Vector((0, -1, 0)), .10, spread=.2)
     return k
 
 
-VIEWS = {'hero': (-22, 9, 19.5), 'front': (0, 8, 23), 'right': (52, 16, 23), 'back': (160, 18, 24), 'left': (-75, 14, 23), 'top': (-15, 55, 24), 'game': (14, 24, 20), 'dragon': (-24, 8, 9), 'tail': (62, 10, 13)}
+VIEWS = {'hero': (-22, 9, 19.5), 'front': (0, 8, 23), 'right': (52, 16, 23), 'back': (160, 18, 24), 'left': (-75, 14, 23), 'top': (-15, 55, 24), 'game': (14, 24, 20), 'dragon': (-24, 8, 9), 'tail': (62, 10, 13), 'stage': (-14, 13, 25.5)}
 LAMPS = {'gate': [((-2.0, -1.75, 1.7), 16), ((2.0, -1.6, 2.05), 16), ((0, .4, 2.2), 20)]}
-AIM = {'gate': (0, 0, 4.1), 'dragon': (0, -.6, 5.2), 'tail': (2.4, .2, 3.4)}
+AIM = {'gate': (0, 0, 4.1), 'dragon': (0, -.6, 5.2), 'tail': (2.4, .2, 3.4), 'stage': (.9, -1, 3.7)}
 
 if __name__ == '__main__':
-    main({'gate': gate}, 'gate', LAMPS, VIEWS, AIM)
+    name = 'gate' if STAGE == 6 else f'gate{STAGE}'
+    main({name: gate}, name, {name: LAMPS['gate'] if STAGE > 1 else []}, VIEWS, {**AIM, name: AIM['gate']})

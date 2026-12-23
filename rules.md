@@ -456,49 +456,65 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 
 ### Stage 1: the gate, Cog & Crown (designed, not in the game yet)
 
-All of this is a **Proposal**. Model: `tools/castle.py`.
+Model: `tools/castle.py` (`--stage 1` to `6` shows every building stage).
 
-- **Look:** a round tower with a tiled roof, a lower one with battlements, the arch between them. A copper and teal dragon in a nightcap sleeps on top. His steam turns the cog wheels that lift the portcullis. The wall starts on both sides and stops: it is the next stage.
-- **Place:** the flat meadow in the south, east of the farmers' fields (about x -2, y -62). The gate looks north to the road that leads to the bridge. There are about 25 x 25 m of level ground behind it for the later stages.
+**Decided (Tina, 2026-12-23)**
+- The sleepy dragon stays, and building the castle wakes him or gives him his energy back.
+- The place: the slope east of the landing, where the road forks, between the road and the lake.
+- Prices and resources higher than in the first draft, also food, fish, eggs, dishes, shells or special finds. More stone than wood.
+- The gate is built in stages that everybody can see, the building is animated, and players buy the tools each stage needs.
+- A tap on the building site shows the prices with a progress bar.
+- What the gate needs comes as a task in the chat, for a certain time. If nobody completes it, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
 
-- **Decided (Tina, 2026-12-23):** higher prices and more resources than the first draft, much more wood, and also food, fish, eggs, dishes, shells or special finds.
-- **Decided (Tina, 2026-12-23):** what the gate needs comes as a task in the chat, for a certain time. If nobody completes it, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
-- **Proposal:** the twelve tasks, all amounts and the 24 hours below.
+**Everything below is a Proposal**
 
-| Task | Everyone together brings |
-|---|---|
-| 1 Dig the foundations | 100 stone |
-| 2 Put up the scaffold | 150 wood |
-| 3 Breakfast for the builders | 40 eggs, 10 fresh omelettes |
-| 4 Pay the masons | 2,000 coins |
-| 5 Close the arch | 120 stone |
-| 6 Fish supper | 60 fish of any kind |
-| 7 Raise the beams | 150 wood |
-| 8 Harvest feast | 80 vegetables or fruits, 20 garden soups |
-| 9 Sew the banners | 25 wool |
-| 10 A hoard for the dragon | 40 shells; a special find counts as 5 |
-| 11 Tile the roof | 100 wood, 80 stone |
-| 12 Tuck in the dragon | 3,000 coins, 20 milk, 12 truffles |
-| **All together** | **5,000 coins, 400 wood, 300 stone**, the food, the wool and the shells |
+**The story.** Long ago the dragon kept the island warm. Then his fire went out, and he fell asleep in the snow beside the lake. The islanders can't carry him home, so they build a home around him. Every stage warms him a little, and he shows it:
+
+| Stage | What you see | The dragon |
+|---|---|---|
+| 1 Foundations | two stone rings, the path, stakes with a cord | asleep in the grass beside the site, snoring |
+| 2 Stone feet and arch | the gateway stands | his tail twitches |
+| 3 Scaffold and beams | scaffold, the doors, the portcullis | the first little puff of steam |
+| 4 Towers | both towers grow behind the scaffold | he mumbles in his sleep about soup |
+| 5 Roof and banners | the roof, the flag, the banners | everybody hoists him onto the gate, he sleeps on |
+| 6 Wake him | the scaffold is gone, the cog wheels turn | he opens his eyes, the nightcap becomes a crown, and his steam lifts the gate |
+
+**Tasks and tools.** Two tasks for each stage, one to build and one to bring.
+
+| Stage | Tool, bought once by each player | Build | Bring |
+|---|---|---|---|
+| 1 | Shovel, 15 coins | 120 stone | 40 eggs, 10 fresh omelettes |
+| 2 | Trowel, 25 coins | 150 stone | 2,000 coins for the masons |
+| 3 | Saw, 35 coins | 100 wood | 60 fish of any kind |
+| 4 | Pulley, 45 coins | 130 stone | 80 vegetables or fruits, 20 garden soups |
+| 5 | Ladder, 60 coins | 100 wood, 50 stone | 25 wool |
+| 6 | Oil can, 80 coins | 100 rounds of oiling his cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
+| **All** | **260 coins** | **450 stone, 200 wood** | **5,000 coins**, the food, the wool and the shells |
+
+- The tool shop sells the tool of the stage that is being built, and the ones before. Only building needs it. Whoever has no tool can still bring things, so nobody is left out.
+- **Building is animated:** with the tool in hand you dig, lay stones, saw, hoist, climb or oil for 8 seconds, for up to 5 stones or logs at a time. Friends see it. The next part of the gate rises out of a cloud of dust, piece by piece, while the task fills up.
+- **A tap on the site** opens the price list: one row with a picture, a price tag and a bar for each thing (for example stone 84 of 120), the time left, the tool you need, a Give button and the thank-you board with everyone who helped.
 
 **How a task runs**
 - One task at a time, the same for everyone, for 24 hours. So whoever plays once a day sees every task that isn't finished sooner.
-- Done early: the next one starts at once, and the gate visibly grows by one step.
-- Time is up: the next one comes. What was brought stays, and the task comes back later with only the rest to do. Nothing is lost.
-- You give at the building site, any amount. What you gave doesn't come back. The thank-you board names everyone who helped.
+- Done early: the next one starts at once.
+- Time is up: the next task of the same stage comes, and they take turns until both are done. What was brought stays. Nothing is lost. Then the next stage begins.
+- You give any amount. What you gave doesn't come back.
 - Logs and stones for the castle go straight to the building site: no coins for them, and the village's wood and stone for homes stay untouched. Dishes are bought at the tavern "for the builders".
 - Nobody gets stuck: missing goods and dishes can be paid in coins, at twice the tavern's price. Not wood, stone or shells, everyone can get those.
-- **Shells** are new: small ones wash up on the beaches all the time, for everyone to pick up. Without a task the tool shop buys them for 1 coin.
+- **Shells** are new: small ones wash up on the beaches all the time, for everyone to pick up. The tool shop buys them for 1 coin.
 
 **Who sees it, and when**
 - **Playing:** the task is pinned at the top of the chat, with what is missing and the time left. A new task also shows as a message.
 - **Offline:** on the next login the same pin is there, plus one line about what was finished in the meantime. It comes from the database, not from old chat messages, so it can't be missed.
 - **Idle tab:** the game looks again every two minutes, and at once when you come back. The tab's title shows that there is a new task.
-- Nothing runs in the background: whoever asks first after the time is up moves the island on to the next task, as with the special finds.
+- Nothing runs in the background: whoever asks first after the time is up moves the island on, as with the special finds.
 
-**What everyone gets when the gate is done:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
+**What everyone gets when he is awake:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
 
-- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is 40 minutes of breaking, the wood 400 logs, or 200 deliveries with Lug. If every task takes its full day, the gate takes 12 days.
+**The place, measured on the live island:** the gate stands at about x -110, y -8 and looks west to the landing. Free there, between the road, the oak and the lake: about 17 m wide and 12 m deep. That is enough for the gate and one building behind it, not for a big courtyard, so the later stages have to grow upwards or along the lake. The ground rises about 2 m and gets levelled.
+
+- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is an hour of breaking for one person, the wood 200 logs, or 100 deliveries with Lug. If every task takes its full day, the gate takes 12 days.
 
 ## Money
 

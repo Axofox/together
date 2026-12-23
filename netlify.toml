@@ -1,5 +1,7 @@
 [build]
   publish = "site"
+  # the name of this state of site/: open games see it change and ask you to reload (site/updates.js)
+  command = "v=$(git rev-parse HEAD:site 2>/dev/null) || v=$COMMIT_REF; echo \"{\\\"version\\\":\\\"$v\\\"}\" > site/version.json && cat site/version.json"
 
 [[headers]]
   for = "/*.json"

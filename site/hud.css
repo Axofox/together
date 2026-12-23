@@ -276,6 +276,7 @@ body.typing .chat:before,body.typing .chat>:first-child{margin-top:auto}   /* th
 .chat .mine{margin:2px -8px;padding:1px 8px;border-radius:8px;background:#bfe3a824}
 .chat .mine.sent time:after{content:' ✓' / ' sent';color:#bfe3a8;font-weight:700}
 .chat .failed{background:#d9694f47}
+.chat .news button{display:block;min-height:36px;margin:4px 0 2px;padding:0 14px;border:0;border-radius:18px;background:#f4c572;color:#2e2a28;font:700 13px var(--ui);cursor:pointer}
 .chat .failed button{display:block;min-height:32px;padding:0;border:0;background:none;color:#ffc2ad;font:600 13px var(--ui);text-decoration:underline;cursor:pointer}
 .chat time{float:right;margin-left:10px;color:#cdbf9f;font-size:12px;line-height:1.35;margin-top:3px}
 .chat:empty:before{content:'Quiet so far. New messages will show here.';color:#e6d9be}

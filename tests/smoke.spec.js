@@ -40,6 +40,8 @@ async function openGame(page, mode, prefix, live = null) {
 
 test('walking, HUD and chat: you walk on load, nothing covers anything else in any menu style, a message fades by itself', async ({ page }) => {
   test.setTimeout(300_000);
+  let version = 'one';
+  await page.route('**/version.json', (r) => r.fulfill({ json: { version } }));
   const { text, errors } = await openGame(page, '', 'DEMO');
   await test.step('walking: the villager walks a few metres on load', async () => {
     expect(parseFloat(text.match(/walked ([\d.]+) m/)[1]), text).toBeGreaterThan(5);
@@ -104,6 +106,18 @@ test('walking, HUD and chat: you walk on load, nothing covers anything else in a
     await page.evaluate(() => document.getElementById('chatShow').click());
     await expect(chat).toContainText('Anybody there?');
     await expect(page.locator('#sayIn')).toBeVisible();
+    // a new version goes live: one line in the chat with a button, once, and not a word before
+    const news = page.locator('#chat .news'), look = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await look();
+    await page.waitForTimeout(300);
+    await expect(news).toHaveCount(0);
+    version = 'two';
+    await look();
+    await expect(news).toContainText('Please reload');
+    await expect(news.getByRole('button', { name: 'Reload now' })).toBeVisible();
+    await look();
+    await page.waitForTimeout(300);
+    await expect(news).toHaveCount(1);
     // a long press must not select the whole screen like a text (Tina's phone, 2026-12-23), only chat messages and fields
     expect(await page.evaluate(() => ['#hudBar', '#counts', '#shopSheet', '#nameIn', '#sayIn', '#chat'].map(s => getComputedStyle(document.querySelector(s)).userSelect)))
       .toEqual(['none', 'none', 'none', 'text', 'text', 'text']);

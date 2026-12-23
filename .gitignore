@@ -10,3 +10,6 @@ __pycache__/
 *.blend1
 .godot/
 assets/textures/
+
+# written by Netlify with every deploy
+site/version.json

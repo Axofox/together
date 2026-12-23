@@ -4,7 +4,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 
 | Test | Checks |
 |---|---|
-| walking, HUD and chat | one load of the plain game: the villager walks more than 5 m; nothing covers anything else in any menu style; a message fades by itself, the history stays one tap away, a phone keyboard moves nothing |
+| walking, HUD and chat | one load of the plain game: the villager walks more than 5 m; nothing covers anything else in any menu style; a message fades by itself, the history stays one tap away, a new version of the game is announced once, a phone keyboard moves nothing |
 | inside | the villager walks through the door to a spot inside the tavern |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | flowers | patches grow on the grass, a tap near a bloom finds it, three can be picked, none float or stand inside a shop |

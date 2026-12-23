@@ -11,7 +11,22 @@ const FLY = 1.5, PICK = 1.75, PLANT = 1.1, POUR = 1.25, IDLE = 1.2;    // height
 const HAND = { x: -0.348, z: 0.32 }, SEED = 0.6;                       // where its seeds are, seen from its middle (as in the model); how far one falls
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), near = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const lengthOf = (path, from) => path.reduce(([sum, p], q) => [sum + Math.hypot(q[0] - p[0], q[1] - p[1]), q], [0, from])[0];
-const air = () => new THREE.MeshBasicMaterial({ color: '#f4fbff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+// a puff of air seen from above: a ring without edges, thicker and thinner on its way round, so it flows when it turns
+let puff = null;
+function swirl() {
+  if (puff) return puff;
+  const n = 128, px = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1, d = Math.hypot(u, v), a = Math.atan2(v, u);
+    const wide = 0.15 + 0.05 * Math.sin(2 * a + 1), at = 0.60 + 0.045 * Math.sin(3 * a) + 0.03 * Math.sin(5 * a + 2);       // it wavers, like smoke
+    const streak = 0.55 + 0.30 * Math.sin(a + 9 * d) + 0.15 * Math.sin(3 * a - 14 * d + 1);                                 // drawn out along the turn
+    const k = Math.exp(-(((d - at) / wide) ** 2)) * streak * clamp((1 - d) * 5, 0, 1), i = (y * n + x) * 4;
+    px[i] = px[i + 1] = px[i + 2] = Math.round(255 * clamp(k, 0, 1)); px[i + 3] = 255;
+  }
+  puff = new THREE.DataTexture(px, n, n); puff.magFilter = puff.minFilter = THREE.LinearFilter; puff.needsUpdate = true;
+  return puff;
+}
+const air = () => new THREE.MeshBasicMaterial({ color: '#f4fbff', alphaMap: swirl(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 
 // env: { tools, scene, groundAt(x, y), findPath(x0, y0, x1, y1), home: { x, y, yaw } }
 export async function createForester({ tools, scene, groundAt, findPath, home }) {
@@ -21,10 +36,10 @@ export async function createForester({ tools, scene, groundAt, findPath, home })
   can.position.sub(arm.position); arm.add(can);                                    // the watering can goes where the hand goes
   obj.userData.what = 'forester'; scene.add(obj);
   // circles of air: under the propeller they sink, widen and fade; on the ground they run outwards
-  const wind = [0, 1, 2].map(() => air()), gust = [0, 1, 2].map(() => air());
-  const rings = wind.map(mat => { const m = new THREE.Mesh(RING, mat); m.raycast = () => {}; obj.add(m); return m; });
+  const wind = Array.from({ length: 7 }, air), gust = [0, 1, 2].map(air);
+  const rings = wind.map(mat => { const m = new THREE.Mesh(PUFF, mat); m.raycast = () => {}; obj.add(m); return m; });
   const floor = new THREE.Group(); scene.add(floor);
-  const circles = gust.map(mat => { const m = new THREE.Mesh(CIRCLE, mat); m.raycast = () => {}; floor.add(m); return m; });
+  const circles = gust.map(mat => { const m = new THREE.Mesh(PUFF, mat); m.raycast = () => {}; floor.add(m); return m; });
   const drops = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(BEAD, WET); m.visible = false; scene.add(m); return m; });
   const at = { x: home.x, y: home.y, h: null, yaw: home.yaw }, seen = { x: home.x, y: home.y }, lean = { x: 0, z: 0 };       // where it is; where you see it, a little softer
   let steps = [], key = null, t = 0, alt = LANDED, spin = 0, pour = 0, reach = 0, tip = 0, rush = 0;
@@ -117,18 +132,20 @@ export async function createForester({ tools, scene, groundAt, findPath, home })
       seed.position.y = seedY - SEED * fall * fall;
 
       // ---- the circles of air
-      rings.forEach((m, j) => {
-        const f = (t * (1.15 + 0.8 * rush) + j / 3) % 1;
-        m.position.y = -0.44 - 0.62 * f; m.scale.setScalar(0.92 + 0.65 * f); m.visible = spin > 0.05;
-        m.material.opacity = 0.9 * spin * Math.min(1, f * 6) * (1 - f);
+      rings.forEach((m, j) => {                                                            // close together and see-through: one soft column that sinks and turns
+        const f = (t * (0.55 + 0.5 * rush) + j / rings.length) % 1, w = 0.34 + 0.34 * f, wave = 0.06 * Math.sin(t * 2.3 + j * 2);
+        m.position.set(0.03 * f * Math.sin(t * 1.9 + j), -0.42 - 0.70 * f, 0.03 * f * Math.cos(t * 1.6 + j * 2)); m.visible = spin > 0.05;
+        m.rotation.y = t * 2.2 + j * 2.1; m.scale.set(w * (1 + wave), 1, w * (1 - wave));
+        m.material.opacity = 0.9 * spin * Math.min(1, f * 5) * (1 - f) ** 1.2;
       });
       const lift = alt - LANDED, e = 0.5;
       floor.visible = spin > 0.05;
       floor.position.set(seen.x, h + 0.06, -seen.y);
       floor.quaternion.setFromUnitVectors(UP, NORMAL.set(groundAt(seen.x - e, seen.y) - groundAt(seen.x + e, seen.y), 2 * e, groundAt(seen.x, seen.y + e) - groundAt(seen.x, seen.y - e)).normalize());
       circles.forEach((m, j) => {
-        const f = (t * 0.8 + j / 3) % 1;
-        m.scale.setScalar(0.45 + 0.95 * f); m.material.opacity = spin * clamp(0.85 - 0.25 * lift, 0.2, 0.85) * Math.min(1, f * 5) * (1 - f);
+        const f = (t * 0.45 + j / 3) % 1, w = 0.55 + 1.05 * (1 - (1 - f) ** 2);               // quick at first, then it runs out
+        m.rotation.y = t * 0.9 + j * 2.1; m.scale.set(w, 1, w * (1 + 0.08 * Math.sin(t + j)));
+        m.material.opacity = spin * clamp(1.15 - 0.25 * lift, 0.3, 1) * Math.min(1, f * 4) * (1 - f) ** 1.5;
       });
 
       // ---- the water: from the rose to the seedling
@@ -144,7 +161,6 @@ export async function createForester({ tools, scene, groundAt, findPath, home })
     },
   };
 }
-const flat = (inner, outer) => new THREE.RingGeometry(inner, outer, 28).rotateX(-Math.PI / 2);
-const RING = flat(0.190, 0.228), CIRCLE = flat(0.90, 1.0);
+const PUFF = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 const BEAD = new THREE.IcosahedronGeometry(0.022, 1), WET = new THREE.MeshBasicMaterial({ color: '#8fd4ee' });
 const UP = new THREE.Vector3(0, 1, 0), NORMAL = new THREE.Vector3(), ROSE = new THREE.Vector3();

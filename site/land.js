@@ -33,7 +33,8 @@ export function terrain(src,scene){
  const scratch=new T.Color()
  let covered=null                              // (x,y) where old 'Path' paint is not drawn, because the game has stone paths there
  let road=null                                 // (x,y) => 0 to 1: how much of the ground is one of the game's dirt roads (dirtroads.js)
- const own=n=>edits[n]?.[0]??original[n]        // the ground without what level() did to it
+ let bed=new Map(),lay=null                    // lay(height)=>Map: heights under roads and steps (steps.js), on top of your own ones
+ const own=n=>bed.get(n)??edits[n]?.[0]??original[n]        // the ground without what level() did to it
  const underPath=n=>covered?.(n%W-384,Math.floor(n/W)-320)
  function ground(n,entry=edits[n]){
   if(entry?.[1]==='Path'&&underPath(n))entry=null
@@ -87,7 +88,7 @@ export function terrain(src,scene){
    c.needsUpdate=true;if(!colorOnly){m.visible=high>-.31;p.needsUpdate=true;g.computeBoundingSphere()}
   }
  }
- function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];update()}
+ function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];if(lay){bed=lay(height,(x,y)=>river.depth(x,y)>0,idx);for(const [n,h] of bed)z[n]=h}update()}
  function height(x,y){
   if(Math.abs(x)>=384||Math.abs(y)>=320)return -8
   let a=Math.floor(x),b=Math.floor(y),n=idx(a,b),u=x-a,v=y-b
@@ -109,8 +110,8 @@ export function terrain(src,scene){
    let next={Raise:h+a,Lower:h-a,Smooth:h+(s-h)*Math.min(a,1),Flatten:h+(level-h)*Math.min(a,1),Roughen:h+a*(Math.random()-.5),Paint:h,Hill:h+a*r*.4,Mound:h+a*r*.17,Crater:h+power*r*(.12*Math.exp(-80*(d-.72)**2)-.35*f),Bay:h-a*r*.6,Cliff:h+(d<.8?power*r*.35:0),Beach:Math.max(h,-8+9*Math.min(1,f*3))}[mode]
    changes.push([n,[Math.round(Math.min(140,Math.max(-30,next))*100)/100,...(mode==='Paint'?[color]:edits[n]?.slice(1)||[''])]])
   }
-  for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
+  for(const [n,p] of changes){edits[n]=p;z[n]=p[0];bed.delete(n)}
   update(cx,cy,r)
  }
- return {river,height,restore,level,bare:at=>{covered=at},trail:at=>{road=at},brush,stroke,sample,tiles,colors,N}
+ return {river,height,restore,level,bare:at=>{covered=at},trail:at=>{road=at},bed:at=>{lay=at},brush,stroke,sample,tiles,colors,N}
 }

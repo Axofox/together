@@ -3,7 +3,6 @@
 // Layout metres: x east, y north. A plot has its own metres: front at -y, turned by yaw. fp: [x0, y0, x1, y1].
 import { TILE } from './paving.js';
 import { outside, PLOT } from './homes.js';
-import { roadMoved } from './dirtroads.js';
 
 export function siteToIsland(st, lx, ly) {
   const c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
@@ -66,11 +65,11 @@ export function bushPlaces(camp, { SHOPS, PAVED }) {
   return { rand, places: all.filter(b => PAVED.every(p => off(b, p) > 0.3 + 0.95 * b.size) && SHOPS.every(p => off(b, p) > 0.5)) };
 }
 export const bushShade = (b) => [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone];
-export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, quarry: 18, pasture: 18, home: 14 };        // metres around the middle where the ground may change
+export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, quarry: 18, pasture: 18, home: 14, lookout: 12 };        // metres around the middle where the ground may change
 export const landingMiddle = (camp) => ({ x: camp.x + 3, y: camp.y });
 
-// The first dirt path of the island ran where the stone paths and the farmer's field are now: its paint is not drawn there.
-export const oldPath = (camp) => (x, y) => roadMoved(x, y) || x - camp.x > -9 && x - camp.x < 21 && y - camp.y > -9 && y - camp.y < 6;
+// The first dirt paths were painted in the Studio in the colour 'Path'. The roads of site/dirtroads.js took their place, so that old paint is not drawn.
+export const oldPath = () => true;
 
 // A Studio object of this half width at (x, y) would stand on a building's plot or on the stone paths: the game leaves it out.
 export const plotUnder = (plots, x, y, wide) => plots.find(s => outside(...islandToSite(s, x, y), s.fp) < wide);

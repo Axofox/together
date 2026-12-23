@@ -83,22 +83,23 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 
 ## Cravings
 
-- **Decided (Tina, 2026-12-22):** from time to time, not often, a villager craves a dish from the tavern or somebody to eat with. Everyone sees it in a bubble over the head. When it is met the villager is happy and glows for a while. Ignoring it costs nothing.
-- **Proposal:** all numbers below, garden soup as a dish that is always there, treating a friend, and that whoever helps glows too.
+- **Decided (Tina, 2026-12-22):** from time to time, not often, a villager craves a dish from the tavern or somebody to eat with. Everyone sees it in a bubble over the head. When it is met the villager is happy for a while. Ignoring it costs nothing.
+- **Decided (Tina, 2026-12-23):** a happy villager has little hearts floating up. No sparkles, no glow.
+- **Proposal:** all numbers below, garden soup as a dish that is always there, treating a friend, and that whoever helps is happy too.
 
 | What | Number |
 |---|---|
 | First craving | 4 minutes after you arrive |
 | The next one | 20 minutes after the last one was met or faded |
 | The bubble fades after | 8 minutes |
-| You glow for | 5 minutes, with a spring in your step |
-| While you glow | chopping costs 1 stamina less (a pine 2, an oak 3) |
+| You are happy for | 5 minutes, with a spring in your step |
+| While you are happy | chopping costs 1 stamina less (a pine 2, an oak 3) |
 | Eating together | a friend within 20 m when you eat or drink at the tavern |
 
 - Villagers only crave what the tavern has. When the omelettes run out, the wish turns into another dish.
 - "Somebody to eat with" only comes up while another player is on the island. If everybody leaves, the innkeeper joins you instead.
-- **Treat a friend:** the tavern lists friends who crave a dish. You pay, they get the dish and its stamina, and you both glow.
-- When company was the wish, everyone at the table glows.
+- **Treat a friend:** the tavern lists friends who crave a dish. You pay, they get the dish and its stamina, and you are both happy.
+- When company was the wish, everyone at the table is happy.
 
 ## Tools (tool shop)
 

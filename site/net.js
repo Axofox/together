@@ -19,7 +19,7 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     soup: { name: 'Garden soup', price: 4, gives: 45, food: true, what: 'Whatever the gardens gave today, slowly cooked' },
   },
   // Cravings: now and then your villager fancies one of the dishes or company. first, every: until the first and the next one, lasts: then the bubble fades,
-  // happy: so long you glow when you got it, and chopping costs `less`. near: metres, so close counts as eating together. Same numbers as crave() and _glow in the database.
+  // happy: so long you are happy when you got it, and chopping costs `less`. near: metres, so close counts as eating together. Same numbers as crave() and _glow in the database.
   craving: { first: 4 * 60, every: 20 * 60, lasts: 8 * 60, happy: 5 * 60, less: 1, near: 20 },
   // a cut tree stays a stump until somebody plants there. seeds: coins for one; growMs: from seed to tree; the last `keep` trees are protected;
   // ownMs: so long after it has grown only the planter may cut it. Same numbers in the planting migration.
@@ -491,7 +491,7 @@ class OnlineWorld extends World {
     const { data } = await this.sb.rpc('crave', { p_id: this.id, p_secret: this.secret });
     if (data) this.keepCraving(data); else this.me.craveNext = Date.now() + 60000;                   // no answer: ask again in a minute
   }
-  // buy a friend the dish they crave: both of you glow
+  // buy a friend the dish they crave: both of you are happy
   async treat(friend, what) {
     const { data, error } = await this.sb.rpc('treat_friend', { p_id: this.id, p_secret: this.secret, p_friend: friend, p_what: what });
     if (error || data == null) return null;

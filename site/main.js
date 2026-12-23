@@ -2194,8 +2194,8 @@ function showHelp() {
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
     `The tavern sells food and drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
     ...(WORLD.me?.craveNext == null ? [] : [
-      `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you glow for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
-      'A bubble over a friend? Treat them at the tavern, or eat there with them: then you glow both.']),
+      `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
+      'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
     `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
@@ -2817,9 +2817,9 @@ function cheers(id, want) {
   toast(`${RULES.drinks[id].food ? 'Mmh!' : 'Cheers!'} -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(want)}`, want ? 6000 : 3200);
 }
 
-// ---------------------------------------------------------------- cravings: a wish over the head, a glow once it is met (drawn by site/cravings.js)
+// ---------------------------------------------------------------- cravings: a wish over the head, hearts once it is met (drawn by site/cravings.js)
 // Rules: RULES.craving and the cravings part of both worlds in site/net.js. Friends get `craves` and `happy` with every position.
-const wishes = createCravings({ scene, groundAt, look: new URLSearchParams(location.search).get('glow') });       // ?glow=warm, outline or hearts: other looks to choose from
+const wishes = createCravings({ scene });
 const guests = [];                          // the innkeeper, when everybody else has left
 WORLD.company = () => [...peers.values()].filter(Boolean).map(w => ({ id: w.netId, name: w.name || 'a friend', d: Math.hypot(w.x - player.x, w.y - player.y) }));
 const tellPlace = () => (WORLD.craving === 'company' ? WORLD.savePos(player.x, player.y) : null);     // the database looks who sits with you
@@ -2828,23 +2828,23 @@ function treatRows() {                      // friends who fancy something the t
   if (WORLD.me.craveNext == null) return [];
   return [...peers.values()].filter(w => w?.craves && w.craves !== 'company' && (w.craves !== 'omelette' || WORLD.kitchen)).map(w => {
     const what = w.craves, { price } = dishOf(what), name = w.name || 'Your friend';
-    return sheetRow(null, `${name} fancies ${WISHES[what]}`, `Your treat? Then you glow both for ${RULES.craving.happy / 60} minutes.`,
+    return sheetRow(null, `${name} fancies ${WISHES[what]}`, `Your treat? Then you are both happy for ${RULES.craving.happy / 60} minutes.`,
       sheetButton(WORLD.me.coins < price ? `Need ${price - WORLD.me.coins} more` : `Treat · ${price} coins`, (e) => gardenDo(e, async () => {
         if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
       }, () => {
-        closeShop(); tavern?.kick(); glowUp(); WORLD.sendAct('treat', { to: w.netId, what });
-        toast(`You treat ${name} to ${WISHES[what]}. You both glow!`, 5000);
+        closeShop(); tavern?.kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what });
+        toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
       }), WORLD.me.coins < price));
   });
 }
-function glowUp() { act(player, 'cheer', 1.6); refreshHud(); }
+function delight() { act(player, 'cheer', 1.6); refreshHud(); }
 // what to say after a meal. want: what you fancied before it
 function afterMeal(want) {
   if (!want || WORLD.me.craveNext == null) return '';
   if (WORLD.craving) return want === 'company' ? ' Now if only somebody came to eat with you.' : ` You still fancy ${WISHES[want]}.`;
   if (!WORLD.happy) return '';
-  WORLD.sendAct('feast');                   // whoever sits with you glows too
-  const long = `You glow for ${RULES.craving.happy / 60} minutes!`, near = WORLD.company().filter(p => p.d <= RULES.craving.near).map(p => p.name);
+  WORLD.sendAct('feast');                   // whoever sits with you is happy too
+  const long = `You are happy for ${RULES.craving.happy / 60} minutes!`, near = WORLD.company().filter(p => p.d <= RULES.craving.near).map(p => p.name);
   if (want !== 'company') return ` Just what you fancied. ${long}`;
   if (near.length) return ` Good company: ${listed(near)}. ${long}`;
   innkeeper().catch(e => console.warn('No innkeeper', e));
@@ -2864,7 +2864,7 @@ async function askCraving() {               // something is due, or a friend did
   try { await WORLD.crave(); } catch { WORLD.me.craveNext = Date.now() + 60000; } finally { feeling = false; }
   const now = WORLD.craving;
   if (now && now !== had) toast(now === 'company' ? 'You would love to eat with somebody. Meet a friend at the tavern.' : `${had ? 'The omelettes are gone. Now you' : 'You'} fancy ${WISHES[now]}. The tavern has it.`, 6000);
-  return WORLD.happy && WORLD.me.happyUntil > was + 1500;                   // true: you just began to glow
+  return WORLD.happy && WORLD.me.happyUntil > was + 1500;                   // true: you just became happy
 }
 function cravingTick(dt) {
   if (WORLD.craveDue) askCraving();
@@ -3497,10 +3497,10 @@ function hookNetwork() {
     if (!w) return;
     if (p.act === 'chop') { act(w, 'chop', p.axe ? 1.2 : 2.4); if (p.axe) holdTool(w, 'axe', 1.2); }
     if (p.act === 'drink') act(w, 'drink', 3.2);
-    if (p.act === 'feast' || (p.act === 'treat' && p.to === WORLD.id)) askCraving().then(glows => {
-      if (!glows) return;
-      glowUp();
-      toast(p.act === 'treat' && Object.hasOwn(WISHES, p.what) ? `${w.name || 'A friend'} treats you to ${WISHES[p.what]}! You both glow.` : `You eat with ${w.name || 'a friend'}. You both glow!`, 6000);
+    if (p.act === 'feast' || (p.act === 'treat' && p.to === WORLD.id)) askCraving().then(cheered => {
+      if (!cheered) return;
+      delight();
+      toast(p.act === 'treat' && Object.hasOwn(WISHES, p.what) ? `${w.name || 'A friend'} treats you to ${WISHES[p.what]}! You are both happy.` : `You eat with ${w.name || 'a friend'}. You are both happy!`, 6000);
       if (p.act === 'treat') WORLD.rest(WORLD.me.rest ?? null);               // the meal gave you stamina: ask how much
     });
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
@@ -5490,7 +5490,7 @@ async function craveDemo(test) {
   await wish('soup'); log.pill = nextAction()?.text;
   openBar(); log.first = $('shopList').children[0].textContent.includes('what you fancy');
   await press('Cider'); log.wrong = how();
-  openBar(); await press('Garden soup'); log.right = how(); log.glow = !!wishes.of(player)?.look;
+  openBar(); await press('Garden soup'); log.right = how(); log.hearts = !!wishes.of(player)?.joy;
   log.cost = [WORLD.costOf('pine'), WORLD.costOf('oak')];
   WORLD.me.happyUntil = Date.now() - 1; await run(0.1); log.after = WORLD.costOf('pine');
   await wish('cider'); WORLD.me.craving.until = Date.now() - 1; await run(0.1); await wait(20); log.missed = { ...how(), next: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
@@ -5499,7 +5499,7 @@ async function craveDemo(test) {
   const pal = peers.get('pal'); Object.assign(pal, { x: player.x + 2, y: player.y }); Object.assign(pal.net, { x: pal.x, y: pal.y }); await run(0.1);
   openBar(); await press('Cider'); log.together = how();
   WORLD.me.happyUntil = 0; openBar(); await press('Treat'); log.treat = how();
-  WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, craves: 'rubbish', happy: true }); await run(0.5); log.friend = { craves: pal.craves, glow: !!wishes.of(pal)?.look };
+  WORLD.emit('peer', { id: 'pal', x: pal.x, y: pal.y, yaw: 0, craves: 'rubbish', happy: true }); await run(0.5); log.friend = { craves: pal.craves, hearts: !!wishes.of(pal)?.joy };
   removePeer('pal'); await run(0.1); log.gone = !wishes.of(pal);
   await wish('company'); openBar(); await press('Cider'); for (let t = 0; t < 100 && !guests.length; t++) await wait(50); log.innkeeper = { ...how(), here: guests.length };
   await run(0.2); renderer.render(scene, camera);

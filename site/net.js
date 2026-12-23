@@ -42,6 +42,41 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // coins and wood: to become a farmer (half the coins come back). A nest holds one egg, eggMs: from one egg to the next,
   // pay: coins at the tavern, share: the farmer's coins for every omelette somebody else eats, awayDays: then somebody else may take over. Same numbers in the farm migration.
   farm: { name: 'The farm', farmers: 2, home: 2, coins: 120, wood: 25, nests: 6, eggMs: 60 * 1000, pay: 3, share: 2, awayDays: 7 },
+  // Daily orders on the board at the square: one from each slot every day, the same for everyone, new ones at midnight UTC. A slot's pool goes round in order;
+  // 8, 7 and 9 orders long, so the same three come back together only after 504 days. pay: coins. needs: [item, how many], or [item, how many, other item, how many]
+  // when either will do (eggs: only farmers have them). Items: a crop, egg, fish (any kind), fish_<kind>, log_<tree>. Same lists as order_pool() in the orders migration.
+  orders: [
+    { pay: 15, pool: [                                        // small: a fishing rod and two hands are enough
+      { who: 'The tavern cook', says: 'Soup day! Any fish will do.', needs: [['fish', 4]] },
+      { who: 'The spoon carver', says: 'One log to carve, one trout for lunch.', needs: [['log_pine', 1], ['fish_trout', 1]] },
+      { who: 'The tavern cat', says: 'Meow. Small ones, please.', needs: [['fish_perch', 2]] },
+      { who: 'The baker', says: 'Birch burns best in my oven.', needs: [['log_birch', 1], ['fish', 2]] },
+      { who: 'The boiler keeper', says: 'Two carp keep the water tank clean.', needs: [['fish_carp', 2]] },
+      { who: 'The clockmaker', says: 'Apple wood for a cuckoo, a fish to keep it happy.', needs: [['log_apple', 1], ['fish', 1]] },
+      { who: 'The net mender', says: 'I mend nets all day and never catch a thing.', needs: [['fish_trout', 2]] },
+      { who: 'The tavern cook', says: 'One proud pike for the big plate.', needs: [['fish_pike', 1]] },
+    ] },
+    { pay: 30, pool: [                                        // garden: vegetables that are ripe within half an hour
+      { who: 'The hat maker', says: 'My rabbits work hard. They want carrots.', needs: [['carrot', 5]] },
+      { who: 'The gear cutter', says: 'I need spare cogs. Beets have some.', needs: [['beet', 3]] },
+      { who: 'The coppersmith', says: 'Stew for the whole workshop.', needs: [['cabbage', 2], ['carrot', 1]] },
+      { who: 'The lamplighter', says: 'My lamp is broken. Tomatoes glow too.', needs: [['tomato', 2]] },
+      { who: 'The tavern cook', says: 'Red and orange, for a sunset salad.', needs: [['carrot', 3], ['beet', 2]] },
+      { who: 'The bandmaster', says: 'The whistle player lost her whistle.', needs: [['corn', 1], ['carrot', 2]] },
+      { who: 'The barrel maker', says: 'Winter comes, and I love sauerkraut.', needs: [['cabbage', 3]] },
+    ] },
+    { pay: 55, pool: [                                        // big: several things together, some take their time
+      { who: 'The harbour master', says: 'Guests tonight! Something red, something fresh.', needs: [['tomato', 2], ['fish_trout', 2]] },
+      { who: 'The boat builder', says: 'An oak keel, and supper for the crew.', needs: [['corn', 1], ['fish_perch', 3], ['log_oak', 1]] },
+      { who: 'The storyteller', says: 'A pumpkin for a coach. The carp is the coachman.', needs: [['pumpkin', 1], ['fish_carp', 1]] },
+      { who: 'The pastry cook', says: 'I bake a pie nobody has tried before.', needs: [['egg', 3, 'tomato', 1], ['beet', 3]] },
+      { who: 'The inventor', says: 'I skipped lunch. For a week.', needs: [['burger', 1], ['carrot', 2]] },
+      { who: 'The balloon pilot', says: 'A picnic basket, please. We leave at noon.', needs: [['egg', 4, 'corn', 1], ['fish', 4]] },
+      { who: 'The castle dreamer', says: 'One beam for my castle, and soup for me.', needs: [['cabbage', 2], ['log_oak', 1], ['fish', 2]] },
+      { who: 'The birthday baker', says: 'Cake for a friend! Hush, it is a secret.', needs: [['strawberry', 3, 'tomato', 1], ['egg', 2, 'carrot', 2], ['log_apple', 1]] },
+      { who: 'The lantern keeper', says: 'A feast under the big tree.', needs: [['pumpkin', 1], ['corn', 1]] },
+    ] },
+  ],
   omelette: { name: 'Fresh omelette', price: 6, what: 'Golden, folded once, with herbs' },     // one egg from the farm, all your stamina back
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
   // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
@@ -111,6 +146,30 @@ export function pickFish(rnd = Math.random, w = null) {      // w: a net's own c
   const { name, cm: [a, b] } = kinds[i];
   return { name, size: Math.round(a + rnd() * (b - a)) };
 }
+// ---- daily orders. The same rules as my_orders, fill_order, _set_aside and the three sell functions in the database.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const orderDay = (now = Date.now()) => Math.floor(now / DAY_MS);
+export const ordersOf = (day) => RULES.orders.map(({ pay, pool }, slot) => ({ slot, pay, ...pool[day % pool.length] }));
+export function countItem(me, item) {              // how many of it you have with you
+  const [kind, what] = item.split('_');
+  if (kind === 'fish') return me.fish.filter(f => !what || f.name === what).length;
+  if (kind === 'log') return me.carrying === 'wood' && me.log === what ? 1 : 0;
+  return item === 'egg' ? me.eggs || 0 : me.basket[item] || 0;
+}
+// what you would hand in for one line of an order: [item, how many], or null while something is missing
+export const lineFrom = (me, [a, n, b, m]) => (countItem(me, a) >= n ? [a, n] : b && countItem(me, b) >= m ? [b, m] : null);
+export const canFill = (me, order) => !order.done && order.needs.every(line => lineFrom(me, line));
+// your goods in two parts, those that `want` ({ item: how many }) asks for and the rest. Any fish will do: then the cheapest ones go first.
+export function setAside(me, want) {
+  const kept = { basket: {}, fish: [], eggs: Math.min(me.eggs || 0, want.egg || 0) }, rest = { basket: {}, fish: [], eggs: (me.eggs || 0) - kept.eggs };
+  for (const [crop, n] of Object.entries(me.basket)) { const k = Math.min(n, want[crop] || 0); if (k) kept.basket[crop] = k; if (n > k) rest.basket[crop] = n - k; }
+  const left = { ...want }, keep = new Set(), cheap = me.fish.map((f, i) => i).sort((a, b) => fishPay(me.fish[a].name) - fishPay(me.fish[b].name) || a - b);
+  for (const i of me.fish.keys()) { const key = 'fish_' + me.fish[i].name; if (left[key] > 0) { left[key]--; keep.add(i); } }
+  for (const i of cheap) if (left.fish > 0 && !keep.has(i)) { left.fish--; keep.add(i); }
+  me.fish.forEach((f, i) => (keep.has(i) ? kept : rest).fish.push(f));
+  return { kept, rest };
+}
+export const goodsWorth = (g) => worthOf(g.basket) + fishWorth(g.fish) + (g.eggs || 0) * RULES.farm.pay;
 export const gardenRefund = (g) => Math.floor(RULES.garden.coins / 2) + (g.robotAt ? Math.floor(RULES.garden.robot.price / 2) : 0);
 export const ripeAt = (bed) => bed.at + RULES.garden.crops[bed.crop].minutes * 60000;
 // A friend's garden: how many ripe beds of this crop always stay with the owner, and whether there is one more to take
@@ -193,6 +252,18 @@ class World extends Emitter {
   get tired() { return this.stamina != null && this.stamina < RULES.stamina.tired; }
   get farm() { return this.farms?.find(f => f.owner === this.id) ?? null; }                      // your place at the farm; null: you are no farmer
   get kitchen() { return (this.farms ?? []).reduce((n, f) => n + f.kitchen, 0); }               // eggs the tavern can cook
+  // ---- daily orders. me.orders: the day you last handed something in and which slots are done; null on a database without orders, then there are none
+  get orders() {                      // { list: today's three orders with `done`, left: milliseconds until the next ones }
+    const o = this.me?.orders;
+    if (!o) return null;
+    const now = Date.now() + (o.skew || 0), day = orderDay(now);
+    return { day, left: (day + 1) * DAY_MS - now, list: ordersOf(day).map(order => ({ ...order, done: o.day === day && o.done.includes(order.slot) })) };
+  }
+  goods() {                           // { kept: what today's open orders still need, the tavern leaves it in your bag; rest: what it buys }
+    const want = {};
+    for (const { done, needs } of this.orders?.list ?? []) if (!done) for (const [a, n, b, m] of needs) { want[a] = (want[a] || 0) + n; if (b) want[b] = (want[b] || 0) + m; }
+    return setAside(this.me, want);
+  }
   canChop(wood) { return this.stamina == null || this.stamina >= chopCost(wood); }
 }
 
@@ -211,6 +282,7 @@ export async function loadWorld() {
   if (/[?&]demo=clover(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the forester');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
+  if (/[?&]demo=orders(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the daily orders');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // like the garden
     return new TrialWorld(id, secret, 'trying out the farm');
@@ -331,6 +403,7 @@ class OnlineWorld extends World {
     this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
     this.me.eggs = this.farms ? (await this.sb.rpc('my_eggs', { p_id: this.id, p_secret: this.secret })).data || 0 : 0;
     if (this.farms) await this.askFarmers();
+    await this.askOrders();
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
@@ -584,11 +657,24 @@ class OnlineWorld extends World {
     await this.refreshShed();
     return this.keepGarden(r);
   }
-  async sellHarvest() {
-    const coins = await this.gardenCall('sell_harvest');
+  // the tavern buys what today's orders don't need; all: those things too
+  async sellHarvest(all = false) {
+    const coins = await this.gardenCall('sell_harvest', this.keeping(all));
     if (coins == null) return null;
-    this.me.coins = coins; this.me.basket = {};
+    this.me.coins = coins; await this.refreshBasket();
     return coins;
+  }
+  keeping(all) { return this.me.orders ? { p_all: all } : {}; }          // a database without orders has no such choice
+  // ---- daily orders: the database knows the day and what you handed in
+  async askOrders() {
+    const { data } = await this.sb.rpc('my_orders', { p_id: this.id, p_secret: this.secret });
+    this.me.orders = data ? { day: data.day, done: data.done, skew: data.now - Date.now() } : null;
+  }
+  async fillOrder(slot) {
+    const { data, error } = await this.sb.rpc('fill_order', { p_id: this.id, p_secret: this.secret, p_day: this.orders.day, p_slot: slot });
+    if (error) { await this.askOrders(); throw new Error(error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.'); }
+    const { day, done, ...goods } = data;
+    Object.assign(this.me, goods, { orders: { ...this.me.orders, day, done } });
   }
   // ---- fishing: the database picks the fish at the cast and hands it over ten seconds later
   async fishCall(name, args = {}) {
@@ -604,10 +690,10 @@ class OnlineWorld extends World {
     return !!fish;
   }
   async releaseFish(i) { this.me.fish = await this.fishCall('release_fish', { p_at: i }) ?? this.me.fish; }
-  async sellFish() {
-    const coins = await this.fishCall('sell_fish');
+  async sellFish(all = false) {
+    const coins = await this.fishCall('sell_fish', this.keeping(all));
     if (coins == null) return null;
-    this.me.coins = coins; this.me.fish = [];
+    this.me.coins = coins; this.me.fish = await this.fishCall('my_fish') || [];
     return coins;
   }
   // ---- the farm
@@ -636,10 +722,10 @@ class OnlineWorld extends World {
     return r.got;
   }
   async leaveFarm() { this.me.coins = await this.farmCall('farm_leave'); await this.refreshFarm(); }
-  async sellEggs() {
-    const coins = await this.farmCall('sell_eggs');
+  async sellEggs(all = false) {
+    const coins = await this.farmCall('sell_eggs', this.keeping(all));
     if (coins == null) return null;
-    this.me.coins = coins; this.me.eggs = 0; await this.refreshFarm();
+    this.me.coins = coins; this.me.eggs = await this.farmCall('my_eggs') || 0; await this.refreshFarm();
     return coins;
   }
   async eatOmelette() {
@@ -700,7 +786,7 @@ class OfflineWorld extends World {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {},
-      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0 };                      // the bag in 'fish': caught before the tavern bought fish
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
@@ -913,10 +999,20 @@ class OfflineWorld extends World {
     this.me.shed = Object.fromEntries(Object.entries(this.me.shed).filter(([crop]) => !veg.some(([v]) => v === crop)));
     return this.saveGarden({ ...g, seeds: Object.fromEntries(veg), robotAt: Date.now() });
   }
-  async sellHarvest() {
-    const worth = worthOf(this.me.basket);
+  forSale(all) { return all ? { kept: { basket: {}, fish: [], eggs: 0 }, rest: this.me } : this.goods(); }
+  async fillOrder(slot) {
+    const { day, list } = this.orders, order = list[slot], { me } = this;
+    if (order.done) throw new Error('You did this order already');
+    if (!canFill(me, order)) throw new Error('Something is still missing for this order');
+    const give = Object.fromEntries(order.needs.map(line => lineFrom(me, line))), { rest } = setAside(me, give);
+    if (Object.keys(give).some(item => item.startsWith('log_'))) me.carrying = me.log = null;
+    Object.assign(me, rest, { coins: me.coins + order.pay, orders: { ...me.orders, day, done: [...(me.orders.day === day ? me.orders.done : []), slot] } });
+    this.persist();
+  }
+  async sellHarvest(all = false) {
+    const { kept, rest } = this.forSale(all), worth = worthOf(rest.basket);
     if (!worth) return null;
-    this.me.coins += worth; this.me.basket = {}; this.persist();
+    this.me.coins += worth; this.me.basket = kept.basket; this.persist();
     return this.me.coins;
   }
   // ---- fishing: the same rules as the database functions
@@ -934,9 +1030,10 @@ class OfflineWorld extends World {
     return true;
   }
   async releaseFish(i) { this.me.fish = this.me.fish.filter((_, k) => k !== i); this.persist(); }
-  async sellFish() {
-    if (!this.me.fish.length) return null;
-    this.me.coins += fishWorth(this.me.fish); this.me.fish = []; this.persist();
+  async sellFish(all = false) {
+    const { kept, rest } = this.forSale(all);
+    if (!rest.fish.length) return null;
+    this.me.coins += fishWorth(rest.fish); this.me.fish = kept.fish; this.persist();
     return this.me.coins;
   }
   // ---- the farm: the same rules as the database functions
@@ -959,10 +1056,10 @@ class OfflineWorld extends World {
     const f = this.myFarm();
     this.me.coins += farmRefund + f.jar; this.setFarm(f, { owner: null, name: null, jar: 0, beds: Array(9).fill(null) });
   }
-  async sellEggs() {
-    const n = this.me.eggs, f = this.farm ?? this.farms.find(o => !o.owner) ?? this.farms[0];
+  async sellEggs(all = false) {
+    const { kept, rest: { eggs: n } } = this.forSale(all), f = this.farm ?? this.farms.find(o => !o.owner) ?? this.farms[0];
     if (!n) return null;
-    this.me.coins += n * RULES.farm.pay; this.me.eggs = 0; this.setFarm(f, { kitchen: f.kitchen + n });
+    this.me.coins += n * RULES.farm.pay; this.me.eggs = kept.eggs; this.setFarm(f, { kitchen: f.kitchen + n });
     return this.me.coins;
   }
   async eatOmelette() {
@@ -997,7 +1094,7 @@ class OfflineWorld extends World {
   }
 }
 
-// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=clover, ?demo=stamina, ?demo=fish and ?demo=farm: try things out with full pockets. Nothing is saved, your own game stays as it is.
+// ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=clover, ?demo=stamina, ?demo=fish, ?demo=farm and ?demo=orders: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false; this.forester = { jar: 0, tree: null, due: null, planted: 0, givers: [] };
     this.farms = freshFarms();
@@ -1005,12 +1102,24 @@ class TrialWorld extends OfflineWorld {
     this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null, eggs: 0 };
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null);
     this.emit('count', 1);
     return this.me;
   }
   persist() {}
+  get trial() { return true; }
+  fillPockets() {                     // ?demo=orders: what today's orders ask for, except logs
+    const { me } = this;
+    Object.assign(me, { basket: {}, fish: [], eggs: 0 });
+    for (const { needs } of this.orders.list) for (const [item, n] of needs) {
+      const [kind, what = 'perch'] = item.split('_');
+      if (kind === 'fish') for (let i = 0; i < n; i++) me.fish.push({ name: what, size: 25 + i });
+      else if (item === 'egg') me.eggs += n;
+      else if (kind !== 'log') me.basket[item] = (me.basket[item] || 0) + n;
+    }
+  }
 }
 
 // The island published from Island Studio (table island_edits, slot 'live'), or null: none yet, offline, or ?classic.

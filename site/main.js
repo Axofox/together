@@ -1,5 +1,6 @@
 import {profileForm,villager} from './islanders.js';
 import {installHud,hudClear,icon as hudIcon} from './hud.js';
+import { menuTitle, sheetRow, sheetButton, buyButton } from './menu.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
 // Style rules: style/STYLE.md (faceted low poly, per-face colour, one flat material).
 // Layout coords: x east, y north (metres). Three.js: X = x, Z = -y, Y up.
@@ -2386,7 +2387,7 @@ function showHelp() {
   const ul = $('rulesList');
   ul.replaceChildren(...items.map(t => { const li = document.createElement('li'); li.textContent = t; return li; }));
   $('help').hidden = false;
-  $('helpClose').focus();
+  $('helpClose').focus({ preventScroll: true });                              // start reading at the top
 }
 $('helpBtn').addEventListener('click', showHelp);
 $('helpClose').addEventListener('click', () => { $('help').hidden = true; });
@@ -3265,13 +3266,13 @@ const tooTired = (what = 'chop') => `You are too tired to ${what}. ${howToRest()
 const fancied = (id) => (WORLD.craving === id ? 'This is what you fancy! ' : '');
 function openBar() {
   const me = WORLD.me, rows = drinksOnSale().map(([id, d]) => [id, sheetRow(null, d.name, `${fancied(id)}${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
-    sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `${d.food ? 'Eat' : 'Drink'} · ${d.price} coins`, (e) => gardenDo(e, async () => {
+    buyButton(d.food ? 'Eat' : 'Drink', d.price, me.coins, (e) => gardenDo(e, async () => {
       await tellPlace();
       e.want = WORLD.craving;
       if (await WORLD.drink(id) == null) throw new Error('That didn\'t go through. Try again.');
     }, () => {
       closeShop(); cheers(id, e.want); tavern?.kick();                      // the kettle stirs faster
-    }), me.coins < d.price))]).concat(omeletteRow().map(row => ['omelette', row]), keptRow().map(row => ['kept', row]));
+    })))]).concat(omeletteRow().map(row => ['omelette', row]), keptRow().map(row => ['kept', row]));
   rows.sort(([a], [b]) => (b === WORLD.craving) - (a === WORLD.craving));
   showSheet(`Kettle & Keg   ·   ${me.coins} coins`, [...treatRows(), ...rows.map(([, row]) => row)]);
 }
@@ -3287,14 +3288,14 @@ function omeletteRow() {                    // only while the kitchen has eggs f
   if (!WORLD.farms) return [];
   if (!left) return [sheetRow('omelette', d.name, WORLD.farms.some(f => f.owner) ? 'Sold out. The kitchen waits for eggs from the farm.' : 'The island has no farmer, so there are no eggs. You could be one!', sheetButton('See the farm', () => { closeShop(); visitFarm(); }))];
   return [sheetRow('omelette', `${d.name} · ${left} left`, `${fancied('omelette')}${d.what}.${WORLD.stamina == null ? '' : ' Gives you all your stamina back.'}${otherFarmers().length ? ` ${RULES.farm.share} coins go to the farmer.` : ''}`,
-    sheetButton(me.coins < d.price ? `Need ${d.price - me.coins} more` : `Eat · ${d.price} coins`, (e) => gardenDo(e, async () => {
+    buyButton('Eat', d.price, me.coins, (e) => gardenDo(e, async () => {
       await tellPlace();
       e.want = WORLD.craving;
       if (await WORLD.eatOmelette() == null) throw new Error('Someone ate the last one.');
     }, () => {
       closeShop(); tavern?.kick(); act(player, 'drink', 3.2); WORLD.sendAct('drink');
       toast(`Delicious! -${d.price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(e.want)}`, e.want ? 6000 : 3200);
-    }), me.coins < d.price))];
+    })))];
 }
 function cheers(id, want) {
   act(player, 'drink', 3.2);
@@ -3314,12 +3315,12 @@ function treatRows() {                      // friends who fancy something the t
   return [...peers.values()].filter(w => w?.craves && w.craves !== 'company' && (w.craves !== 'omelette' || WORLD.kitchen)).map(w => {
     const what = w.craves, { price } = dishOf(what), name = w.name || 'Your friend';
     return sheetRow(null, `${name} fancies ${WISHES[what]}`, `Your treat? Then you are both happy for ${RULES.craving.happy / 60} minutes.`,
-      sheetButton(WORLD.me.coins < price ? `Need ${price - WORLD.me.coins} more` : `Treat · ${price} coins`, (e) => gardenDo(e, async () => {
+      buyButton('Treat', price, WORLD.me.coins, (e) => gardenDo(e, async () => {
         if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
       }, () => {
         closeShop(); tavern?.kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what });
         toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
-      }), WORLD.me.coins < price));
+      })));
   });
 }
 function delight() { act(player, 'cheer', 1.6); refreshHud(); }
@@ -3806,25 +3807,11 @@ async function sellGoods(all = false) {
   refreshHud();
 }
 
-// sheets: one row is a picture, a name, a line of text and buttons
-function sheetRow(image, title, text, ...buttons) {
-  const li = document.createElement('li'), info = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
-  if (image) { const img = document.createElement('img'); img.src = `./assets/shops/${image}.webp`; img.alt = ''; img.width = img.height = 72; img.style.borderRadius = '10px'; li.append(img); }
-  info.style.cssText = 'flex:1;min-width:120px'; detail.style.cssText = 'display:block;color:#705d48;margin-top:3px';
-  name.textContent = title; detail.textContent = text;
-  info.append(name, detail); li.append(info);
-  if (buttons.length > 1) {                                                // two buttons stand under each other, so they fit on a phone
-    const stack = document.createElement('span');
-    stack.style.cssText = 'display:flex;flex-direction:column;gap:6px';
-    stack.append(...buttons); li.append(stack);
-  } else li.append(...buttons);
-  return li;
-}
-function sheetButton(label, onClick, off = false) { const e = document.createElement('button'); e.textContent = label; e.disabled = off; e.addEventListener('click', () => onClick(e)); return e; }
+// sheets: rows and buttons come from site/menu.js
 function showSheet(title, rows) {
   shopping = false;
   clearPanels();
-  $('shopTitle').textContent = title;
+  menuTitle($('shopTitle'), title);
   $('shopList').replaceChildren(...rows);
   $('shopSheet').hidden = false;
 }
@@ -3893,7 +3880,7 @@ function openGreenhouse() {
       sheetButton(gift ? 'Take 1 · free' : `Buy 1 · ${coins(price)}`, plant(1), me.coins < price && !gift), sheetButton(`Buy 5 · ${coins(price * 5)}`, plant(5), me.coins < price * 5)));
   }
   if (me.shed.plot) rows.push(sheetRow('garden', 'Your garden plot', `Paid and ready. The fence takes ${G.wood} village wood.`, sheetButton('Choose a place', () => { closeShop(); startPlacing('garden'); })));
-  else if (!myGarden()) rows.push(sheetRow('garden', 'Garden plot', 'Six vegetable beds and three fruit beds. Put it where you like.', sheetButton(`Buy · ${coins(G.coins)}`, buy('plot', 1, 'The plot is yours. Choose a place for it.'), me.coins < G.coins)));
+  else if (!myGarden()) rows.push(sheetRow('garden', 'Garden plot', 'Six vegetable beds and three fruit beds. Put it where you like.', buyButton('Buy', G.coins, me.coins, buy('plot', 1, 'The plot is yours. Choose a place for it.'))));
   for (const [crop, c] of Object.entries(CROPS)) {
     const have = shed[crop], many = c.fruit ? 3 : VEG_BEDS;
     rows.push(sheetRow('crop_' + crop, c.name + (have ? ` · you have ${have}` : ''), `${c.what}. Ripe in ${waitText(c.minutes * 60000)}, sells for ${coins(c.pay)}.${c.fruit ? ' Grows again after picking.' : ''}`,
@@ -3913,9 +3900,9 @@ function visitRobots() {
 // the robot store's counter: Pip needs a garden to work in, the others come with you
 function openRobots() {
   const R = RULES.garden, me = WORLD.me, garden = myGarden();
-  const buy = (price, work, said) => sheetButton(me.coins < price ? `Need ${price - me.coins} more` : `Buy · ${price} coins`, (e) => gardenDo(e, work, () => {
+  const buy = (price, work, said) => buyButton('Buy', price, me.coins, (e) => gardenDo(e, work, () => {
     robotStore.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(said); openRobots();
-  }), me.coins < price);
+  }));
   const about = `${PIP} hovers over your garden, picks what is ripe and sows it again while you have seeds. The crate holds ${R.crateVeg} vegetables and ${R.crateFruit} fruits.`;
   const level = WORLD.buildings.find(b => b.owner === WORLD.id && b.kind === 'home')?.level ?? 0, locked = (r) => (r.home > level ? ` Needs a home of level ${r.home}, the ${RULES.homes[r.home - 1].name.toLowerCase()}.` : '');
   const rows = [!WORLD.gardens ? sheetRow('robot', PIP, 'Gardens open soon.')
@@ -4499,24 +4486,10 @@ function openShop() {
   $('shopSheet').hidden = false;
 }
 function renderStock() {
-  $('shopTitle').textContent = `Tool shop   ·   ${WORLD.me.coins} coins`;
+  menuTitle($('shopTitle'), `Tool shop   ·   ${WORLD.me.coins} coins`);
   const stock = { ...RULES.tools, drink: { ...RULES.drinks.cider, what: WORLD.stamina == null ? RULES.drinks.cider.what : `Gives ${RULES.drinks.cider.gives} stamina` } };
   $('shopList').replaceChildren(...Object.entries(stock).map(([id, t]) => {
-    const row = document.createElement('li'), info = document.createElement('span');
-    info.style.cssText = 'flex:1;min-width:120px';
-    const name = document.createElement('strong'), detail = document.createElement('small');
-    name.textContent = t.name;
-    detail.style.cssText = 'display:block;color:#705d48;margin-top:3px';
-    detail.textContent = t.what;
-    info.append(name, detail);
-    const button = document.createElement('button');
-    const owned = WORLD.me.tools?.includes(id), short = t.price - WORLD.me.coins;
-    button.textContent = owned ? 'Owned' : short > 0 ? `Need ${short} more` : `Buy · ${t.price} coins`;
-    button.disabled = buying || owned || short > 0;
-    button.setAttribute('aria-label', t.name + ' · ' + button.textContent);
-    if (button.disabled) button.style.background = '#e3d6c1';
-    if (short > 0 && !owned) name.textContent += ` · ${t.price} coins`;
-    button.addEventListener('click', async () => {
+    const owned = WORLD.me.tools?.includes(id), buy = async () => {
       if (!shopping || buying || !atCounter() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
       buying = true;
       renderStock();
@@ -4539,9 +4512,11 @@ function renderStock() {
         buying = false;
         if (shopping) renderStock();
       }
-    });
-    row.append(info, button);
-    return row;
+    };
+    const button = owned ? sheetButton('Owned', buy, true) : buyButton('Buy', t.price, WORLD.me.coins, buy);
+    button.disabled ||= buying;
+    button.setAttribute('aria-label', t.name + ' · ' + button.textContent);
+    return sheetRow(null, t.name, t.what, button);
   }), ...(WORLD.finds ? [sheetRow('treasure_key', 'Special finds', countOf(WORLD.me.finds) ? `The shop pays ${findWorth(WORLD.me.finds)} coins for what is in your bag.` : 'The shop buys special things you find on the island.', sheetButton('Your finds', openFinds))] : []));
 }
 // Trying things on: on an upright phone the sheet moves to the lower half, and what you look at stands above it.
@@ -4588,11 +4563,11 @@ function openHats() {
   const show = (hat) => dress(player, me.look, hat).catch(e => console.warn('Hat could not load', e));
   const put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(me.hat); }, () => { lastSent = ''; toast(said); openHats(); });
   const rows = Object.entries(RULES.hats).filter(([id]) => selling || me.hats.includes(id)).map(([id, h]) => {
-    const mine = me.hats.includes(id), on = me.hat === id, short = h.price - me.coins;
+    const mine = me.hats.includes(id), on = me.hat === id;
     return sheetRow('hat_' + id, h.name + (on ? ' · on your head' : mine ? ' · yours' : ` · ${h.price} coins`), h.what + '.', ...(on ? [sheetButton('Take off', put(() => WORLD.wearHat(null), 'Hat off.'))]
       : mine ? [sheetButton('Wear', put(() => WORLD.wearHat(id), `${h.name} on.`))]
       : [sheetButton('Try on', () => { show(id); toast(`${h.name}: only trying it on.`); }),
-        sheetButton(short > 0 ? `Need ${short} more` : 'Buy', put(async () => { await WORLD.buyHat(id); tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`), short > 0)]));
+        buyButton('Buy', h.price, me.coins, put(async () => { await WORLD.buyHat(id); tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`))]));
   });
   rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
   if (peeking()) leaveSheet = null; else lookAtMe();
@@ -4605,13 +4580,13 @@ $('shopClose').addEventListener('click', closeShop);
 function openPaint(h, pick = {}) {
   const { b } = h, P = RULES.paint, me = WORLD.me, seen = { ...b, ...pick };
   const rows = ['door', 'roof'].map(part => {
-    const { name, price, home } = P[part], now = b[part] ?? null, want = seen[part] ?? null, short = want ? price - me.coins : 0;
+    const { name, price, home } = P[part], now = b[part] ?? null, want = seen[part] ?? null;
     if (b.level < home) return sheetRow(null, name, `A ${RULES.homes[0].name.toLowerCase()} has no tiled roof. From level ${home} on you can paint it.`);
     const row = sheetRow(null, `${name} · ${price} coins`, want === now ? 'Tap a colour to see it on your house.' : want ? 'Only a look so far. Your friends see it once it is painted.' : 'The way it was built, free.',
-      ...(want === now ? [] : [sheetButton(short > 0 ? `Need ${short} more` : want ? `Paint · ${price} coins` : 'Take it off', (e) => gardenDo(e, () => WORLD.paintHome(part, want), () => {
+      ...(want === now ? [] : [(want ? (go) => buyButton('Paint', price, me.coins, go) : (go) => sheetButton('Take it off', go))((e) => gardenDo(e, () => WORLD.paintHome(part, want), () => {
         holdTool(player, 'hammer', 1.5); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(want ? 'Freshly painted!' : 'Back to how it was built.');
         const rest = { ...pick }; delete rest[part]; openPaint(h, rest);
-      }), short > 0)]));
+      }))]));
     const pots = document.createElement('span');
     pots.className = 'pots'; pots.setAttribute('role', 'group'); pots.setAttribute('aria-label', name);
     pots.append(...[[null, 'As it was built'], ...Object.keys(P.colors).map(c => [c, c[0].toUpperCase() + c.slice(1)])].map(([c, label]) => {
@@ -4620,7 +4595,7 @@ function openPaint(h, pick = {}) {
       if (c) pot.style.setProperty('--pot', P.colors[c]); else pot.textContent = '✦';
       return pot;
     }));
-    row.style.flexWrap = 'wrap'; row.append(pots);
+    row.lastChild.append(pots);
     return row;
   });
   if (peeking()) leaveSheet = null; else lookAtHome(h);                       // from one colour to the next nothing flips back
@@ -4635,7 +4610,7 @@ function openHome(h) {
   const { b } = h, now = RULES.homes[b.level - 1], next = RULES.homes[b.level], mine = b.owner === WORLD.id;
   const look = designOf(b), row = (picture, ...rest) => sheetRow(picture || null, ...rest), button = sheetButton;
   const who = mine ? 'Your home' : `${possessive(ownerName(b.owner))} home`;
-  $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
+  menuTitle($('shopTitle'), `${who}   ·   level ${b.level} of ${RULES.homes.length}`);
   const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug', [RULES.robots.gust.home]: 'Gust' };
   const rows = [row(look.model, look.name ? `${now.name}: ${look.name}` : now.name, building(h) ? 'The builders are busy. Come back in a moment.' : look.what ?? now.what)];
   if (mine && WORLD.stamina != null && WORLD.sleepLevel()) {
@@ -4656,7 +4631,7 @@ function openHome(h) {
         refreshHud();
       } catch (err) { e.disabled = false; toast(err.message); }
     });
-    up.disabled = building(h) || coins > 0 || wood > 0 || stone > 0;
+    up.classList.add('buy'); up.disabled = building(h) || coins > 0 || wood > 0 || stone > 0;
     const need = listed([coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`, stone > 0 && `${stone} more stone from the quarry`].filter(Boolean));
     const designs = designsOf(b.level + 1).length;
     rows.push(row(designs > 1 ? `home${b.level + 1}_surprise` : designOf(b, b.level + 1).model, `Next: ${next.name}`, `${next.what}.${designs > 1 ? ` One of ${designs} designs, yours is a surprise.` : ''} Costs ${blocks ? `${next.coins} coins, ${next.wood} village wood and ${blocks} stone` : `${next.coins} coins and ${next.wood} village wood`}.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
@@ -4901,9 +4876,9 @@ function visitHut() {
 }
 function openHut() {
   const me = WORLD.me, mine = netsOf(me), { nets } = RULES.fishing;
-  const buy = (n) => sheetButton(me.coins < n.price ? `Need ${n.price - me.coins} more` : `Buy · ${n.price} coins`, (e) => gardenDo(e, async () => {
+  const buy = (n) => buyButton('Buy', n.price, me.coins, (e) => gardenDo(e, async () => {
     if (await WORLD.buyTool(n.id) == null) throw new Error(WORLD.online ? 'The nets aren\'t on sale yet. Try again later.' : 'That didn\'t go through. Try again.');
-  }, () => { pickNet(n.id); fishHut.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`The ${n.name.toLowerCase()} is yours. You fish with it from now on.`); openHut(); }), me.coins < n.price);
+  }, () => { pickNet(n.id); fishHut.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`The ${n.name.toLowerCase()} is yours. You fish with it from now on.`); openHut(); }));
   showSheet(`Gill & Gear   ·   ${me.coins} coins`, [
     sheetRow('fishhut', 'Go fishing', mine.length ? `With your ${myNet().name.toLowerCase()}, from one of the two spots.` : 'The rods at the two spots are free to use.', sheetButton('Fish', () => { closeShop(); goFishing(); })),
     ...nets.map((n, i) => {

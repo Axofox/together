@@ -205,7 +205,9 @@ Reuse meshes (one board, one stone, many copies).
 
 ## 13. Interface
 
-**Decided (current):** rounded (pills 999px, cards 12 to 20px), cream panels #f6efe2 with dark text #2e2a28, gold accent #e2b23c, red #a8453a for warnings. Some sheets and the HUD use dark translucent panels rgba(46,42,40,.85).
+**Menus (2026-12-23, asked for by Tina: slim, like a real menu):** a printed menu card. Paper #fdf6e6 with a fine brass line inside the edge, the name centred in Bitter, rows of name, dotted line and price, a small line of text, slim outlined buttons (30 px high, tap area 44 px). Filled pine green only on buttons that cost coins. Code: `site/menu.js`, `site/menu.css`.
+
+**Decided (current), everything else:** rounded (pills 999px, cards 12 to 20px), cream panels #f6efe2 with dark text #2e2a28, gold accent #e2b23c, red #a8453a for warnings. The HUD uses dark translucent panels rgba(46,42,40,.85).
 
 **Proposal:** move toward all light, warm panels so the UI matches the storybook world. Ask Tina before changing.
 

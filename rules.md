@@ -190,9 +190,9 @@ Bought once, kept forever.
 |---|---|---|---|---|
 | 1 | Hut | 30 | 10 | one room of old boards, patched roof |
 | 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
-| 3 | Timber house | 250 | 40 | a second floor, a water tank; gable, tall gable, dormers, turret or balcony; **you can buy Lug** |
-| 4 | Stone house | 700 | 80 | more rooms in stone, a steam engine; engine wing, two gables, roof terrace, round tower or long house; **you can buy Gust** |
-| 5 | Manor | 1,600 | 140 | a golden teapot; observatory, clock tower, airship, glass dome or windmill |
+| 3 | Timber house | 250 | 40 | a second floor, a water tank; gable, big cog, boiler house, diver or great wheel; **you can buy Lug** |
+| 4 | Stone house | 700 | 80 | more rooms in stone, a steam engine; engine wing, organ house, flying machine, rocket or locomotive; **you can buy Gust** |
+| 5 | Manor | 1,600 | 140 | a golden teapot; observatory, clockwork tower, airship, planets or great teapot |
 | | **All five** | **2,670** | **290** | |
 
 - Every level takes about 20 seconds to build.

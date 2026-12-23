@@ -12,7 +12,8 @@ const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
 let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now
-const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1], key: ['x', 1.6], turntable: ['y', 1.5], paddle: ['x', 3.4] };   // idle machines turn slowly, a kick speeds them up
+const SPIN = { saw: ['x', 16], flywheel: ['x', 5], gear: ['z', 1.1], key: ['x', 1.6], turntable: ['y', 1.5], paddle: ['x', 3.4],
+  gear_b: ['z', -2.2], gear_c: ['z', 1.1], wheel_b: ['x', 5], wheel_c: ['x', 5], rotor: ['y', 9], prop: ['x', 11], prop_b: ['x', -11] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
 let sky = null;

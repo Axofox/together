@@ -41,7 +41,7 @@ body[data-layout] .sheet li{display:flex;flex-wrap:nowrap;align-items:flex-start
 .sheet .foot.long small{flex-basis:100%}
 .sheet li small{font:500 13px/1.35 var(--ui);color:var(--soft)}
 .sheet .does{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
-/* buttons: a fine outline, filled only where you pay */
+/* buttons: a fine outline, filled where you pay and for Teleport */
 body[data-layout] .sheet button,body[data-layout] .sheet li button:nth-child(n):not(:disabled),#hudDialog #menuItems button{
  position:relative;height:auto;min-height:30px;padding:3px 11px;border:1px solid var(--rule);border-radius:8px;
  background:#fffcf3;color:var(--ink);font:700 13px/1.15 var(--ui);cursor:pointer
@@ -60,6 +60,7 @@ body[data-layout] :is(#placeList,#friendList) li{align-items:center;flex-wrap:wr
 :is(#placeList,#friendList) .two:before{content:'';flex:1;min-width:6px;border-bottom:2px dotted #cfae76;margin-top:8px}
 body[data-layout] #placeList li button:nth-child(n):not(:disabled){padding-inline:9px}
 #friendList .two:before{border:0}
+body[data-layout] .sheet .two button:last-child:nth-child(n):not(:disabled){border-color:var(--ink);background:var(--ink);color:#fff8e8}   /* Teleport, green so it stands out (Tina) */
 /* a heading inside a list */
 body[data-layout] #placeList li.group{justify-content:center;gap:10px;padding:10px 0 3px;border:0;font:700 15px/1.2 Bitter,Georgia,serif;color:#8a4f12}
 #placeList li.group:before,#placeList li.group:after{content:'';flex:1;height:1px;background:var(--rule)}

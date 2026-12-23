@@ -5,6 +5,7 @@ const dyes=['148681','ed6244','ffae1a','7e992c','547ac0','844475','df596a'];
 // IDs 1–16 preserve each artist palette. Subsequent rows are player dyes.
 const indexOfLook=n=>Number.isInteger(n)&&n>=1&&n<=128?n-1:0;
 const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.72});
+material.defines.NO_SNOW='';                 // people keep moving: snow does not settle on them (site/snow.js)
 const fabrics=new Map();
 const wornMaterials=new Map();
 let trail;
@@ -12,7 +13,7 @@ function weathered(base){
   if(!trail)return base;
   if(!wornMaterials.has(base)){
     const m=base.clone();
-    m.map=trail;
+    m.map=trail;m.defines.NO_SNOW='';
     // Blender's non-color map packs thread height, dry earth, and road dust.
     // Negative wear marks non-cloth triangles sharing the same draw call.
     m.onBeforeCompile=shader=>{
@@ -120,7 +121,7 @@ function make(model,tint,preview=false,hat=null,box=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
-  if(!fabrics.has(color))fabrics.set(color,new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84}));
+  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
   for(const {name,geo,pivot} of model.meshes){
     if(name==='prop'&&!preview)continue;

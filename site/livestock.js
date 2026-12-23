@@ -33,6 +33,7 @@ export const FOR_SALE = {
 export async function layGoods({ scene, loader, farm, good, groundAt }) {
   const node = (await loader.loadAsync('./assets/shops/farmgoods.glb')).scene.getObjectByName(good), spots = FOR_SALE[farm.animal].goods, O = new THREE.Object3D();
   const mesh = new THREE.InstancedMesh(painted(node), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), spots.length);
+  mesh.material.defines.NO_SNOW = '';
   spots.forEach((p, i) => { const [x, y] = siteToIsland(farm, ...p); O.position.set(x, groundAt(x, y), -y); O.rotation.y = farm.yaw + i * 1.9; O.updateMatrix(); mesh.setMatrixAt(i, O.matrix); });
   mesh.computeBoundingSphere(); mesh.count = 0; mesh.castShadow = mesh.receiveShadow = true; mesh.name = good; scene.add(mesh);
   return { mesh, show(n) { mesh.count = n; } };
@@ -48,6 +49,7 @@ const KIND = { cow: { graze: 1.05, leg: 0.42, pace: 0.42 }, pig: { graze: 0.55, 
 //   herd.meshes, herd.greet(i): number i (the instance of a tapped mesh) looks up and hops
 export async function letGraze({ scene, loader, farm, free, groundAt }) {
   const model = (await loader.loadAsync('./assets/shops/livestock.glb')).scene, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  mat.defines.NO_SNOW = '';
   const { graze, leg, pace } = KIND[farm.animal], [x0, y0, x1, y1] = farm.paddock, floor = groundAt(farm.x, farm.y);
   const [mx, my] = siteToIsland(farm, (x0 + x1) / 2, (y0 + y1) / 2), reach = new THREE.Sphere(new THREE.Vector3(mx, floor + 1, -my), Math.hypot(x1 - x0, y1 - y0) / 2 + 2.5);
   const animals = [], spot = () => siteToIsland(farm, rand(x0, x1), rand(y0, y1));

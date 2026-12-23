@@ -26,6 +26,7 @@ export function painted(node) {
 
 export async function letPigeons({ scene, loader, spots, free, groundAt, model: file = 'pigeon', count = 6, shy = 1.9, hop = 1.6, pace = 0.42, tints = null, low = false }) {   // shy: metres they keep from people, hop: longest stroll
   const model = (await loader.loadAsync(`./assets/shops/${file}.glb`)).scene, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  mat.defines.NO_SNOW = '';
   const parts = Object.fromEntries(['body', 'rest', 'wing_a', 'wing_b', 'head', 'face', 'legs', 'key'].filter(n => model.getObjectByName(n)).map(n => {
     const node = model.getObjectByName(n), mesh = new THREE.InstancedMesh(painted(node), mat, n === 'key' ? 1 : count);
     if (tints && ['body', 'rest', 'wing_a', 'wing_b', 'head'].includes(n)) for (let i = 0; i < count; i++) mesh.setColorAt(i, new THREE.Color(...tints[i % tints.length]));

@@ -7,6 +7,7 @@ const DIR = './assets/shops/';
 const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', tailorsign: 'tailorsign', quarrysign: 'quarrysign', cliff: 'block', grit: 'block', mole: 'metal', cowsign: 'cowsign', pigsign: 'pigsign', goatsign: 'goatsign', rosy: 'plaster', linen: 'cloth', plum: 'cloth', tape: 'cloth', enamel: 'plaster', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { clover: ['#58c22a', 0.12, 0.3], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
+const NO_SNOW = new Set(['glim', 'lug', 'gust', 'robot', 'clover', 'coin', 'crops', 'pickaxe', 'gold', 'glow', 'lit', 'glass']);   // models and materials snow does not settle on (site/snow.js): what moves about, is warm, or must be seen
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 // what a coat of paint covers (homes): the part it belongs to and how bright its texture is on average, so every colour comes out as chosen
@@ -67,6 +68,8 @@ function reflections(renderer) {
   pm.dispose();
   return sky;
 }
+// how much snow reaches a spot: corners and eaves in the baked shade stay free, stone paths, steps, the bridge and garden beds are swept
+const SNOW_OPEN = (m) => m.userData.swept ? '(0.12 + 0.25 * macro.r)' : m.name === 'paving' || m.name === 'joint' ? '(0.06 + 0.20 * macro.r)' : m.name === 'soil' ? '0.2' : m.name === 'kerb' ? '0.75' : 'smoothstep(0.25, 0.75, macro.r)';
 // Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
 function weather(m, macro, coat = null) {
   const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass' && m.name !== 'paving' && m.name !== 'kerb', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '') + (coat ? '-coat' : '');
@@ -81,7 +84,7 @@ function weather(m, macro, coat = null) {
         float gust = sin(uWind * 1.7 + position.x * 1.1 + position.z * 0.8) + 0.45 * sin(uWind * 4.3 + position.x * 5.0 + position.y * 3.0);
         transformed.xz += vec2(0.055, 0.03) * bend * bend * (gust + 0.5);` : ''));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform sampler2D uMacro; varying vec2 vMacroUv; varying float vUp;')
+      .replace('#include <common>', '#define SNOW_OPEN ' + SNOW_OPEN(m) + (plant ? '\n#define SNOW_FROST 0.5' : '') + '\n#include <common>\nuniform vec4 uCoat; uniform sampler2D uMacro; varying vec2 vMacroUv; varying float vUp;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         ${coat ? 'diffuseColor.rgb = mix(uCoat.rgb * (0.3 + 0.7 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * uCoat.a), diffuseColor.rgb, ' + (m.name === 'paint' ? 'smoothstep(0.02, 0.10, diffuseColor.r - diffuseColor.g)' : '0.0') + ');' : ''}   // new paint keeps the light and dark of the wood or tiles, and the chips
         vec3 macro = texture2D(uMacro, vMacroUv).rgb, shade = mix(vec3(0.30, 0.23, 0.24), vec3(1.0), macro.r);
@@ -91,13 +94,15 @@ function weather(m, macro, coat = null) {
         diffuseColor.rgb *= mix(vec3(0.84, 0.84, 0.87), vec3(1.12, 1.10, 1.06), macro.b) * shade;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= shade;');
   };
-  m.customProgramCacheKey = () => key + '-weather';
+  m.customProgramCacheKey = () => key + '-weather' + SNOW_OPEN(m);        // each amount of snow is a shader of its own
 }
 function material(shop, src, renderer, prepare, coat = null) {
   const id = shop + ':' + src.name + (coat ? ':' + coat : '');
   if (!mats.has(id)) {
     mats.set(id, (async () => {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: coat ? '#ffffff' : src.color.clone(), roughness: 0.85 });
+      if (NO_SNOW.has(shop) || NO_SNOW.has(src.name)) m.defines.NO_SNOW = '';
+      if (shop === 'stonestep' || shop === 'bridge' && src.name === 'boards') m.userData.swept = true;       // people walk here
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
       if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
       if (src.name === 'cliff') m.color.multiply(new THREE.Color(1.75, 1.45, 1.1));         // warm sandstone, also in the shade of its hill

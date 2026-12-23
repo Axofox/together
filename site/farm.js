@@ -30,6 +30,7 @@ export async function layNests({ scene, loader, spots, groundAt }) {
   const model = (await loader.loadAsync('./assets/shops/chicken.glb')).scene, O = new THREE.Object3D();
   const [nest, egg] = ['nest', 'egg'].map(n => {
     const mesh = new THREE.InstancedMesh(painted(model.getObjectByName(n)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: n === 'egg' ? 0.45 : 0.9 }), spots.length);
+    if (n === 'egg') mesh.material.defines.NO_SNOW = '';
     mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'farm ' + n; scene.add(mesh);
     return mesh;
   });

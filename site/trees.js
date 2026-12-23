@@ -128,7 +128,7 @@ function barkMaterial(look, maps, prepare) {
     NUMBERS(sh); moving(sh, false, look.bend);
     Object.assign(sh.uniforms, { uWood: vec(look.wood), uMoss: { value: look.moss } });
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uWood; uniform float uMoss;')
+      .replace('#include <common>', '#define SNOW_OPEN 0.8\n#include <common>\nuniform vec3 uWood; uniform float uMoss;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float moss = smoothstep(0.18, 0.62, vNum.g + (0.12 - diffuseColor.g) * 1.6) * uMoss;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.27, 0.05) * (0.45 + 2.6 * min(diffuseColor.g, 0.35)), moss * 0.85);
@@ -143,7 +143,7 @@ function leafMaterial(look, map, prepare) {
     NUMBERS(sh); moving(sh, true, look.bend);
     Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uDeep, uSunny;')
+      .replace('#include <common>', '#define SNOW_OPEN (0.35 + 0.65 * vNum.g * vNum.r)\n#define SNOW_FROST 0.42\n#include <common>\nuniform vec3 uDeep, uSunny;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 px = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * 1024.0;
         diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(px.x, px.y)));                       // far away the small gaps would eat the crown

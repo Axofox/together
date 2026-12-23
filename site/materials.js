@@ -103,12 +103,13 @@ export function finishIsland(renderer,land,water,depot,trees){
   m.onBeforeCompile=shader=>{
    const defs=Object.entries(uniforms).map(([k,value])=>{shader.uniforms[k]={value};return 'uniform sampler2D '+k+';'}).join('\n')
    shader.vertexShader='varying vec3 studioPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n studioPos = '+(id==='ground'?'(modelMatrix*vec4(position,1.)).xyz':'position')+';')
-   shader.fragmentShader=defs+'\nvarying vec3 studioPos;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+body)
+   shader.fragmentShader=(id==='ground'?'#define SNOW_OPEN (1.-.85*trodden)\n#define SNOW_FROST (.45*meadow)\n#define SNOW_SOFT 2.4\n':'')+defs+'\nvarying vec3 studioPos;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+body)
   };m.needsUpdate=true
  }
  shade(land.tiles[0].material,'ground',{turf,gravel,fleck},`
   vec2 groundUV=studioPos.xz;
   float meadow=smoothstep(.02,.145,diffuseColor.g-diffuseColor.r);
+  float trodden=smoothstep(.15,.36,(diffuseColor.r-diffuseColor.g)/max(diffuseColor.r,.01));   // roads and bare earth: less snow stays (site/snow.js)
   vec3 blades=texture2D(turf,groundUV/8.).rgb;
   vec3 grit=texture2D(gravel,groundUV/4.5).rgb;
   vec3 fine=texture2D(fleck,groundUV/1.65).rgb;

@@ -7,6 +7,7 @@ import { RULES, seeded } from './net.js';
 
 let shapes = null;                        // kind -> geometry, one file for all six
 const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+mat.defines.NO_SNOW = '';
 const loadShapes = (loader) => (shapes ??= loader.loadAsync('./assets/shops/treasures.glb').then(({ scene }) => Object.fromEntries(Object.keys(RULES.finds.kinds).map(kind => [kind, painted(scene.getObjectByName(kind))])))
   .catch(e => { shapes = null; throw e; }));
 function thing(geo) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m; }

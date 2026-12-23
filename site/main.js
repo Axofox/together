@@ -36,6 +36,7 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
 import { letPigeons } from './pigeons.js';
 import { createSky, MOODS } from './sky.js';
+import { createSnow, createPrints, winterAt, snowfallAt } from './snow.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
 import { waterLife } from './waterlife.js';
@@ -203,6 +204,15 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 
 // light moods, sky and haze: site/sky.js
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
+// winter: site/snow.js. The other test modes stay without snow; ?snow lets it snow at any time of the year, ?snow=1 is a clear winter day, ?snow=0 has no snow
+const SNOW = createSnow({ scene, renderer, camera, sun, hemi, few: TOUCH });
+{
+  const ask = new URLSearchParams(location.search), want = ask.get('snow');
+  if (want !== null) SNOW.hold = want === '0' ? { lies: 0, falls: 0 } : { lies: 1, falls: want === '1' ? 0 : 0.8 };
+  else if (ask.has('demo')) SNOW.hold = { lies: 0, falls: 0 };
+}
+// footprints: on open ground, not on stones, planks, roads or the beach
+const PRINTS = createPrints({ scene, groundAt, snowy: (x, y) => { const h = terrainGroundAt(x, y); return h > 0.4 && Math.abs(groundAt(x, y) - h) < 0.01 && dirtRoad(x, y) < 0.4 && !(STUDIO?.land.river.depth(x, y) > 0); } });
 let moodName = 'golden';
 const moodHooks = [];
 function setMood(name) {            // a mood, or 'auto': the island's own slow day, the same for every friend
@@ -5411,6 +5421,8 @@ function tick(dt) {
   sun.target.position.copy(focus);
   sun.position.copy(focus).add(SKY.offset);
   SKY.update(dt, dist);
+  SNOW.update(dt, controls.target, SKY.state);
+  if (player) PRINTS.update(dt, [player, ...peers.values()], SNOW.lies);
   easeShopLight(dt);
   if (player) (AIR ??= makeAir()).update(dt, player.x, player.y, SKY.state.flies, SKY.state.mist, scene.fog.color);
   FLOWERS?.update(dt, camera, player?.obj.position);
@@ -5473,6 +5485,21 @@ spawnPeople().finally(endLoading).then(async () => {
     console.log('LIGHT ' + JSON.stringify({ day, jump: +jump.toFixed(2), flies, mist, seen, curve: THREE.ShaderChunk.tonemapping_pars_fragment.includes('vec3 CustomToneMapping( vec3 color ) { return color; }') ? 'plain' : 'ours' }));
     return;
   }
+  if (/demo=snow/.test(location.search)) {                 // test: a snowy day, a walk through it, and the calendar
+    SNOW.hold = { lies: 1, falls: 0.8 };
+    const from = [player.x, player.y], free = [[0, 9], [9, 0], [-9, 0], [0, -9], [14, 14]].map(([a, b]) => [from[0] + a, from[1] + b]).filter(p => !blocked(...p, groundAt(...p)));
+    for (const p of free) { player.walkTo(...p); await run(4); }
+    renderer.render(scene, camera);
+    const log = { lies: SNOW.lies, falling: SNOW.flakes.visible, prints: PRINTS.shown };
+    SNOW.hold = { lies: 0, falls: 1 };
+    await run(0.2); renderer.render(scene, camera);
+    Object.assign(log, { summer: [SNOW.lies, SNOW.flakes.visible, PRINTS.mesh.visible] });
+    const day = (m, d) => +winterAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2), hours = Array.from({ length: 3000 }, (_, i) => snowfallAt(i));
+    log.year = { nov: day(11, 15), dec: day(12, 24), jan: day(1, 15), feb: day(2, 27), mar: day(3, 3), apr: day(4, 1), jul: day(7, 1) };
+    log.showers = +(hours.filter(v => v > 0.05).length / hours.length).toFixed(2);
+    console.log('SNOW ' + JSON.stringify(log));
+    return;
+  }
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
   if (/demo=play/.test(location.search)) { playTest(); return; }
   if (!WORLD.online && /demo=shop/.test(location.search)) {                 // test: sell a log at the wood workshop, then buy tools at the tool shop
@@ -5502,7 +5529,7 @@ spawnPeople().finally(endLoading).then(async () => {
       controls.target.set(c.x, c.y + h, c.z);
       camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, -Math.cos(yaw) * dist)); controls.update();
     };
-    window.__mood = setMood;                                               // for screenshots
+    window.__mood = setMood; window.__snow = SNOW;                                               // for screenshots
     window.__coins = () => [0, 1, 2, 3, 4].forEach(i => {                  // five coins in front of the workshop, each turned a little more
       const c = coinModel.clone(); c.position.copy(woodShop.hook('drop')).setX(storeObj.position.x + (i - 2) * 0.42); c.position.y += 0.7; c.rotation.y = i * 0.4; scene.add(c);
     });
@@ -5524,7 +5551,7 @@ spawnPeople().finally(endLoading).then(async () => {
     console.log('TAVERN ' + JSON.stringify({ coins: WORLD.me.coins, drinking: player.acting?.kind ?? null, gear: +tavern.speed.toFixed(2), solid,
       away: +Math.hypot(player.x - spot[0], player.y - spot[1]).toFixed(2), ground: [Math.min(...hs), Math.max(...hs)].map(v => +v.toFixed(2)) }));
     camMode = 'free';
-    window.__mood = setMood;                                               // for screenshots
+    window.__mood = setMood; window.__snow = SNOW;                                               // for screenshots
     window.__look = (yaw, up, dist, h = 2.4, dx = 0) => {
       controls.target.set(barObj.position.x + dx, barObj.position.y + h, barObj.position.z);
       camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(yaw) * dist, up, Math.cos(yaw) * dist)); controls.update();
@@ -5661,7 +5688,7 @@ spawnPeople().finally(endLoading).then(async () => {
       renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/jpeg', 0.92);
     };
-    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__info = renderer.info.render;
+    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__snow = SNOW; window.__info = renderer.info.render;
     const aim = up.find(sl => sl.kind !== 'grass' && Math.hypot(sl.x - player.x, sl.y - player.y) < 12), eye = camera.position;
     const hit = FLOWERS.tapped(new THREE.Ray(eye.clone(), new THREE.Vector3(aim.x + 0.1, aim.top + 0.36, -aim.y).sub(eye).normalize()));
     console.log('FLOWERS ' + JSON.stringify({ tap: hit && slots[hit.batchId].kind, bouquet, hud: $('carry').textContent, patches: FLOWERS.centres.length, clumps: slots.length, kinds: [...new Set(slots.map(sl => sl.kind))].length,
@@ -5847,7 +5874,7 @@ async function homesTest(show) {
     const at = freeRow(5), level = +new URLSearchParams(location.search).get('level');
     for (let i = 0; i < 5; i++) await raiseHome({ id: 'show' + i, owner: 'show', kind: 'home', level: level || i + 1, design: level ? i : 0, ...at[i], doneAt: 0 });
     console.log('HOMES ' + JSON.stringify(at.map(p => [+p.x.toFixed(1), +p.y.toFixed(1)])));
-    window.__mood = setMood;
+    window.__mood = setMood; window.__snow = SNOW;
     window.__home = (i, turn, up, dist, h = 2.5) => {                       // for screenshots
       const { st } = homes.get('show' + (i - 1)), a = st.yaw + turn;
       camMode = 'free'; controls.target.set(st.x, st.level + h, -st.y);

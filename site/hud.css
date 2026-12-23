@@ -262,7 +262,19 @@ body[data-layout] .dock .chat{
  order:-1;box-sizing:border-box;margin:0 0 6px;padding:10px 14px;background:#302921e6;
  max-height:min(46dvh,340px,100dvh - var(--panel-top) - var(--bottom) - 104px)
 }
-body[data-layout].typing .dock .chat{max-height:82px}
+/* Four lines, always: a new message must not move the picture. */
+body[data-layout].typing .dock .chat{height:102px;max-height:102px;display:flex;flex-direction:column}
+body.typing .chat>*{flex-shrink:0}
+body.typing .chat:before,body.typing .chat>:first-child{margin-top:auto}   /* the newest line sits right above the field */
+/* An empty field means sent: no grey words while you type, and Send rests until there is something to send. */
+.dock .sayform input::placeholder{color:#8a7a66;font-style:italic;opacity:1}
+.dock .sayform input:focus::placeholder{color:transparent}
+.dock .sayform input:placeholder-shown~button[type=submit]{background:#8d7c58;color:#fff1d2}
+/* Your own messages: a green band, and a tick once they are out. */
+.chat .mine{margin:2px -8px;padding:1px 8px;border-radius:8px;background:#bfe3a824}
+.chat .mine.sent time:after{content:' ✓' / ' sent';color:#bfe3a8;font-weight:700}
+.chat .failed{background:#d9694f47}
+.chat .failed button{display:block;min-height:32px;padding:0;border:0;background:none;color:#ffc2ad;font:600 13px var(--ui);text-decoration:underline;cursor:pointer}
 .chat time{float:right;margin-left:10px;color:#cdbf9f;font-size:12px;line-height:1.35;margin-top:3px}
 .chat:empty:before{content:'Quiet so far. New messages will show here.';color:#e6d9be}
 body[data-layout] .dock #chatHide{flex:0 0 36px;height:36px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#ffe7bf;cursor:pointer}
@@ -339,6 +351,8 @@ body[data-layout=classic] :is(.actbtn,.big){height:42px;padding:0 14px;font-size
  .dock .chat.faded{transition-duration:.6s}
  body[data-chat=closed] .dock .chat:not(.fresh){opacity:0}
  @starting-style{.dock .chat{opacity:0}}
+ .chat .mine:not(.past):last-child{animation:said 1.2s ease-out}
+ @keyframes said{from{background:#bfe3a8a0}}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button,.actbtn,.big{transition:scale .1s ease-out}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button:active:not(:disabled),.actbtn:active,.big:active{scale:.94}
  [data-layout=compass] #shortcuts button:active{scale:none}

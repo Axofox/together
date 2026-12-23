@@ -2861,7 +2861,12 @@ function orderNews() {                      // the notes on the board, and a wor
   const o = readyOrder(), key = o ? `${orders.day} ${o.slot}` : '';
   if (key === told) return;
   told = key;
-  if (o) setTimeout(() => { if (told === key && !player.asleep && canFill(WORLD.me, WORLD.orders.list[o.slot]) && $('shopSheet').hidden) toast(`You have everything for ${o.who.replace(/^The/, 'the')}! ${o.pay} coins wait at the order board.`, 5000); }, 2600);
+  const tell = () => {                      // it waits until the notice before it is gone, so it never hides what a sale just said
+    if (told !== key || player.asleep || !canFill(WORLD.me, WORLD.orders.list[o.slot]) || !$('shopSheet').hidden) return;
+    if ($('toast').classList.contains('on')) return setTimeout(tell, 600);
+    toast(`You have everything for ${o.who.replace(/^The/, 'the')}! ${o.pay} coins wait at the order board.`, 5000);
+  };
+  if (o) setTimeout(tell, 2600);
 }
 
 // ---------------------------------------------------------------- stamina: drinks, sleep, tired feet
@@ -5393,8 +5398,9 @@ async function ordersTest(test) {
   log.ground = +(board.position.y - groundAt(board.position.x, -board.position.z)).toFixed(2); log.place = PLACES.some(p => p.name === 'Order board');
   log.empty = rows(); log.wants = /5 carrots/.test(sheet()) && /3 eggs or 1 lantern tomato and 3 gear beets/.test(sheet()); closeShop();
   Object.assign(me, { basket: { carrot: 7, beet: 3, tomato: 2, corn: 1 }, fish: ['pike', 'perch', 'trout'].map(name => ({ name, size: 40 })), eggs: 2 }); refreshHud();
-  await doTask({ kind: 'bar' }); await until(() => !player.acting);
-  log.sold = { coins: me.coins, basket: { ...me.basket }, fish: me.fish.map(f => f.name), eggs: me.eggs, says: $('toast').textContent };
+  toast('An older notice'); await wait(2800); const waits = $('toast').textContent === 'An older notice';      // the word about a full order does not push another notice away
+  await doTask({ kind: 'bar' }); const says = $('toast').textContent; await until(() => !player.acting);
+  log.sold = { coins: me.coins, basket: { ...me.basket }, fish: me.fish.map(f => f.name), eggs: me.eggs, says, waits };
   openBar(); log.kept = /5 carrots, 3 gear beets, 1 lantern tomato, 1 perch and 2 eggs/.test(sheet()); closeShop();
   put(...spot); log.pill = nextAction()?.text; openOrders(); log.ready = rows(); closeShop();
   await doTask({ kind: 'orders', slot: 1 }); await until(() => !player.acting);
@@ -5402,8 +5408,8 @@ async function ordersTest(test) {
   log.two = { coins: me.coins - log.sold.coins, basket: { ...me.basket }, eggs: me.eggs, rang: orderBoard.ringing };
   me.carrying = 'wood'; me.log = 'pine'; setCarrying(player, true); log.pine = nextAction()?.text;
   me.log = 'apple'; log.apple = nextAction()?.text;
-  await doTask({ kind: 'orders', slot: 0 }); await until(() => !player.acting);
-  log.all = { coins: me.coins - log.sold.coins, carrying: me.carrying, log: player.log?.visible ?? false, done: me.orders.done, says: $('toast').textContent };
+  await doTask({ kind: 'orders', slot: 0 }); const thanks = $('toast').textContent; await until(() => !player.acting);
+  log.all = { coins: me.coins - log.sold.coins, carrying: me.carrying, log: player.log?.visible ?? false, done: me.orders.done, says: thanks };
   log.twice = await WORLD.fillOrder(1).then(() => 'paid', e => e.message);
   openOrders(); log.closed = rows(); await wait(50); log.notes = orderBoard.notes.map(n => n.m.visible && / true$/.test(n.c.drawn)); closeShop();
   me.orders.skew += 24 * 3600000; log.tomorrow = WORLD.orders.list.map(o => o.done);

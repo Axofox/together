@@ -447,6 +447,7 @@ test('daily orders: read the board, the tavern keeps what the orders need, hand 
   expect(r).toMatchObject({ blocks: [true, true, true], ground: 0, place: true, wants: true, empty: ['-Not yet', '-Not yet', '-Not yet'] });
   expect(r.sold, 'the kitchen buys only the rest: 2 carrots, corn, a tomato, pike and trout').toMatchObject({ coins: 6 + 14 + 10 + 4 + 2, basket: { carrot: 5, beet: 3, tomato: 1 }, fish: ['perch'], eggs: 2 });
   expect(r.sold.says).toContain('Kept what today');
+  expect(r.sold.waits, 'the word about a full order waits for the notice before it').toBe(true);
   expect(r).toMatchObject({ kept: true, pill: 'Hand in', ready: ['-Not yet', 'Hand in', 'Hand in'] });
   expect(r.two, 'too few eggs, so the tomato goes').toEqual({ coins: 85, basket: {}, eggs: 2, rang: true });
   expect(r, 'only the right log is for the order').toMatchObject({ pine: 'Deliver wood', apple: 'Hand in' });

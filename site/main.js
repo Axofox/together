@@ -11,6 +11,7 @@ import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthO
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
+import { DIRT_ROADS, dirtRoad } from './dirtroads.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
@@ -23,6 +24,7 @@ import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, HENS, YARD, layNests, nestOf } from './farm.js';
+import { QUARRY, SPOTS as STONES, quarryLevel, runQuarry } from './quarry.js';
 import { ANIMAL_FARMS, letGraze } from './livestock.js';
 import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
@@ -230,6 +232,7 @@ const LIVE = await loadLiveIsland();
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.bare(oldPath({ x: L.start[0], y: L.start[1] }));     // the painted dirt path makes room for the stone paths of the landing
+  STUDIO.land.trail(dirtRoad);                                    // and goes on to the farms, the quarry and the fishing hut
   STUDIO.land.restore(LIVE.land || {});
   STUDIO.water.visible = false;                                  // the game draws its own sea
   L.trees = LIVE.objects.filter(STUDIO.isTree).map(o => [o.x, o.y, o.type, o.scale, o.rot, { tint: new THREE.Color(o.tint || seasonColors[LIVE.season] || '#ffffff').toArray(), lean: (o.lean || 0) * Math.PI / 180, up: o.z || 0, tree: o.tree }]);
@@ -1209,7 +1212,7 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, ...ANIMAL_FARMS], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
+    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
     if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
     let lit = false; m.traverse(n => { if (n.userData.bulb && !n.userData.blue) lit = true; });
@@ -1446,6 +1449,7 @@ class Walker {
     this.acting = null; this.drop = 0; this.bounce = 0;
     for (const n of ['arm_L', 'arm_R', 'body', 'head', 'leg_L', 'leg_R']) if (P[n]) { P[n].rotation.z = 0; P[n].rotation.x = 0; }
     if (this.mug) this.mug.visible = false;
+    if (this.held?.pickaxe) this.held.pickaxe.visible = false;           // it belongs to the quarry
   }
   swapModel(obj) {                 // a new villager look, same place, same tags
     const old = this.obj;
@@ -1543,6 +1547,11 @@ class Walker {
         const sw = Math.sin(k * 9);
         P.arm_R.rotation.x = -1.6 + sw * 1.1; P.arm_L.rotation.x = -1.3 + sw * 1.0;
         if (P.body) P.body.rotation.x = 0.12 + sw * 0.08;
+      }
+      if (a.kind === 'dig' && P.arm_R && P.arm_L) {                    // up slowly, down hard, a short rest on the stone
+        const u = (k % 1.6) / 1.6, up = u < 0.55 ? Math.sin(u / 0.55 * Math.PI / 2) : u < 0.7 ? 1 - ((u - 0.55) / 0.15) ** 2 : 0;
+        P.arm_R.rotation.x = -0.75 - up * 2.0; P.arm_L.rotation.x = -0.7 - up * 1.85;
+        if (P.body) P.body.rotation.x = 0.22 - up * 0.3;
       }
       if (a.kind === 'drink' && P.arm_R) {
         P.arm_R.rotation.x = k < 0.5 ? -k * 4.2 : -2.1 + Math.sin(k * 3) * 0.15;
@@ -1717,7 +1726,7 @@ function addGlowLights(o) {
 let tavernB = null, hutB = null, barObj = null, storeObj = null;
 
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
-let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null, tailor = null, farm = null;
+let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null, tailor = null, farm = null, quarry = null, wagon = null;
 moodHooks.push(setShopLight);
 async function placeShop(name, x, y, what, blocks, yaw = Math.PI, more = {}) {
   const shop = await loadShop(name, { ...more, loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
@@ -1835,6 +1844,16 @@ async function buildFarm() {
     clearTreesFor(st);
   }
   farm = await placeShop(FARM.model, FARM.x, FARM.y, 'farm', FARM.solid, FARM.yaw);
+}
+// Mole & Mallet, the quarry in the mountain behind the lake. Breaking stone is further down (Quarry). The old island is not dug up: there no home needs stone.
+async function buildQuarry() {
+  if (!STUDIO) { if (!WORLD.online) WORLD.village.stone = null; return; }
+  QUARRY.level = quarryLevel(terrainGroundAt);
+  levelPlot(QUARRY, LEVEL_REACH.quarry);
+  clearTreesFor(QUARRY);
+  quarry = await placeShop(QUARRY.model, QUARRY.x, QUARRY.y, 'quarry', QUARRY.solid, QUARRY.yaw);
+  quarry.obj.position.y = QUARRY.level;
+  wagon = runQuarry(quarry);
 }
 // The cow, pig and goat farms out in the countryside: to visit, nothing is sold there yet. No real lamp light of their own, only glowing windows.
 const pastures = [];                      // { st, shop, herd }
@@ -2021,7 +2040,10 @@ async function buildCamp() {
     }), buildFarm().catch(error => {
       console.error('Farm could not load', error);
       toast('Farm unavailable. Reload to try again.');
-    }).then(buildPastures).catch(e => console.warn('No animal farms', e))]);
+    }).then(buildPastures).catch(e => console.warn('No animal farms', e)).then(buildQuarry).catch(error => {                                     // after the farm, as in the Studio
+      console.error('Quarry could not load', error);
+      toast('Quarry unavailable. Reload to try again.');
+    })]);
     buildBushes();
     return;
   }
@@ -2088,7 +2110,7 @@ function refreshHud() {
   if (!me) return;
   $('coins').textContent = `${me.coins} coins`;
   $('carry').textContent = me.carrying === 'wood' ? `carrying ${me.log || 'wood'}` : bouquet ? `💐 ${bouquet} flower${bouquet > 1 ? 's' : ''}` : 'hands free';
-  $('wood').textContent = `wood workshop ${WORLD.village.wood} wood`;
+  $('wood').textContent = `wood workshop ${WORLD.village.wood} wood${stoneOpen() ? `, quarry ${WORLD.village.stone} stone` : ''}`;
   showStamina();
   $('trees').textContent = WORLD.forest ? `${WORLD.forest.left} trees left` : '';
   $('online').textContent = WORLD.online ? `${(refreshHud.count || 1)} on the island` : 'solo (offline)';
@@ -2262,7 +2284,8 @@ function showHelp() {
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `The tailor has hats, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
-    `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood`).join(', ')}. Every log you deliver is one village wood.`,
+    `Homes grow in five levels: ${R.homes.map(h => `${h.name} ${h.coins} coins + ${h.wood} wood${h.stone && stoneOpen() ? ` + ${h.stone} stone` : ''}`).join(', ')}. Every log you deliver is one village wood.`,
+    ...(stoneOpen() ? [`The big mole in the mountain behind the lake is the quarry. Tap it to break stone: one every ${R.quarry.seconds} seconds for all of us, ${R.quarry.coins} coins for you, ${R.stamina.chop.stone} stamina. You keep going until you walk away. The two finest homes are built with it.`] : []),
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
@@ -2571,6 +2594,7 @@ function nextAction() {
     if (n) return { text: `Collect ${eggText(n)}`, run: goEggs };
     if (near(farm.obj) && !WORLD.farm && farmFree() && homeLevel() >= RULES.farm.home) return { text: 'Become a farmer', run: visitFarm };
   }
+  if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Stop', run: stopDigging } : { text: 'Break stone', coins: `+${RULES.quarry.coins}`, run: () => goDig() };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
@@ -2591,7 +2615,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2641,6 +2665,7 @@ function onTapThing(ray, groundHit) {
     if (i < 0) visitHut(); else goFishing(i);
     return true;
   }
+  if (o === quarry?.obj) { const [lx, ly] = islandToSite(QUARRY, h.point.x, -h.point.z); goDig(lx, ly); return true; }
   if (o === storeObj) {
     if (!WORLD.me.carrying) toast(`Wood workshop · Coins for a log: ${LOG_PRICES}.${logsOf(WORLD.me) > 1 ? ' Double with Lug.' : ''}`, 5000);
     else visitStore();
@@ -2767,6 +2792,7 @@ async function doTask(tk) {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
     return openFarm();
   }
+  if (tk.kind === 'dig') return startDigging(tk.spot);
   if (tk.kind === 'pasture') {
     const { st, shop } = pastures.reduce((a, b) => (Math.hypot(a.st.x - player.x, a.st.y - player.y) < Math.hypot(b.st.x - player.x, b.st.y - player.y) ? a : b));
     player.yaw = Math.atan2(st.x - player.x, -(st.y - player.y)); shop.kick();
@@ -2787,6 +2813,53 @@ async function doTask(tk) {
   }
 }
 
+// ---------------------------------------------------------------- Quarry: break stone for the village, it goes into the two finest homes
+// The numbers are in RULES.quarry (site/net.js). The quarry lends everybody a pickaxe. WORLD.village.stone is null while there is no quarry.
+const stoneOpen = () => WORLD.village.stone != null;
+let digging = null;                       // { spot, t: seconds on this stone, busy } while you break stone
+const digAt = (i) => siteToIsland(QUARRY, ...STONES[i].stand);
+function goDig(lx, ly) {                   // to the block you tapped, or the nearest one nobody works on
+  if (!stoneOpen()) return toast(`${QUARRY.name} · The quarry opens soon.`);
+  if (digging) return;
+  if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come and break stone.');
+  if (!WORLD.canChop('stone')) return toast(tooTired('break stone'));
+  const [px, py] = lx == null ? islandToSite(QUARRY, player.x, player.y) : [lx, ly], far = (i) => Math.hypot(STONES[i].stand[0] - px, STONES[i].stand[1] - py);
+  const free = STONES.map((_, i) => i).filter(i => ![...peers.values()].some(w => w && Math.hypot(w.x - digAt(i)[0], w.y - digAt(i)[1]) < 0.9)).sort((a, b) => far(a) - far(b));
+  if (!free.length) return toast('All three places at the heap are taken. Wait until somebody takes a break.');
+  task = { kind: 'dig', spot: free[0], at: digAt(free[0]), near: 0.4 };
+  playerView();
+  player.walkTo(...task.at);
+}
+function showDigging(w, i) {
+  const [x, y] = siteToIsland(QUARRY, ...STONES[i].block);
+  if (w === player) player.yaw = Math.atan2(x - player.x, -(y - player.y));
+  if (w.acting?.kind !== 'dig') act(w, 'dig', Infinity);
+  holdTool(w, 'pickaxe', 3600);
+}
+function startDigging(spot) {
+  digging = { spot, t: 0, busy: false };
+  showDigging(player, spot);
+  WORLD.sendAct('dig', { spot });
+  toast(`One stone every ${RULES.quarry.seconds} seconds, for all of us. Walk away to stop.`);
+}
+function stopDigging() { if (player.acting?.kind === 'dig') player.stopActing(); }
+function digTick(dt) {
+  if (!digging) return;
+  const mine = digging;
+  if (player.acting?.kind !== 'dig' || Math.hypot(player.x - digAt(mine.spot)[0], player.y - digAt(mine.spot)[1]) > 2) {       // you walked on, sat down or teleported
+    stopDigging(); digging = null; WORLD.sendAct('stopdig');
+    return;
+  }
+  if (mine.busy || (mine.t += dt) < RULES.quarry.seconds) return;
+  mine.busy = true;
+  WORLD.breakStone().then(ok => {
+    if (ok) { quarry.kick(); toast(`+1 stone, now ${WORLD.village.stone}   ·   +${RULES.quarry.coins} coins`, 2500); }
+    refreshHud();
+    if (!ok || !WORLD.canChop('stone')) { if (digging === mine) stopDigging(); toast(tooTired('break stone'), 5000); }
+    else if (digging === mine) WORLD.sendAct('dig', { spot: mine.spot });                          // also for friends who just arrived
+  }, e => { if (digging === mine) stopDigging(); toast(e.message); }).finally(() => { mine.t = 0; mine.busy = false; });
+}
+
 // ---------------------------------------------------------------- Farm: two farmers at most. Each has a field and six nests, and sells to the tavern
 // The numbers are in RULES.farm (site/net.js). WORLD.farm is your own place there, null when you are no farmer; WORLD.farms is null on a database without the farm.
 const eggText = (n) => `${n} egg${n === 1 ? '' : 's'}`;
@@ -2804,7 +2877,7 @@ const FINDS = RULES.finds.kinds;
 let finds = null, toldFind = null;
 async function buildFinds() {
   if (VILLAGE || !WORLD.finds) return;
-  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, ...ANIMAL_FARMS, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
+  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
   const near = [];                                                         // every tree and flower, also those that are gone just now: so all friends get the same place
   for (const { sl } of treeById.values()) near.push([sl.x, sl.y, 2.6]);
   for (const sl of FLOWERS?.mesh.userData.slots ?? []) if (sl.kind !== 'grass') near.push([sl.x, sl.y, 0.7]);
@@ -3042,7 +3115,7 @@ function orderNews() {                      // the notes on the board, and a wor
 // The numbers are in RULES.stamina and RULES.drinks (site/net.js); WORLD.stamina is null on a database without stamina, then all of this stays quiet.
 const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || (id === 'soup' ? WORLD.me?.craveNext != null : WORLD.stamina != null));     // what this database knows
 const howToRest = () => (WORLD.sleepLevel() ? 'Sleep at home, or get a drink at the tavern.' : 'Get a drink at the tavern, or sit down for a while (Actions).');
-const tooTired = () => `You are too tired to chop. ${howToRest()}`;
+const tooTired = (what = 'chop') => `You are too tired to ${what}. ${howToRest()}`;
 const fancied = (id) => (WORLD.craving === id ? 'This is what you fancy! ' : '');
 function openBar() {
   const me = WORLD.me, rows = drinksOnSale().map(([id, d]) => [id, sheetRow(null, d.name, `${fancied(id)}${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
@@ -3205,6 +3278,11 @@ const myHome = () => [...homes.values()].find(h => h.b.owner === WORLD.id);
 const homeTools = { loader, renderer, light: false, prepare: (m) => addSeeThrough(m, 'shop-see-through') };
 // room between two plots: less than 3 m and their level ground would run into each other
 const tooClose = (a, b) => [[a, b], [b, a]].some(([p, q]) => plotGrid(p.fp).some(c => outside(...islandToSite(q, ...siteToIsland(p, ...c)), q.fp) < 3));
+function onDirtRoad(st) {
+  const [a, b, c, d] = st.fp;
+  for (let u = a; u <= c + 0.5; u++) for (let v = b; v <= d + 0.5; v++) if (dirtRoad(...siteToIsland(st, Math.min(u, c), Math.min(v, d))) > 0.3) return true;
+  return false;
+}
 function siteProblem(x, y, yaw, fp = PLOT) {
   const st = { x, y, yaw, fp }, garden = fp === GARDEN;
   let lo = 1e9, hi = -1e9;
@@ -3222,10 +3300,12 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
   if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
+  if (quarry && tooClose(st, QUARRY)) return 'Too close to the quarry';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
+  if (STUDIO && onDirtRoad(st)) return 'Keep the road free';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
       if (!String(tag).startsWith('tree:') && outside(...islandToSite(st, ox, oy), fp) < r + 0.3) return 'Something is in the way';
@@ -3346,7 +3426,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -3838,6 +3918,8 @@ function hookNetwork() {
     if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
     if (p.act === 'fish') showFishing(w, p.spot, p);
     if (p.act === 'stopfish') fishing.stop(w);
+    if (p.act === 'dig' && quarry && STONES[p.spot]) showDigging(w, p.spot);
+    if (p.act === 'stopdig' && w.acting?.kind === 'dig') w.stopActing();
     if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 60)); }
     if (p.act === 'plant') act(w, 'bow', 1.2);
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
@@ -4161,6 +4243,7 @@ function atCounter() {
 
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
 function axeGeom() { return mergeGeometries([paint(at(box(0.06, 0.75, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.05, 0.16, 0.24), 0, 0.3, 0.1), C.iron, 0.05)]); }
+function pickaxeGeom() { return mergeGeometries([paint(at(box(0.06, 0.8, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.07, 0.12, 0.2), 0, 0.36, 0), C.iron, 0.05), ...[-1, 1].map(s => paint(at(box(0.055, 0.08, 0.26).rotateX(s * 0.3), 0, 0.325, s * 0.21), C.iron, 0.05))]); }
 function hammerGeom() { return mergeGeometries([paint(at(box(0.06, 0.6, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.12, 0.12, 0.3), 0, 0.28, 0), C.iron, 0.05)]); }
 async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.py workshop()), open side faces the square
   if (!st) return;
@@ -4405,7 +4488,7 @@ function openHome(h) {
     rows.push(row(0, 'Your bed', `${fresh ? 'You are not tired.' : `Stamina ${Math.floor(WORLD.stamina)} of ${RULES.stamina.full}.`} Sleep is free and fills you up in ${WORLD.fillSeconds('sleep')} seconds at most.`, ...(fresh ? [] : [button('Sleep', () => goSleep(h))])));
   }
   if (mine && next) {
-    const coins = next.coins - WORLD.me.coins, wood = next.wood - WORLD.village.wood;
+    const coins = next.coins - WORLD.me.coins, wood = next.wood - WORLD.village.wood, blocks = stoneOpen() ? next.stone ?? 0 : 0, stone = blocks - (WORLD.village.stone ?? 0);
     const up = button('Upgrade', async (e) => {
       e.disabled = true;
       try {
@@ -4418,10 +4501,10 @@ function openHome(h) {
         refreshHud();
       } catch (err) { e.disabled = false; toast(err.message); }
     });
-    up.disabled = building(h) || coins > 0 || wood > 0;
-    const need = [coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`].filter(Boolean).join(' and ');
+    up.disabled = building(h) || coins > 0 || wood > 0 || stone > 0;
+    const need = listed([coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`, stone > 0 && `${stone} more stone from the quarry`].filter(Boolean));
     const designs = designsOf(b.level + 1).length;
-    rows.push(row(designs > 1 ? `home${b.level + 1}_surprise` : designOf(b, b.level + 1).model, `Next: ${next.name}`, `${next.what}.${designs > 1 ? ` One of ${designs} designs, yours is a surprise.` : ''} Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
+    rows.push(row(designs > 1 ? `home${b.level + 1}_surprise` : designOf(b, b.level + 1).model, `Next: ${next.name}`, `${next.what}.${designs > 1 ? ` One of ${designs} designs, yours is a surprise.` : ''} Costs ${blocks ? `${next.coins} coins, ${next.wood} village wood and ${blocks} stone` : `${next.coins} coins and ${next.wood} village wood`}.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
   }
   if (mine && WORLD.me.hats) rows.push(row(0, 'Paint', `A new colour for the door and shutters, ${RULES.paint.door.price} coins${b.level >= RULES.paint.roof.home ? `, or the roof, ${RULES.paint.roof.price} coins` : ''}.`, button('Choose colours', () => openPaint(h), building(h))));       // hats and paint came to the database together
   if (mine && WORLD.finds) { const n = b.shown?.length ?? 0; rows.push(row(0, 'Your finds', n ? `${n} of ${Object.keys(FINDS).length} special things stand in front of your home.` : 'Show special things you found in front of your home, so friends can see them.', button('Choose', openFinds))); }
@@ -4439,7 +4522,7 @@ function openHome(h) {
 }
 function holdTool(w, kind, secs) {            // show the tool in your hand for a while
   if (!w.held) { w.held = {}; }
-  if (!w.held[kind]) { w.held[kind] = new THREE.Mesh(kind === 'axe' ? axeGeom() : hammerGeom(), MAT); (w.parts.arm_R || w.obj).add(w.held[kind]); w.held[kind].position.set(0, -0.6, 0.12); w.held[kind].rotation.x = 1.4; }
+  if (!w.held[kind]) { w.held[kind] = new THREE.Mesh({ axe: axeGeom, hammer: hammerGeom, pickaxe: pickaxeGeom }[kind](), MAT); (w.parts.arm_R || w.obj).add(w.held[kind]); w.held[kind].position.set(0, -0.6, 0.12); w.held[kind].rotation.x = 1.4; }
   w.held[kind].visible = true;
   clearTimeout(w.held[kind].timer);
   w.held[kind].timer = setTimeout(() => { w.held[kind].visible = false; }, secs * 1000);
@@ -4487,6 +4570,7 @@ function buildPlaces() {
     if (orderBoard) addPlace('Order board', ...orderBoard.obj.userData.spot, { stone: false });
     if (farm) addPlace('Farm', ...farm.obj.userData.spot, { stone: false });
     fieldPlace();
+    if (quarry) addPlace('Quarry', ...quarry.obj.userData.spot, { stone: false });
     for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
@@ -4746,6 +4830,8 @@ function playTick(dt) {
   if (!player || !WORLD.me) return;
   staminaTick();
   cravingTick(dt);
+  digTick(dt);
+  if (quarry) document.body.classList.toggle('at-quarry', Math.hypot(player.x - QUARRY.x, player.y - QUARRY.y) < 20);
   if (task?.to && (!player.acting || player.acting.loop)) {   // on the way to a friend: stop in front of them (you can't stand where they stand), follow if they move
     const w = task.to, d = Math.hypot(w.x - player.x, w.y - player.y);
     if (peers.get(w.netId) !== w) { task = null; player.target = null; player.path = []; toast(`${w.name || 'Your friend'} just left.`); }
@@ -5173,7 +5259,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); farm?.update(dt); orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); farm?.update(dt); if (quarry && Math.hypot(camera.position.x - QUARRY.x, camera.position.z + QUARRY.y) < 140) { quarry.update(dt); wagon.update(WORLD?.village.stone); } orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   updatePastures(dt);
@@ -5229,6 +5315,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=finds(test)?\b/.test(location.search)) return findsTest(/demo=findstest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=orders(test)?\b/.test(location.search)) return ordersTest(/demo=orderstest/.test(location.search));
+  if (/demo=quarry(test)?\b/.test(location.search)) return quarryTest(/demo=quarrytest/.test(location.search));
   if (/demo=animals(test)?\b/.test(location.search)) return animalsTest(/demo=animalstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
@@ -5891,6 +5978,43 @@ async function farmTest(test) {
   WORLD.setFarm(WORLD.farm, { owner: 'another', name: 'Moss' }); later(5); goEggs(); log.thief = { task: task?.kind ?? null, says: $('toast').textContent };
   await until(() => !player.acting); openBar(); await press('Eat · 6'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
+}
+// ?demo=quarry: stand in front of the quarry with full pockets and a level 3 home nearby, nothing is saved. ?demo=quarrytest: watch one round of the wagon,
+// break stone until tired, build level 4 with it; logs what happened.
+async function quarryTest(test) {
+  if (!quarry) return console.log('QUARRY ' + JSON.stringify({ quarry: false }));
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), at = (x, y) => siteToIsland(QUARRY, x, y), solid = (x, y) => { const p = at(x, y); return blocked(...p, groundAt(...p)); };
+  const put = ([x, y]) => { Object.assign(player, { x, y, yS: null, target: null, path: [] }); player.place(); playerView(); };
+  put(at(-1.2, -9.5)); player.yaw = QUARRY.yaw + Math.PI;
+  window.__quarry = { QUARRY, STONES, quarry, wagon, player, WORLD, goDig, openHome, homes, siteProblem, blocked, groundAt, at, addPeer, peers, showDigging, setMood, run, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+    look: (turn, up, far, high = 2, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = at(x, y), a = QUARRY.yaw + turn; controls.minDistance = 0.5; controls.target.set(gx, QUARRY.level + high, -gy); camera.position.set(gx + Math.sin(a) * far, QUARRY.level + high + up, -gy + Math.cos(a) * far); controls.update(); } };
+  if (!test) return toast('Tap the quarry to break stone. Your home is four stones short of the next level. Nothing is saved.', 9000);
+  const until = async (f, s = 40) => { for (let t = 0; t < s * 5 && !f(); t++) { await run(0.2); await wait(0); } return !!f(); }, sheet = () => $('shopSheet').hidden ? '' : $('shopList').textContent, log = {};
+  window.__log = log;
+  const heights = plotGrid(QUARRY.fp).map(p => terrainGroundAt(...at(...p)));
+  // one round of the wagon: in the dark, out, tipped, back
+  const zs = [], tips = []; let jump = 0;
+  for (let t = 0; t <= 36; t += 0.1) { wagon.update(0, t); const z = quarry.obj.getObjectByName('wagon').position.z; if (zs.length) jump = Math.max(jump, Math.abs(z - zs.at(-1))); zs.push(z); tips.push(quarry.obj.getObjectByName('bucket').rotation.z); }
+  log.wagon = { way: +(Math.max(...zs) - Math.min(...zs)).toFixed(1), smooth: jump < 0.3, round: Math.abs(zs[0] - zs.at(-1)) < 0.01, tip: +Math.max(...tips).toFixed(2), stock: [0, 30, 200].map(n => { wagon.update(n, 0); return [1, 2, 3, 4, 5, 6].filter(i => quarry.obj.getObjectByName('stock_' + i).visible).length; }) };
+  log.place = { uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), rails: solid(0, -4), rock: solid(5, 1.5) && solid(-5, 1.5), front: !solid(0, -8), stands: STONES.map(s => !solid(...s.stand)), list: PLACES.some(p => p.name === 'Quarry'), home: siteProblem(QUARRY.x, QUARRY.y, 0) };
+  log.reach = STONES.map((_, i) => { const p = digAt(i), end = findPath(player.x, player.y, ...p)?.at(-1); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; });
+  { const p = digAt(1), end = findPath(CAMP.x, CAMP.y, ...p)?.at(-1); log.fromLanding = !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; }          // on foot around the lake
+  log.roads = DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)) || !(dirtRoad(...p) > 0.9))).map(r => r.to); log.roadHome = siteProblem(-78, -46.4, 0);      // you can walk all of them, nobody builds on them
+  // break stone: four in a row without another tap, then the home can grow
+  const before = { ...WORLD.me, stone: WORLD.village.stone, stamina: WORLD.stamina }, home = homes.get('trial');
+  openHome(home); log.short = { text: /4 more stone from the quarry/.test(sheet()), off: [...$('shopList').querySelectorAll('button')].find(b => b.textContent === 'Upgrade').disabled, rule: await WORLD.upgradeHome('trial').then(() => 'built', e => e.message) }; closeShop();
+  log.pill = nextAction()?.text; nextAction().run();
+  log.walked = await until(() => digging); log.pose = { act: player.acting?.kind, pick: !!player.held?.pickaxe?.visible, spot: Math.hypot(player.x - digAt(digging.spot)[0], player.y - digAt(digging.spot)[1]) < 1, pill: nextAction()?.text };
+  log.four = await until(() => { if (digging && !digging.busy) digging.t = Math.max(digging.t, RULES.quarry.seconds - 1); return WORLD.village.stone >= 40; }, 10);     // a second for each stone, nobody wants to wait
+  log.pay = { coins: WORLD.me.coins - before.coins, stamina: Math.round(before.stamina - WORLD.stamina) };
+  await addPeer({ id: 'pal', name: 'Pal', look: 2, x: digAt(0)[0], y: digAt(0)[1] }); showDigging(peers.get('pal'), 0);
+  player.walkTo(...at(-1.2, -9.5)); await until(() => !digging, 5); log.stopped = { digging: !!digging, pick: player.held.pickaxe.visible };
+  await until(() => !player.target && !player.path.length); goDig(...STONES[0].stand); log.other = task?.spot; task = null; player.target = null; player.path = []; removePeer('pal');
+  WORLD.setStamina(5); goDig(); await until(() => digging); digging.t = RULES.quarry.seconds - 1; const left = WORLD.village.stone; await until(() => !digging, 30); log.tired = { stones: WORLD.village.stone - left, says: $('toast').textContent.slice(0, 35), pick: player.held.pickaxe.visible };
+  const wood = WORLD.village.wood, had = WORLD.village.stone; openHome(home); [...$('shopList').querySelectorAll('button')].find(b => b.textContent === 'Upgrade').click();
+  await until(() => home.b.level === 4, 5); log.built = { level: home.b.level, stone: had - WORLD.village.stone, wood: wood - WORLD.village.wood };
+  renderer.render(scene, camera);
+  console.log('QUARRY ' + JSON.stringify(log));
 }
 // ?demo=finds: a find every half minute, one of each in your bag and a cottage, nothing is saved. ?demo=findstest: one turns up, pick it up, sell, show at home, take back, one fades; logs what happened.
 async function findsTest(test) {

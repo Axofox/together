@@ -549,6 +549,28 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   expect(errors).toEqual([]);
 });
 
+test('quarry: the wagon goes in and out, one tap breaks stone until you walk away or tire, and a level 4 home takes the stone', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'quarrytest', 'QUARRY ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('QUARRY '.length));
+  expect(r.wagon, 'one smooth round into the hill and back, tipped once; the stacks grow with the stone').toEqual({ way: 7.4, smooth: true, round: true, tip: 1, stock: [0, 3, 6] });
+  expect(r.place, text).toMatchObject({ rails: true, rock: true, front: true, stands: [true, true, true], list: true });
+  expect(r.place.home, 'no home in the quarry').not.toBe(null);
+  expect(r.place.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+  expect(r.reach, 'all three places can be reached').toEqual([true, true, true]);
+  expect(r.fromLanding, 'you can walk there from the landing').toBe(true);
+  expect(r.roads, 'nothing stands on the dirt roads').toEqual([]);
+  expect(r.roadHome).toBe('Keep the road free');
+  expect(r.short, 'four stones short: the sheet and the rules say so').toEqual({ text: true, off: true, rule: 'The quarry needs 40 stone' });
+  expect(r).toMatchObject({ pill: 'Break stone', walked: true, four: true });
+  expect(r.pose).toEqual({ act: 'dig', pick: true, spot: true, pill: 'Stop' });
+  expect(r.pay).toEqual({ coins: 8, stamina: 16 });
+  expect(r.stopped, 'walking away ends it').toEqual({ digging: false, pick: false });
+  expect(r.other, 'a friend keeps their place').not.toBe(0);
+  expect(r.tired).toEqual({ stones: 1, says: 'You are too tired to break stone. S', pick: false });
+  expect(r.built).toEqual({ level: 4, stone: 40, wood: 80 });
+  expect(errors).toEqual([]);
+});
+
 test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people, the tavern buys the catch', async ({ page }) => {
   const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FISHHUT '.length));

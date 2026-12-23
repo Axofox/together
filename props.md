@@ -28,7 +28,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 
 - [ ] Woodcutting spot: tree with "chop" marker
 - [x] Log pile (`assets/props/log_pile.glb`), [ ] plank stack
-- [ ] Quarry spot: rock face with "break" marker
+- [x] Quarry spot (now a building, `tools/quarry.py`): rock face with "break" marker
 - [x] Stone block pile (`assets/props/stone_pile.glb`)
 - [ ] Tools held in hand: axe, pickaxe, hammer, bucket, fishing rod, broom, basket
 - [x] Shared storehouse: open shed, swooping plank roof, firewood inside (`assets/props/storehouse.glb`)

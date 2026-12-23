@@ -76,7 +76,7 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 
 ## Work and businesses
 - [ ] Players can open a farm, a brewery, a garden or a shop
-- [ ] A quarry (break stone, stone for upgrades)
+- [x] A quarry (break stone, stone for upgrades): Mole & Mallet, 2026-12-23
 - [ ] Marketplace: order from friends, buy goods for farms and houses, and clothing to change your look
 
 ## Nature

@@ -32,12 +32,18 @@ export function terrain(src,scene){
  // Optional third value stores a blended sRGB colour. Old two-element edits still work.
  const scratch=new T.Color()
  let covered=null                              // (x,y) where old 'Path' paint is not drawn, because the game has stone paths there
+ let road=null                                 // (x,y) => 0 to 1: how much of the ground is one of the game's dirt roads (dirtroads.js)
  const own=n=>edits[n]?.[0]??original[n]        // the ground without what level() did to it
  const underPath=n=>covered?.(n%W-384,Math.floor(n/W)-320)
- function surface(n,entry=edits[n]){
+ function ground(n,entry=edits[n]){
   if(entry?.[1]==='Path'&&underPath(n))entry=null
   if(entry?.[2] && /^#[0-9a-f]{6}$/i.test(entry[2]))return scratch.set(entry[2])
   return paint[entry?.[1]]||(original[n]<-.3&&z[n]>-.4?paint.Sand:scratch.fromArray(base,n*3))
+ }
+ const mixed=new T.Color()
+ function surface(n){                          // what you see: the painted ground with the roads on top
+  const c=ground(n),w=road?road(n%W-384,Math.floor(n/W)-320):0
+  return w&&z[n]>-.3?mixed.copy(c).lerp(paint.Path,w):c
  }
  function sample(x,y){return '#'+surface(idx(Math.round(x),Math.round(y))).getHexString()}
  function stroke(from,to,{radius:r,opacity,softness,hex,preset,erase},coverage){
@@ -53,7 +59,7 @@ export function terrain(src,scene){
    const strength=erase?1:opacity*f*f*(3-2*f)
    const prev=coverage.get(n)
    if(strength<.001||prev?.strength>=strength)continue
-   const originalColor=prev?.originalColor||surface(n).clone()
+   const originalColor=prev?.originalColor||ground(n).clone()
    coverage.set(n,{strength,originalColor})
    const h=own(n)
    if(erase){
@@ -106,5 +112,5 @@ export function terrain(src,scene){
   for(const [n,p] of changes){edits[n]=p;z[n]=p[0]}
   update(cx,cy,r)
  }
- return {river,height,restore,level,bare:at=>{covered=at},brush,stroke,sample,tiles,colors,N}
+ return {river,height,restore,level,bare:at=>{covered=at},trail:at=>{road=at},brush,stroke,sample,tiles,colors,N}
 }

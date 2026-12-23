@@ -110,21 +110,27 @@ Bought once, kept forever.
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
 - **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake.
 - **Decided (Tina, 2026-12-22):** somebody can claim the farm for coins and wood, and the game says why that is a good idea. Chickens walk around the house. The farmer collects the eggs and sells them to the tavern. While the tavern has eggs from the farmer, other players can buy a fresh omelette, which gives better stamina.
-- **Proposal:** all numbers below, one farmer at a time, that an absent farmer can be replaced, and the farmer's share.
+- **Decided (Tina, 2026-12-22):** you buy the farm with coins once your home is big enough, at most two farmers on the island, and a farmer gets more beds for food than others.
+- **Proposal:** all numbers below, that the two farmers share the house, that an absent farmer can be replaced, and the farmer's share.
 
 | What | Number |
 |---|---|
-| Become the farmer | 120 coins and 25 village wood |
-| Hens | one egg a minute, also while you are away; 12 nests, then they wait |
-| An egg at the tavern | 3 coins, so full nests bring 36 |
+| Farmers on the island | 2 at most, first come, first served |
+| Become a farmer | a level 2 home, 120 coins and 25 village wood |
+| Field | 9 beds beside the farm (6 vegetables, 3 fruit), on top of the garden everyone can have, so 18 in all |
+| Nests | 6 for each farmer, one egg a minute, also while you are away, then they wait |
+| An egg at the tavern | 3 coins, so full nests bring 18 |
 | Fresh omelette | 6 coins, one egg, all your stamina back |
-| The farmer's share | 2 coins for each omelette somebody else eats, collected at the farm |
-| Give up the farm | 60 coins back |
+| The farmer's share | 2 coins for each omelette somebody else eats from your eggs, collected at the farm |
+| Give up the farm | 60 coins back, what grows in the field is lost |
 | Farmer away for 7 days | somebody else may take over, the old farmer gets 60 coins back |
 
+- Both farmers live at Cluck & Cog. The first one has the field in front of the hen, the second one the field behind it.
+- The field follows the rules of a garden: same seeds, times and prices. Pip works in the garden only, the field is picked by hand.
 - One tap on a nest (or on the pill) walks a round from nest to nest, the oldest egg first. Eggs in your basket stay yours, whatever happens to the farm.
-- Only the farmer can take eggs. Everyone sees the same nests full; the hens themselves walk differently on every screen.
-- Estimate: a farmer who empties full nests has the 120 coins back after 40 minutes of egg laying, sooner with omelette fans.
+- Only you can take your eggs and your harvest. Everyone sees the same nests full; the hens themselves walk differently on every screen.
+- The tavern cooks from the eggs of the farmer who has the most in the kitchen, and that farmer gets the share.
+- Estimate: a farmer who empties the nests in time has the 120 coins back after 40 minutes of egg laying, sooner with the field and omelette fans.
 
 ## Fishing (Gill & Gear)
 

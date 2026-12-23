@@ -8,7 +8,7 @@ import { layPaving } from './paving.js';
 import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
-import { FARM, NESTS, layNests } from './farm.js';
+import { FARM, FIELDS, NESTS, layNests } from './farm.js';
 import { solidParts, scaffold, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
@@ -20,7 +20,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   const { SHOPS, PAVED } = landingPlots(camp), landing = [...PAVED, ...SHOPS], river = land.river, height = land.height;
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
-  const farm = { st: FARM, reach: LEVEL_REACH.farm, objects: [] }, standing = () => [farm, ...homes];   // each on level ground of its own
+  const [farm, ...fields] = [FARM, ...FIELDS].map(st => ({ st, reach: LEVEL_REACH.farm, objects: [] })), standing = () => [farm, ...fields, ...homes];   // each on level ground of its own
   let base = null, hut = null, lake = null, tree = null, glow = null;
   scene.add(all); all.add(arrival);
   const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {
@@ -76,6 +76,10 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     const yard = named(new THREE.Group(), 'The hens\' nests'), floor = FARM.level;
     await layNests({ scene: yard, loader: tools.loader, spots: NESTS.map(p => siteToIsland(FARM, ...p)), groundAt: (x, y) => height(x, y) - floor });
     yard.position.y = FARM.level; all.add(yard); farm.objects.push(yard);
+    for (const f of fields) {                                               // nothing grows here: what a farmer has sown is only drawn in the game
+      const m = await loadGarden({ beds: Array(9).fill(null), crate: {}, robotAt: null }, tools);
+      all.add(put(m.obj, f.st, f.st.level, f.st.name)); f.objects.push(m.obj); alive.push(m);
+    }
   }
   async function drawTree() {
     tree = await growLanternTree({ model: giant, tools, groundAt: height, groundUnder: () => treeFoot() + 0.05 });
@@ -121,7 +125,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     covers(o, model) {
       if (!model) return Math.hypot(o.x - TREE.x, o.y - TREE.y) <= TREE.clear ? 'The lantern tree'
         : [...landing, SHORE, ...standing().map(h => h.st)].some(s => clearsTree(s, o.x, o.y)) ? 'A building' : null;
-      const plots = [...landing, FARM];
+      const plots = [...landing, FARM, ...FIELDS];
       if (!plotUnder(plots, o.x, o.y, 40)) return null;                // far away: no need to measure it
       box.setFromObject(model);
       return plotUnder(plots, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;

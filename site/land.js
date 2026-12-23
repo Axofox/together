@@ -88,7 +88,7 @@ export function terrain(src,scene){
    c.needsUpdate=true;if(!colorOnly){m.visible=high>-.31;p.needsUpdate=true;g.computeBoundingSphere()}
   }
  }
- function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];if(lay){bed=lay(height,(x,y)=>river.depth(x,y)>0,idx);for(const [n,h] of bed)z[n]=h}update()}
+ function restore(data){edits=data;z.set(original);for(let n in edits)z[n]=edits[n][0];if(lay){bed=lay(height,(x,y)=>river.depth(x,y)>0,idx,river.level);for(const [n,h] of bed)z[n]=h}update()}
  function height(x,y){
   if(Math.abs(x)>=384||Math.abs(y)>=320)return -8
   let a=Math.floor(x),b=Math.floor(y),n=idx(a,b),u=x-a,v=y-b

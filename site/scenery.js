@@ -9,9 +9,9 @@ import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
-import { QUARRY, quarryLevel, runQuarry } from './quarry.js';
+import { QUARRY, runQuarry } from './quarry.js';
 import { BRIDGE } from './bridge.js';
-import { LOOKOUT, LAMPS, drawStones } from './steps.js';
+import { LAMPS, drawStones } from './steps.js';
 import { loadStand, STAND } from './finds.js';
 import { ANIMAL_FARMS, letGraze } from './livestock.js';
 import { solidParts, designOf, scaffold, paintOf, HOME_SIGN } from './homes.js';
@@ -26,7 +26,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
   const [farm, ...fields] = [FARM, ...FIELDS].map(st => ({ st, reach: LEVEL_REACH.farm, objects: [] })), pastures = ANIMAL_FARMS.map(st => ({ st, reach: LEVEL_REACH.pasture, objects: [] }));
-  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: quarryLevel, objects: [] }, lookout = { st: LOOKOUT, reach: LEVEL_REACH.lookout, objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, lookout, ...homes];   // each on level ground of its own
+  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, ...homes];   // each on level ground of its own
   let base = null, hut = null, lake = null, tree = null, glow = null, slabs = null;
   scene.add(all); all.add(arrival);
   const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {
@@ -93,11 +93,11 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     all.add(put(shop.obj, QUARRY, QUARRY.level, QUARRY.name)); quarry.objects.push(shop.obj);
     alive.push({ update: (dt) => { shop.update(dt); show.update(); } });
   }
-  async function drawWays() {                                         // the bridge, the lookout, the stone steps and their lights
-    const [b, l, stones] = await Promise.all([loadShop('bridge', homeTools), loadShop('lookout', homeTools), loadPiece('stonestep', tools)]);
+  async function drawWays() {                                         // the bridge, the stone steps and their lights
+    const [b, stones] = await Promise.all([loadShop('bridge', homeTools), loadPiece('stonestep', tools)]);
     slabs = drawStones(stones, height);
-    all.add(put(b.obj, BRIDGE, BRIDGE.level, BRIDGE.name), put(l.obj, LOOKOUT, LOOKOUT.level, LOOKOUT.name), named(slabs.obj, 'The stone steps'));
-    lookout.objects.push(l.obj); alive.push(b, l);
+    all.add(put(b.obj, BRIDGE, BRIDGE.level, BRIDGE.name), named(slabs.obj, 'The stone steps'));
+    alive.push(b);
     for (const [x, y, turn] of LAMPS) all.add(put(await loadPiece('pathlight', tools), { x, y, yaw: turn }, height(x, y) - 0.03, 'This path light'));
   }
   async function drawAnimals() {
@@ -159,7 +159,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     covers(o, model) {
       if (!model) return Math.hypot(o.x - TREE.x, o.y - TREE.y) <= TREE.clear ? 'The lantern tree'
         : [...landing, SHORE, ...standing().map(h => h.st)].some(s => clearsTree(s, o.x, o.y)) ? 'A building' : null;
-      const plots = [...landing, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BRIDGE, LOOKOUT];
+      const plots = [...landing, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BRIDGE];
       if (!plotUnder(plots, o.x, o.y, 40)) return null;                // far away: no need to measure it
       box.setFromObject(model);
       return plotUnder(plots, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;

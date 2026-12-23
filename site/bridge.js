@@ -1,10 +1,11 @@
-// The bridge over the river, between the lake and the farms. The river turns a paddle wheel at its side, and that lights its lanterns.
+// The bridge over the river, on the right side of the island (Tina's spot). The river turns a paddle wheel at its side, and that lights its lanterns.
 // Model: tools/crossing.py (LENGTH, HALF and RISE are the same there). Its own metres: x across, y along, front (the southern bank) at -y,
 // height 0 at both ends. The game and the Studio both read this file.
 import * as THREE from 'three';
 
+export const ABOVE = 1.9;                       // metres from the water up to both ends of the planks, so the wheel dips in
 const HALF = 1.35, LENGTH = 19, RISE = 1.05, E = LENGTH / 2;
-export const BRIDGE = { x: -38.4, y: -13, yaw: -0.824, fp: [-1.9, -E - 1.4, 1.9, E + 1.4], margin: 1, model: 'bridge', name: 'The bridge' };
+export const BRIDGE = { x: 31.6, y: -42.8, yaw: -0.8, fp: [-1.9, -E - 1.4, 1.9, E + 1.4], margin: 1, model: 'bridge', name: 'The bridge' };
 // The two ends on the banks. The roads that lead here lay the ground at both to one height (layBeds in site/steps.js), BRIDGE.level.
 export const ENDS = [-1, 1].map(s => [BRIDGE.x - s * (E + 0.4) * Math.sin(BRIDGE.yaw), BRIDGE.y + s * (E + 0.4) * Math.cos(BRIDGE.yaw)]);
 

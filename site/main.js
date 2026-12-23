@@ -24,9 +24,9 @@ import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, HENS, YARD, layNests, nestOf } from './farm.js';
-import { QUARRY, SPOTS as STONES, quarryLevel, runQuarry } from './quarry.js';
+import { QUARRY, SPOTS as STONES, runQuarry } from './quarry.js';
 import * as BR from './bridge.js';
-import { LOOKOUT, STONES as STONES_LAID, LAMPS as STEP_LAMPS, layBeds, stepAt, drawStones, lookoutFloor, lookoutStop, lookoutRope, lookoutPlanks } from './steps.js';
+import { STONES as STONES_LAID, LAMPS as STEP_LAMPS, POSTS as STEP_POSTS, layBeds, stepAt, drawStones } from './steps.js';
 import { tidyIsland } from './tidy.js';
 import { ANIMAL_FARMS, FOR_SALE, letGraze, layGoods } from './livestock.js';
 import { createFishing, FISH } from './fishing.js';
@@ -399,15 +399,13 @@ function addTri(a, b, c, col = null) {
 }
 // ground height: the terrain, or the road surface where a road tile lies on it (feet stand on the road)
 let stonesAt = null;                      // (x, y) -> height of the paving above the ground (site/paving.js)
-// planks you walk on: the fishing hut's, the bridge's, the lookout's
-let bridge = null, lookout = null;
+// planks you walk on: the fishing hut's, the bridge's
+let bridge = null;
 function hutFloor(x, y) {
   let f = fishHut && floorAt(...islandToSite(HUT, x, y));
   if (f != null) return hutLevel + f;
   f = bridge && BR.floorAt(...islandToSite(BR.BRIDGE, x, y));
-  if (f != null) return BR.BRIDGE.level + f;
-  f = lookout && lookoutFloor(...islandToSite(LOOKOUT, x, y));
-  return f == null ? null : LOOKOUT.level + f;
+  return f == null ? null : BR.BRIDGE.level + f;
 }
 function groundAt(x, y) {
   const planks = hutFloor(x, y);
@@ -1223,7 +1221,7 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE, LOOKOUT], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
+    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
     if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
     let lit = false; m.traverse(n => { if (n.userData.bulb && !n.userData.blue) lit = true; });
@@ -1267,11 +1265,10 @@ function blocked(x, y, fromH, fx = x, fy = y) {
     if (floorAt(...at) != null) return inTheWay(...at) || Math.abs(h.h - fromH) > 0.9;
     if (atRope(...at)) return true;
   }
-  for (const [there, site, floor, stop, rope] of [[bridge, BR.BRIDGE, BR.floorAt, BR.inTheWay, BR.atRope], [lookout, LOOKOUT, lookoutFloor, lookoutStop, lookoutRope]]) {
-    if (!there || Math.abs(x - site.x) > 12 || Math.abs(y - site.y) > 12) continue;
-    const at = islandToSite(site, x, y);
-    if (floor(...at) != null) return stop(...at) || Math.abs(h.h - fromH) > 0.9;
-    if (rope(...at)) return true;
+  if (bridge && Math.abs(x - BR.BRIDGE.x) < 12 && Math.abs(y - BR.BRIDGE.y) < 12) {
+    const at = islandToSite(BR.BRIDGE, x, y);
+    if (BR.floorAt(...at) != null) return BR.inTheWay(...at) || Math.abs(h.h - fromH) > 0.9;
+    if (BR.atRope(...at)) return true;
   }
   if (STUDIO && STUDIO.land.river.depth(x,y) > .16) return true;
   if (h.h < (TERRAIN ? SEA_WALK : 0.55)) return true;          // sea (on the Blender island: only where the water covers the sand)
@@ -1865,23 +1862,21 @@ async function buildFarm() {
 // Mole & Mallet, the quarry in the mountain behind the lake. Breaking stone is further down (Quarry). The old island is not dug up: there no home needs stone.
 async function buildQuarry() {
   if (!STUDIO) { if (!WORLD.online) WORLD.village.stone = null; return; }
-  QUARRY.level = quarryLevel(terrainGroundAt);
+  QUARRY.level = QUARRY.yard;
   levelPlot(QUARRY, LEVEL_REACH.quarry);
   clearTreesFor(QUARRY);
   quarry = await placeShop(QUARRY.model, QUARRY.x, QUARRY.y, 'quarry', QUARRY.solid, QUARRY.yaw);
   quarry.obj.position.y = QUARRY.level;
   wagon = runQuarry(quarry);
 }
-// The bridge over the river, the stone steps on the steep roads, their lights, and the lookout on the volcano's rim (site/bridge.js, site/steps.js).
+// The bridge over the river, the stone steps up to the quarry, their lights (site/bridge.js, site/steps.js).
 async function buildWays() {
   if (!STUDIO) return;
-  LOOKOUT.level = meanLevel(LOOKOUT, terrainGroundAt);
-  levelPlot(LOOKOUT, LEVEL_REACH.lookout);
-  clearTreesFor(LOOKOUT);
   const stand = (shop, site, planks) => { shop.obj.position.y = site.level; shop.obj.add(planks); floors.push(planks); shop.obj.updateMatrixWorld(true); return shop; };
-  const [b, l, stones] = await Promise.all([placeShop('bridge', BR.BRIDGE.x, BR.BRIDGE.y, 'bridge', [], BR.BRIDGE.yaw, { light: false }), placeShop('lookout', LOOKOUT.x, LOOKOUT.y, 'lookout', [], LOOKOUT.yaw, { light: false }), loadPiece('stonestep', homeTools)]);
-  bridge = stand(b, BR.BRIDGE, BR.walkingFloor()); lookout = stand(l, LOOKOUT, lookoutPlanks());
+  const [b, stones] = await Promise.all([placeShop('bridge', BR.BRIDGE.x, BR.BRIDGE.y, 'bridge', [], BR.BRIDGE.yaw, { light: false }), loadPiece('stonestep', homeTools)]);
+  bridge = stand(b, BR.BRIDGE, BR.walkingFloor());
   scene.add(drawStones(stones, terrainGroundAt).obj);
+  for (const [x, y] of STEP_POSTS) addObstacle(x, y, 0.1, 'step post');
   await Promise.all(STEP_LAMPS.map(async ([x, y, turn]) => {
     const m = await loadPiece('pathlight', homeTools);
     m.position.set(x, terrainGroundAt(x, y) - 0.03, -y); m.rotation.y = turn; m.name = 'step light';
@@ -2934,7 +2929,7 @@ const FINDS = RULES.finds.kinds;
 let finds = null, toldFind = null;
 async function buildFinds() {
   if (VILLAGE || !WORLD.finds) return;
-  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE, LOOKOUT, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
+  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
   const near = [];                                                         // every tree and flower, also those that are gone just now: so all friends get the same place
   for (const { sl } of treeById.values()) near.push([sl.x, sl.y, 2.6]);
   for (const sl of FLOWERS?.mesh.userData.slots ?? []) if (sl.kind !== 'grass') near.push([sl.x, sl.y, 0.7]);
@@ -3416,7 +3411,6 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
   if (quarry && tooClose(st, QUARRY)) return 'Too close to the quarry';
   if (bridge && tooClose(st, BR.BRIDGE)) return 'Too close to the bridge';
-  if (lookout && tooClose(st, LOOKOUT)) return 'Too close to the lookout';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
@@ -3543,7 +3537,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, LOOKOUT]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -4697,7 +4691,6 @@ function buildPlaces() {
     if (quarry) addPlace('Quarry', ...quarry.obj.userData.spot, { stone: false });
     for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false });
     if (bridge) addPlace('Bridge', ...siteToIsland(BR.BRIDGE, 0, -11), { stone: false });
-    if (lookout) addPlace('Lookout', ...siteToIsland(LOOKOUT, 0.4, -1.2), { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
@@ -5385,7 +5378,7 @@ function tick(dt) {
   playTick(dt);
   updateDrop(dt);
   dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
-  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); bridge?.update(dt); lookout?.update(dt); farm?.update(dt); if (quarry && Math.hypot(camera.position.x - QUARRY.x, camera.position.z + QUARRY.y) < 140) { quarry.update(dt); wagon.update(WORLD?.village.stone); } orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
+  woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); bridge?.update(dt); farm?.update(dt); if (quarry && Math.hypot(camera.position.x - QUARRY.x, camera.position.z + QUARRY.y) < 140) { quarry.update(dt); wagon.update(WORLD?.village.stone); } orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   updatePastures(dt);
@@ -6109,14 +6102,14 @@ async function farmTest(test) {
   await until(() => !player.acting); openBar(); await press('Eat · 6'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
 }
-// ?demo=ways: stand at the bridge (&at=steps, &at=lookout, &at=farms), nothing is saved. ?demo=waystest: teleport to the bridge, walk over it, climb the steps to the lookout; logs what happened.
+// ?demo=ways: stand at the bridge (&at=steps, &at=farms), nothing is saved. ?demo=waystest: teleport to the bridge, walk over it, climb the steps to the quarry; logs what happened.
 async function waysTest(test) {
   if (!bridge) return console.log('WAYS ' + JSON.stringify({ bridge: false }));
   const B = BR.BRIDGE, on = (x, y) => siteToIsland(B, x, y), solid = (x, y) => { const p = on(x, y); return blocked(...p, groundAt(...p)); }, stairs = DIRT_ROADS.find(r => r.stairs).pts;
   const put = ([x, y], [tx, ty]) => { Object.assign(player, { x, y, yS: null, target: null, path: [], yaw: Math.atan2(tx - x, y - ty) }); player.place(); playerView(); };
-  const spots = { bridge: [on(0, -12.5), on(0, 0)], steps: [stairs[0], stairs[2]], lookout: [siteToIsland(LOOKOUT, 0.4, -1.4), siteToIsland(LOOKOUT, 0.4, 8)], farms: [[-49.5, -44], [-49.5, -70]] };
+  const spots = { bridge: [on(0, -12.5), on(0, 0)], steps: stairs, farms: [[-49.5, -44], [-49.5, -70]] };
   put(...(spots[/at=(\w+)/.exec(location.search)?.[1]] ?? spots.bridge));
-  if (!test) return toast('Walk over the bridge to the quarry, the steps go up the mountain from there. Nothing is saved.', 9000);
+  if (!test) return toast('Walk over the bridge to the quarry, the stone steps lead up to it. Nothing is saved.', 9000);
   const until = async (f, s = 60) => { for (let t = 0; t < s * 5 && !f(); t++) { await run(0.2); await new Promise(r => setTimeout(r, 0)); } return !!f(); }, off = ([x, y]) => +Math.hypot(player.x - x, player.y - y).toFixed(1), log = {};
   window.__log = log;
   put([CAMP.x + 3, CAMP.y], on(0, 0));
@@ -6127,10 +6120,13 @@ async function waysTest(test) {
   let top = 0; player.walkTo(...on(0, 12));
   await until(() => { top = Math.max(top, player.obj.position.y - B.level); return !player.target && !player.path.length; }); log.over = { left: off(on(0, 12)), top: +top.toFixed(1) };
   const way = (from, to) => { const p = findPath(...from, ...to), end = p?.at(-1); return end ? +Math.hypot(end[0] - to[0], end[1] - to[1]).toFixed(1) : null; };
-  const deck = siteToIsland(LOOKOUT, 0.4, -1.2);
-  log.lookout = { way: way([CAMP.x + 3, CAMP.y], deck), high: +(LOOKOUT.level - B.level).toFixed(0), rail: [[2.1, 0], [-2.1, 0], [0, 2.1]].every(p => { const q = siteToIsland(LOOKOUT, ...p); return blocked(...q, groundAt(...q)); }) };
-  put(stairs.at(-3), stairs.at(-1)); player.walkTo(...deck); await until(() => !player.target && !player.path.length); log.up = off(deck);
-  log.steps = { slabs: STONES_LAID.length > 200, buried: STONES_LAID.filter(s => Math.abs(s[2] - terrainGroundAt(s[0], s[1])) > 0.35).length, lamps: STEP_LAMPS.length };
+  const yard = siteToIsland(QUARRY, -1, -7);
+  log.quarry = way([CAMP.x + 3, CAMP.y], yard);
+  put(...stairs); player.walkTo(...yard); let straight = 0;                 // up the middle of the steps, not around them
+  await until(() => { straight = Math.max(straight, Math.abs(islandToSite(QUARRY, player.x, player.y)[0] + 1)); return !player.target && !player.path.length; }); log.up = { left: off(yard), straight: straight < 0.8 };
+  const tread = STONES_LAID.map(s => s[2]), rise = tread.slice(1).map((h, i) => h - tread[i]), last = STONES_LAID.at(-1);
+  log.steps = { n: tread.length, rise: +rise[0].toFixed(2), even: Math.max(...rise) - Math.min(...rise) < 0.001, deep: +Math.hypot(last[0] - STONES_LAID[0][0], last[1] - STONES_LAID[0][1]).toFixed(1) / (tread.length - 1),
+    first: +(tread[0] - terrainGroundAt(...STONES_LAID[0])).toFixed(2), flush: +(tread.at(-1) - QUARRY.level).toFixed(2), poke: STONES_LAID.filter(([x, y, h, a]) => [-0.9, 0, 0.9].some(u => [0.05, 0.28].some(v => terrainGroundAt(x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)) > h + 0.01))).length, lamps: STEP_LAMPS.length };
   log.roads = DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)))).map(r => r.to);
   const rocks = LIVE.objects.filter(o => /^(Mossy rock|Rock cluster|Stone slab)$/.test(o.type));
   log.rocks = { n: rocks.length, road: rocks.filter(o => dirtRoad(o.x, o.y)).length, deep: rocks.filter(o => RIVER.depth(o.x, o.y) > 0.6).length, bridge: rocks.filter(o => outside(...islandToSite(B, o.x, o.y), B.fp) < 1).length };
@@ -6154,7 +6150,7 @@ async function quarryTest(test) {
   const zs = [], tips = []; let jump = 0;
   for (let t = 0; t <= 36; t += 0.1) { wagon.update(0, t); const z = quarry.obj.getObjectByName('wagon').position.z; if (zs.length) jump = Math.max(jump, Math.abs(z - zs.at(-1))); zs.push(z); tips.push(quarry.obj.getObjectByName('bucket').rotation.z); }
   log.wagon = { way: +(Math.max(...zs) - Math.min(...zs)).toFixed(1), smooth: jump < 0.3, round: Math.abs(zs[0] - zs.at(-1)) < 0.01, tip: +Math.max(...tips).toFixed(2), stock: [0, 30, 200].map(n => { wagon.update(n, 0); return [1, 2, 3, 4, 5, 6].filter(i => quarry.obj.getObjectByName('stock_' + i).visible).length; }) };
-  log.place = { uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), rails: solid(0, -4), rock: solid(5, 1.5) && solid(-5, 1.5), front: !solid(0, -8), stands: STONES.map(s => !solid(...s.stand)), list: PLACES.some(p => p.name === 'Quarry'), home: siteProblem(QUARRY.x, QUARRY.y, 0) };
+  log.place = { uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), rails: solid(0, -4), rock: solid(5, 1.5) && solid(-5, 1.5), front: !solid(-1, -8), stands: STONES.map(s => !solid(...s.stand)), list: PLACES.some(p => p.name === 'Quarry'), home: siteProblem(QUARRY.x, QUARRY.y, 0) };
   log.reach = STONES.map((_, i) => { const p = digAt(i), end = findPath(player.x, player.y, ...p)?.at(-1); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; });
   { const p = digAt(1), end = findPath(CAMP.x, CAMP.y, ...p)?.at(-1); log.fromLanding = !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.6; }          // on foot from the landing
   log.roads = DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)) || !(dirtRoad(...p) > 0.9))).map(r => r.to); log.roadHome = siteProblem(-93, 28.7, 0);      // you can walk all of them, nobody builds on them

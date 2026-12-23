@@ -295,7 +295,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, the nine on the landing and the four at the mountain steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 4, lanterns: 4 + 9 + 4, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing and the two at the quarry steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2, lanterns: 4 + 9 + 2, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -564,7 +564,7 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   expect(errors).toEqual([]);
 });
 
-test('bridge and steps: teleport to the bridge, walk over it, climb to the lookout; the rocks lie on the shore, not on the roads', async ({ page }) => {
+test('bridge and steps: teleport to the bridge, walk over it, climb the stone steps to the quarry; the rocks lie on the shore, not on the roads', async ({ page }) => {
   const base = require('./fixtures-live-island.json');
   const heap = Array.from({ length: 60 }, (_, i) => ({ id: 'heap' + i, type: ['Stone slab', 'Mossy rock', 'Rock cluster'][i % 3], x: -34 + i % 9, y: -23 + i * 0.15, rot: i * 40 % 360, scale: 1 }));       // as they lay before, right where the bridge ends
   const { text, errors } = await openGame(page, 'waystest', 'WAYS ', { ...base, objects: [...base.objects, ...heap] });
@@ -575,11 +575,14 @@ test('bridge and steps: teleport to the bridge, walk over it, climb to the looko
   for (const d of r.bridge.ends) expect(Math.abs(d), 'the planks end flush with the ground').toBeLessThan(0.12);
   expect(r.over.left, 'over the river on foot').toBeLessThan(1);
   expect(r.over.top, 'feet on the arch').toBeGreaterThan(0.9);
-  expect(r.lookout.way, 'on foot from the landing to the lookout').toBeLessThan(1);
-  expect(r.lookout.rail).toBe(true);
-  expect(r.up).toBeLessThan(1);
-  expect(r.steps.slabs).toBe(true);
-  expect(r.steps.buried, 'every slab lies on the ground').toBe(0);
+  expect(r.quarry, 'on foot from the landing to the quarry').toBeLessThan(1);
+  expect(r.up, 'up the middle of the steps').toEqual({ left: expect.any(Number), straight: true });
+  expect(r.up.left).toBeLessThan(1);
+  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 });
+  expect(r.steps.rise).toBeGreaterThan(0.12); expect(r.steps.rise).toBeLessThan(0.19);
+  expect(r.steps.deep, 'room for a foot').toBeGreaterThan(0.28);
+  expect(r.steps.first, 'the lowest step starts on the road').toBeLessThan(0.25);
+  expect(Math.abs(r.steps.flush), 'the last one ends at the yard').toBeLessThan(0.08);
   expect(r.roads, 'every road is free').toEqual([]);
   expect(r.rocks).toMatchObject({ road: 0, deep: 0, bridge: 0 });
   expect(r.rocks.n).toBeGreaterThan(20);

@@ -269,10 +269,10 @@ Bought once, kept forever.
 - With everything in your bag, one tap on the pill or the board hands it in. The bag shows how many orders you did today.
 - Not built: orders that ask for time with a friend. The database can't check that yet.
 
-## Bridge, steps and lookout
+## Bridge and steps
 
-- **Decided (Tina, 2026-12-23):** the island is tidied up (layout A): the farms stand together, a bridge crosses the river, steps lead up the mountain, stone steps lie where a road is steep. You can teleport to the bridge.
-- **Proposal:** the lookout with the telescope at the crater, and the exact places. All of it is free.
+- **Decided (Tina, 2026-12-23):** the island is tidied up (layout A): the farms stand together, a bridge crosses the river on the right side of the island, stone steps lead from the dirt road up to the quarry. You can teleport to the bridge.
+- **Proposal:** the exact places. All of it is free.
 
 ## The quarry (Mole & Mallet)
 

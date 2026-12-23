@@ -9,6 +9,7 @@ import { outside } from './homes.js';
 import { islandToSite } from './plots.js';
 
 const LOOSE = /^(Mossy rock|Rock cluster|Stone slab|Cliff outcrop)$/, BOX = [-104, -85, 69, 32];     // everything with water in it (site/river.js)
+const OUTLET = [-38.4, -13];                  // where the river leaves the lake: no tall cliffs in the water
 const GAP = [10, 19];                         // metres from one group to the next
 
 function random(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -57,7 +58,7 @@ export function tidyIsland(state, land, isTree) {
   }
   // Same rocks, new places. What was heaped up beyond that is left out; a cliff stays where it is unless it stands in the way.
   const placed = new Map(out.map(p => [p.o, p]));
-  state.objects = state.objects.filter(o => !loose.includes(o) || placed.has(o) || (o.type === 'Cliff outcrop' && free(o.x, o.y, 2 * o.scale) && Math.hypot(o.x - BRIDGE.x, o.y - BRIDGE.y) > 15));
+  state.objects = state.objects.filter(o => !loose.includes(o) || placed.has(o) || (o.type === 'Cliff outcrop' && free(o.x, o.y, 2 * o.scale) && [OUTLET, [BRIDGE.x, BRIDGE.y]].every(([x, y]) => Math.hypot(o.x - x, o.y - y) > 15)));
   const near = (v) => Math.round(v * 100) / 100;
   for (const [o, p] of placed) Object.assign(o, { x: near(p.x), y: near(p.y), z: near(-0.12 * p.scale), rot: Math.round((p.turn % 360 + 360) % 360), scale: near(p.scale), lean: 0, pitch: 0 });
   state.tidy = 1;

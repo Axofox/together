@@ -1,12 +1,11 @@
-"""What takes you over the river and up the mountain: the bridge, the stones of the steps, and the lookout at the crater. Shop kit (tools/shops.py).
+"""What takes you over the river and up a bank: the bridge and the stone steps. Shop kit (tools/shops.py).
 
 The bridge: an arch of old timber on tarred piles. The river turns a paddle wheel at its side, and the wheel sends gas through copper pipes
 to the four lanterns. Front is -y (the southern bank), z = 0 is the ground at both ends, the water is WATER below it.
-The lookout: a deck on stones with a brass telescope that somebody built far too big. You come in from -y.
-The stones: three slabs, nodes stone_a to stone_c, laid by site/steps.js.
-Same sizes in site/bridge.js (LENGTH, HALF, RISE) and site/steps.js (LOOKOUT).
+The steps: one step of a staircase in three versions and a post, laid by site/steps.js.
+Same sizes in site/bridge.js (LENGTH, HALF, RISE) and site/steps.js (WIDE, DEEP, SIDE).
 
-Run: python3 tools/crossing.py [--macro --export] [--shots clay|paint] [--only bridge,lookout,stonestep]     (same flags as tools/shops.py)
+Run: python3 tools/crossing.py [--macro --export] [--shots clay|paint] [--only bridge,stonestep]     (same flags as tools/shops.py)
 """
 import os
 import sys
@@ -15,7 +14,6 @@ from math import atan, cos, pi, radians, sin
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shops as S
 from fishhut import line, rope, small_lantern
-from quarry import chunk
 from shops import Kit, T, Vector
 from street import still
 
@@ -96,52 +94,33 @@ def bridge():
 
 
 def stonestep():
-    """Three worn slabs, each its own node, .36 high (THICK in site/steps.js)."""
+    """One step of a stone staircase, three versions, and the post at its ends. Laid as masons do: each step lies on the back of the one below,
+    earth behind it, and a wall stone on both sides holds the bank. Nodes step_a to step_c: the origin is the front edge of the tread, uphill is +y.
+    WIDE, DEEP and SIDE are the same in site/steps.js."""
+    WIDE, DEEP, SIDE = 2.0, .64, .20                                                       # between the wall stones, front to back, how much the wall stands above the tread
     k = Kit(52); k.pivots.pop('shell', None)
-    for i, (n, w, d, h) in enumerate((('stone_a', 1.95, .72, .36), ('stone_b', 1.82, .78, .36), ('stone_c', 2.05, .70, .36))):
-        k.moving(n, (i * 3 - 3, 0, 0)); chunk(k, i * 3 - 3, 0, 0, w, d, h, 'kerb', 0, .022)
+    for i, (n, cuts) in enumerate((('step_a', (.36, .72)), ('step_b', (.52,)), ('step_c', (.28, .66)))):
+        x, z = i * 4 - 6, .34
+        k.moving(n, (x, 0, z))
+        edges = [0, *cuts, 1]
+        for a, b in zip(edges, edges[1:]):
+            w = (b - a) * WIDE; k.box((w - .008, DEEP, .34), T(x - WIDE / 2 + (a + b) / 2 * WIDE, DEEP / 2 + k.rnd.uniform(-.012, .012), z - .17), 'block', .028, .003)
+        for s in (-1, 1): k.box((.32 + .02 * i, DEEP - .01 + .02 * i, .66), T(x + s * (WIDE / 2 + .15), DEEP / 2, z + SIDE - .33 + k.rnd.uniform(-.015, .015)), 'block', .05, .012)
+    x, z = 6, .7
+    k.moving('step_post', (x, 0, z))
+    k.box((.46, .46, 1.30), T(x, 0, z - .05), 'block', .05, .012); k.box((.58, .58, .13), T(x, 0, z + .655), 'block', .045, .010)
     return k
 
 
-def lookout():
-    k = Kit(88); k.light = True
-    W, D = 2.3, .32                                                                             # half the deck, its height
-    for x in (-1.75, 0, 1.75):
-        for y in (-1.75, 0, 1.75): k.block((.62, .62, 2.6), T(x, y, D - 1.55))
-    for x in (-1.8, 0, 1.8): k.box((.20, 2 * W - .1, .20), T(x, 0, D - .18), ch=.03)
-    n = 15; w = 2 * W / n
-    for i in range(n): k.box((2 * W + k.rnd.uniform(-.06, .10), w - .025, .085), T(k.rnd.uniform(-.02, .02), -W + w * (i + .5), D - .0425), 'boards', .016, .004)
-    for x, y in ((-.5, -W - .42), (.42, -W - .50)): chunk(k, x, y, -.25, .95, .60, .40, 'block', .1 * x, .03)       # one step up
-    P = [(-W + .1, -W + .1), (-W + .1, 0), (-W + .1, W - .1), (0, W - .1), (W - .1, W - .1), (W - .1, 0), (W - .1, -W + .1)]
-    for x, y in P:
-        k.box((.20, .20, 1.45), T(x, y, D + .30), ch=.045); k.lathe([(.12, 0), (.12, .07), (.06, .14), (.0005, .15)], T(x, y, D + 1.00, rz=pi / 8), 'softcopper', 8, False)
-    for z, sag in ((.86, .12), (.50, .09)):
-        for p, q in zip(P, P[1:]): rope(k, (*p, D + z), (*q, D + z), sag)
-    for s, n_ in ((-1, 'a'), (1, 'b')): small_lantern(k, s * (W - .1), -W + .1, D + 1.18, .56, n_)
-    # the telescope looks over the crater, far too big for its stand
-    c = Vector((.35, .55, D + 1.32)); up = radians(-16); A = T(*c, rx=up)
-    for a in (90, 210, 330): k.beam((c.x + .62 * cos(radians(a)), c.y + .62 * sin(radians(a)), D - .01), (c.x + .06 * cos(radians(a)), c.y + .06 * sin(radians(a)), c.z - .20), .10, .10, out=(cos(radians(a)), sin(radians(a)), 0))
-    k.lathe([(.14, -.30), (.17, -.26), (.17, -.12), (.10, -.06)], T(*c), 'brass', 10)
-    X = A @ T(rx=-pi / 2)                                                                     # its own z looks to +y
-    k.lathe([(.0005, -1.02), (.10, -1.02), (.11, -.98), (.075, -.94), (.075, -.62)], X, 'brass', 10, False)
-    k.lathe([(.12, -.70), (.135, -.66), (.135, -.10), (.12, -.06)], X, 'softcopper', 12)
-    k.lathe([(.16, -.14), (.185, -.10), (.185, .74), (.21, .78), (.21, .98), (.17, .98), (.17, .90), (.0005, .90)], X, 'softcopper', 12, False)
-    for z in (-.05, .42, .70): k.lathe([(.18, z - .03), (.205, z), (.18, z + .03)], X, 'brass', 12, False)
-    k.gear(.20, 10, .05, T(c.x + .19, c.y, c.z - .02, rz=pi / 2), 'brass'); k.cyl(.03, .20, T(c.x + .10, c.y, c.z - .02, ry=pi / 2), 'iron', 6)
-    k.barrel(-1.65, 1.60, D, .27, .60)
-    k.hook('light', (0, -W, 2.2)); k.hook('serve', (0, -W - 1.4, 0))
-    return k
-
-
-BUILD = {'bridge': bridge, 'lookout': lookout, 'stonestep': stonestep}
+BUILD = {'bridge': bridge, 'stonestep': stonestep}
 VIEWS = {'hero': (-38, 14, 25), 'side': (88, 8, 25), 'wheel': (62, 10, 9), 'walk': (-6, 9, 17), 'near': (-32, 16, 9.5), 'behind': (150, 18, 9.5)}
-AIM = {'wheel': (2.2, 1, -1.0), 'bridge': (0, 0, -.2), 'lookout': (0, 0, .9), 'stonestep': (0, 0, 0)}
+AIM = {'wheel': (2.2, 1, -1.0), 'bridge': (0, 0, -.2), 'stonestep': (0, 0, 0)}
 
 if __name__ == '__main__':
     stage = S.stage
 
     def wet(*a):                                               # under the bridge's check renders the ground is the river
         stage(*a)
-        if 'lookout' not in sys.argv: S.bpy.context.object.location.z = WATER
+        if 'stonestep' not in sys.argv: S.bpy.context.object.location.z = WATER
     S.stage = wet
     S.main(BUILD, 'bridge', {}, VIEWS, AIM, small=('stonestep',))

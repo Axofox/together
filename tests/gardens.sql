@@ -7,6 +7,7 @@ declare
 begin
   perform join_island(me, k, 'Fern', 2::smallint, 8, 7);
   perform join_island(other, k2, 'Moss', 2::smallint, 8, 7);
+  update players set orders_day = _order_day(), orders_done = '{0,1,2}' where id = me;      -- today's orders are done: the tavern buys everything
   update village set wood = 100 where id = 1;
   update players set coins = 500 where id in (me, other);
 

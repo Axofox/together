@@ -182,6 +182,26 @@ Bought once, kept forever.
 - Fishing costs no stamina, so it is something to do while you are too tired to chop. **Proposal:** casting a line costs 1 stamina (not built).
 - Walk off before the ten seconds are over and the same fish bites next time, with the net too.
 
+## Daily orders (the board on the square)
+
+- **Decided (Tina, 2026-12-22):** there are daily orders: something new every day that pays extra.
+- **Proposal:** everything below.
+
+| Order | Coins | Asks for | Goods worth at the tavern |
+|---|---|---|---|
+| Small | 15 | fish, sometimes a log | 2 to 10 |
+| Garden | 30 | vegetables that ripen in 25 minutes or less | 15 to 21 |
+| Big | 55 | two or three things together, some ripen for an hour | 21 to 36 |
+| **All three** | **100** | | **about 50** |
+
+- Three a day, the same for everyone. Each player can do each one once. An order you skip costs nothing.
+- New orders come at midnight UTC (1 or 2 in the morning in Germany). The lists have 8, 7 and 9 orders and go round, so the same three come back together only after 504 days.
+- Only farmers have eggs. An order that asks for eggs always takes something else instead, so everyone can do it.
+- The tavern leaves what your open orders need in your bag. "Sell anyway" at the bar sells it too.
+- A log for an order goes to the customer: no village wood.
+- With everything in your bag, one tap on the pill or the board hands it in. The bag shows how many orders you did today.
+- Not built: orders that ask for time with a friend. The database can't check that yet.
+
 ## Homes
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
@@ -361,7 +381,6 @@ These worked in the old village and are switched off while the island comes from
 
 ## From the balance review (2026-12-22)
 
-- **Daily orders:** three a day on a notice board, the same for everyone, about 100 coins in total. Some ask for goods, some for time with a friend. A missed order costs nothing.
 - **Dish of the day:** one crop pays double for the first 6 you sell.
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.

@@ -486,6 +486,7 @@ test('garden: buy a plot and seeds, sow, pick by hand, sell at the tavern, let t
   expect(g.picked, 'you walk to the bed and pick it, then it is empty').toEqual({ basket: { carrot: 1 }, bed: null });
   expect(g.sold, 'the tavern pays 3 for a carrot').toBe(457);
   expect(g.noHome, 'the robot asks for a home').toBe('Pip needs a home of level 2');
+  expect(g.hint, 'fruit with no free bed: garden, bed and bag say what to do').toEqual({ room: null, garden: true, bed: true, bag: true, same: null });
   expect(g.robot, 'nine carrot seeds 9, robot 150').toBe(298);
   expect(g.seeds, 'the robot takes your seeds').toEqual({ shed: {}, pip: { carrot: 9 } });
   // 12 carrots and 6 apples fill the crate; nine seeds are sown, so two carrot beds and the apple tree still grow and come right after
@@ -557,6 +558,8 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
   const d = JSON.parse(text.slice('DRESS '.length));
   expect(d.tailor, 'you walk to the tailor, its machine sews, it blocks, it is on the map').toEqual({ near: true, sews: true, blocks: true, place: true, home: 'Too close to a shop' });
+  expect(d.home.list, 'your home is in Places').toEqual(['My home']);
+  expect(d.home.off, 'and leads to its door').toBeLessThan(1.6);
   expect(d.shelf).toEqual({ rows: 13, title: 'Bobbin & Brass   ·   3000 coins' });
   expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
   expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
@@ -591,6 +594,7 @@ test('animal farms: far from the shops, you can walk to all three, and the anima
   const ONE = 'You have a farm already. One is all a farmer can manage.';
   expect(r.noHome, 'your own home comes first').toEqual({ button: 'Needs a level 2 home', rule: 'The cow farm needs a home of level 2' });
   expect(r.bought).toEqual({ mine: 'cow', coins: -150, wood: -25, sheet: true });
+  expect(r.yours, 'your farm moves to the top of Places').toEqual(['My cow farm']);
   expect(r.second, 'one farm for each player').toEqual({ button: 'One farm each', off: true, rule: ONE });
   expect(r.hens, 'the hen farm counts too').toEqual({ button: 'One farm each', rule: ONE });
   expect(r.seen, 'the milk cans stand at the farm').toBe(4);
@@ -598,7 +602,7 @@ test('animal farms: far from the shops, you can walk to all three, and the anima
   expect(r.milk).toEqual({ milk: 4, left: 0 });
   expect(r.sold, text).toMatchObject({ coins: 36, goods: {} });
   expect(r.sold.says).toContain('4 cans of milk');
-  expect(r.back, 'half the coins back').toEqual({ coins: 75, free: true });
+  expect(r.back, 'half the coins back').toEqual({ coins: 75, free: true, yours: [] });
   expect(r.fern).toEqual({ sheet: true, rule: 'This farm belongs to somebody already' });
   expect(r.both, 'a hen farmer gets no other farm').toBe(ONE);
   expect(errors).toEqual([]);
@@ -616,6 +620,7 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   expect(r.home, 'no home in the yard').toBe('Too close to the farm');
   expect(r.offer, 'the sheet says why it is a good idea').toBe(true);
   expect(r.claimed).toEqual({ mine: true, coins: -120, wood: -25 });
+  expect(r.yours, 'your farm and field are on top of Places').toEqual(['My chicken farm', 'My field']);
   expect(r.pill).toBe('Collect 6 eggs');
   expect(r.noHome, 'your own home comes first').toEqual({ button: 'Needs a level 2 home', rule: 'The farm needs a home of level 2' });
   expect(r.field, 'nine beds in each field can be reached, sown and picked').toEqual({ reach: [9, 9], place: true, home: 'Too close to the farm', level: 0, sown: 7, wrong: 'That does not grow in this bed', picked: { carrot: 1 }, left: null });

@@ -38,7 +38,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223070000_finds.sql` | Special finds: table `finds` (what lies on the island), `finds` on players, `shown` on buildings, `find_kinds` (chances and prices), `island_finds`, `pick_find`, `sell_find`, `show_find`, `unshow_find`, `my_finds`. Goes live together with pull request 74, 2026-12-23. Test: `tests/finds.sql` |
 | `20261223080000_quarry.sql` | The quarry: `break_stone` (one stone into `village.stone`, 2 coins, 4 stamina), `stone_at` on players, `home_costs` with a `stone` column (40 for level 4, 80 for level 5), `_pay_home` takes it. Applied 2026-12-23. Test: `tests/quarry.sql` |
 | `20261223100000_animal_farms.sql` | The cow, pig and goat farm for sale: table `pasture`, `goods` on players, `pasture_kinds` (prices, what they give), `pasture_buy`, `pasture_collect`, `pasture_leave`, `sell_goods`, `my_goods`, `pasture_owners`; `farm_claim` refuses their owners, so everyone has one farm at most. Applied 2026-12-23. Test: `tests/animal_farms.sql` |
-| `20261223110000_skates.sql` | `buy_tool` sells the tailor's five pairs of ice skates too (10 to 900 coins). Changes one function, no data. **Not applied yet**: goes live together with pull request 86. Test: `tests/skates.sql` |
+| `20261223110000_skates.sql` | `buy_tool` sells the tailor's five pairs of ice skates too (10 to 900 coins). Changes one function, no data. Applied 2026-12-23. Test: `tests/skates.sql` |
 
 ## Island accounts
 

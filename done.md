@@ -175,3 +175,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Winter (2026-12-23): snow lies on ground, roofs and trees from December to February, falls in showers, everyone leaves footprints; each player can choose the season for their own screen (`site/snow.js`)
 - [x] Update news: when a new version is live, everyone playing gets one line in the chat with a Reload button (`site/updates.js`, 2026-12-23)
 - [x] Ice skating (2026-12-23): the lake freezes in winter, you glide over it on one of five pairs of skates from the tailor (soup spoons to golden steam engines), they leave lines, and do a twirl, a jump or a swan; the fishing hut keeps its water open (`site/ice.js`)
+- [x] Places menu in groups: Yours (home, garden, farm, field) on top, then Shops, Farms and Around the island; the farm is called Chicken farm (`placeGroups` in `site/main.js`, 2026-12-23)

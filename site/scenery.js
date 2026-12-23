@@ -9,7 +9,7 @@ import { lightStreet } from './street.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
-import { solidParts, scaffold, HOME_SIGN } from './homes.js';
+import { solidParts, designOf, scaffold, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, plotUnder, clearsTree, graded, meanLevel, homePlot, bushPlaces, bushShade, siteToIsland, islandToSite } from './plots.js';
@@ -106,9 +106,9 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
       homes.push(h);
       jobs.push(part(name, async () => { for (const o of await load()) { all.add(put(o, st, h.st.level, name)); h.objects.push(o); } }));
     };
-    for (const b of buildings) if (b.kind === 'home') { const st = homePlot(b); add(st, whose(b, 'home'), solidParts(b.level), async () => {
+    for (const b of buildings) if (b.kind === 'home') { const st = homePlot(b); add(st, whose(b, 'home'), solidParts(b), async () => {
       const rising = b.doneAt > Date.now(), at = rising ? b.level - 1 : b.level, out = [];
-      if (at) { const m = await loadShop('home' + at, homeTools); alive.push(m); out.push(m.obj); }
+      if (at) { const m = await loadShop(designOf(b, at).model, homeTools); alive.push(m); out.push(m.obj); }
       if (rising) out.push(scaffold(b.level));
       return out;
     }); addSign(b, st, HOME_SIGN, 'home'); }

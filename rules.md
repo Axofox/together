@@ -109,7 +109,7 @@ Bought once, kept forever.
 
 - **Decided (Tina, 2026-12-22):** players can buy hats and new colours for their home.
 - **Decided (Tina, 2026-12-23):** these six hats, because they are funny.
-- **Proposal:** the prices, and that nothing here makes anybody stronger.
+- **Decided (Tina, 2026-12-23):** the prices below, for show only: nothing here makes anybody stronger.
 
 | Hat (tool shop) | Coins |
 |---|---|

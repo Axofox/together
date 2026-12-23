@@ -9,29 +9,17 @@ height 1.0. Moved by site/forester.js, front is -y.
 """
 import os
 import sys
-from math import cos, exp, pi, sin
+from math import cos, pi, sin
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import garden
 import shops as S
 from farm import plate
-from robotstore import lens, lid, torus
+from robotstore import lens, lid
 from shops import Kit, T, Vector, bpy, main
 from tavern import bar
 
 Z = 1.0                       # height of the middle of the body
-
-
-def high(x, y):
-    """How high a leaf is at x, y (its middle points to -y): the tips rise, the halves fold up a little."""
-    r = (x * x + y * y) ** .5; t = max(0.0, (r - .125) / .600)
-    return .050 * t * t + .10 * abs(x) ** 1.4
-
-
-def lobe(t, a):
-    """A point on a clover leaf, base at the head: t 0..1 outwards, a -1..1 across. Heart shaped, with air between it and the next one."""
-    f = a * (.30 + .34 * min(1, t / .45) ** .7); r = .125 + (.735 * (1 - .27 * exp(-(a / .24) ** 2)) * (1 - .24 * abs(a) ** 3.5) - .125) * t
-    x, y = r * sin(f), -r * cos(f); return Vector((x, y, high(x, y)))
 
 
 def seedling(k, M, s=1.0):
@@ -54,7 +42,7 @@ def leaflet(k, M, length, width, droop=.5, mat='clover', veins=True):
             for v in (0, 4): bar(k, [tuple(rows[i - 1][2]), tuple(rows[i][v].lerp(rows[i][2], .22))], .0045, 'sprig', 4)
 
 
-def clover(head='leaf'):
+def clover():
     """The garden robot's cousin. A kettle with one big eye, a leaf on its head, a watering can in one hand, seeds in the other.
     One propeller in a brass ring below holds it up."""
     k = Kit(451); k.moving('clover', (0, 0, Z)); del k.pivots['shell']; O = T(0, 0, Z)
@@ -78,14 +66,8 @@ def clover(head='leaf'):
     for b in range(5): k.prism([(.022, -.014), (.075, -.042), (.135, -.042), (.186, 0), (.135, .034), (.075, .030), (.022, .012)], .010, M @ T(rz=b * 2 * pi / 5) @ T(rx=pi / 2 - .32), 'sprig')
     # ---- what grows on its head
     k.moving('sprout', tuple(O @ Vector((0, 0, .272)))); g = O @ T(0, 0, .268)
-    if head == 'leaf':
-        bar(k, [tuple(g @ Vector(p)) for p in ((0, 0, 0), (.004, .012, .050), (.004, .010, .105))], .015, 'sprig', 6)
-        leaflet(k, g @ T(.004, .012, .095, rz=.55), .52, .155, .50)
-    else:
-        bar(k, [tuple(g @ Vector(p)) for p in ((0, 0, 0), (.004, .016, .070), (0, .004, .150))], .014, 'sprig', 6)
-        for i in range(4):
-            q = g @ T(0, .004, .148, rx=.75) @ T(rz=pi / 4 + i * pi / 2) @ S.Matrix.Diagonal((.44, .44, .44, 1)); n = 8
-            plate(k, 'clover', [[q @ (lobe(t, -1 + 2 * j / n) * 1.0 - Vector((0, -.118, 0))) for j in range(n + 1)] for t in (0, .3, .6, .85, 1.0)], .010, tuple(g @ Vector((0, 0, -9))))
+    bar(k, [tuple(g @ Vector(p)) for p in ((0, 0, 0), (.004, .012, .050), (.004, .010, .105))], .015, 'sprig', 6)
+    leaflet(k, g @ T(.004, .012, .095, rz=.55), .52, .155, .50)
     # ---- the arms: shoulders at the belt. Left the seeds, right the watering can
     for s, name in ((-1, 'arm_a'), (1, 'arm_b')):
         p = O @ Vector((s * .268, -.080, -.050)); k.moving(name, tuple(p)); garden.ball(k, 'brass', S.Matrix.Translation(p), .046, 8)
@@ -113,9 +95,9 @@ def clover(head='leaf'):
     return k
 
 
-BUILD = {'clover': clover, 'clover4': lambda: clover('clover')}
+BUILD = {'clover': clover}
 VIEWS = {'hero': (-28, 14, 3.0), 'front': (0, 4, 3.0), 'under': (-35, -13, 3.0), 'back': (150, 34, 3.5), 'top': (-10, 72, 3.5), 'face': (-16, 8, 1.9)}
-AIM = {'clover': (0, -.05, 1.0), 'clover4': (0, -.05, 1.0), 'face': (0, -.12, 1.0)}
+AIM = {'clover': (0, -.05, 1.0), 'face': (0, -.12, 1.0)}
 
 
 def icons():
@@ -127,4 +109,4 @@ def icons():
 
 if __name__ == '__main__':
     if '--icons' in sys.argv: icons()
-    else: main(BUILD, 'clover', {}, VIEWS, AIM, small=('clover', 'clover4'))
+    else: main(BUILD, 'clover', {}, VIEWS, AIM, small=('clover',))

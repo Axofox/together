@@ -98,11 +98,11 @@ export function createSnow({ scene, renderer, camera, sun, hemi, few }) {
   scene.add(flakes);
   const WHITE = new THREE.Color('#ffffff'), BOUNCE = new THREE.Color('#b9c4dc'), ahead = new THREE.Vector3();
   const api = {
-    flakes, hold: null,                                    // hold: { lies, falls } keeps one weather, for tests and pictures
+    flakes, hold: null,                                    // hold: { lies, falls } keeps one weather (a player's own season, tests, pictures); without falls it comes and goes by the clock
     get lies() { return LIES[0]; }, get falls() { return U.uFall.value; },
     // after the sky has set its light. middle: where you look. S: the sky's numbers of this moment
     update(dt, middle, S) {
-      const now = Date.now(), lies = api.hold ? api.hold.lies : winterAt(now), falls = (api.hold ? api.hold.falls : snowfallAt(now / 60000)) * (lies > 0.3 ? 1 : 0);
+      const now = Date.now(), lies = api.hold ? api.hold.lies : winterAt(now), falls = (api.hold?.falls ?? snowfallAt(now / 60000)) * (lies > 0.3 ? 1 : 0);
       LIES[0] = lies; LIES[1] = -0.05; LIES[2] = S.moon < 0.035 ? 0.25 : 0.12 * (1 - falls);
       U.uFall.value = falls; flakes.visible = falls > 0.01;
       if (!lies) return;

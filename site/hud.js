@@ -317,7 +317,7 @@ export function installHud({context,clearPanels,fitView}){
         ['Gameplay',actions],
         ['Social',{online:'Players & invite',meBtn:'My profile'}],
         ['Camera',{viewBtn:'Camera views',reset:'Find my villager',island:'Whole island',zoomPick:'Zoom · '+$('zoomPick').textContent,zoomIn:'Zoom in',zoomOut:'Zoom out'}],
-        ['Preferences',{mood:'Light · '+$('mood').textContent,helpBtn:'How to play'}]
+        ['Preferences',{mood:'Light · '+$('mood').textContent,season:'Season · '+$('season').textContent,helpBtn:'How to play'}]
       ];
       for(const [name,items] of groups){
         const group=document.createElement('details'),heading=document.createElement('summary');

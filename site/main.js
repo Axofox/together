@@ -206,12 +206,27 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 // light moods, sky and haze: site/sky.js
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 // winter: site/snow.js. The other test modes stay without snow; ?snow lets it snow at any time of the year, ?snow=1 is a clear winter day, ?snow=0 has no snow
+const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
+let season = 'auto';
 const SNOW = createSnow({ scene, renderer, camera, sun, hemi, few: TOUCH });
 {
   const ask = new URLSearchParams(location.search), want = ask.get('snow');
   if (want !== null) SNOW.hold = want === '0' ? { lies: 0, falls: 0 } : { lies: 1, falls: want === '1' ? 0 : 0.8 };
   else if (ask.has('demo')) SNOW.hold = { lies: 0, falls: 0 };
+  else try { setSeason(localStorage.getItem('together.season')); } catch { /* fine */ }
 }
+// The season on your own screen only: by the calendar, always summer (no snow to draw, for phones that get hot) or always winter. Remembered in this browser.
+function setSeason(name) {
+  season = SEASONS[name] ? name : 'auto';
+  SNOW.hold = { summer: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
+  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0 ? 'winter' : 'summer'})` : SEASONS[season].label;
+}
+document.getElementById('season').addEventListener('click', () => {
+  const names = Object.keys(SEASONS);
+  setSeason(names[(names.indexOf(season) + 1) % names.length]);
+  if (!/[?&]demo/.test(location.search)) try { localStorage.setItem('together.season', season); } catch { /* fine */ }
+  toast(SEASONS[season].says);
+});
 // footprints: on open ground, not on stones, planks, roads or the beach
 const PRINTS = createPrints({ scene, groundAt, snowy: (x, y) => { const h = terrainGroundAt(x, y); return h > 0.4 && Math.abs(groundAt(x, y) - h) < 0.01 && dirtRoad(x, y) < 0.4 && !(STUDIO?.land.river.depth(x, y) > 0); } });
 let moodName = 'golden';
@@ -2348,6 +2363,7 @@ function showHelp() {
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    'Phone getting hot? Island menu, Preferences, Season: choose Summer and the snow is gone, on your screen only.',
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
@@ -5506,6 +5522,10 @@ spawnPeople().finally(endLoading).then(async () => {
     SNOW.hold = { lies: 0, falls: 1 };
     await run(0.2); renderer.render(scene, camera);
     Object.assign(log, { summer: [SNOW.lies, SNOW.flakes.visible, PRINTS.mesh.visible] });
+    const pick = $('season');
+    log.seasons = [];
+    setSeason('auto');
+    for (let i = 0; i < 3; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
     const day = (m, d) => +winterAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2), hours = Array.from({ length: 3000 }, (_, i) => snowfallAt(i));
     log.year = { nov: day(11, 15), dec: day(12, 24), jan: day(1, 15), feb: day(2, 27), mar: day(3, 3), apr: day(4, 1), jul: day(7, 1) };
     log.showers = +(hours.filter(v => v > 0.05).length / hours.length).toFixed(2);

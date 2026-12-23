@@ -17,16 +17,16 @@ export function islandToSite(st, x, y) {
 export const LANDING = {
   // street lights just outside the border: model, metres from the middle of the square, direction of the arm (0 east, 90 north)
   lights: [['streetlight', -4.95, 3.3, 0], ['streetlight', 4.95, -3.3, 180], ['streetlight', -1.95, -7.4, 0], ['streetlight', 1.95, -17.2, 180],
-    ['streetlight', 9.2, 1.95, -90], ['streetlight', 16.4, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
+    ['streetlight', 9.2, 1.95, -90], ['streetlight', 14.2, 1.95, -90], ['pathlight', -7.6, 1.95, 0], ['pathlight', -1.5, -22.95, 0], ['pathlight', 22.95, 1.5, 0]],
   // wild bushes in loose groups: metres from the middle of the square, how many
   bushes: [[-8.2, 5.6, 4], [3.4, 8.2, 3], [-7.6, -5.4, 3], [9.4, -5.0, 4], [4.2, -20.4, 3], [-4.6, -19.2, 2], [12.6, 5.2, 3], [21.6, 4.4, 2], [25.4, -3.6, 3], [-17.8, 5.2, 2]],
-  cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
+  cells: [], gates: [[-1, 3, 2], [-3, 0, 3], [0, -5, 3], [0, -4, 1], [0, -7, 0], [7, 0, 2], [6, 0, 0], [7, 0, 1]],   // openings: tile and side (0 south, 1 east, 2 north, 3 west)
 };
 for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) LANDING.cells.push([i, j]);                  // the square
 for (const j of [2, 3]) LANDING.cells.push([-1, j]);                                                   // north to the tavern
 for (const i of [-2, -3]) LANDING.cells.push([i, 0]);                                                  // west to the greenhouse
 for (let j = -2; j >= -7; j--) LANDING.cells.push([0, j]);                                             // south past the workshop and the tool shop
-for (let i = 2; i <= 7; i++) LANDING.cells.push([i, 0]);                                               // east past the robot store to the old road
+for (let i = 2; i <= 7; i++) LANDING.cells.push([i, 0]);                                               // east past the tailor and the robot store to the old road
 
 // Every building's plot, its counter in line with an opening. solid: the parts that block walking, in the model's own metres.
 export function landingPlots(camp) {
@@ -42,10 +42,12 @@ export function landingPlots(camp) {
   const TOOLSHOP = plot(5.4, -10.98, -Math.PI / 2, [-3.6, -3.0, 4.0, 2.4], 1, { model: 'toolshop', name: 'The tool shop', solid: [[-2.5, -1.8, 3.6, 1.8], [-3.4, -1.6, -3.4, -1.5]] });
   const ROBOTS = plot(18, -5.5, Math.PI, [-3.9, -3.2, 6.0, 2.4], 1, { model: 'robotstore', name: 'Bolt & Buddy', solid: [
     [-2.1, -1.7, 2.1, 1.7], [2.7, -1.1, 4.8, 1.2], [-3.3, 0.5, -3.1, 1.5], [-2.72, -2.62, -2.72, -2.62], [5.72, -2.62, 5.72, -2.62]] });   // house, wing, boiler, crate, sign post
+  const TAILOR = plot(19.15, 5.6, 0, [-4.3, -3.0, 6.1, 2.4], 1, { model: 'tailor', name: 'Bobbin & Brass', solid: [
+    [-2.8, -1.5, 3.6, 1.4], [4.3, -0.2, 5.5, 1.2], [-3.62, -2.52, -3.62, -2.52]] });   // house and shop, steam engine, dummy
   // The paved ground as plots, so it is levelled and kept free like the ground under a building.
   const PAVED = [[-1, -1, 1, 1], [-1, 2, -1, 3], [-3, 0, -2, 0], [0, -7, 0, -2], [2, 0, 7, 0]]
     .map(([a, b, c, d]) => plot(0, 0, 0, [(a - 0.5) * TILE, (b - 0.5) * TILE, (c + 0.5) * TILE, (d + 0.5) * TILE], 0, { name: 'The stone paths' }));
-  return { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, SHOPS: [TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS], PAVED };
+  return { TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, TAILOR, SHOPS: [TAVERN, GREENHOUSE, WORKSHOP, TOOLSHOP, ROBOTS, TAILOR], PAVED };
 }
 // Bushes: nothing in a row and nothing clipped, every group is a handful of different sizes. The same for every player.
 // Returns the ones that fit beside the paths and shops, and the random numbers to go on with.

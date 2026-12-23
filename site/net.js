@@ -98,7 +98,7 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     lug: { name: 'Lug', price: 300, home: 3, logs: 2, what: 'A barrel on four legs. Trots behind you and carries a second log, so every delivery pays double' },
     gust: { name: 'Gust', price: 400, home: 4, pace: 1.25, what: 'A flying bellows. Blows you along from behind, so you walk a quarter faster. When you are tired, it rests too' },
   },
-  // For show only, they make nobody stronger. Hats: bought once at the tool shop, worn as often as you like. Models: tools/hats.py. Same prices as buy_hat in the database.
+  // For show only, they make nobody stronger. Hats: bought once at the tailor, worn as often as you like. Models: tools/hats.py. Same prices as buy_hat in the database.
   hats: {
     beanie: { name: 'Bobble hat', price: 30, what: 'Warm wool in the colour of your outfit' },
     straw: { name: 'Sun hat', price: 50, what: 'Straw, a ribbon in your colour and two daisies' },

@@ -170,7 +170,7 @@ def scales(k, P, R, up, mat='softcopper', size=.34):
     """A crest: one blade after the other along the back, big ones in the middle."""
     n = len(P)
     for i in range(1, n - 1):
-        d = (P[i + 1] - P[i - 1]).normalized(); u = up(i); u = (u - d * u.dot(d)).normalized(); s = size * (.55 + .45 * sin(pi * i / (n - 1))); c = P[i] + u * R[i] * .92; w = d.cross(u)
+        d = (P[i + 1] - P[i - 1]).normalized(); u = up(i); u = (u - d * u.dot(d)).normalized(); s = size * (.55 + .45 * sin(pi * i / (n - 1))); c = P[i] + u * R[i] * .82; w = d.cross(u)
         v = [c - d * s * .5 - w * .05, c - d * s * .5 + w * .05, c + d * s * .5 + w * .05, c + d * s * .5 - w * .05, c - d * s * .55 + u * s]
         k.add(mat, v, [(3, 2, 1, 0), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], [[(.2 + .1 * j, .3 + .2 * (j % 2)) for j in range(len(f))] for f in ((0,) * 4, *((0,) * 3,) * 4)])
 

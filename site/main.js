@@ -2558,7 +2558,7 @@ function nextAction() {
     if (n) return { text: `Collect ${eggText(n)}`, run: goEggs };
     if (near(farm.obj) && !WORLD.farm && farmFree() && homeLevel() >= RULES.farm.home) return { text: 'Become a farmer', run: visitFarm };
   }
-  if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Take a break', run: stopDigging } : { text: 'Break stone', coins: `+${RULES.quarry.coins}`, run: () => goDig() };
+  if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Stop', run: stopDigging } : { text: 'Break stone', coins: `+${RULES.quarry.coins}`, run: () => goDig() };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
@@ -4673,6 +4673,7 @@ function playTick(dt) {
   staminaTick();
   cravingTick(dt);
   digTick(dt);
+  if (quarry) document.body.classList.toggle('at-quarry', Math.hypot(player.x - QUARRY.x, player.y - QUARRY.y) < 20);
   if (task?.to && (!player.acting || player.acting.loop)) {   // on the way to a friend: stop in front of them (you can't stand where they stand), follow if they move
     const w = task.to, d = Math.hypot(w.x - player.x, w.y - player.y);
     if (peers.get(w.netId) !== w) { task = null; player.target = null; player.path = []; toast(`${w.name || 'Your friend'} just left.`); }

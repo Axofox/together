@@ -242,7 +242,7 @@ Bought once, kept forever.
 | The wagon | one round in 36 seconds, the same for everyone |
 
 - One tap is enough: your villager goes on until you walk away or they are too tired. The quarry lends the pickaxe.
-- Stone belongs to everyone, like village wood. The number is beside the wood, and the stacks next to the rails grow with it.
+- Stone belongs to everyone, like village wood. The number is beside the wood (on a phone while you are at the quarry), and the stacks next to the rails grow with it.
 - The wagon is for show: the stone comes from the people.
 - Not with a log in your hands. Take it to the wood workshop first.
 - Estimate: one player needs about 6 minutes and 160 stamina for the 40 stones of a level 4 home.

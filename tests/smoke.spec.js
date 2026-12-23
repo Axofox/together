@@ -542,7 +542,7 @@ test('quarry: the wagon goes in and out, one tap breaks stone until you walk awa
   expect(r.reach, 'all three places can be reached').toEqual([true, true, true]);
   expect(r.short, 'four stones short: the sheet and the rules say so').toEqual({ text: true, off: true, rule: 'The quarry needs 40 stone' });
   expect(r).toMatchObject({ pill: 'Break stone', walked: true, four: true });
-  expect(r.pose).toEqual({ act: 'dig', pick: true, spot: true, pill: 'Take a break' });
+  expect(r.pose).toEqual({ act: 'dig', pick: true, spot: true, pill: 'Stop' });
   expect(r.pay).toEqual({ coins: 8, stamina: 16 });
   expect(r.stopped, 'walking away ends it').toEqual({ digging: false, pick: false });
   expect(r.other, 'a friend keeps their place').not.toBe(0);

@@ -286,15 +286,16 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
 });
 
 test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
-  const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
-  const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square
+  const west = 9, base = require('./fixtures-live-island.json');                      // the raised square moved away from the dirt road, which would cut into it
+  const row = (type, x, y, rot = 0) => ({ id: type, type, x: x - west, y, rot, scale: 1 });
+  const live = { ...base, land: Object.fromEntries(Object.entries(base.land).map(([n, v]) => [n - west, v])), objects: [                  // on the flat, raised square
     row('Fence', -123.75, 6), row('Picket fence', -121.75, 6), row('Picket gate', -120, 6), row('Picket fence', -118.25, 6), row('Stone wall', -116.25, 6),
     row('Street light', -123, 3), row('Street light double', -117, 9), row('Path light', -121.5, 4), row('Bench', -122, 9), row('Crate', -116.5, 3)] };
   const { text, errors } = await openGame(page, 'street', 'STREET ', live);
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, and the nine on the landing; the hanging ones swing').toMatchObject({ posts: 3 + 9, lanterns: 4 + 9, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing and the four at the mountain steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 4, lanterns: 4 + 9 + 4, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);

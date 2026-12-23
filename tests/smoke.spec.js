@@ -660,6 +660,19 @@ test('light: the button goes through all moods, the island day runs through them
   expect(errors, 'the sky and sea shaders compile').toEqual([]);
 });
 
+test('snow: it lies and falls in winter, you leave footprints, nothing of it is left in summer', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'snow', 'SNOW', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('SNOW '.length));
+  expect(s, text).toMatchObject({ lies: 1, falling: true, summer: [0, false, false] });
+  expect(s.prints, 'footprints').toBeGreaterThan(8);
+  expect(s.year).toMatchObject({ nov: 0, dec: 1, jan: 1, feb: 1, apr: 0, jul: 0 });
+  expect(s.year.mar, 'it melts slowly').toBeGreaterThan(0.1);
+  expect(s.year.mar).toBeLessThan(0.9);
+  expect(s.showers, 'clear air between the showers').toBeGreaterThan(0.2);
+  expect(s.showers).toBeLessThan(0.7);
+  expect(errors, 'the snow shaders compile').toEqual([]);
+});
+
 test('HUD: nothing covers anything else in any menu style, the bag opens next to its button', async ({ page }) => {
   const { errors } = await openGame(page, '', 'DEMO');
   for (const [width, height] of [[390, 844], [667, 375], [1280, 800]]) {

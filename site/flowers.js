@@ -20,7 +20,7 @@ function material() {
           transformed += transpose(mat3(batchingMatrix)) * vec3(push.x, 0.0, push.y) * bend * bend;
         #endif`);
     // thin petals and leaves let light through: the same soft light on both sides
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    sh.fragmentShader = '#define SNOW_OPEN 0.3\n#define SNOW_FROST 0.35\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => 'flowers';
   return m;

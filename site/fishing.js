@@ -17,7 +17,7 @@ const SEG = 5, LEN = 0.46;
 const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 
 export function createFishing({ scene, kit, ring, headOf, say }) {
-  const mat = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...more });
+  const mat = (color, more) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...more }); m.defines.NO_SNOW = ''; return m; };
   const wood = mat('#8a4f28'), cork = mat('#c98f5a'), brass = mat('#d9a441', { metalness: 0.5, roughness: 0.4 }), red = mat('#e0503c'), white = mat('#fbf1dc');
   const lineMat = new THREE.LineBasicMaterial({ color: '#f4eee2', transparent: true, opacity: 0.85 }), hawser = new THREE.LineBasicMaterial({ color: '#d9bd84' });
   const cyl = (a, b, h, m, y = h / 2) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(b, a, h, 6), m); o.position.y = y; o.castShadow = true; return o; };
@@ -48,7 +48,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
   })();
   for (const n of Object.values(NETS)) {
     const fine = n.fine || 1, map = cords.clone(); map.repeat.set(Math.round(SPOKES * fine), RINGS * fine);
-    n.mesh = new THREE.MeshStandardMaterial({ color: n.cord, emissive: n.glow || '#000000', map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 });
+    n.mesh = new THREE.MeshStandardMaterial({ color: n.cord, emissive: n.glow || '#000000', map, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.9 }); n.mesh.defines.NO_SNOW = '';
     n.ropeMat = mat(n.rope, { emissive: n.glow || '#000000' }); n.corkMats = n.corks.map(c => mat(c));
   }
   const corkShape = new THREE.SphereGeometry(0.07, 8, 6).scale(1, 0.8, 1);
@@ -83,7 +83,7 @@ export function createFishing({ scene, kit, ring, headOf, say }) {
     const g = new THREE.Group(), src = kit?.fish[look];
     if (!src) { g.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6).scale(1.6, 0.8, 0.5), mat(tint || '#9aa64a'))); return g; }
     if (!shapes.has(look)) shapes.set(look, [kitShape(src.body, src.bc), kitShape(src.tail, src.tc)]);
-    const m = new THREE.MeshStandardMaterial({ vertexColors: !tint, color: tint || '#ffffff', emissive: glow || '#000000', flatShading: true, roughness: 0.55, side: THREE.DoubleSide });
+    const m = new THREE.MeshStandardMaterial({ vertexColors: !tint, color: tint || '#ffffff', emissive: glow || '#000000', flatShading: true, roughness: 0.55, side: THREE.DoubleSide }); m.defines.NO_SNOW = '';
     const [body, tail] = shapes.get(look).map(s => new THREE.Mesh(s, m));
     tail.position.x = src.pivot / 1000; g.tail = tail; g.add(body, tail); body.castShadow = true;
     const k = Math.min(3, Math.max(1.4, size / 20)); g.scale.set(k, k * slim, k * slim); g.full = g.scale.clone(); g.size = k;

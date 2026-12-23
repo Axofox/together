@@ -379,7 +379,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 - **Controls (Decided):** tap to walk, or use the keyboard like Second Life.
 - **Speed:** about 3.4 m a second, 4.25 with Gust, slower uphill.
-- **Places:** wood workshop, tool shop, tavern, greenhouse, robot store, lantern tree, your garden. Walk there or teleport.
+- **Places:** a list in four groups: Yours (home, garden, farm, field), Shops, Farms, Around the island. Walk there or teleport. **Decided (Tina, 2026-12-23):** what is yours comes first, and the hens' farm is called chicken farm.
 - **Camera (Decided):** low and close behind you; views Behind, Shoulder, Front and Eyes; hold a finger on anything to look at it. Esc or ⟲ comes back.
 
 ## Time
@@ -477,6 +477,14 @@ These worked in the old village and are switched off while the island comes from
 - **Dish of the day:** one crop pays double for the first 6 you sell.
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
+
+## Sea shells (2026-12-23)
+
+- **Tina's idea (2026-12-23):** people pick up shells from the beach. Everyone picks a collection to find, maybe 4 collections of 15 shells each, common, special and rare. They swap shells to fill it, then sell it.
+- **Proposal:** the collections Storybook Shore, Deep Blue, Moonlight and Clockwork; 9 common, 4 special and 2 rare kinds in each (75, 20 and 5 of 100).
+- **Proposal:** about 10 shells every 12 minutes on a changing stretch of beach; the same places for everyone, but each player finds their own kinds, half of them from their own collection.
+- **Proposal:** a full collection sells for 300 coins, single shells for 1, 2 or 8. All four collections earn a shell hat.
+- Built so far: three shells of Storybook Shore and a test beach (`?demo=shells`) that saves nothing.
 
 ## Ideas
 

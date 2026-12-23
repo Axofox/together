@@ -147,6 +147,8 @@ body[data-layout] .sheet{
 }
 body[data-layout] .sheet ul{max-height:none;overflow:visible}
 body[data-layout] .sheet li:last-child{border-bottom:none}
+body[data-layout] #placeList .group{font:700 16px/1.2 Bitter,Georgia,serif;color:#8a4f12;padding:16px 0 4px;border-bottom:2px solid #e1c89e}
+body[data-layout] #placeList .group:first-child{padding-top:0}
 body[data-layout] .sheet li button:last-child:not(:disabled),body[data-layout] .sheet #shareBtn{background:var(--ink);color:var(--ivory)}
 .sheet .grid button{overflow-wrap:anywhere}
 #menuItems{display:block}

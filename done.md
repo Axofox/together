@@ -21,6 +21,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
 - [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)
 - [x] Fishing hut Gill & Gear: a mechanical fish on a deck in the lake, bridge, two fishing spots, ten seconds per catch, water that moves around the piles (`tools/fishhut.py`, `site/fishhut.js`, `site/fishing.js`, 2026-12-22)
+- [x] Fishing nets, three levels: net (two fish), shoal net (5 to 15 small fish), golden net (more rare fish), sold at the hut (`site/fishing.js`, 2026-12-22)
 - [x] New water look: sea, lake and river share one painted look, shore foam, glitter, lily pads and a jumping fish on the lake (`site/waterlook.js`, `site/waterlife.js`, 2026-12-22)
 - [x] Water in the Blender island: lake, river and sea filled into the dug beds, reeds, pads, rocks, fish, colliders (2026-12-20)
 - [x] Trees re-planted on the Blender island (`tools/island_from_blender.py`): forest on one side, rare trees on the other, 205 instead of 307 (2026-12-20)
@@ -152,8 +153,11 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds
 - [x] `rules.md` rewritten: the rules in the game now come first, with every number
 - [x] Planting trees (2026-12-22): stumps stay, everyone sees how many trees are left, the last 10 are protected, seeds from the greenhouse, a tree grows in 50 seconds
+- [x] Clover, the forester (2026-12-22): a flying four-leaf clover that everyone buys together, it gathers seeds, plants the stumps and waters them, one a minute (`tools/forester.py`, `site/forester.js`)
 - [x] Stamina (2026-12-22): chopping makes you tired, tired villagers walk slowly, drinks cost coins, sleep at home is free
 - [x] Selling fish (2026-12-22): the tavern buys your catch, 1 to 12 coins a fish, and the bag holds 12 (`supabase/migrations/20261222210000_fish.sql`)
 - [x] No two players share a name; one home per player is now a decided rule (`20261222220000_unique_names.sql`, 2026-12-22)
 - [x] Garden thieves and name signs (2026-12-22): pick ripe crops in a friend's garden, the owner reads who it was; a teal sign with the owner's name in front of every home and garden (`site/namesign.js`)
+- [x] Stumps and planted trees stay with their tree when other trees are deleted in the Studio (`20261223000000_tree_numbers.sql`, 2026-12-22)
 - [x] Gust, a flying bellows from the robot store that makes you walk a quarter faster (`tools/robotstore.py`, `site/buddies.js`, 2026-12-22)
+- [x] Thieves take only part of a crop, less of what sells for more (`20261223020000_partial_theft.sql`, 2026-12-22)

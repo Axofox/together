@@ -520,6 +520,19 @@ test('animal farms: far from the shops, you can walk to all three, and the anima
     expect(a.walked, 'they walk about').toBeGreaterThanOrEqual(a.walk - 1);
     expect(a.still, 'one bathes, two stand on the rocks').toBe(still);
   }
+  const ONE = 'You have a farm already. One is all a farmer can manage.';
+  expect(r.noHome, 'your own home comes first').toEqual({ button: 'Needs a level 2 home', rule: 'The cow farm needs a home of level 2' });
+  expect(r.bought).toEqual({ mine: 'cow', coins: -150, wood: -25, sheet: true });
+  expect(r.second, 'one farm for each player').toEqual({ button: 'One farm each', off: true, rule: ONE });
+  expect(r.hens, 'the hen farm counts too').toEqual({ button: 'One farm each', rule: ONE });
+  expect(r.seen, 'the milk cans stand at the farm').toBe(4);
+  expect(r.pill).toBe('Collect 4 cans of milk');
+  expect(r.milk).toEqual({ milk: 4, left: 0 });
+  expect(r.sold, text).toMatchObject({ coins: 36, goods: {} });
+  expect(r.sold.says).toContain('4 cans of milk');
+  expect(r.back, 'half the coins back').toEqual({ coins: 75, free: true });
+  expect(r.fern).toEqual({ sheet: true, rule: 'This farm belongs to somebody already' });
+  expect(r.both, 'a hen farmer gets no other farm').toBe(ONE);
   expect(errors).toEqual([]);
 });
 

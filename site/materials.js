@@ -103,7 +103,7 @@ export function finishIsland(renderer,land,water,depot,trees){
   m.onBeforeCompile=shader=>{
    const defs=Object.entries(uniforms).map(([k,value])=>{shader.uniforms[k]={value};return 'uniform sampler2D '+k+';'}).join('\n')
    shader.vertexShader='varying vec3 studioPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n studioPos = '+(id==='ground'?'(modelMatrix*vec4(position,1.)).xyz':'position')+';')
-   shader.fragmentShader=(id==='ground'?'#define SNOW_OPEN (1.-.85*trodden)\n#define SNOW_FROST (.45*meadow)\n':'')+defs+'\nvarying vec3 studioPos;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+body)
+   shader.fragmentShader=(id==='ground'?'#define SNOW_OPEN (1.-.85*trodden)\n#define SNOW_FROST (.45*meadow)\n#define SNOW_SOFT 2.4\n':'')+defs+'\nvarying vec3 studioPos;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+body)
   };m.needsUpdate=true
  }
  shade(land.tiles[0].material,'ground',{turf,gravel,fleck},`

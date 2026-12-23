@@ -11,9 +11,13 @@ const LIES = new Float32Array([0, 0, 0, 0]);
   C.lights_pars_begin = `#ifndef SNOW_OPEN
       #define SNOW_OPEN 1.0
     #endif
+    #ifndef SNOW_SOFT
+      #define SNOW_SOFT 0.6
+    #endif
     uniform vec4 snowLies;\n` + C.lights_pars_begin;
   // SNOW_OPEN: how much snow reaches this place, 0 to 1. A material that knows better (under an eave, on a trodden path) defines it.
   C.normal_fragment_maps += `
+    // SNOW_SOFT: how much it evens out the faces below; more on the ground, whose flat triangles would show as squares.
     #if defined( OPAQUE ) && ! defined( NO_SNOW ) && ! defined( USE_SKINNING )
       if ( snowLies.x > 0.0 ) {
         vec3 snowAt = - vViewPosition * mat3( viewMatrix ) + cameraPosition;
@@ -31,7 +35,7 @@ const LIES = new Float32Array([0, 0, 0, 0]);
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.88, 1.00, 0.92 ) * snowGrey * 0.95 + 0.035, SNOW_FROST * snowLies.x );
         #endif
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.88, 0.91, 0.97 ) * ( 0.84 + 0.30 * snowLump ), snow * 0.96 );
-        normal = normalize( mix( normal, normalize( nonPerturbedNormal + viewMatrix[ 1 ].xyz * 0.6 ), snow * 0.75 ) );   // soft: it fills joints and rounds what is below
+        normal = normalize( mix( normal, normalize( nonPerturbedNormal + vec3( viewMatrix[ 0 ].y, viewMatrix[ 1 ].y, viewMatrix[ 2 ].y ) * SNOW_SOFT ), snow * min( 1.0, 0.6 + 0.25 * SNOW_SOFT ) ) );   // soft: it fills joints and rounds what is below
         #ifdef STANDARD
           roughnessFactor = mix( roughnessFactor, 0.9, snow ); metalnessFactor *= 1.0 - snow;
         #endif

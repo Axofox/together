@@ -36,7 +36,8 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223050000_cravings.sql` | Cravings: `craving`, `crave_until`, `crave_next` and `happy_until` on players, `crave`, `treat_friend`; garden soup in `buy_drink`; free rest takes twice as long; happy villagers tire more slowly. Applied 2026-12-23. Test: `tests/cravings.sql` |
 | `20261223060000_tailor_plot.sql` | The tailor's plot in `_shop_plots`, so the count of trees left fits. No data changes. **Not applied yet**: goes live together with the tailor. Test: `tests/planting.sql` |
 | `20261223070000_finds.sql` | Special finds: table `finds` (what lies on the island), `finds` on players, `shown` on buildings, `find_kinds` (chances and prices), `island_finds`, `pick_find`, `sell_find`, `show_find`, `unshow_find`, `my_finds`. Goes live together with pull request 74, 2026-12-23. Test: `tests/finds.sql` |
-| `20261223080000_quarry.sql` | The quarry: `break_stone` (one stone into `village.stone`, 2 coins, 4 stamina), `stone_at` on players, `home_costs` with a `stone` column (40 for level 4, 80 for level 5), `_pay_home` takes it. **Not applied yet**: goes live together with the quarry. Test: `tests/quarry.sql` |
+| `20261223080000_quarry.sql` | The quarry: `break_stone` (one stone into `village.stone`, 2 coins, 4 stamina), `stone_at` on players, `home_costs` with a `stone` column (40 for level 4, 80 for level 5), `_pay_home` takes it. Applied 2026-12-23. Test: `tests/quarry.sql` |
+| `20261223100000_animal_farms.sql` | The cow, pig and goat farm for sale: table `pasture`, `goods` on players, `pasture_kinds` (prices, what they give), `pasture_buy`, `pasture_collect`, `pasture_leave`, `sell_goods`, `my_goods`, `pasture_owners`; `farm_claim` refuses their owners, so everyone has one farm at most. Applied 2026-12-23. Test: `tests/animal_farms.sql` |
 
 ## Island accounts
 

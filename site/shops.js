@@ -68,8 +68,8 @@ function reflections(renderer) {
   pm.dispose();
   return sky;
 }
-// how much snow reaches a spot: corners and eaves in the baked shade stay free, stone paths and garden beds are swept
-const SNOW_OPEN = (m) => m.name === 'paving' || m.name === 'joint' ? '(0.06 + 0.20 * macro.r)' : m.name === 'soil' ? '0.2' : m.name === 'kerb' ? '0.75' : 'smoothstep(0.25, 0.75, macro.r)';
+// how much snow reaches a spot: corners and eaves in the baked shade stay free, stone paths, steps, the bridge and garden beds are swept
+const SNOW_OPEN = (m) => m.userData.swept ? '(0.12 + 0.25 * macro.r)' : m.name === 'paving' || m.name === 'joint' ? '(0.06 + 0.20 * macro.r)' : m.name === 'soil' ? '0.2' : m.name === 'kerb' ? '0.75' : 'smoothstep(0.25, 0.75, macro.r)';
 // Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
 function weather(m, macro, coat = null) {
   const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass' && m.name !== 'paving' && m.name !== 'kerb', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '') + (coat ? '-coat' : '');
@@ -94,7 +94,7 @@ function weather(m, macro, coat = null) {
         diffuseColor.rgb *= mix(vec3(0.84, 0.84, 0.87), vec3(1.12, 1.10, 1.06), macro.b) * shade;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= shade;');
   };
-  m.customProgramCacheKey = () => key + '-weather';
+  m.customProgramCacheKey = () => key + '-weather' + SNOW_OPEN(m);        // each amount of snow is a shader of its own
 }
 function material(shop, src, renderer, prepare, coat = null) {
   const id = shop + ':' + src.name + (coat ? ':' + coat : '');
@@ -102,6 +102,7 @@ function material(shop, src, renderer, prepare, coat = null) {
     mats.set(id, (async () => {
       const m = new THREE.MeshStandardMaterial({ name: src.name, color: coat ? '#ffffff' : src.color.clone(), roughness: 0.85 });
       if (NO_SNOW.has(shop) || NO_SNOW.has(src.name)) m.defines.NO_SNOW = '';
+      if (shop === 'stonestep' || shop === 'bridge' && src.name === 'boards') m.userData.swept = true;       // people walk here
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
       if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
       if (src.name === 'cliff') m.color.multiply(new THREE.Color(1.75, 1.45, 1.1));         // warm sandstone, also in the shade of its hill

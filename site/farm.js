@@ -1,20 +1,20 @@
-// The farmer's house, Cluck & Cog: a mechanical hen on her nest (model: tools/farm.py), on the meadow between the landing and the lake.
-// Its own metres: front at -y, she looks to -x. The front faces the way from the landing to the fishing hut.
+// The farmer's house, Cluck & Cog: a mechanical hen on her nest (model: tools/farm.py), on the farm lane south of the lake.
+// Its own metres: front at -y, she looks to -x. The front faces the lane.
 import * as THREE from 'three';
 import { painted } from './pigeons.js';
 import { GARDEN } from './garden.js';
 import { RULES } from './net.js';
 
 export const FARM = {
-  x: -108, y: -2.5, yaw: 0, fp: [-5.4, -5.2, 5.6, 3.3], margin: 1, model: 'farm', name: 'Cluck & Cog',
+  x: -38, y: -60, yaw: -Math.PI / 2, fp: [-5.4, -5.2, 5.6, 3.3], margin: 1, model: 'farm', name: 'Cluck & Cog',
   // the parts that block walking
   solid: [[-2.5, -1.9, 2.4, 1.9], [-1.1, -3.0, 0.2, -2.2], [0.6, -3.2, 2.2, -2.3],      // the hen on her nest, porch, window with the crates below
     [-1.5, -3.5, -1.5, -3.5], [2.7, -3.0, 2.7, -3.0], [-4.6, -3.2, -2.1, -3.2],          // posts under the wing, name board
     [-4.6, -0.7, -4.5, 0.7], [3.2, -1.0, 4.9, -1.0], [3.9, 0.7, 4.0, 2.4], [-2.1, -3.7, -1.6, -3.4]],   // straw bales, chute and egg box, boiler, pumpkins
 };
 
-// The farmers' fields, nine beds each (model and beds: site/garden.js): the first before the house, the second behind it. The gates look to the house.
-export const FIELDS = [[-104, -17.5, Math.PI], [-108, 10.5, 0]].map(([x, y, yaw], i) => ({ id: i + 1, x, y, yaw, fp: GARDEN, margin: 1.6, name: 'A farmer\'s field' }));
+// The farmers' fields, nine beds each (model and beds: site/garden.js): side by side at the end of the lane, the gates look to it.
+export const FIELDS = [[-22.5, -70.5, -Math.PI / 2], [-22.5, -82.5, -Math.PI / 2]].map(([x, y, yaw], i) => ({ id: i + 1, x, y, yaw, fp: GARDEN, margin: 1.6, name: 'A farmer\'s field' }));
 
 // ---------------------------------------------------------------- the yard: hens that walk around, and nests in the grass (models: tools/chicken.py)
 // The nests stand in a ring around the house, in the order you walk it. The first six belong to the first farmer, the others to the second.
@@ -30,6 +30,7 @@ export async function layNests({ scene, loader, spots, groundAt }) {
   const model = (await loader.loadAsync('./assets/shops/chicken.glb')).scene, O = new THREE.Object3D();
   const [nest, egg] = ['nest', 'egg'].map(n => {
     const mesh = new THREE.InstancedMesh(painted(model.getObjectByName(n)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: n === 'egg' ? 0.45 : 0.9 }), spots.length);
+    if (n === 'egg') mesh.material.defines.NO_SNOW = '';
     mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'farm ' + n; scene.add(mesh);
     return mesh;
   });

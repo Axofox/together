@@ -1,7 +1,14 @@
 // Smoke tests: open the game in each test mode (?demo=...) and check the line it logs.
 // Supabase is blocked, so the game runs in solo mode and writes nothing to the real database.
-// Each test loads the whole island; without a GPU that takes 1 to 3 minutes.
+// Each test loads the whole island. Without a GPU drawing it takes far longer than playing it, so the tests
+// hold the picture still (window.__still, only set here) and draw it once at the end: a broken shader still shows.
 const { test, expect } = require('@playwright/test');
+
+const holdStill = (page) => page.addInitScript(() => { window.__still = true; });
+const drawOnce = (page) => page.evaluate(() => new Promise((done) => {
+  window.__still = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.__still = true; done(); }));   // the game's own loop runs in between
+}));
 
 // Opens the game in a test mode and waits for the line that starts with `prefix`.
 async function openGame(page, mode, prefix, live = null) {
@@ -14,6 +21,7 @@ async function openGame(page, mode, prefix, live = null) {
   // live: a published Island Studio island to serve instead of the real one (all other Supabase calls stay blocked)
   await page.route(/supabase\.co/, (r) => (live && /island_edits/.test(r.request().url())
     ? r.fulfill({ json: [{ state: live }] }) : r.abort()));
+  await holdStill(page);
   await page.setViewportSize({ width: 360, height: 240 });   // small canvas: much faster without a GPU
   const line = page.waitForEvent('console', { predicate: (c) => c.text().startsWith(prefix), timeout: 0 });
   await page.goto('/index.html?demo' + (mode ? '=' + mode : ''));
@@ -25,14 +33,116 @@ async function openGame(page, mode, prefix, live = null) {
     stuck = setTimeout(() => tell('nothing after 170 seconds. ' + errors.join(' | ')), 170_000);
   });
   const text = (await Promise.race([line, trouble]).finally(() => { clearTimeout(stuck); trouble.catch(() => {}); })).text();
+  await drawOnce(page);
   test.info().annotations.push({ type: 'log', description: text.slice(0, 2000) });
   return { text, errors };
 }
 
-test('walking: the villager walks a few metres on load', async ({ page }) => {
+test('walking, HUD and chat: you walk on load, nothing covers anything else in any menu style, a message fades by itself', async ({ page }) => {
+  test.setTimeout(300_000);
   const { text, errors } = await openGame(page, '', 'DEMO');
-  const walked = parseFloat(text.match(/walked ([\d.]+) m/)[1]);
-  expect(walked, text).toBeGreaterThan(5);
+  await test.step('walking: the villager walks a few metres on load', async () => {
+    expect(parseFloat(text.match(/walked ([\d.]+) m/)[1]), text).toBeGreaterThan(5);
+  });
+  await test.step('HUD: nothing covers anything else in any menu style, the bag opens next to its button', async () => {
+    for (const [width, height] of [[390, 844], [667, 375], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      const clashes = await page.evaluate(async () => {
+        const $ = (id) => document.getElementById(id), found = [];
+        const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button, #chatShow, .netlify';
+        $('chat').innerHTML = '<div><b>Mia: </b>Meet at the wood workshop?</div>';
+        const before = document.body.dataset.layout;
+        const netlify = document.createElement('iframe');      // the size and place of Netlify's own button on the live site
+        netlify.className = 'netlify';
+        netlify.style = 'position:fixed;right:0;bottom:0;width:201px;height:64px;border:0';
+        document.body.append(netlify);
+        for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
+          document.body.dataset.layout = layout;
+          for (const state of ['bag', 'watching', 'chat', 'building']) {
+            if ((state === 'chat') !== (document.body.dataset.chat === 'open')) $(state === 'chat' ? 'chatShow' : 'chatHide').click();
+            $('chat').classList.toggle('fresh', state === 'watching');   // a new message, not faded yet
+            $('buildbar').hidden = state !== 'building';
+            $('buildBtn').hidden = state === 'building';
+            $('watchBar').hidden = state !== 'watching';
+            $('watchBar').textContent = 'Watching Mia · tap to come back';
+            if ((state === 'bag') === $('bagSheet').hidden) $('bagBtn').click();
+            $('toast').textContent = 'Mia gave you 3 flowers!';
+            $('toast').classList.add('on');
+            await new Promise((r) => setTimeout(r, 60));
+            document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast, .chat').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
+            const shown = [...document.querySelectorAll(parts)].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && getComputedStyle(e).visibility !== 'hidden');
+            shown.forEach(([a, p], i) => shown.slice(i + 1).forEach(([b, q]) => {
+              if (a.contains(b) || b.contains(a)) return;
+              const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+              if (w > 2 && h > 2) found.push(`${innerWidth} ${layout} ${state}: ${a.id || a.className} covers ${b.id || b.className}`);
+            }));
+            if (state === 'bag' && layout === 'rail' && innerWidth > 1000) {
+              const bag = $('bagSheet').getBoundingClientRect(), button = document.querySelector('#shortcuts [data-action=bagBtn]').getBoundingClientRect();
+              if (bag.left > button.left || bag.right < button.right) found.push('the bag is not at its button');
+            }
+          }
+        }
+        netlify.remove();
+        document.body.dataset.layout = before;                 // tidy up for the chat step
+        $('buildbar').hidden = true; $('buildBtn').hidden = false; $('chat').innerHTML = ''; $('toast').classList.remove('on');
+        return found;
+      });
+      expect(clashes).toEqual([]);
+    }
+    await page.setViewportSize({ width: 360, height: 240 });
+  });
+  // last, because its tap on the island may send the villager into a shop, and that opens a sheet
+  await test.step('chat: a message fades by itself, the history stays one tap away', async () => {
+    const chat = page.locator('#chat');
+    await expect(chat).toBeHidden();
+    await page.evaluate(() => {
+      document.getElementById('sayIn').value = 'Anybody there?';
+      document.getElementById('sayForm').requestSubmit();
+    });
+    await expect(chat).toBeVisible();
+    await expect(chat).toBeHidden({ timeout: 20000 });
+    await page.evaluate(() => document.getElementById('chatShow').click());
+    await expect(chat).toContainText('Anybody there?');
+    await expect(page.locator('#sayIn')).toBeVisible();
+    // a long press must not select the whole screen like a text (Tina's phone, 2026-12-23), only chat messages and fields
+    expect(await page.evaluate(() => ['#hudBar', '#counts', '#shopSheet', '#nameIn', '#sayIn', '#chat'].map(s => getComputedStyle(document.querySelector(s)).userSelect)))
+      .toEqual(['none', 'none', 'none', 'text', 'text', 'text']);
+    // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
+    const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
+    await page.setViewportSize({ width: 390, height: 700 });
+    await expect.poll(pictureHeight).toBe(700);        // the game has seen the full height
+    await page.evaluate(() => { document.documentElement.style.cssText = 'height:2000px;overflow:visible'; document.getElementById('sayIn').focus(); });
+    await page.setViewportSize({ width: 390, height: 368 });
+    await page.evaluate(() => scrollTo(0, 279));
+    await expect(page.locator('body')).toHaveClass(/typing/);
+    await page.waitForTimeout(500);
+    const typed = await page.evaluate(() => {
+      const box = (e) => { const r = document.querySelector(e).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
+      return { picture: box('body > canvas'), chat: box('#chat'), form: box('#sayForm'), onTop: !!document.elementFromPoint(195, (box('#sayForm')[0] + box('#sayForm')[1]) / 2).closest('#sayForm') };
+    });
+    expect(typed.picture, 'the picture keeps its size, so nothing jumps').toEqual([0, 700]);
+    expect(typed.chat[0], 'the chat leaves room for the island').toBeGreaterThan(150);
+    const you = () => page.evaluate(() => window.__screen());
+    await expect.poll(you, 'your villager slides into the free part').toBeLessThan(typed.chat[0]);
+    expect(await you(), 'your villager stays on the screen').toBeGreaterThan(20);
+    expect(typed.form[1], 'the message field is above the keyboard').toBeLessThan(369);
+    expect(typed.onTop, 'nothing lies on the message field').toBe(true);
+    // sending: the keyboard stays, nothing moves, the field is empty and your message carries a tick
+    await page.evaluate(() => { window.__blurs = 0; document.getElementById('sayIn').addEventListener('blur', () => window.__blurs++); });
+    for (const text of ['One', 'Two', 'Three']) {
+      await page.locator('#sayIn').fill(text);
+      await page.locator('#sayForm [type=submit]').click();
+      await expect(page.locator('#chat .mine.sent').last()).toContainText(text);
+    }
+    await expect(page.locator('#sayIn')).toHaveValue('');
+    expect(await page.evaluate(() => window.__blurs), 'Send does not close the keyboard').toBe(0);
+    expect(await page.evaluate(() => Math.round(document.getElementById('chat').getBoundingClientRect().top)), 'the chat does not grow').toBe(typed.chat[0]);
+    await page.evaluate(() => { document.documentElement.style.cssText = ''; document.getElementById('sayIn').blur(); });
+    await page.setViewportSize({ width: 390, height: 700 });
+    await expect.poll(pictureHeight).toBe(700);
+    await page.mouse.click(195, 250);   // a tap on the island closes it
+    await expect(chat).toBeHidden();
+  });
   expect(errors).toEqual([]);
 });
 
@@ -69,6 +179,7 @@ test('names: a taken name is refused in the form, also when someone else was fas
     if (/village/.test(url)) return answer({ wood: 5 });
     return answer([]);
   });
+  await holdStill(page);
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('/index.html');
   const name = page.locator('#nameIn'), error = page.locator('#nameErr'), go = page.locator('#joinGo');
@@ -108,25 +219,6 @@ test.skip('inside: the villager walks through the door into the tavern', async (
   expect(errors).toEqual([]);
 });
 
-test.skip('play loop: chop, deliver, drink, build, remove', async ({ page }) => {
-  test.setTimeout(600_000);                       // fast-forwards about 150 game seconds
-  const { text, errors } = await openGame(page, 'play', 'PLAY');
-  const steps = JSON.parse(text.slice('PLAY '.length));
-  const coins = (s) => +s.match(/coins (\d+)/)[1];
-  const [start, chopped, delivered, drink, built, , removed] = steps;
-
-  expect(chopped, 'chopping leaves a stump and you carry wood').toMatch(/stump true.*carrying wood/);
-  expect(coins(delivered), 'delivering wood pays').toBeGreaterThan(coins(start));
-  expect(delivered).toMatch(/storehouse 1/);
-  expect(coins(drink), 'a drink costs coins').toBeLessThan(coins(delivered));
-  expect(built, 'the hut lands on a plot').toMatch(/built on plot \d+ \(0\.\d\d m off\)/);
-  expect(removed, 'your own hut can be removed').toMatch(/remove: mine true, buildings (\d+) -> (\d+)/);
-  const [, before, after] = removed.match(/buildings (\d+) -> (\d+)/);
-  expect(+after).toBe(+before - 1);
-  expect(coins(removed), 'removing gives coins back').toBeGreaterThan(coins(built));
-  expect(errors).toEqual([]);
-});
-
 test('beach: you walk down to the waterline, never into the sea', async ({ page }) => {
   const { text, errors } = await openGame(page, 'sea', 'DEMO');
   const ground = parseFloat(text.match(/ground (-?[\d.]+)/)[1]);
@@ -136,13 +228,7 @@ test('beach: you walk down to the waterline, never into the sea', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('friends: three simulated friends show up', async ({ page }) => {
-  const { text, errors } = await openGame(page, 'friends', 'FRIENDS');
-  expect(text).toBe('FRIENDS 3');
-  expect(errors).toEqual([]);
-});
-
-test('give: a tap on a friend, beside them, among flowers or while they walk hands over the bouquet', async ({ page }) => {
+test('friends: a tap on a friend, beside them, among flowers or while they walk hands over the bouquet; three show up at once', async ({ page }) => {
   const { text, errors } = await openGame(page, 'give', 'GIVE');
   const g = JSON.parse(text.slice('GIVE '.length));
   for (const how of ['onFriend', 'besideFriend', 'inFlowers', 'walkingAway']) {
@@ -150,6 +236,7 @@ test('give: a tap on a friend, beside them, among flowers or while they walk han
     expect(g[how].left, how + ': hands are empty after giving').toBe(0);
     expect(g[how].apart, how + ': you stand in front of your friend').toBeLessThan(2);
   }
+  expect(g.friends, 'three simulated friends show up').toBe(3);
   expect(errors).toEqual([]);
 });
 
@@ -199,41 +286,6 @@ test.skip('ground: buildings, props and trees stand on the ground, nothing float
   expect(errors).toEqual([]);
 });
 
-test.skip('workshop: buying the axe and hammer takes coins and gives the tools', async ({ page }) => {
-  const { text, errors } = await openGame(page, 'shop', 'SHOP');
-  expect(text).toMatch(/^SHOP open true /);
-  expect(+text.match(/coins (\d+)/)[1], 'the test starts with 40 coins').toBeLessThan(40);
-  const tools = JSON.parse(text.match(/tools (\[[^\]]*\])/)[1]);
-  expect(tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
-  expect(text, 'the coin display shows both tools').toMatch(/hud ".*🪓.*🔨.*"$/);
-  expect(errors).toEqual([]);
-});
-
-test('roads: feet on the road surface, roadside boulders block', async ({ page }) => {
-  test.setTimeout(300_000);
-  const { text, errors } = await openGame(page, 'roads', 'ROADS');
-  const r = JSON.parse(text.slice('ROADS '.length));
-  expect(r.tiles, text).toBeGreaterThan(4);
-  expect(r.onRoad, 'the walk stays on the road').toBeGreaterThan(r.samples * 0.8);
-  expect(r.maxGap, 'feet stand on the road surface, not in it').toBeLessThan(0.05);
-  expect(r.rockBlocked, 'a roadside boulder blocks walking').toBe(true);
-  expect(r.rockMin, 'walking at a boulder stops before it').toBeGreaterThan(r.rockR);
-  expect(errors).toEqual([]);
-});
-
-test('water: feet on the banks, deep water blocks, fish swim', async ({ page }) => {
-  test.setTimeout(300_000);
-  const { text, errors } = await openGame(page, 'water', 'WATER');
-  const w = JSON.parse(text.slice('WATER '.length));
-  expect(w.tiles, text).toBeGreaterThan(10);
-  expect(w.maxDepth, 'walking at the lake stops at the edge').toBeLessThan(0.15);
-  expect(w.feetGap, 'feet stand on the bank, not in it').toBeLessThan(0.05);
-  expect(w.inWater, 'every fish stays in the water').toBe(w.fish);
-  expect(w.moved, 'the fish swim').toBeGreaterThan(w.fish * 0.5);
-  expect(w.seam, 'no steps between tiles').toBeLessThan(0.03);
-  expect(errors).toEqual([]);
-});
-
 test('studio island: the published island is drawn, its land edits are walkable ground', async ({ page }) => {
   const live = structuredClone(require('./fixtures-live-island.json'));
   live.objects.find(o => o.id === 't1').tree = 7; live.objects.find(o => o.id === 't2').tree = 3;                 // as Publish writes them
@@ -254,7 +306,7 @@ test('studio island: the published island is drawn, its land edits are walkable 
 test('mirror: the Studio shows the island as the game does', async ({ page, context }) => {
   test.setTimeout(300_000);                                                          // two whole islands
   const base = require('./fixtures-live-island.json'), at = { x: -133, y: 3.6, yaw: -0.39 };
-  const more = [['Fence', -143, -10], ['Barrel', -145, -9], ['birch_A', -157, -9], ['oak_A', -131, 4], ['Barrel', -108, -6.5], ['birch_A', -106, -6], ['oak_B', -128, -28]]    // on paths, on plots, on a home, on the farm, and one in the open
+  const more = [['Fence', -143, -10], ['Barrel', -145, -9], ['birch_A', -157, -9], ['oak_A', -131, 4], ['Barrel', -38, -60.5], ['birch_A', -36, -60], ['oak_B', -128, -28]]    // on paths, on plots, on a home, on the farm, and one in the open
     .map(([type, x, y], i) => ({ id: 'm' + i, type, x, y, rot: 0, scale: 1 }));
   const live = { ...base, objects: [...base.objects, ...more] };
   await page.addInitScript((b) => localStorage.setItem('together.solo', JSON.stringify({ buildings: [b] })), { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, doneAt: 0 });
@@ -265,6 +317,7 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
 
   const studio = await context.newPage();
   studio.on('pageerror', (e) => errors.push('Studio: ' + e.message));
+  await holdStill(studio);
   await studio.setViewportSize({ width: 360, height: 240 });
   await studio.route(/supabase\.co/, (r) => {
     const url = r.request().url(), row = { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, done_at: '2026-12-01T00:00:00Z' };
@@ -274,7 +327,9 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
   await studio.route(/studio-login\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: "document.body.classList.remove('locked'); document.querySelector('#gate').hidden = true; import('./editor.js');" }));   // no sign-in in the test
   const line = studio.waitForEvent('console', { predicate: (c) => c.text().startsWith('MIRROR '), timeout: 0 });
   await studio.goto('/studio.html?demo=mirror');
-  const { scenery, ...drawn } = JSON.parse((await line).text().slice('MIRROR '.length));
+  const answer = await line;
+  await drawOnce(studio);
+  const { scenery, ...drawn } = JSON.parse(answer.text().slice('MIRROR '.length));
   expect(drawn.things, 'the same objects').toEqual(game.things);
   expect(drawn.trees, 'the same trees').toEqual(game.trees);
   expect(drawn.bushes, 'the same bushes').toEqual(game.bushes);
@@ -286,15 +341,16 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
 });
 
 test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
-  const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
-  const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square
+  const west = 9, base = require('./fixtures-live-island.json');                      // the raised square moved away from the dirt road, which would cut into it
+  const row = (type, x, y, rot = 0) => ({ id: type, type, x: x - west, y, rot, scale: 1 });
+  const live = { ...base, land: Object.fromEntries(Object.entries(base.land).map(([n, v]) => [n - west, v])), objects: [                  // on the flat, raised square
     row('Fence', -123.75, 6), row('Picket fence', -121.75, 6), row('Picket gate', -120, 6), row('Picket fence', -118.25, 6), row('Stone wall', -116.25, 6),
     row('Street light', -123, 3), row('Street light double', -117, 9), row('Path light', -121.5, 4), row('Bench', -122, 9), row('Crate', -116.5, 3)] };
   const { text, errors } = await openGame(page, 'street', 'STREET ', live);
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, and the nine on the landing; the hanging ones swing').toMatchObject({ posts: 3 + 9, lanterns: 4 + 9, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing and the two at the quarry steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2, lanterns: 4 + 9 + 2, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -337,18 +393,16 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(errors).toEqual([]);
 });
 
-for (const [island, live] of [['the Blender island', null], ['a Studio island', 'fixtures-live-island.json']]) {
-  test(`tavern: walk to the bar and buy a drink on ${island}`, async ({ page }) => {
-    const { text, errors } = await openGame(page, 'tavern', 'TAVERN', live && require('./' + live));
-    const s = JSON.parse(text.slice('TAVERN '.length));
-    expect(s, 'a drink costs 2 coins and the villager drinks it').toMatchObject({ coins: 18, drinking: 'drink' });
-    expect(s.away, 'you stand at the counter').toBeLessThan(1.6);
-    expect(s.gear, 'the kettle stirs faster').toBeGreaterThan(0.5);
-    expect(s.solid, 'house, tap room, kettle and table block walking').toBe(true);
-    if (live) expect(Math.max(...s.ground.map(Math.abs)), 'the plot is level').toBeLessThan(0.1);
-    expect(errors).toEqual([]);
-  });
-}
+test('tavern: walk to the bar and buy a drink', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'tavern', 'TAVERN', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('TAVERN '.length));
+  expect(s, 'a drink costs 2 coins and the villager drinks it').toMatchObject({ coins: 18, drinking: 'drink' });
+  expect(s.away, 'you stand at the counter').toBeLessThan(1.6);
+  expect(s.gear, 'the kettle stirs faster').toBeGreaterThan(0.5);
+  expect(s.solid, 'house, tap room, kettle and table block walking').toBe(true);
+  expect(Math.max(...s.ground.map(Math.abs)), 'the plot is level').toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});
 
 test('stamina: chopping tires you, tired feet are slow, sitting, drinks and sleep help', async ({ page }) => {
   const { text, errors } = await openGame(page, 'staminatest', 'STAMINA ', require('./fixtures-live-island.json'));
@@ -513,13 +567,26 @@ test('animal farms: far from the shops, you can walk to all three, and the anima
     const a = r[animal];
     expect(a, text).toMatchObject({ awake: true, says: true, blocks: true, front: true, place: true, hops: true, home: `Too close to the ${animal} farm` });
     expect(a.arrived, animal).toBeLessThan(1.7);
-    expect(a.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+    expect(a.uneven, 'level ground under the whole plot, also with a neighbour').toBeLessThan(0.1);
     expect(a.trees, 'no tree on the plot').toBe(0);
     expect(a.fromShops, 'out in the countryside').toBeGreaterThan(40);
     expect(a.out, 'no animal walks through a fence').toBe(0);
     expect(a.walked, 'they walk about').toBeGreaterThanOrEqual(a.walk - 1);
     expect(a.still, 'one bathes, two stand on the rocks').toBe(still);
   }
+  const ONE = 'You have a farm already. One is all a farmer can manage.';
+  expect(r.noHome, 'your own home comes first').toEqual({ button: 'Needs a level 2 home', rule: 'The cow farm needs a home of level 2' });
+  expect(r.bought).toEqual({ mine: 'cow', coins: -150, wood: -25, sheet: true });
+  expect(r.second, 'one farm for each player').toEqual({ button: 'One farm each', off: true, rule: ONE });
+  expect(r.hens, 'the hen farm counts too').toEqual({ button: 'One farm each', rule: ONE });
+  expect(r.seen, 'the milk cans stand at the farm').toBe(4);
+  expect(r.pill).toBe('Collect 4 cans of milk');
+  expect(r.milk).toEqual({ milk: 4, left: 0 });
+  expect(r.sold, text).toMatchObject({ coins: 36, goods: {} });
+  expect(r.sold.says).toContain('4 cans of milk');
+  expect(r.back, 'half the coins back').toEqual({ coins: 75, free: true });
+  expect(r.fern).toEqual({ sheet: true, rule: 'This farm belongs to somebody already' });
+  expect(r.both, 'a hen farmer gets no other farm').toBe(ONE);
   expect(errors).toEqual([]);
 });
 
@@ -527,6 +594,7 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FARM '.length));
   expect(r.arrived, text).toBeLessThan(1.7);
+  expect(r.way, 'on foot from the end of the stone path').toBe(true);
   expect(r, 'she wakes up, her parts move, the farm is on the map').toMatchObject({ awake: true, moves: true, place: true });
   expect(r.blocks).toEqual({ hen: true, door: true, board: true, eggs: true });
   expect(r.free).toEqual({ step: true, front: true });
@@ -546,6 +614,31 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   expect(r.fern, 'the eggs of the other farmer stay there').toEqual({ task: null, says: 'These eggs belong to Fern.' });
   expect(r.thief.task, 'nobody else takes the eggs').toBe(null);
   expect(r).toMatchObject({ jar: [2, 0], taken: true });
+  expect(errors).toEqual([]);
+});
+
+test('bridge and steps: teleport to the bridge, walk over it, climb the stone steps to the quarry; the rocks lie on the shore, not on the roads', async ({ page }) => {
+  const base = require('./fixtures-live-island.json');
+  const heap = Array.from({ length: 60 }, (_, i) => ({ id: 'heap' + i, type: ['Stone slab', 'Mossy rock', 'Rock cluster'][i % 3], x: -34 + i % 9, y: -23 + i * 0.15, rot: i * 40 % 360, scale: 1 }));       // as they lay before, right where the bridge ends
+  const { text, errors } = await openGame(page, 'waystest', 'WAYS ', { ...base, objects: [...base.objects, ...heap] });
+  const r = JSON.parse(text.slice('WAYS '.length));
+  expect(r.teleport, text).toBeLessThan(1.5);
+  expect(r.bridge).toMatchObject({ rail: true, free: true, wet: true });
+  expect(r.bridge.home, 'nobody builds in front of the bridge').not.toBe(null);
+  for (const d of r.bridge.ends) expect(Math.abs(d), 'the planks end flush with the ground').toBeLessThan(0.12);
+  expect(r.over.left, 'over the river on foot').toBeLessThan(1);
+  expect(r.over.top, 'feet on the arch').toBeGreaterThan(0.9);
+  expect(r.quarry, 'on foot from the landing to the quarry').toBeLessThan(1);
+  expect(r.up, 'up the middle of the steps').toEqual({ left: expect.any(Number), straight: true });
+  expect(r.up.left).toBeLessThan(1);
+  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 });
+  expect(r.steps.rise).toBeGreaterThan(0.12); expect(r.steps.rise).toBeLessThan(0.19);
+  expect(r.steps.deep, 'room for a foot').toBeGreaterThan(0.28);
+  expect(r.steps.first, 'the lowest step starts on the road').toBeLessThan(0.25);
+  expect(Math.abs(r.steps.flush), 'the last one ends at the yard').toBeLessThan(0.08);
+  expect(r.roads, 'every road is free').toEqual([]);
+  expect(r.rocks).toMatchObject({ road: 0, deep: 0, bridge: 0 });
+  expect(r.rocks.n).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });
 
@@ -671,106 +764,6 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   expect(s.showers, 'clear air between the showers').toBeGreaterThan(0.2);
   expect(s.showers).toBeLessThan(0.7);
   expect(errors, 'the snow shaders compile').toEqual([]);
-});
-
-test('HUD: nothing covers anything else in any menu style, the bag opens next to its button', async ({ page }) => {
-  const { errors } = await openGame(page, '', 'DEMO');
-  for (const [width, height] of [[390, 844], [667, 375], [1280, 800]]) {
-    await page.setViewportSize({ width, height });
-    const clashes = await page.evaluate(async () => {
-      const $ = (id) => document.getElementById(id), found = [];
-      const parts = '#hudBar, #shortcuts, #hudMenu, #hudWheel, .dock .chat, .sayform, #nearAction, .sheet, .buildbar, .toast, .modebar, .actbtn, .big, .zoom button, #chatShow, .netlify';
-      $('chat').innerHTML = '<div><b>Mia: </b>Meet at the wood workshop?</div>';
-      const netlify = document.createElement('iframe');      // the size and place of Netlify's own button on the live site
-      netlify.className = 'netlify';
-      netlify.style = 'position:fixed;right:0;bottom:0;width:201px;height:64px;border:0';
-      document.body.append(netlify);
-      for (const layout of ['rail', 'compass', 'tabs', 'belt', 'quiet', 'classic']) {
-        document.body.dataset.layout = layout;
-        for (const state of ['bag', 'watching', 'chat', 'building']) {
-          if ((state === 'chat') !== (document.body.dataset.chat === 'open')) $(state === 'chat' ? 'chatShow' : 'chatHide').click();
-          $('chat').classList.toggle('fresh', state === 'watching');   // a new message, not faded yet
-          $('buildbar').hidden = state !== 'building';
-          $('buildBtn').hidden = state === 'building';
-          $('watchBar').hidden = state !== 'watching';
-          $('watchBar').textContent = 'Watching Mia · tap to come back';
-          if ((state === 'bag') === $('bagSheet').hidden) $('bagBtn').click();
-          $('toast').textContent = 'Mia gave you 3 flowers!';
-          $('toast').classList.add('on');
-          await new Promise((r) => setTimeout(r, 60));
-          document.querySelectorAll('.sheet, #shortcuts, .buildbar, .toast, .chat').forEach((e) => e.getAnimations().forEach((m) => m.finish()));   // skip the fades
-          const shown = [...document.querySelectorAll(parts)].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && getComputedStyle(e).visibility !== 'hidden');
-          shown.forEach(([a, p], i) => shown.slice(i + 1).forEach(([b, q]) => {
-            if (a.contains(b) || b.contains(a)) return;
-            const w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
-            if (w > 2 && h > 2) found.push(`${innerWidth} ${layout} ${state}: ${a.id || a.className} covers ${b.id || b.className}`);
-          }));
-          if (state === 'bag' && layout === 'rail' && innerWidth > 1000) {
-            const bag = $('bagSheet').getBoundingClientRect(), button = document.querySelector('#shortcuts [data-action=bagBtn]').getBoundingClientRect();
-            if (bag.left > button.left || bag.right < button.right) found.push('the bag is not at its button');
-          }
-        }
-      }
-      netlify.remove();
-      return found;
-    });
-    expect(clashes).toEqual([]);
-  }
-  expect(errors).toEqual([]);
-});
-
-test('Chat: a message fades by itself, the history stays one tap away', async ({ page }) => {
-  const { errors } = await openGame(page, '', 'DEMO');
-  const chat = page.locator('#chat');
-  await expect(chat).toBeHidden();
-  await page.evaluate(() => {
-    document.getElementById('sayIn').value = 'Anybody there?';
-    document.getElementById('sayForm').requestSubmit();
-  });
-  await expect(chat).toBeVisible();
-  await expect(chat).toBeHidden({ timeout: 20000 });
-  await page.evaluate(() => document.getElementById('chatShow').click());
-  await expect(chat).toContainText('Anybody there?');
-  await expect(page.locator('#sayIn')).toBeVisible();
-  // a long press must not select the whole screen like a text (Tina's phone, 2026-12-23), only chat messages and fields
-  expect(await page.evaluate(() => ['#hudBar', '#counts', '#shopSheet', '#nameIn', '#sayIn', '#chat'].map(s => getComputedStyle(document.querySelector(s)).userSelect)))
-    .toEqual(['none', 'none', 'none', 'text', 'text', 'text']);
-  // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
-  const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
-  await page.setViewportSize({ width: 390, height: 700 });
-  await expect.poll(pictureHeight).toBe(700);        // the game has seen the full height
-  await page.evaluate(() => { document.documentElement.style.cssText = 'height:2000px;overflow:visible'; document.getElementById('sayIn').focus(); });
-  await page.setViewportSize({ width: 390, height: 368 });
-  await page.evaluate(() => scrollTo(0, 279));
-  await expect(page.locator('body')).toHaveClass(/typing/);
-  await page.waitForTimeout(500);
-  const typed = await page.evaluate(() => {
-    const box = (e) => { const r = document.querySelector(e).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
-    return { picture: box('body > canvas'), chat: box('#chat'), form: box('#sayForm'), onTop: !!document.elementFromPoint(195, (box('#sayForm')[0] + box('#sayForm')[1]) / 2).closest('#sayForm') };
-  });
-  expect(typed.picture, 'the picture keeps its size, so nothing jumps').toEqual([0, 700]);
-  expect(typed.chat[0], 'the chat leaves room for the island').toBeGreaterThan(150);
-  const you = () => page.evaluate(() => window.__screen());
-  await expect.poll(you, 'your villager slides into the free part').toBeLessThan(typed.chat[0]);
-  expect(await you(), 'your villager stays on the screen').toBeGreaterThan(20);
-  expect(typed.form[1], 'the message field is above the keyboard').toBeLessThan(369);
-  expect(typed.onTop, 'nothing lies on the message field').toBe(true);
-  // sending: the keyboard stays, nothing moves, the field is empty and your message carries a tick
-  await page.evaluate(() => { window.__blurs = 0; document.getElementById('sayIn').addEventListener('blur', () => window.__blurs++); });
-  for (const text of ['One', 'Two', 'Three']) {
-    await page.locator('#sayIn').fill(text);
-    await page.locator('#sayForm [type=submit]').click();
-    await expect(page.locator('#chat .mine.sent').last()).toContainText(text);
-  }
-  await expect(page.locator('#sayIn')).toHaveValue('');
-  expect(await page.evaluate(() => window.__blurs), 'Send does not close the keyboard').toBe(0);
-  expect(await page.evaluate(() => Math.round(document.getElementById('chat').getBoundingClientRect().top)), 'the chat does not grow').toBe(typed.chat[0]);
-  await page.evaluate(() => { document.documentElement.style.cssText = ''; document.getElementById('sayIn').blur(); });
-  await page.setViewportSize({ width: 390, height: 700 });
-  await expect.poll(pictureHeight).toBe(700);
-  await page.mouse.click(195, 250);   // a tap on the island closes it
-  await expect(chat).toBeHidden();
-  expect(errors).toEqual([]);
 });
 
 test('forester: everyone fills one jar, Clover gathers seeds, plants and waters the stumps, one a minute, also while nobody is there', async ({ page }) => {

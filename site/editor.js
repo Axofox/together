@@ -11,6 +11,8 @@ import {makeSea} from './waterlook.js'
 import {createScenery} from './scenery.js'
 import {oldPath,snapshot} from './plots.js'
 import {dirtRoad} from './dirtroads.js'
+import {layBeds} from './steps.js'
+import {tidyIsland} from './tidy.js'
 import {toBuilding,toGarden,loadLiveIsland} from './net.js'
 import {client} from './studio-client.js'
 const $=q=>document.querySelector(q),note=$('#note'),panel=$('aside'),nav=$('nav'),mini=$('#mini'),ctx=mini.getContext('2d')
@@ -35,7 +37,7 @@ orbit.touches={ONE:T.TOUCH.PAN,TWO:T.TOUCH.DOLLY_ROTATE}
 const get=async path=>window.studioAssets?.[path]??await (await fetch(path)).json()
 const L=await get('island_layout.json')
 const {library,catalog,treeNames,land,height,water,depot,props,mat,template,instances,position,treeMat,painted}=await studioWorld(scene,renderer,L,get)
-land.bare(oldPath({x:L.start[0],y:L.start[1]}));land.trail(dirtRoad)
+land.bare(oldPath);land.trail(dirtRoad);land.bed(layBeds)
 // the game's sea; the old flat one stays, unseen, to catch taps on open water
 water.visible=false
 const sea=makeSea({heightAt:height,level:water.position.y,box:[-384,-320,384,320]})
@@ -124,7 +126,7 @@ function persist(){
  $('#undo').disabled=!past.length;$('#redo').disabled=!future.length
  map()
 }
-function restore(){placing=false;lastBatch=[];brush='Single';sel=[];setLand();rebuild();persist();ui()}
+function restore(save=true){placing=false;lastBatch=[];brush='Single';sel=[];setLand();rebuild();if(save)persist();else map();ui()}
 function historyStep(a,b){if(!a.length||walking)return;b.push(JSON.stringify(state));state=JSON.parse(a.pop());restore()}
 // the game would not show it here: say so and leave everything as it was
 const taken=name=>say(name+(name==='The stone paths'?' run':' stands')+' here in the game. Pick another spot.')
@@ -320,7 +322,7 @@ function ui(){
   el('p','WASD moves the camera. R and F change altitude. Walk tests the ground under the centre of your view.')
   el('p','The shops, stone paths, lantern tree and the homes of friends stand where they stand in the game. They stay in place here.')
   el('small','Saved as you work. Publish puts the island in the game.')
-  btn('Reset island',()=>{if(confirm('Restore the original island? You can undo this.')){record();state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[]};restore()}})
+  btn('Reset island',()=>{if(confirm('Restore the original island? You can undo this.')){record();state={version:1,objects:structuredClone(seedObjects),land:{},season:'Summer',groups:[],tidy:1};restore()}})
  }
  if(mode==='Select'){
   if(!o)el('p','Click an object to inspect it. Drag to move. Shift adds to your selection.')
@@ -638,8 +640,9 @@ if(!demoRun)try{
 }catch{cloud='Not saved';say('Could not load the saved draft. Working from this browser for now.')}
 if(mirrorRun)cloudDraft=validate(await loadLiveIsland())
 if(cloudDraft&&(mirrorRun||cloudAt>=localAt))state=cloudDraft
-else if(localDraft){state=localDraft;if(!demoRun)queueMicrotask(upload)}
-focus(-146,-12,32);restore();focus(-146,-12,32);map();shadows()
+else if(localDraft){state=localDraft;if(!demoRun)await upload()}
+land.restore(state.land);tidyIsland(state,land,isTree)                  // the draft itself stays as it was until something is changed here
+focus(-146,-12,32);restore(false);focus(-146,-12,32);map();shadows()
 const drawn=[scenery.draw()]
 if(!demoRun||mirrorRun)drawn.push(Promise.all(['buildings','gardens'].map(t=>client.from(t).select('*'))).then(async([b,g])=>{
  if(b.error||g.error)throw b.error||g.error
@@ -692,6 +695,6 @@ renderer.setAnimationLoop(time=>{
  scenery.update(dt,camera.position);sky.update(dt,walking?9:orbit.getDistance())
  const p=walking?villager.position:orbit.target
  $('#status').textContent=(walking?'Walking':cloud)+'  ·  '+Math.round(p.x)+', '+Math.round(-p.z)+' m'
- land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);renderer.render(scene,camera)
+ land.river.tick(time*.001);painted.sea.offset.set(time*.000013,time*.000028);if(!window.__still)renderer.render(scene,camera)   // held still by the smoke tests, as in the game
 })
 

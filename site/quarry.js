@@ -10,7 +10,7 @@ for (let x = -8.7; x <= 8.75; x += 0.725) rock.push([x, front(x) + 0.35, x, 5.2]
 
 // fp ends behind the front of the rock: from there the hill climbs again and closes behind the ledges.
 export const QUARRY = {
-  x: -42, y: 28, yaw: -0.4, fp: [-9, -8, 9, 2], margin: 1, model: 'quarry', name: 'Mole & Mallet',
+  x: -42, y: 28, yaw: -0.4, fp: [-9, -6.6, 9, 2], margin: 1, model: 'quarry', name: 'Mole & Mallet',
   // the parts that block walking
   solid: [...rock, [-1.4, 0.45, -1.4, 0.45], [1.4, 0.45, 1.4, 0.45],                        // the ledges, the posts of the tunnel
     [-0.45, -5.6, 0.45, 1.2],                                                             // the rails: nobody gets run over
@@ -20,9 +20,12 @@ export const QUARRY = {
 };
 // Where you break stone: { stand, block }, a place in front of each big block of the heap.
 export const SPOTS = [[[-5.55, -4.25], [-4.47, -4.25]], [[-3.45, -6.75], [-3.4, -5.72]], [[-3.45, -1.85], [-3.33, -2.9]]].map(([stand, block]) => ({ stand, block }));
+// The dirt road runs below the yard, and stone steps lead up to it (site/steps.js): x of their middle, y where they start and where they end.
+export const QUARRY_STEPS = { x: -1, foot: -12.2, top: -8.1, road: -14.4 };
+QUARRY.open = (x, y) => y < QUARRY_STEPS.top && Math.abs(x - QUARRY_STEPS.x) < 2.6;          // the ground there belongs to the steps
 // The hill rises behind it, so the ground is cut to the height in front, not to the middle one.
 export function quarryLevel(height) {
-  const [x0, y0, x1] = QUARRY.fp, at = [0, 1, 2, 3, 4, 5].map(i => height(...siteToIsland(QUARRY, x0 + (x1 - x0) * i / 5, y0)));
+  const [x0, y0, x1] = QUARRY.fp, at = [0, 1, 2, 3, 4, 5].map(i => height(...siteToIsland(QUARRY, x0 + (x1 - x0) * i / 5, y0 - 1.4)));
   return at.reduce((a, h) => a + h, 0) / at.length;
 }
 

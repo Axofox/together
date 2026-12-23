@@ -384,12 +384,44 @@ def yarn(k, M, r, mat):
     for i in range(3): torus(k, r * .985, r * .10, M @ T(rx=.9 * i + .3, ry=1.1 * i), mat, 14, 4)
 
 
+def goods(k):
+    """What the animals give, one node each, lying on the ground: waits beside the counter in the game (layGoods in site/livestock.js)."""
+    k.moving('milk', (0, 0, 0)); milk_can(k, 0, 0, 0, .82)
+    k.moving('truffle', (0, 0, 0)); truffle(k, T(), .17)
+    k.moving('wool', (0, 0, 0)); yarn(k, T(0, 0, .19), .19, 'wool_cream')
+    still(k)
+
+
+def export_goods():
+    k = S.Kit(5); k.light = True; goods(k); root = S.to_blender(k, 'farmgoods', S.materials('plain'))
+    for o in list(root.children):
+        if o.type == 'MESH' and not o.data.polygons: S.bpy.data.objects.remove(o)
+    print({o.name: S.tris(o) if o.children else sum(len(p.vertices) - 2 for p in o.data.polygons) for o in root.children})
+    S.bpy.ops.export_scene.gltf(filepath=os.path.join(S.ROOT, 'site', 'assets', 'shops', 'farmgoods.glb'), export_format='GLB', export_yup=True, export_image_format='NONE', export_apply=True)
+
+
+def icons():
+    from PIL import Image
+    S.MATS = {m: v for m, v in S.MATS.items() if not v[0] or os.path.exists(os.path.join(S.TEX, v[0] + '_color.png'))}      # the other shops' boards may not be baked here
+    def take(name, at, yaw, pitch, dist, build):
+        S.bpy.ops.wm.read_factory_settings(use_empty=True); S.to_blender(build, name, S.materials('library')); S.stage(False)
+        S.shot('/tmp/icon.png', at, yaw, pitch, dist, (288, 288), 50)
+        Image.open('/tmp/icon.png').convert('RGB').resize((144, 144), Image.LANCZOS).save(os.path.join(S.ROOT, 'site', 'assets', 'shops', name + '.webp'), quality=82, method=6)
+    def one(f): k = S.Kit(5); f(k); return k
+    take('milk', (0, 0, .30), -20, 14, 1.5, one(lambda k: milk_can(k, 0, 0)))
+    take('truffle', (0, 0, .13), -20, 24, .85, one(lambda k: (truffle(k, T(-.08, 0, 0), .16), truffle(k, T(.16, -.10, 0), .11))))
+    take('wool', (0, 0, .16), -20, 22, 1.0, one(lambda k: (yarn(k, T(-.09, 0, .17), .17, 'wool_cream'), yarn(k, T(.16, -.12, .11), .11, 'wool_teal'))))
+    for name in BUILD: yaw, pitch, dist = VIEWS['hero']; take(name, AIM[name], yaw, pitch, dist * .86, BUILD[name]())
+
+
 BUILD = {'cowfarm': cowfarm, 'pigfarm': pigfarm, 'goatfarm': goatfarm}
 VIEWS = {'hero': (-28, 12, 19.5), 'front': (0, 8, 21), 'right': (55, 16, 21), 'back': (160, 18, 21), 'left': (-80, 12, 21), 'top': (-20, 52, 23), 'face': (-46, 8, 9), 'work': (-6, 10, 9), 'game': (-24, 30, 22)}
 AIM = {'cowfarm': (.2, -.8, 2.9), 'pigfarm': (.3, -.8, 2.2), 'goatfarm': (.8, -.8, 3.9)}
 LAMPS = {'cowfarm': [((.4, -3.4, 3.3), 26), ((.6, -1.6, 1.3), 14), ((-1.6, -4.8, 2.4), 24)], 'pigfarm': [((.2, -3.9, 1.9), 22), ((1.2, -3.7, 2.0), 14), ((-3.6, -4.4, 2.6), 24)], 'goatfarm': [((.2, -2.5, 1.8), 22), ((-1.9, -3.2, 2.0), 16), ((1.2, -3.4, 1.9), 14)]}
 
-if __name__ == '__main__':
+if __name__ == '__main__' and '--goods' in sys.argv: export_goods()
+elif __name__ == '__main__' and '--icons' in sys.argv: icons()
+elif __name__ == '__main__':
     AIM['work'] = {'cowfarm': (1.7, -1.2, 1.5), 'pigfarm': (3.7, -1.8, 1.9), 'goatfarm': (-1.6, -1.6, 1.7)}.get(sys.argv[sys.argv.index('--only') + 1]) if '--only' in sys.argv else (0, 0, 2)
     AIM['face'] = {'cowfarm': (-3.2, -.7, 4.6), 'pigfarm': (-2.6, -.6, 3.0), 'goatfarm': (-1.8, -.7, 6.7)}[sys.argv[sys.argv.index('--only') + 1]] if '--only' in sys.argv else (0, 0, 3)
     main(BUILD, ','.join(BUILD), LAMPS, VIEWS, AIM)

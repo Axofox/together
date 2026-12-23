@@ -87,6 +87,7 @@ function position(m,o){
  if(kit.has(o.type)&&/ench|rate|Chest/.test(o.type))h=lowest(o,h)
  if(o.type.startsWith('Lily pad'))h=Math.max(-.26,h)
  if(o.type.startsWith('Fish '))h=Math.max(-.38,h)
+ if(rocks.includes(o.type))h=Math.max(lowest(o,h),h-.45*o.scale)      // sunk into the slope, not hanging over it
  m.position.set(o.x,h+(o.z||0),-o.y)
  m.rotation.set((o.pitch||0)*Math.PI/180,o.rot*Math.PI/180,(o.lean||0)*Math.PI/180,'YXZ')
  m.scale.set(...(o.axes||[1,1,1])).multiplyScalar(o.scale);m.updateMatrix()

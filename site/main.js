@@ -5354,7 +5354,7 @@ async function farmTest(test) {
   WORLD.setStamina(5); openBar(); await press('Eat · 6'); log.omelette = { stamina: Math.round(WORLD.stamina), coins: WORLD.me.coins - purse - log.sold.coins, left: WORLD.kitchen };
   fern({}); goEggs(0, WORLD.farms[1]); log.fern = { task: task?.kind ?? null, says: $('toast').textContent };
   WORLD.setFarm(WORLD.farm, { owner: 'another', name: 'Moss' }); later(5); goEggs(); log.thief = { task: task?.kind ?? null, says: $('toast').textContent };
-  await until(() => !player.acting); openBar(); await press('Eat'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
+  await until(() => !player.acting); openBar(); await press('Eat · 6'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
 }
 // ?demo=robots: the robot store with full pockets. ?demo=robotstest: buy all three, chop and deliver with Lug; logs what happened.

@@ -87,8 +87,38 @@ function geometry(model){
   }
   return parts;
 }
-function make(model,tint,preview=false){
+// Hats (tools/hats.py): one more mesh on the head. Whatever a villager wears there comes off, the hair is pressed flat below LINE.
+export const HATS=['beanie','straw','acorn','mushroom','teapot','inventor'];
+const LINE=.5;
+let hatBox;
+const loadHats=()=>hatBox??=fetch('./hats.json').then(r=>{if(!r.ok)throw Error('Hats unavailable');return r.json()}).catch(e=>{hatBox=null;throw e});
+function flatHead(model,{hide,drop}){
+  const [pivot,verts,faces,ao]=model.parts.head,v=verts.slice(),gone=new Set();
+  for(const [a,b] of hide)for(let i=a;i<=b;i++)gone.add(i);
+  for(const [a,b,by] of drop)for(let i=a;i<=b;i++)v[3*i+1]-=by;
+  for(let i=0;i<v.length;i+=3){
+    v[i+1]=Math.min(v[i+1],LINE*10000);
+    const wide=v[i+1]>4650?(Math.abs(v[i]/4000)**2.1+Math.abs(v[i+2]/3700)**2.1)**(1/2.1):0;   // corners that would stick out of the hat's opening
+    if(wide>1){v[i]/=wide;v[i+2]/=wide}
+  }
+  const f=[];
+  for(let i=0;i<faces.length;i+=4)if(!gone.has(faces[i]))f.push(...faces.slice(i,i+4));
+  return geometry({palette:model.palette,parts:{head:[pivot,v,f,ao]}})[0].geo;
+}
+function wear(head,model,hat,box,materials){
+  head.geometry=model.flat??=flatHead(model,box.heads[model.name]);
+  const h=box.hats[hat];h.meshes??=geometry(h);
+  for(const {name,geo,pivot} of h.meshes){
+    const mesh=new T.Mesh(geo,materials);
+    mesh.name=name;mesh.position.fromArray(pivot).multiplyScalar(.0001);
+    mesh.castShadow=mesh.receiveShadow=true;
+    if(name.startsWith('gear'))mesh.onBeforeRender=()=>{mesh.rotation.z=performance.now()/1400*(name==='gear'?1:-1.5)};   // nine teeth drive six
+    head.add(mesh);
+  }
+}
+function make(model,tint,preview=false,hat=null,box=null){
   const group=new T.Group();
+  group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
   if(!fabrics.has(color))fabrics.set(color,new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84}));
   model.meshes??=geometry(model);
@@ -98,13 +128,16 @@ function make(model,tint,preview=false){
     const mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
     mesh.name=name;mesh.position.fromArray(pivot).multiplyScalar(.0001);
     mesh.castShadow=mesh.receiveShadow=true;
+    if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
     group.add(mesh);
   }
   return group;
 }
-export async function villager(look){
+export async function villager(look,hat=null){       // hat: one of HATS; anything else is no hat
   const id=indexOfLook(look);
-  return make((await load())[id%16],Math.floor(id/16));
+  if(!HATS.includes(hat))hat=null;
+  const box=hat&&await loadHats().catch(e=>console.warn('Hat could not load',e));
+  return make((await load())[id%16],Math.floor(id/16),false,box?hat:null,box);
 }
 export async function galleryModels(){
   return (await load()).map(model=>{
@@ -163,16 +196,16 @@ function preview(signal){
   }
   frame=requestAnimationFrame(render);
   signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);resize.disconnect();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss()});
-  return (model,tint)=>{
+  return (model,tint,hat,box)=>{
     if(actor)scene.remove(actor);
     if(actor?.name!==model.name){start=performance.now();angle=model.angle}
-    actor=make(model,tint,true);actor.name=model.name;
+    actor=make(model,tint,true,hat,box);actor.name=model.name;
     for(const m of actor.children)m.userData.rest=m.position.y;
     scene.add(actor);
   };
 }
-export async function profileForm({first,name='',look=1,online,account=false,authenticate,notice,taken}){
-  const models=await load();
+export async function profileForm({first,name='',look=1,hat=null,online,account=false,authenticate,notice,taken}){
+  const models=await load(),box=HATS.includes(hat)?await loadHats().catch(()=>null):null;
   const dialog=$('join'),input=$('nameIn'),form=$('joinForm');
   const controller=new AbortController(),signal=controller.signal;
   const id=indexOfLook(look);
@@ -195,7 +228,7 @@ export async function profileForm({first,name='',look=1,online,account=false,aut
     for(const [parent,key] of [['faces',who],['dyes',tint]]){
       Array.from($(parent).children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===key)));
     }
-    draw(m,tint);
+    draw(m,tint,box?hat:null,box);
   }
   function button(label,fn){
     const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);

@@ -94,6 +94,18 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     lug: { name: 'Lug', price: 300, home: 3, logs: 2, what: 'A barrel on four legs. Trots behind you and carries a second log, so every delivery pays double' },
     gust: { name: 'Gust', price: 400, home: 4, pace: 1.25, what: 'A flying bellows. Blows you along from behind, so you walk a quarter faster. When you are tired, it rests too' },
   },
+  // For show only, they make nobody stronger. Hats: bought once at the tool shop, worn as often as you like. Models: tools/hats.py. Same prices as buy_hat in the database.
+  hats: {
+    beanie: { name: 'Bobble hat', price: 30, what: 'Warm wool in the colour of your outfit' },
+    straw: { name: 'Sun hat', price: 50, what: 'Straw, a ribbon in your colour and two daisies' },
+    acorn: { name: 'Acorn cap', price: 90, what: 'Fell from a very big oak' },
+    mushroom: { name: 'Toadstool', price: 150, what: 'Dry feet, dry shoulders, dry everything' },
+    teapot: { name: 'Teapot', price: 350, what: 'Copper, with a brass lid. Please do not pour' },
+    inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
+  },
+  // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
+  paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
+    colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
   // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
   // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
   garden: { coins: 20, wood: 5, crate: 18, crateVeg: 12, crateFruit: 6, robot: { name: 'Pip', price: 150, home: 2 },
@@ -283,6 +295,7 @@ export async function loadWorld() {
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   if (/[?&]demo=orders(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the daily orders');
+  if (/[?&]demo=dress(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out hats and paint');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // like the garden
     return new TrialWorld(id, secret, 'trying out the farm');
@@ -398,6 +411,8 @@ class OnlineWorld extends World {
     this.me.tools = t.data || [];
     if (this.me.carrying) this.me.log = (await this.sb.rpc('my_log', { p_id: this.id, p_secret: this.secret })).data;
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
+    const { hats = null, hat = null } = (await this.sb.rpc('my_hats', { p_id: this.id, p_secret: this.secret })).data || {};                         // null: this database has no hats yet
+    Object.assign(this.me, { hats, hat });
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
@@ -415,7 +430,7 @@ class OnlineWorld extends World {
           if (pid === this.id) continue;
           const m = metas[0];
           this.heard(pid, m.name);
-          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
+          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
         }
         this.here = Object.keys(here).length;
         this.emit('count', this.here);
@@ -436,8 +451,9 @@ class OnlineWorld extends World {
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         const b = this.buildings.find(o => o.id === r.id);
-        if (!b || b.level === r.level) return;
-        Object.assign(b, toBuilding(r)); this.emit('upgraded', b);
+        if (!b) return;
+        if (b.level !== r.level) { Object.assign(b, toBuilding(r)); this.emit('upgraded', b); }
+        else if (b.door !== r.door || b.roof !== r.roof) { Object.assign(b, toBuilding(r)); this.emit('painted', b); }
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'buildings' }, ({ old: r }) => {
         this.buildings = this.buildings.filter(b => b.id !== r.id); this.emit('unbuilt', r.id);
@@ -451,7 +467,7 @@ class OnlineWorld extends World {
     if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
-    await this.channel.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x, y });
+    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y });
     await this.countForest(0);
     await this.askForester();
     return this.me;
@@ -493,12 +509,12 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
-    await this.channel?.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x: this.me.x, y: this.me.y });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x: this.me.x, y: this.me.y });
     return this.me;
   }
-  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
+  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving
-    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, robots: this.me.robots, ...p } });
+    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, robots: this.me.robots, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).
   async sendChat(text) {
@@ -560,6 +576,23 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     this.me.coins = data; this.me.robots = [...(this.me.robots || []), robot];
     this.retrack(this.me.x, this.me.y);
+  }
+  async buyHat(hat) {               // bought is worn
+    const { data, error } = await this.sb.rpc('buy_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
+    if (error) throw new Error(error.message);
+    Object.assign(this.me, { coins: data, hats: [...(this.me.hats || []), hat], hat });
+    this.retrack(this.me.x, this.me.y);
+  }
+  async wearHat(hat) {              // null: take it off
+    const { error } = await this.sb.rpc('wear_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
+    if (error) throw new Error(error.message);
+    this.me.hat = hat; this.retrack(this.me.x, this.me.y);
+  }
+  async paintHome(part, color) {    // part: door or roof; color null: as it was built, free
+    const { data, error } = await this.sb.rpc('paint_home', { p_id: this.id, p_secret: this.secret, p_part: part, p_color: color });
+    if (error) throw new Error(error.message);
+    if (color) this.me.coins -= RULES.paint[part].price;
+    return Object.assign(this.buildings.find(o => o.id === data.id), toBuilding(data));
   }
   // sit down ('sit'), go to bed ('sleep') or get up (null)
   async rest(kind) {
@@ -785,7 +818,7 @@ class OfflineWorld extends World {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], basket: old?.basket ?? {}, shed: old?.shed ?? {},
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
       fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
@@ -890,6 +923,25 @@ class OfflineWorld extends World {
     this.needHome(RULES.robots[robot]);
     this.pay({ coins: RULES.robots[robot].price, wood: 0 });
     this.me.robots = [...this.me.robots, robot]; this.persist();
+  }
+  async buyHat(hat) {
+    if (this.me.hats.includes(hat)) throw new Error('This hat is yours already');
+    this.pay({ coins: RULES.hats[hat].price, wood: 0 });
+    this.me.hats = [...this.me.hats, hat]; this.me.hat = hat; this.persist();
+  }
+  async wearHat(hat) {
+    if (hat && !this.me.hats.includes(hat)) throw new Error('This hat is not yours');
+    this.me.hat = hat; this.persist();
+  }
+  async paintHome(part, color) {
+    const b = this.buildings.find(o => o.owner === this.id && o.kind === 'home'), { price, home } = RULES.paint[part];
+    if (!b) throw new Error('You have no home yet');
+    if (b.doneAt > Date.now()) throw new Error('The builders are still busy');
+    if (b.level < home) throw new Error(`The roof needs a home of level ${home}`);
+    if ((b[part] ?? null) === color) throw new Error('It has this colour already');
+    if (color) this.pay({ coins: price, wood: 0 });
+    b[part] = color; this.persist();
+    return b;
   }
   async drink(kind = 'cider') {
     const { price, gives } = RULES.drinks[kind];
@@ -1102,7 +1154,7 @@ class TrialWorld extends OfflineWorld {
     this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null);
     this.emit('count', 1);

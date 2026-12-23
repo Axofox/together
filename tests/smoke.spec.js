@@ -17,7 +17,14 @@ async function openGame(page, mode, prefix, live = null) {
   await page.setViewportSize({ width: 360, height: 240 });   // small canvas: much faster without a GPU
   const line = page.waitForEvent('console', { predicate: (c) => c.text().startsWith(prefix), timeout: 0 });
   await page.goto('/index.html?demo' + (mode ? '=' + mode : ''));
-  const text = (await line).text();
+  // no line will come after an error in the page: say what went wrong and how far it got, instead of waiting for the time limit
+  let stuck;
+  const trouble = new Promise((_, no) => {
+    const tell = async (why) => no(new Error(`no "${prefix}" line: ${why}\nso far: ${await page.evaluate(() => JSON.stringify(window.__log ?? null)).catch(() => '?')}`));
+    page.on('pageerror', (e) => tell(e.stack || e.message));
+    stuck = setTimeout(() => tell('nothing after 170 seconds. ' + errors.join(' | ')), 170_000);
+  });
+  const text = (await Promise.race([line, trouble]).finally(() => { clearTimeout(stuck); trouble.catch(() => {}); })).text();
   test.info().annotations.push({ type: 'log', description: text.slice(0, 2000) });
   return { text, errors };
 }
@@ -454,6 +461,26 @@ test('daily orders: read the board, the tavern keeps what the orders need, hand 
   expect(r.all).toMatchObject({ coins: 100, carrying: null, log: false, done: [1, 2, 0] });
   expect(r.all.says).toContain('last one for today');
   expect(r).toMatchObject({ twice: 'You did this order already', closed: [null, null, null], notes: [true, true, true], tomorrow: [false, false, false] });
+  expect(errors).toEqual([]);
+});
+
+test('hats and paint: try on, buy, change and take off a hat, paint the home, friends see it', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
+  const d = JSON.parse(text.slice('DRESS '.length));
+  expect(d.shelf).toEqual({ rows: 7, title: 'Hats   ·   3000 coins' });
+  expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
+  expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
+  expect(d.bought, 'bought is worn').toEqual({ on: true, coins: 2650, hats: ['teapot'], hat: 'teapot' });
+  expect(d, 'and stays on; away from the shop you see only your own hats').toMatchObject({ kept: true, mine: 2, twice: 'This hat is yours already', notMine: 'This hat is not yours' });
+  expect(d.off, 'off, but still yours').toEqual({ on: false, hat: null, hats: 1 });
+  expect(d.hut, 'eight colours and the first one, no roof paint for a hut').toMatchObject({ pots: 9, noRoof: 'The roof needs a home of level 2' });
+  expect(d.look, 'the house shows a colour before you pay').toEqual({ door: true, saved: null, coins: 2650 });
+  expect(d.lookedOnly, 'and goes back when you only looked').toBe(false);
+  expect(d.painted).toEqual({ door: true, shutters: true, saved: 'berry', coins: 2625 });
+  expect(d.grown, 'the colour stays when the home grows').toEqual({ door: true, roof: false });
+  expect(d.roof).toEqual({ roof: true, ridge: true, saved: 'sky', coins: 2550 });
+  expect(d.plain, 'the first colour is free').toEqual({ door: false, roof: true, saved: null, coins: 2550 });
+  expect(d.friend, 'a friend\'s hat comes, survives a new look, goes; unknown hats are ignored').toEqual({ comes: true, stays: true, off: false, odd: false, straw: true });
   expect(errors).toEqual([]);
 });
 

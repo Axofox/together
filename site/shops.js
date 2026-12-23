@@ -9,6 +9,8 @@ const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { clover: ['#58c22a', 0.22, 0.4], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
+// what a coat of paint covers (homes): the part it belongs to and how bright its texture is on average, so every colour comes out as chosen
+const COAT = { door: ['door', 0.157], paint: ['door', 0.159], roof: ['roof', 0.163], clay: ['roof', 0.32] };
 const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
 let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now
@@ -65,11 +67,12 @@ function reflections(renderer) {
   return sky;
 }
 // Same numbers as SHADE, DIRT, DIRT_AMOUNT, DUST and DUST_AMOUNT in tools/shops.py.
-function weather(m, macro) {
-  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass' && m.name !== 'paving' && m.name !== 'kerb', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '');
+function weather(m, macro, coat = null) {
+  const prev = m.onBeforeCompile, plant = PLANTS.has(m.name), dusty = !plant && m.name !== 'gold' && m.name !== 'lit' && m.name !== 'glass' && m.name !== 'paving' && m.name !== 'kerb', key = m.customProgramCacheKey() + (plant ? '-plant' : dusty ? '-dusty' : '') + (coat ? '-coat' : '');
   m.onBeforeCompile = (sh, rd) => {
     prev(sh, rd);
     sh.uniforms.uMacro = { value: macro };
+    if (coat) sh.uniforms.uCoat = { value: new THREE.Vector4(...new THREE.Color(coat).toArray(), 1 / COAT[m.name][1]) };
     sh.uniforms.uWind = wind;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 macroUv; varying vec2 vMacroUv; varying float vUp; uniform float uWind;' + (plant ? ' attribute float bend;' : ''))
@@ -77,8 +80,9 @@ function weather(m, macro) {
         float gust = sin(uWind * 1.7 + position.x * 1.1 + position.z * 0.8) + 0.45 * sin(uWind * 4.3 + position.x * 5.0 + position.y * 3.0);
         transformed.xz += vec2(0.055, 0.03) * bend * bend * (gust + 0.5);` : ''));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uMacro; varying vec2 vMacroUv; varying float vUp;')
+      .replace('#include <common>', '#include <common>\nuniform vec4 uCoat; uniform sampler2D uMacro; varying vec2 vMacroUv; varying float vUp;')
       .replace('#include <map_fragment>', `#include <map_fragment>
+        ${coat ? 'diffuseColor.rgb = mix(uCoat.rgb * (0.3 + 0.7 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * uCoat.a), diffuseColor.rgb, ' + (m.name === 'paint' ? 'smoothstep(0.02, 0.10, diffuseColor.r - diffuseColor.g)' : '0.0') + ');' : ''}   // new paint keeps the light and dark of the wood or tiles, and the chips
         vec3 macro = texture2D(uMacro, vMacroUv).rgb, shade = mix(vec3(0.30, 0.23, 0.24), vec3(1.0), macro.r);
         ${plant ? 'shade = mix(shade, vec3(1.0), 0.5);' : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.075, 0.045), macro.g * ${plant ? '0.0' : '0.68'});
@@ -88,11 +92,11 @@ function weather(m, macro) {
   };
   m.customProgramCacheKey = () => key + '-weather';
 }
-function material(shop, src, renderer, prepare) {
-  const id = shop + ':' + src.name;
+function material(shop, src, renderer, prepare, coat = null) {
+  const id = shop + ':' + src.name + (coat ? ':' + coat : '');
   if (!mats.has(id)) {
     mats.set(id, (async () => {
-      const m = new THREE.MeshStandardMaterial({ name: src.name, color: src.color.clone(), roughness: 0.85 });
+      const m = new THREE.MeshStandardMaterial({ name: src.name, color: coat ? '#ffffff' : src.color.clone(), roughness: 0.85 });
       if (src.name === 'glow') { m.emissive = new THREE.Color('#ffa63e'); m.color.multiplyScalar(0.25); lamps.push([m, 0.75, 1.9]); }
       if (src.name === 'lit') { m.emissive = new THREE.Color('#ff9d48'); lamps.push([m, 0.25, 1.5]); }
       if (src.name === 'straw') m.color.multiplyScalar(1.3);          // keeps it yellow in warm light
@@ -110,7 +114,7 @@ function material(shop, src, renderer, prepare) {
         if (METAL.has(tex)) { if (src.name !== 'gold') m.color.multiplyScalar(0.8); m.envMap = reflections(renderer); m.envMapIntensity = src.name === 'gold' ? 0.9 : 0.38; }
       }
       prepare(m);
-      weather(m, await map(shop + '_macro', renderer));
+      weather(m, await map(shop + '_macro', renderer), coat);
       return m;
     })());
   }
@@ -162,9 +166,17 @@ export async function loadLantern(tools) {
 }
 export const lampLevel = () => level;     // how bright lamps are right now, 0 to 1
 
+// Homes: paint = { door, roof }, each a colour or null for how it was built.
+async function repaint(obj, name, paint, { renderer, prepare }) {
+  const parts = [];
+  obj.traverse(o => { if (o.isMesh && COAT[o.material.name]) parts.push(o); });
+  const now = await Promise.all(parts.map(o => { const coat = paint[COAT[o.material.name][0]]; return coat ? material(name, o.material, renderer, prepare, coat) : mats.get(name + ':' + o.material.name); }));
+  if (obj.userData.paint === paint) parts.forEach((o, i) => { o.material = now[i]; });       // else: another colour was picked meanwhile
+}
 // Returns { obj, hook(name) -> world position, kick(), update(dt) }.
 export async function loadShop(name, tools) {
-  const obj = await loadModel(name, tools);
+  const obj = await loadModel(name, tools), paint = (p) => repaint(obj, name, obj.userData.paint = p, tools);
+  if (tools.paint) await paint(tools.paint);
   const node = n => obj.getObjectByName(n), hookAt = n => node('hook_' + n)?.position;
   const wheels = Object.entries(SPIN).map(([n, [axis, speed]]) => ({ node: node(n), axis, speed })).filter(w => w.node);
   const swing = node('swing'), board = node('board'), vane = node('vane'), piston = node('piston'), lids = node('lids'), eyes = node('eyes'), flywheel = node('flywheel'), tail = node('tail'), fins = ['fin_a', 'fin_b'].map(node);
@@ -225,7 +237,7 @@ export async function loadShop(name, tools) {
   }
   update(0);
   return {
-    obj, update, gaze,
+    obj, update, gaze, paint,
     remove() { obj.removeFromParent(); clouds.forEach(c => { c.puffs.material.dispose(); c.puffs.dispose(); }); halos.forEach(h => h.material.dispose()); },
     kick() { speed = 1.6; },
     get speed() { return speed; },

@@ -105,6 +105,31 @@ Bought once, kept forever.
 | Axe | 8 | chops twice as fast (1.2 instead of 2.4 seconds) and cuts oaks |
 | Hammer | 12 | needed to build a home |
 
+## Hats and paint (for show only)
+
+- **Decided (Tina, 2026-12-22):** players can buy hats and new colours for their home.
+- **Decided (Tina, 2026-12-23):** these six hats, because they are funny.
+- **Decided (Tina, 2026-12-23):** the prices below, for show only: nothing here makes anybody stronger.
+
+| Hat (tool shop) | Coins |
+|---|---|
+| Bobble hat, in the colour of your outfit | 30 |
+| Sun hat | 50 |
+| Acorn cap | 90 |
+| Toadstool | 150 |
+| Teapot | 350 |
+| Inventor's top hat, with gears that turn | 900 |
+
+- A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
+- The hats are in the tool shop until there is a tailor (**open:** does Tina want one?).
+
+| Paint (tap your home) | Coins, each time | From home level |
+|---|---|---|
+| Door and shutters | 25 | 1 |
+| Roof | 75 | 2 |
+
+- Eight colours: teal, sky, plum, rose, berry, honey, moss, slate. The house shows a colour before you pay. The first colour comes back for free. Paint stays when the home grows, and is gone when you take the home down (no coins back for it).
+
 ## The farm (Cluck & Cog)
 
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.

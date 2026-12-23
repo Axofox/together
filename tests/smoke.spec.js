@@ -254,7 +254,7 @@ test('studio island: the published island is drawn, its land edits are walkable 
 test('mirror: the Studio shows the island as the game does', async ({ page, context }) => {
   test.setTimeout(300_000);                                                          // two whole islands
   const base = require('./fixtures-live-island.json'), at = { x: -133, y: 3.6, yaw: -0.39 };
-  const more = [['Fence', -143, -10], ['Barrel', -145, -9], ['birch_A', -157, -9], ['oak_A', -131, 4], ['Barrel', -108, -6.5], ['birch_A', -106, -6], ['oak_B', -128, -28]]    // on paths, on plots, on a home, on the farm, and one in the open
+  const more = [['Fence', -143, -10], ['Barrel', -145, -9], ['birch_A', -157, -9], ['oak_A', -131, 4], ['Barrel', -38, -60.5], ['birch_A', -36, -60], ['oak_B', -128, -28]]    // on paths, on plots, on a home, on the farm, and one in the open
     .map(([type, x, y], i) => ({ id: 'm' + i, type, x, y, rot: 0, scale: 1 }));
   const live = { ...base, objects: [...base.objects, ...more] };
   await page.addInitScript((b) => localStorage.setItem('together.solo', JSON.stringify({ buildings: [b] })), { id: 'h', owner: 'someone', kind: 'home', level: 2, ...at, doneAt: 0 });
@@ -286,15 +286,16 @@ test('mirror: the Studio shows the island as the game does', async ({ page, cont
 });
 
 test('street: lights follow the night, fences and boxes block, you walk through the gate', async ({ page }) => {
-  const row = (type, x, y, rot = 0) => ({ id: type, type, x, y, rot, scale: 1 });
-  const live = { ...require('./fixtures-live-island.json'), objects: [                  // on the flat, raised square
+  const west = 9, base = require('./fixtures-live-island.json');                      // the raised square moved away from the dirt road, which would cut into it
+  const row = (type, x, y, rot = 0) => ({ id: type, type, x: x - west, y, rot, scale: 1 });
+  const live = { ...base, land: Object.fromEntries(Object.entries(base.land).map(([n, v]) => [n - west, v])), objects: [                  // on the flat, raised square
     row('Fence', -123.75, 6), row('Picket fence', -121.75, 6), row('Picket gate', -120, 6), row('Picket fence', -118.25, 6), row('Stone wall', -116.25, 6),
     row('Street light', -123, 3), row('Street light double', -117, 9), row('Path light', -121.5, 4), row('Bench', -122, 9), row('Crate', -116.5, 3)] };
   const { text, errors } = await openGame(page, 'street', 'STREET ', live);
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, and the nine on the landing; the hanging ones swing').toMatchObject({ posts: 3 + 9, lanterns: 4 + 9, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing and the two at the quarry steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2, lanterns: 4 + 9 + 2, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -513,7 +514,7 @@ test('animal farms: far from the shops, you can walk to all three, and the anima
     const a = r[animal];
     expect(a, text).toMatchObject({ awake: true, says: true, blocks: true, front: true, place: true, hops: true, home: `Too close to the ${animal} farm` });
     expect(a.arrived, animal).toBeLessThan(1.7);
-    expect(a.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+    expect(a.uneven, 'level ground under the whole plot, also with a neighbour').toBeLessThan(0.1);
     expect(a.trees, 'no tree on the plot').toBe(0);
     expect(a.fromShops, 'out in the countryside').toBeGreaterThan(40);
     expect(a.out, 'no animal walks through a fence').toBe(0);
@@ -540,6 +541,7 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FARM '.length));
   expect(r.arrived, text).toBeLessThan(1.7);
+  expect(r.way, 'on foot from the end of the stone path').toBe(true);
   expect(r, 'she wakes up, her parts move, the farm is on the map').toMatchObject({ awake: true, moves: true, place: true });
   expect(r.blocks).toEqual({ hen: true, door: true, board: true, eggs: true });
   expect(r.free).toEqual({ step: true, front: true });
@@ -559,6 +561,31 @@ test('farm: walk there from the end of the stone path, become a farmer, sow and 
   expect(r.fern, 'the eggs of the other farmer stay there').toEqual({ task: null, says: 'These eggs belong to Fern.' });
   expect(r.thief.task, 'nobody else takes the eggs').toBe(null);
   expect(r).toMatchObject({ jar: [2, 0], taken: true });
+  expect(errors).toEqual([]);
+});
+
+test('bridge and steps: teleport to the bridge, walk over it, climb the stone steps to the quarry; the rocks lie on the shore, not on the roads', async ({ page }) => {
+  const base = require('./fixtures-live-island.json');
+  const heap = Array.from({ length: 60 }, (_, i) => ({ id: 'heap' + i, type: ['Stone slab', 'Mossy rock', 'Rock cluster'][i % 3], x: -34 + i % 9, y: -23 + i * 0.15, rot: i * 40 % 360, scale: 1 }));       // as they lay before, right where the bridge ends
+  const { text, errors } = await openGame(page, 'waystest', 'WAYS ', { ...base, objects: [...base.objects, ...heap] });
+  const r = JSON.parse(text.slice('WAYS '.length));
+  expect(r.teleport, text).toBeLessThan(1.5);
+  expect(r.bridge).toMatchObject({ rail: true, free: true, wet: true });
+  expect(r.bridge.home, 'nobody builds in front of the bridge').not.toBe(null);
+  for (const d of r.bridge.ends) expect(Math.abs(d), 'the planks end flush with the ground').toBeLessThan(0.12);
+  expect(r.over.left, 'over the river on foot').toBeLessThan(1);
+  expect(r.over.top, 'feet on the arch').toBeGreaterThan(0.9);
+  expect(r.quarry, 'on foot from the landing to the quarry').toBeLessThan(1);
+  expect(r.up, 'up the middle of the steps').toEqual({ left: expect.any(Number), straight: true });
+  expect(r.up.left).toBeLessThan(1);
+  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 });
+  expect(r.steps.rise).toBeGreaterThan(0.12); expect(r.steps.rise).toBeLessThan(0.19);
+  expect(r.steps.deep, 'room for a foot').toBeGreaterThan(0.28);
+  expect(r.steps.first, 'the lowest step starts on the road').toBeLessThan(0.25);
+  expect(Math.abs(r.steps.flush), 'the last one ends at the yard').toBeLessThan(0.08);
+  expect(r.roads, 'every road is free').toEqual([]);
+  expect(r.rocks).toMatchObject({ road: 0, deep: 0, bridge: 0 });
+  expect(r.rocks.n).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });
 

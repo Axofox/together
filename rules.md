@@ -177,7 +177,7 @@ Bought once, kept forever.
 ## The farm (Cluck & Cog)
 
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
-- **Proposal:** a mechanical hen with a straw hat, on the meadow between the landing and the lake.
+- **Proposal:** a mechanical hen with a straw hat, on the farm lane south of the lake, beside the cow, pig and goat farms.
 - **Decided (Tina, 2026-12-22):** somebody can claim the farm for coins and wood, and the game says why that is a good idea. Chickens walk around the house. The farmer collects the eggs and sells them to the tavern. While the tavern has eggs from the farmer, other players can buy a fresh omelette, which gives better stamina.
 - **Decided (Tina, 2026-12-22):** you buy the farm with coins once your home is big enough, at most two farmers on the island, and a farmer gets more beds for food than others.
 - **Proposal:** all numbers below, that the two farmers share the house, that an absent farmer can be replaced, and the farmer's share.
@@ -194,7 +194,7 @@ Bought once, kept forever.
 | Give up the farm | 60 coins back, what grows in the field is lost |
 | Farmer away for 7 days | somebody else may take over, the old farmer gets 60 coins back |
 
-- Both farmers live at Cluck & Cog. The first one has the field in front of the hen, the second one the field behind it.
+- Both farmers live at Cluck & Cog. Their two fields lie side by side at the end of the lane.
 - The field follows the rules of a garden: same seeds, times and prices. Pip works in the garden only, the field is picked by hand.
 - One tap on a nest (or on the pill) walks a round from nest to nest, the oldest egg first. Eggs in your basket stay yours, whatever happens to the farm.
 - Only you can take your eggs and your harvest. Everyone sees the same nests full; the hens themselves walk differently on every screen.
@@ -268,6 +268,11 @@ Bought once, kept forever.
 - A log for an order goes to the customer: no village wood.
 - With everything in your bag, one tap on the pill or the board hands it in. The bag shows how many orders you did today.
 - Not built: orders that ask for time with a friend. The database can't check that yet.
+
+## Bridge and steps
+
+- **Decided (Tina, 2026-12-23):** the island is tidied up (layout A): the farms stand together, a bridge crosses the river on the right side of the island, stone steps lead from the dirt road up to the quarry. You can teleport to the bridge.
+- **Proposal:** the exact places. All of it is free.
 
 ## The quarry (Mole & Mallet)
 

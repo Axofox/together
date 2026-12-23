@@ -679,6 +679,9 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
   await page.evaluate(() => document.getElementById('chatShow').click());
   await expect(chat).toContainText('Anybody there?');
   await expect(page.locator('#sayIn')).toBeVisible();
+  // a long press must not select the whole screen like a text (Tina's phone, 2026-12-23), only chat messages and fields
+  expect(await page.evaluate(() => ['#hudBar', '#counts', '#shopSheet', '#nameIn', '#sayIn', '#chat'].map(s => getComputedStyle(document.querySelector(s)).userSelect)))
+    .toEqual(['none', 'none', 'none', 'text', 'text', 'text']);
   // a phone keyboard: the page gets lower and the phone leaves it scrolled (Tina's iPhone, 2026-12-22). The island must fill what is left.
   const pictureHeight = () => page.evaluate(() => document.querySelector('body > canvas').getBoundingClientRect().height);
   await page.setViewportSize({ width: 390, height: 700 });

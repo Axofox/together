@@ -22,6 +22,7 @@ import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, HENS, YARD, layNests, nestOf } from './farm.js';
+import { ANIMAL_FARMS, letGraze } from './livestock.js';
 import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
 import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED } from './trees.js';
@@ -1207,7 +1208,7 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
+    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, ...ANIMAL_FARMS], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
     if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
     let lit = false; m.traverse(n => { if (n.userData.bulb && !n.userData.blue) lit = true; });
@@ -1717,8 +1718,8 @@ let tavernB = null, hutB = null, barObj = null, storeObj = null;
 // The wood workshop (sell your logs) stands south of the landing, the tool shop beside it.
 let woodShop = null, toolShop = null, tavern = null, greenhouse = null, robotStore = null, tailor = null, farm = null;
 moodHooks.push(setShopLight);
-async function placeShop(name, x, y, what, blocks, yaw = Math.PI) {
-  const shop = await loadShop(name, { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
+async function placeShop(name, x, y, what, blocks, yaw = Math.PI, more = {}) {
+  const shop = await loadShop(name, { ...more, loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') });
   shop.obj.position.set(x, groundAt(x, y), -y);
   shop.obj.rotation.y = yaw;
   scene.add(shop.obj);
@@ -1833,6 +1834,33 @@ async function buildFarm() {
     clearTreesFor(st);
   }
   farm = await placeShop(FARM.model, FARM.x, FARM.y, 'farm', FARM.solid, FARM.yaw);
+}
+// The cow, pig and goat farms out in the countryside: to visit, nothing is sold there yet. No real lamp light of their own, only glowing windows.
+const pastures = [];                      // { st, shop, herd }
+async function buildPastures() {
+  if (!STUDIO) return;                                                    // the old island has other hills there
+  for (const st of ANIMAL_FARMS) {                         // after the farm and its fields, as in the Studio
+    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
+    st.level = hs.reduce((a, h) => a + h, 0) / hs.length;
+    levelPlot(st, LEVEL_REACH.pasture);
+    clearTreesFor(st);
+  }
+  await Promise.all(ANIMAL_FARMS.map(async (st) => { pastures.push({ st, shop: await placeShop(st.model, st.x, st.y, 'pasture', st.solid, st.yaw, { light: false }), herd: null }); }));
+}
+async function buildHerds() {
+  for (const p of pastures) {
+    const [x0, y0, x1, y1] = p.st.paddock;
+    const free = (x, y) => { const [u, v] = islandToSite(p.st, x, y); return u > x0 && u < x1 && v > y0 && v < y1 && !blocked(x, y, groundAt(x, y)); };
+    p.herd = await letGraze({ scene, loader, farm: p.st, free, groundAt });
+  }
+}
+function updatePastures(dt) {
+  const people = [player, ...peers.values()].filter(Boolean);
+  for (const { st, shop, herd } of pastures) {
+    const here = Math.hypot(camera.position.x - st.x, camera.position.z + st.y) < 100;      // farther away the animals are too small to see
+    if (here) shop.update(dt);
+    herd?.show(here); if (here) herd?.update(dt, people, lampLevel());
+  }
 }
 // the two fields beside it: always there, so nobody builds on them, and planted once somebody farms
 async function buildFields() {
@@ -1992,7 +2020,7 @@ async function buildCamp() {
     }), buildFarm().catch(error => {
       console.error('Farm could not load', error);
       toast('Farm unavailable. Reload to try again.');
-    })]);
+    }).then(buildPastures).catch(e => console.warn('No animal farms', e))]);
     buildBushes();
     return;
   }
@@ -2247,6 +2275,7 @@ function showHelp() {
     ...(WORLD.orders ? [`The order board on the square asks for three things a day, the same for everyone: ${listed(R.orders.map(o => o.pay))} coins. That is about twice what the tavern pays. The tavern leaves what an open order needs in your bag. New orders come every day at ${new Date(86400000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`] : []),
     ...(WORLD.farms ? [`The big hen beside the lake is the farm. Two players can be farmers. It takes a level ${R.farm.home} home, ${R.farm.coins} coins and ${R.farm.wood} village wood. A farmer gets a field with ${BEDS.length} more beds and ${R.farm.nests} nests with an egg a minute. The tavern pays ${R.farm.pay} coins for each.`,
       `While the tavern has eggs from the farm it sells omelettes: ${R.omelette.price} coins, all your stamina back, and ${R.farm.share} coins go to the farmer who sold the egg.`] : []),
+    ...(pastures.length ? ['Out in the countryside stand a cow farm, a pig farm and a goat farm. Find them under Places. Tap an animal to say hello.'] : []),
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -2557,7 +2586,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, fishHut?.obj, farm?.obj, ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2571,6 +2600,8 @@ function onTapThing(ray, groundHit) {
     return !!stump;
   }
   if (nests?.meshes.includes(h.object)) { goEggs(0, WORLD.farms?.[h.instanceId < RULES.farm.nests ? 0 : 1]); return true; }
+  const herd = pastures.find(p => p.herd?.meshes.includes(h.object));
+  if (herd) { herd.herd.greet(h.instanceId); toast(herd.st.says); return true; }
   if (stumpMeshes.includes(h.object)) { goPlant(h.object.userData.slots[h.instanceId].item[3]); return true; }
   if (flowerMeshes.includes(h.object)) {
     const sl = h.object.userData.slots[h.batchId];
@@ -2728,6 +2759,11 @@ async function doTask(tk) {
   if (tk.kind === 'farm') {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
     return openFarm();
+  }
+  if (tk.kind === 'pasture') {
+    const { st, shop } = pastures.reduce((a, b) => (Math.hypot(a.st.x - player.x, a.st.y - player.y) < Math.hypot(b.st.x - player.x, b.st.y - player.y) ? a : b));
+    player.yaw = Math.atan2(st.x - player.x, -(st.y - player.y)); shop.kick();
+    return toast(`${st.name}, the ${st.place.toLowerCase()}. Nothing is for sale yet. Tap a ${st.animal} to say hello!`, 5000);
   }
   if (tk.kind === 'orders') {
     player.yaw = Math.atan2(orderBoard.obj.position.x - player.x, orderBoard.obj.position.z + player.y);
@@ -3089,6 +3125,7 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
   if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
+  const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
@@ -3212,7 +3249,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -4338,6 +4375,7 @@ function buildPlaces() {
     if (orderBoard) addPlace('Order board', ...orderBoard.obj.userData.spot, { stone: false });
     if (farm) addPlace('Farm', ...farm.obj.userData.spot, { stone: false });
     fieldPlace();
+    for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
   }
@@ -4635,6 +4673,7 @@ async function spawnPeople() {
   if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
   await buildFields().catch(e => console.warn('No fields', e));
   await buildYard().catch(e => console.warn('No hens', e));
+  await buildHerds().catch(e => console.warn('No animals', e));
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
   for (const tree of WORLD.cut.keys()) showTree(tree, false);
@@ -5024,6 +5063,7 @@ function tick(dt) {
   woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); farm?.update(dt); orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
+  updatePastures(dt);
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -5074,6 +5114,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=clover(test)?\b/.test(location.search)) return foresterTest(/demo=clovertest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=orders(test)?\b/.test(location.search)) return ordersTest(/demo=orderstest/.test(location.search));
+  if (/demo=animals(test)?\b/.test(location.search)) return animalsTest(/demo=animalstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
@@ -5735,6 +5776,37 @@ async function farmTest(test) {
   WORLD.setFarm(WORLD.farm, { owner: 'another', name: 'Moss' }); later(5); goEggs(); log.thief = { task: task?.kind ?? null, says: $('toast').textContent };
   await until(() => !player.acting); openBar(); await press('Eat · 6'); log.jar = WORLD.farms.map(f => f.jar); openFarm(); log.taken = /Moss and Fern farm here/.test(sheet()); closeShop();
   console.log('FARM ' + JSON.stringify(log));
+}
+// ?demo=animals: stand in front of the cow farm (&at=pig, &at=goat), nothing is saved. ?demo=animalstest: walk to all three, watch the animals for a while; logs what happened.
+async function animalsTest(test) {
+  const put = (x, y) => { Object.assign(player, { x, y, yS: null, target: null, path: [] }); player.place(); }, at = new URLSearchParams(location.search).get('at') || 'cow';
+  const first = pastures.find(p => p.st.animal === at);
+  if (!first) return toast('The animal farms are only on an island from the Studio.', 9000);
+  put(...siteToIsland(first.st, 1.5, -8.5)); player.yaw = first.st.yaw + Math.PI; player.place(); playerView();
+  window.__animals = { pastures, player, setMood, run, renderer, siteProblem, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+    look: (animal, turn, up, far, high = 2, x = 0, y = 0) => { camMode = 'free'; const { st } = pastures.find(p => p.st.animal === animal), [gx, gy] = siteToIsland(st, x, y), a = st.yaw + turn; controls.minDistance = 0.5; controls.target.set(gx, st.level + high, -gy); camera.position.set(gx + Math.sin(a) * far, st.level + high + up, -gy + Math.cos(a) * far); controls.update(); } };
+  if (!test) return toast('The cow farm, the pig farm and the goat farm. Find all three under Places. Tap a building or an animal. Nothing is saved.', 9000);
+  const log = {};
+  for (const { st, shop, herd } of pastures) {
+    const spot = shop.obj.userData.spot, solid = (x, y) => { const p = siteToIsland(st, x, y); return blocked(...p, groundAt(...p)); }, before = shop.speed;
+    put(...siteToIsland(st, 0, -13)); await run(0.2);
+    task = { kind: 'pasture', at: spot, near: 1.6 }; player.walkTo(...spot);
+    let t = 0; for (; t < 40 && task; t += 0.5) { await run(0.5); await new Promise(r => setTimeout(r, 2)); }
+    const arrived = +Math.hypot(player.x - spot[0], player.y - spot[1]).toFixed(1), says = $('toast').textContent.startsWith(st.name), from = herd.animals.map(a => [a.x, a.y]), gone = herd.animals.map(() => 0);
+    const [px, py] = siteToIsland(st, (st.paddock[0] + st.paddock[2]) / 2, -13); put(px, py);
+    const awake = shop.speed > before; let out = 0, trees = 0;
+    for (let i = 0; i < 800; i++) {
+      herd.update(0.08, [player]);
+      herd.animals.forEach((a, k) => { gone[k] = Math.max(gone[k], Math.hypot(a.x - from[k][0], a.y - from[k][1])); if (!a.post && blocked(a.x, a.y, groundAt(a.x, a.y))) out++; });
+    }
+    for (const { sl, cleared } of treeById.values()) if (!cleared && clearsTree(st, sl.x, sl.y)) trees++;
+    const heights = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
+    const wide = [...SHOPS, ...PAVED, FARM].map(s => Math.hypot(s.x - st.x, s.y - st.y));
+    log[st.animal] = { arrived, awake, says, blocks: solid(0, 0) && solid(...st.solid.at(-1).slice(0, 2)), front: !solid(1, -7), out, trees, walk: herd.animals.filter(a => !a.post).length, walked: gone.filter(d => d > 0.6).length, still: gone.filter((d, i) => herd.animals[i].post && d === 0).length,
+      uneven: +(Math.max(...heights) - Math.min(...heights)).toFixed(2), home: siteProblem(...siteToIsland(st, 0, -8), st.yaw), place: PLACES.some(p => p.name === st.place), fromShops: Math.round(Math.min(...wide)) };
+    herd.greet(0); await run(0.3); log[st.animal].hops = herd.animals[0].hop > 0; window.__log = log;
+  }
+  console.log('ANIMALS ' + JSON.stringify(log));
 }
 // ?demo=clover: 30 stumps and full pockets, nothing is saved. ?demo=clovertest: fill the jar, watch it plant two stumps, let a night pass; logs what happened.
 async function foresterTest(test) {

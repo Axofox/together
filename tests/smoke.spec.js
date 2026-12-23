@@ -625,10 +625,23 @@ test('Chat: a message fades by itself, the history stays one tap away', async ({
     const box = (e) => { const r = document.querySelector(e).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
     return { picture: box('body > canvas'), chat: box('#chat'), form: box('#sayForm'), onTop: !!document.elementFromPoint(195, (box('#sayForm')[0] + box('#sayForm')[1]) / 2).closest('#sayForm') };
   });
-  expect(typed.picture, 'the island fills the free part').toEqual([0, 368]);
+  expect(typed.picture, 'the picture keeps its size, so nothing jumps').toEqual([0, 700]);
   expect(typed.chat[0], 'the chat leaves room for the island').toBeGreaterThan(150);
+  const you = () => page.evaluate(() => window.__screen());
+  await expect.poll(you, 'your villager slides into the free part').toBeLessThan(typed.chat[0]);
+  expect(await you(), 'your villager stays on the screen').toBeGreaterThan(20);
   expect(typed.form[1], 'the message field is above the keyboard').toBeLessThan(369);
   expect(typed.onTop, 'nothing lies on the message field').toBe(true);
+  // sending: the keyboard stays, nothing moves, the field is empty and your message carries a tick
+  await page.evaluate(() => { window.__blurs = 0; document.getElementById('sayIn').addEventListener('blur', () => window.__blurs++); });
+  for (const text of ['One', 'Two', 'Three']) {
+    await page.locator('#sayIn').fill(text);
+    await page.locator('#sayForm [type=submit]').click();
+    await expect(page.locator('#chat .mine.sent').last()).toContainText(text);
+  }
+  await expect(page.locator('#sayIn')).toHaveValue('');
+  expect(await page.evaluate(() => window.__blurs), 'Send does not close the keyboard').toBe(0);
+  expect(await page.evaluate(() => Math.round(document.getElementById('chat').getBoundingClientRect().top)), 'the chat does not grow').toBe(typed.chat[0]);
   await page.evaluate(() => { document.documentElement.style.cssText = ''; document.getElementById('sayIn').blur(); });
   await page.setViewportSize({ width: 390, height: 700 });
   await expect.poll(pictureHeight).toBe(700);

@@ -28,7 +28,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222234000_two_farmers.sql` | Two farmers at the farm: a second row in `farm`, a level 2 home first, six nests each, the field (`beds`, `field_plant`, `field_pick`, `field_clear`), `farmers` instead of `farmer`. Comes after `20261222233000_farm.sql`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261223000000_tree_numbers.sql` | Permanent tree numbers: `publish_island` writes each tree's number into the live island and keeps it, so stumps and planted trees stay with their tree when others are deleted in the Studio. Changes functions only, no data. Applied 2026-12-22. Test: `tests/tree_numbers.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
-| `20261223020000_orders.sql` | Daily orders: `orders_day` and `orders_done` on players, `order_pool` (the lists), `my_orders`, `fill_order`; `sell_harvest`, `sell_fish` and `sell_eggs` keep what open orders need (`p_all` sells it too). **Not applied yet**: waits for Tina. Test: `tests/orders.sql` |
+| `20261223040000_orders.sql` | Daily orders: `orders_day` and `orders_done` on players, `order_pool` (the lists), `my_orders`, `fill_order`; `sell_harvest`, `sell_fish` and `sell_eggs` keep what open orders need (`p_all` sells it too). **Not applied yet**: waits for Tina. Test: `tests/orders.sql` |
 
 ## Island accounts
 

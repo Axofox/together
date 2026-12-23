@@ -16,7 +16,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 
 ## Next
-- [ ] **The castle, stage 1: the gate**, built together (Tina, 2026-12-23); after her check: export, place, giving, building steps, market day, migration
+- [ ] **The castle, stage 1: the gate**, built together (Tina, 2026-12-23); after her check: export, place, tasks in the chat, giving, shells, building steps, market day, migration
 - [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
 - [ ] Village projects (balance review, 2026-12-22)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)

@@ -461,22 +461,44 @@ All of this is a **Proposal**. Model: `tools/castle.py`.
 - **Look:** a round tower with a tiled roof, a lower one with battlements, the arch between them. A copper and teal dragon in a nightcap sleeps on top. His steam turns the cog wheels that lift the portcullis. The wall starts on both sides and stops: it is the next stage.
 - **Place:** the flat meadow in the south, east of the farmers' fields (about x -2, y -62). The gate looks north to the road that leads to the bridge. There are about 25 x 25 m of level ground behind it for the later stages.
 
-| The gate needs, from everyone together | Number | Where it comes from |
-|---|---|---|
-| Coins | 1,200 | anyone, any amount |
-| Village wood | 60 | logs at the wood workshop |
-| Village stone | 120 | the quarry |
-| Milk, for the builders' supper | 20 | cow farm |
-| Eggs | 20 | hen farm |
-| Truffles | 10 | pig farm |
-| Vegetables, any kind | 30 | gardens and fields |
-| Wool, for the banners and the dragon's nightcap | 20 | goat farm |
+- **Decided (Tina, 2026-12-23):** higher prices and more resources than the first draft, much more wood, and also food, fish, eggs, dishes, shells or special finds.
+- **Decided (Tina, 2026-12-23):** what the gate needs comes as a task in the chat, for a certain time. If nobody completes it, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
+- **Proposal:** the twelve tasks, all amounts and the 24 hours below.
 
-- You bring things to the building site and they count for everyone. What you gave doesn't come back.
-- Nobody blocks the others: whatever is missing can also be paid in coins, at twice the price the tavern pays for it.
-- The gate goes up in steps while things come in: foot of the towers, arch, towers, roof, and the dragon last.
-- **What everyone gets:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player. So farm goods stay worth something after the gate is done.
-- Estimate: the goods are worth about 700 coins at the tavern, the stone is about 16 minutes of breaking for one person, plus rests (480 stamina). With five people helping, each gives about 240 coins and some goods.
+| Task | Everyone together brings |
+|---|---|
+| 1 Dig the foundations | 100 stone |
+| 2 Put up the scaffold | 150 wood |
+| 3 Breakfast for the builders | 40 eggs, 10 fresh omelettes |
+| 4 Pay the masons | 2,000 coins |
+| 5 Close the arch | 120 stone |
+| 6 Fish supper | 60 fish of any kind |
+| 7 Raise the beams | 150 wood |
+| 8 Harvest feast | 80 vegetables or fruits, 20 garden soups |
+| 9 Sew the banners | 25 wool |
+| 10 A hoard for the dragon | 40 shells; a special find counts as 5 |
+| 11 Tile the roof | 100 wood, 80 stone |
+| 12 Tuck in the dragon | 3,000 coins, 20 milk, 12 truffles |
+| **All together** | **5,000 coins, 400 wood, 300 stone**, the food, the wool and the shells |
+
+**How a task runs**
+- One task at a time, the same for everyone, for 24 hours. So whoever plays once a day sees every task that isn't finished sooner.
+- Done early: the next one starts at once, and the gate visibly grows by one step.
+- Time is up: the next one comes. What was brought stays, and the task comes back later with only the rest to do. Nothing is lost.
+- You give at the building site, any amount. What you gave doesn't come back. The thank-you board names everyone who helped.
+- Logs and stones for the castle go straight to the building site: no coins for them, and the village's wood and stone for homes stay untouched. Dishes are bought at the tavern "for the builders".
+- Nobody gets stuck: missing goods and dishes can be paid in coins, at twice the tavern's price. Not wood, stone or shells, everyone can get those.
+- **Shells** are new: small ones wash up on the beaches all the time, for everyone to pick up. Without a task the tool shop buys them for 1 coin.
+
+**Who sees it, and when**
+- **Playing:** the task is pinned at the top of the chat, with what is missing and the time left. A new task also shows as a message.
+- **Offline:** on the next login the same pin is there, plus one line about what was finished in the meantime. It comes from the database, not from old chat messages, so it can't be missed.
+- **Idle tab:** the game looks again every two minutes, and at once when you come back. The tab's title shows that there is a new task.
+- Nothing runs in the background: whoever asks first after the time is up moves the island on to the next task, as with the special finds.
+
+**What everyone gets when the gate is done:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
+
+- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is 40 minutes of breaking, the wood 400 logs, or 200 deliveries with Lug. If every task takes its full day, the gate takes 12 days.
 
 ## Money
 

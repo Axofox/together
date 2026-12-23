@@ -27,7 +27,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261222233000_farm.sql` | The farm: table `farm` (one row: farmer, eggs, the tavern's kitchen, the farmer's jar), `eggs` on players, `farm_claim`, `farm_collect`, `farm_leave`, `sell_eggs`, `buy_omelette`, `my_eggs`, `farmer`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261222234000_two_farmers.sql` | Two farmers at the farm: a second row in `farm`, a level 2 home first, six nests each, the field (`beds`, `field_plant`, `field_pick`, `field_clear`), `farmers` instead of `farmer`. Comes after `20261222233000_farm.sql`. Applied 2026-12-22. Test: `tests/farm.sql` |
 | `20261223010000_gust.sql` | `buy_robot` sells Gust too: 400 coins, home level 4. Applied 2026-12-22. Test: `tests/robots.sql` |
-| `20261223030000_forester.sql` | Clover, everyone's planting robot: table `forester` (one row: jar, its next stump, when it is planted), private `forester_givers`, `forester` (what it is up to, and does what fell due), `forester_give`; `_forest` leaves its trees free for all. **Not applied yet**: waits for Tina. Test: `tests/forester.sql` |
+| `20261223030000_forester.sql` | Clover, everyone's planting robot: table `forester` (one row: jar, its next stump, when it is planted), private `forester_givers`, `forester` (what it is up to, and does what fell due), `forester_give`; `_forest` leaves its trees free for all. Applied 2026-12-23. Test: `tests/forester.sql` |
 
 ## Island accounts
 

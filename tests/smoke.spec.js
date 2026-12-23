@@ -506,6 +506,23 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   expect(errors).toEqual([]);
 });
 
+test('animal farms: far from the shops, you can walk to all three, and the animals walk about in their paddocks', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'animalstest', 'ANIMALS ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('ANIMALS '.length));
+  for (const [animal, still] of [['cow', 0], ['pig', 1], ['goat', 2]]) {
+    const a = r[animal];
+    expect(a, text).toMatchObject({ awake: true, says: true, blocks: true, front: true, place: true, hops: true, home: `Too close to the ${animal} farm` });
+    expect(a.arrived, animal).toBeLessThan(1.7);
+    expect(a.uneven, 'level ground under the whole plot').toBeLessThan(0.05);
+    expect(a.trees, 'no tree on the plot').toBe(0);
+    expect(a.fromShops, 'out in the countryside').toBeGreaterThan(40);
+    expect(a.out, 'no animal walks through a fence').toBe(0);
+    expect(a.walked, 'they walk about').toBeGreaterThanOrEqual(a.walk - 1);
+    expect(a.still, 'one bathes, two stand on the rocks').toBe(still);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('farm: walk there from the end of the stone path, become a farmer, sow and pick in the field, collect every egg, sell them, and the tavern cooks omelettes', async ({ page }) => {
   const { text, errors } = await openGame(page, 'farmtest', 'FARM ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FARM '.length));

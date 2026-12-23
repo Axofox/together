@@ -38,10 +38,10 @@ def big_eye(k, h, x, a, s, forward=.35, low=.20):
     lid(k, E @ T(rz=(-1 if a > 0 else 1) * .16, z=-.02 * s / 3) @ S.Matrix.Scale(q, 4), low=low)
 
 
-def hub(k, M, r, teeth=16, th=.12):
-    """A gear on a joint of the animal, its flat side out along local z."""
-    k.lathe([(r * .60, -.62), (r * .60, .20)], M, 'softcopper', 14); G = M @ T(0, 0, .16, rx=pi / 2)
-    k.gear(r, teeth, th, G, 'brass')
+def hub(k, name, M, r, teeth=16, th=.12):
+    """A gear on a joint of the animal that turns (site/shops.js, SPIN), its flat side to the front (-y)."""
+    k.lathe([(r * .60, -.62), (r * .60, .20)], M @ T(rx=pi / 2), 'softcopper', 14)
+    k.moving(name, M.translation); k.gear(r, teeth, th, M @ T(0, -.28, 0), 'brass'); still(k)
 
 
 def name_board(k, x, y, sheet, w=2.72):
@@ -90,12 +90,12 @@ def fence(k, pts):
 def feet_block(k, x, y, w=.95): k.block((w, w, .30), T(x, y, .06))
 
 
-def stack(k, p, r, h):
+def stack(k, p, r, h, hook='steam'):
     """A locomotive's chimney: iron with brass rings and a wide mouth."""
     M = T(*p)
     k.lathe([(r, 0), (r, h * .70), (r * 1.75, h * .92), (r * 1.80, h), (r * 1.35, h), (r * .8, h * .75)], M, 'iron', 12, False); k.lathe([(r * 1.2, h * .80), (.0005, h * .81)], M, 'dark', 10, False)
     for z in (.10, .62): k.lathe([(r * .9, h * z), (r * 1.25, h * z + .02), (r * 1.25, h * z + .10), (r * .9, h * z + .12)], M, 'brass', 12, False)
-    k.hook('smoke', M @ Vector((0, 0, h + .2)))
+    k.hook(hook, M @ Vector((0, 0, h + .2)))
 
 
 # ------------------------------------------------------------------ 1. Moo & Motor
@@ -111,13 +111,12 @@ def cowfarm():
         for s in (-1, 1):
             y = s * 1.02; feet_block(k, x, y); k.lathe([(.50, 1.05), (.44, 1.30), (.46, 1.9), (.58, 2.45), (.52, 2.85), (.2, 3.15)], T(x, y), 'plaster', 14, False)
             k.lathe([(.60, .18), (.62, .26), (.54, .62), (.48, 1.02), (.50, 1.10), (.46, 1.12)], T(x, y), 'softcopper', 14, False); k.lathe([(.40, 1.02), (.56, 1.05), (.56, 1.15), (.40, 1.18)], T(x, y), 'brass', 14, False); k.lathe([(.52, .20), (.66, .22), (.66, .32), (.52, .36)], T(x, y), 'iron', 14, False)
-    k.moving('gears', B.at(2.0, D(90), .2)); G = B.frame(2.0, D(88), .02); hub(k, G, .66); still(k)
-    G2 = B.frame(2.0, D(88), .02) @ T(-.84, -.42, 0); hub(k, G2, .36, 9)
+    g0 = B.at(2.0, D(88), .02); hub(k, 'gear', T(g0.x, g0.y, g0.z), .66); hub(k, 'gear_b', T(g0.x - .86, g0.y, g0.z - .40), .33, 8)
     k.pipe([B.at(2.62, D(58), .06), B.at(2.62, D(58), .06) + Vector((.0, -.30, .10)), B.at(-1.02, D(52), .30), B.at(-1.02, D(52), -.05)], .06, 'softcopper')
     # neck, collar, bell
     N = Hull([(-.7, 1.02, -1.05, .95), (0, .84, -.88, .80), (.6, .72, -.78, .72), (1.15, .66, -.70, .66)], T(-2.75, 0, 3.95, rz=pi, ry=-.62)); loft(k, 'plaster', N, [-.7, -.3, 0, .35, .7, 1.15], 18)
     band(k, N, .42, .13, 'leather', .03); band(k, N, .42, .03, 'brass', .16)
-    c = N.at(.42, pi, .10); k.moving('bell', c); k.lathe([(.05, .02), (.05, -.12)], T(c.x, 0, c.z), 'iron', 7)
+    c = N.at(.42, pi, .10); k.moving('swing', c); k.lathe([(.05, .02), (.05, -.12)], T(c.x, 0, c.z), 'iron', 7)
     k.lathe([(.0005, -.08), (.16, -.10), (.27, -.22), (.33, -.62), (.45, -.80), (.42, -.84), (.30, -.66)], T(c.x, 0, c.z), 'brass', 16, False); k.lathe([(.29, -.60), (.0005, -.55)], T(c.x, 0, c.z), 'dark', 12, False); ball(k, .11, T(c.x, 0, c.z - .84), 'iron', 9, 5); k.lathe([(.03, -.80), (.03, -.08)], T(c.x, 0, c.z), 'iron', 6); still(k)
     # the head: plaster brow, copper mask, rosy muzzle
     HM = T(-3.72, 0, 5.22, rz=pi + .34, ry=.13); q = HM.to_3x3()
@@ -172,11 +171,16 @@ def cowfarm():
     # yard
     name_board(k, -3.15, -3.55, 'cowsign'); C = crate(k, 2.35, -2.95, 0, -.12, .90, .62, .40)
     for i in range(6): V = C @ T(-.28 + .28 * (i % 3), -.13 + .27 * (i // 3), .24); k.lathe([(.075, 0), (.085, .03), (.085, .22), (.04, .31), (.04, .37), (.05, .38), (.0005, .39)], V, 'wool_cream', 8, False); k.lathe([(.046, .36), (.052, .375), (.052, .41), (.0005, .415)], V, 'wool_red' if i % 2 else 'wool_teal', 8, False)
-    fence(k, [(3.4, -4.6), (7.4, -4.6), (7.4, 1.4), (3.9, 1.4)])
-    put(k, L.made(L.cow), T(5.3, -2.7, 0, rz=.35)); put(k, L.made(L.cow, 'tan', 'fleece'), T(5.9, -.4, 0, rz=pi - .3)); hay(k, 4.55, .75); hay(k, 5.6, .8, 0, .2)
-    k.hook('door', (x, f - 2.3, 0)); k.hook('serve', (.6, -3.4, 0)); k.hook('lamp', (x + .76, f - .33, 3.8))
-    greens(k, ((-2.7, -1.75, .42, 1), (-2.75, 1.7, .40, 0), (2.75, 1.6, .44, 1), (2.8, -1.7, .36, 0), (-4.75, -3.4, .38, 1), (7.0, -4.2, .42, 1), (3.8, -4.25, .34, 0), (7.1, 1.0, .40, 0)), ((-2.95, -1.9), (3.0, 1.75), (6.7, -4.3), (-4.6, -3.7)))
+    fence(k, [(3.5, -5.0), (9.5, -5.0), (9.5, 2.4), (3.9, 2.4)])
+    yard(k, L.made(L.cow), T(5.3, -2.7, 0, rz=.35)); yard(k, L.made(L.cow, 'tan', 'fleece'), T(5.9, -.4, 0, rz=pi - .3)); hay(k, 4.9, 1.75); hay(k, 6.0, 1.8, 0, .2)
+    k.hook('door', (x, f - 2.3, 0)); k.hook('serve', (1.3, -4.5, 0)); k.hook('lamp', (x + .76, f - .33, 3.72)); k.hook('window', (.98, -2.2, 3.55)); k.hook('light', (.5, -3.6, 2.6))
+    greens(k, ((-2.7, -1.75, .42, 1), (-2.75, 1.7, .40, 0), (2.75, 1.6, .44, 1), (2.8, -1.7, .36, 0), (-4.75, -3.4, .38, 1), (9.1, -4.6, .42, 1), (3.9, -4.65, .34, 0), (9.2, 2.0, .40, 0)), ((-2.95, -1.9), (3.0, 1.75), (8.8, -4.7), (-4.6, -3.7)))
     return k
+
+
+def yard(k, model, M):
+    """The animals live in the game (site/livestock.js); --animals puts them into the picture."""
+    if '--animals' in sys.argv: put(k, model, M)
 
 
 def hay(k, x, y, z=0, rz=0.0):
@@ -239,7 +243,7 @@ def pigfarm():
     pts += [e + Vector(v) for v in ((.16, -.04, .30), (.18, -.06, .75), (.18, -.06, 1.25))]; tube(k, pts, [.17 - .0012 * i for i in range(len(pts))], 'softcopper', 10); e = pts[-1]
     k.lathe([(.12, -.08), (.13, .10), (.28, .42), (.30, .46), (.24, .46), (.10, .15)], T(*e), 'brass', 12, False); k.lathe([(.18, .30), (.0005, .31)], T(*e), 'dark', 10, False); k.hook('smoke', e + Vector((0, 0, .7)))
     b = boiler(k, 4.25, 1.75, .74, 1.25, .40); k.pipe([b + Vector((0, -.1, -.06)), (4.25, 1.65, 3.10), (4.17, .52, 3.10)], .08, 'softcopper')
-    k.block((.40, .40, .66), T(4.95, 1.65, .28)); k.moving('flywheel', (4.98, 1.40, .78)); k.wheel(.46, .10, T(4.95, 1.35, .78)); still(k); k.cyl(.045, .50, T(4.95, 1.30, .78, rx=-pi / 2), 'steel', 8); k.beam((4.60, 1.55, .80), (4.97, 1.55, .80), .06, .06, 'brass', .01)
+    k.block((.40, .40, .66), T(4.95, 1.65, .28)); k.moving('millwheel', (4.95, 1.40, .78)); k.wheel(.46, .10, T(4.95, 1.35, .78)); still(k); k.cyl(.045, .50, T(4.95, 1.30, .78, rx=-pi / 2), 'steel', 8); k.beam((4.60, 1.55, .80), (4.97, 1.55, .80), .06, .06, 'brass', .01)
     # the warm mud bath
     cx, cy = 4.55, -2.05; ring = 17
     for i in range(ring):
@@ -248,15 +252,15 @@ def pigfarm():
     for bx, by, br in ((-.9, .35, .13), (-.55, .62, .09), (.95, .48, .12), (1.15, -.10, .08), (-.98, -.32, .10), (.30, .80, .07)): ball(k, br, T(cx + bx, cy + by, .20) @ flat(1, 1, .8), 'mud', 10, 6)
     k.pipe([(4.25, 1.10, .60), (4.25, .42, .60), (4.25, .42, 1.15), (4.25, -.35, 1.15), (4.25, -.62, .92)], .10, 'softcopper', 9); k.lathe([(.075, .20), (.09, .85)], T(4.25, -.62, 0), 'mud', 8)
     k.block((.34, .34, .3), T(4.25, .42, .05)); k.lathe([(.05, .1), (.05, .55)], T(4.25, .42), 'iron', 7)
-    p = L.made(L.pig); put(k, p, T(cx - .15, cy - .15, -.08, rz=.25)); put(k, L.made(L.pig), T(2.5, -4.35, 0, rz=-.35)); put(k, L.made(L.pig), T(-2.0, -4.55, 0, rz=pi + .25) @ S.Matrix.Scale(.72, 4))
-    fence(k, [(3.2, -4.9), (6.9, -4.9), (6.9, .9)])
+    p = L.made(L.pig); yard(k, p, T(cx - .15, cy - .15, -.08, rz=.25)); yard(k, L.made(L.pig), T(2.5, -4.35, 0, rz=-.35)); yard(k, L.made(L.pig), T(-2.0, -4.55, 0, rz=pi + .25) @ S.Matrix.Scale(.72, 4))
+    fence(k, [(2.9, -5.6), (9.1, -5.6), (9.1, 2.6), (5.7, 2.6)])
     # yard
     name_board(k, -4.85, -3.35, 'pigsign'); C = crate(k, 2.35, -3.25, 0, .10, .84, .60, .44, 'soil')
     for i, (tx, ty, tr) in enumerate(((-.22, -.12, .13), (.06, -.10, .15), (.26, .08, .12), (-.10, .14, .13), (.05, .03, .11))): truffle(k, C @ T(tx, ty, .36 + .05 * (i == 4)), tr)
     k.barrel(-2.0, -3.05, 0, .30, .74); k.lathe([(.25, .70), (.0005, .72)], T(-2.0, -3.05), 'apple', 10, False)
     for i in range(6): ball(k, .085, T(-2.0 + .14 * cos(i * 1.2), -3.05 + .14 * sin(i * 1.2), .76 + .03 * (i % 2)), 'apple', 8, 5)
-    k.hook('door', (x, f - 1.0, 0)); k.hook('serve', (wx, -3.8, 0)); k.hook('lamp', (x + .80, f - .33, 1.95))
-    greens(k, ((-2.75, -2.7, .42, 1), (-2.6, 2.6, .44, 1), (.4, 2.95, .42, 0), (2.4, 2.35, .44, 1), (5.4, 2.4, .38, 0), (6.5, -4.5, .42, 1), (-6.35, -3.2, .38, 1), (6.4, .5, .36, 0), (3.1, -3.7, .34, 0)), ((-2.9, -2.95), (2.6, 2.6), (6.2, -4.55), (-6.2, -3.5), (.1, 3.1)))
+    k.hook('door', (x, f - 1.0, 0)); k.hook('serve', (wx, -3.8, 0)); k.hook('lamp', (x + .80, f - .33, 1.95)); k.hook('window', (wx, -3.0, 1.76)); k.hook('light', (.2, -4.2, 2.2))
+    greens(k, ((-2.75, -2.7, .42, 1), (-2.6, 2.6, .44, 1), (.4, 2.95, .42, 0), (2.4, 2.35, .44, 1), (5.4, 2.4, .38, 0), (8.7, -5.2, .42, 1), (-6.35, -3.2, .38, 1), (8.7, 2.2, .36, 0), (3.1, -3.7, .34, 0)), ((-2.9, -2.95), (2.6, 2.6), (8.4, -5.25), (-6.2, -3.5), (.1, 3.1)))
     return k
 
 
@@ -274,7 +278,7 @@ def goatfarm():
     top = 2.72; k.plinth(-1.95, -1.62, 1.95, 1.62, top, .06); k.plinth(1.95, -1.05, 3.35, 1.55, 1.72, .05); k.plinth(3.35, -.80, 4.70, 1.35, .82, .05); k.plinth(-2.75, -.55, -1.95, 1.45, 1.15, .05)
     for sx in (-1, 1):
         for sy in (-1, 1): k.quoins(sx * 2.03, sy * 1.70, sx, sy, .02, top - .02)
-    for x0, y0, x1, y1, z in ((1.98, -1.0, 3.32, 1.50, 1.72), (3.40, -.76, 4.66, 1.31, .82), (-2.72, -.50, -1.98, 1.40, 1.15)): k.box((x1 - x0, y1 - y0, .14), T((x0 + x1) / 2, (y0 + y1) / 2, z + .03), 'sprig', .06, .015)      # grass on the ledges
+    for x0, y0, x1, y1, z in ((1.98, -1.0, 3.32, 1.50, 1.72), (3.40, -.76, 4.66, 1.31, .82), (-2.72, -.50, -1.98, 1.40, 1.15)): k.box((x1 - x0, y1 - y0, .14), T((x0 + x1) / 2, (y0 + y1) / 2, z + .03), 'turf', .06, .015)      # grass on the ledges
     # joists and the deck she stands on
     for i in range(6): k.box((.18, 3.95, .20), T(-1.85 + .74 * i, 0, top + .08), ch=.03)
     for i in range(13): k.box((4.45, .285, .09), T(0, -1.83 + .305 * i, top + .22), 'boards', .018)
@@ -301,7 +305,7 @@ def goatfarm():
     for row, (z, n) in enumerate(((.62, 5), (1.05, 4), (1.48, 4))):                      # locks over her back end
         for i in range(n): y = (i - (n - 1) / 2) * .46; p = Vector((1.86 - .12 * abs(y), y, up + z + .42)); leaf(k, 'plaster', p, (.22, y * .1, -1), (0, 1, 0), .84, .54, .045, -.02, .10, .20, 4, .85)
     # the biggest winding key on the island
-    kp = B.at(.55, 0) + Vector((0, 0, -.06)); k.moving('key', kp); winding_key(k, Matrix.Translation(kp), 2.5); still(k)
+    kp = B.at(.55, 0) + Vector((0, 0, -.06)); k.moving('spool', kp); winding_key(k, Matrix.Translation(kp), 2.5); still(k)
     # neck and scarf
     N = Hull([(-.5, .92, -.98, .86), (.1, .72, -.78, .66), (.8, .54, -.58, .50), (1.6, .46, -.48, .46)], T(-1.45, 0, up + 1.45, rz=pi, ry=-1.02)); loft(k, 'plaster', N, [-.5, -.1, .3, .8, 1.2, 1.6], 16)
     for u, n in ((.98, 9), (.42, 11)):
@@ -310,7 +314,7 @@ def goatfarm():
             feather(k, g, u, a, .80, 2 * pi * W / n * 1.15, 'plaster', N.mid, 1 / W, -1, .10, .03, .26)
     sc = N.M @ T(1.08, 0, 0, ry=pi / 2)
     for z, m in ((-.02, 'wool_teal'), (.17, 'wool_cream'), (.34, 'wool_teal')): torus(k, .56, .125, sc @ T(0, 0, z) @ flat(1, .95, 1), m, 20, 7)
-    e = N.at(1.02, D(100), .10); k.moving('scarf', e)
+    e = N.at(1.02, D(100), .10); k.moving('board', e)
     for i in range(6): p = e + Vector((.05 * i, -.10 - .03 * i, -.02 - .235 * i)); k.box((.36, .10, .25), T(p.x, p.y, p.z, rx=-.12), 'wool_cream' if i % 3 == 1 else 'wool_teal', .03, .01)
     for t in range(4): k.lathe([(.012, -.22), (.030, 0)], T(p.x - .13 + .087 * t, p.y - .02, p.z - .10), 'wool_teal', 5)
     still(k)
@@ -328,7 +332,7 @@ def goatfarm():
         tube(k, pts, [.215 - .0055 * i for i in range(m + 1)], 'brass', 10)
         for i in range(2, m, 3): d = (pts[i + 1] - pts[i - 1]).normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4(); d.translation = pts[i]; torus(k, .205 - .0055 * i, .040, d, 'softcopper', 12, 5)
         d = (pts[-1] - pts[-2]).normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4(); d.translation = pts[-1]; k.lathe([(.09, -.03), (.10, .08), (.24, .34), (.27, .37), (.22, .37), (.08, .10)], d, 'softcopper', 12, False); k.lathe([(.15, .24), (.0005, .25)], d, 'dark', 10, False)
-        k.hook('steam' + ('_a' if s < 0 else '_b'), d @ Vector((0, 0, .5)))
+        if s > 0: k.hook('steam', d @ Vector((0, 0, .5)))
     for i in range(5): a = 2 * pi * i / 5; leaf(k, 'straw', HM @ Vector((.62 + .06 * cos(a), .07 * sin(a), -.50)), (cos(a) * .10, sin(a) * .10, -1), (-sin(a), cos(a), 0), .74 - .06 * (i % 2), .22, .04, 0, .1, .08, 4)
     for i in range(5): leaf(k, 'plaster', H.at(-.12, D(-24 + 12 * i), .02), q @ Vector((1, (i - 2) * -.14, .16)), q @ Vector((0, 1, 0)), .46, .20, .035, .35)
     leaf(k, 'plaster', B.at(1.72, 0), (.55, 0, .9), (0, 1, 0), .85, .55, .06, 0, .15, .15)
@@ -351,7 +355,7 @@ def goatfarm():
         for t in (-1, 1): k.beam((wx + t * .72, y, -.05), (wx + t * .05, y, wz + .18), .13, .13, out=(0, 1, 0))
         k.box((.30, .13, .30), T(wx, y, wz + .04), ch=.04); k.box((1.10, .11, .11), T(wx, y, .52), ch=.02)
     k.box((2.60, .20, .16), T(wx + .62, wy, .30), ch=.03); k.cyl(.055, .86, T(wx, wy + .43, wz, rx=pi / 2), 'steel', 9)
-    k.moving('flywheel', (wx, wy, wz)); X = T(wx, wy, wz, rx=pi / 2)
+    k.moving('millwheel', (wx, wy, wz)); X = T(wx, wy, wz, rx=pi / 2)
     k.lathe([(wr - .15, -.07), (wr, -.07), (wr - .03, 0), (wr, .07), (wr - .15, .07), (wr - .15, -.07)], X, 'boards', 30, False); torus(k, wr - .005, .022, X, 'wool_teal', 30, 4); k.lathe([(.17, -.16), (.20, -.10), (.20, .10), (.17, .16)], X, 'brass', 12)
     for i in range(10): a = 2 * pi * i / 10; k.lathe([(.035, .16), (.050, .40), (.030, .62), (.050, .85), (.035, wr - .10)], X @ T(rz=a) @ T(ry=pi / 2), 'timber', 6)
     still(k)
@@ -366,10 +370,10 @@ def goatfarm():
         for i, m in enumerate(('wool_teal', 'wool_red', 'wool_cream', 'wool_gold')): a = i * pi / 2 + .5; yarn(k, T(cx + .17 * s0 * cos(a), cy + .17 * s0 * sin(a), .42 * s0 + .03 * (i % 2)), .165 * s0, m)
     yarn(k, T(.46, -2.75, .15), .16, 'wool_red'); line(k, [(.46 - .05 * i, -2.90 - .02 * i + .13 * sin(i * .75), .012) for i in range(16)], .014, 'wool_red', 4)
     # goats, everywhere but in the paddock
-    put(k, L.made(L.goat), T(2.62, -.62, 1.82, rz=.5) @ S.Matrix.Scale(.92, 4)); put(k, L.made(L.goat), T(4.05, .20, .92, rz=pi - .4)); put(k, L.made(L.goat, 'tan'), T(3.35, -2.55, 0, rz=-.35)); put(k, L.made(L.goat), T(4.6, -3.4, 0, rz=.9) @ S.Matrix.Scale(.68, 4))
-    fence(k, [(2.6, -4.6), (6.6, -4.6), (6.6, .4)])
-    k.hook('door', (-.72, f - 1.0, 0)); k.hook('serve', (1.02, f - 1.3, 0)); k.hook('lamp', (.20, f - .33, 1.8))
-    greens(k, ((-2.25, -1.75, .42, 1), (2.25, -1.35, .40, 0), (-2.9, 1.65, .44, 1), (.9, 1.95, .40, 0), (3.6, 1.75, .44, 1), (4.95, 1.0, .36, 0), (6.2, -4.2, .42, 1), (-4.9, -2.4, .38, 1), (3.0, -4.25, .34, 0)), ((-2.5, -1.8), (3.9, 1.9), (5.9, -4.3), (-4.8, -2.7), (1.2, 2.1)))
+    yard(k, L.made(L.goat), T(2.62, -.62, 1.82, rz=.5) @ S.Matrix.Scale(.92, 4)); yard(k, L.made(L.goat), T(4.05, .20, .92, rz=pi - .4)); yard(k, L.made(L.goat, 'tan'), T(3.35, -2.55, 0, rz=-.35)); yard(k, L.made(L.goat), T(4.6, -3.4, 0, rz=.9) @ S.Matrix.Scale(.68, 4))
+    fence(k, [(2.7, -5.4), (8.7, -5.4), (8.7, 2.2), (4.9, 2.2)])
+    k.hook('door', (-.72, f - 1.0, 0)); k.hook('serve', (1.02, f - 1.3, 0)); k.hook('lamp', (.20, f - .33, 1.8)); k.hook('window', (1.02, f - .2, 1.42)); k.hook('light', (.2, -3.2, 2.2))
+    greens(k, ((-2.25, -1.75, .42, 1), (2.25, -1.35, .40, 0), (-2.9, 1.65, .44, 1), (.9, 1.95, .40, 0), (3.6, 1.75, .44, 1), (4.95, 1.0, .36, 0), (8.3, -5.0, .42, 1), (-4.9, -2.4, .38, 1), (3.1, -5.05, .34, 0)), ((-2.5, -1.8), (3.9, 1.9), (8.0, -5.1), (-4.8, -2.7), (1.2, 2.1)))
     k.ivy([(1.86, -1.74, .0), (1.80, -1.76, .9), (1.72, -1.76, 1.6), (1.82, -1.76, 2.3)], (0, -1, 0))
     return k
 

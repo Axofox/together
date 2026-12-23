@@ -6,6 +6,8 @@ header{left:18px;top:17px;padding:10px 18px;gap:14px}b{font: bold 23px Georgia;l
 #panel{min-height:26px;padding:4px 8px}header{gap:9px;padding:6px 11px}aside{top:77px}#tools button{font-weight:600}#tools #walk{background:#ffcf74}
 @media(max-width:760px){header{top:6px;padding:6px;gap:4px}aside{top:59px}}
 @media(max-width:395px){header b{display:none}nav button{min-width:45px}}
+/* no text selection by a long press, except where you type */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <style>

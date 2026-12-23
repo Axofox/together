@@ -232,15 +232,16 @@ Bought once, kept forever.
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
 - **Decided (Tina, 2026-12-22):** one home per player, upgraded on the same plot. To build somewhere else, take the old one down first.
-- **Proposal:** the names.
+- **Decided (Tina, 2026-12-23):** from level 3 on every upgrade is a surprise: one of five designs of that level, picked at random, all in the same style.
+- **Proposal:** the names. Every design costs the same and does the same. A home keeps the design it got, and friends see the same one. After taking a home down, the next one gets new designs.
 
 | Level | Home | Coins | Village wood | What you get |
 |---|---|---|---|---|
 | 1 | Hut | 30 | 10 | one room of old boards, patched roof |
 | 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
-| 3 | Timber house | 250 | 40 | a second floor, a water tank; **you can buy Lug** |
-| 4 | Stone house | 700 | 80 | a stone wing with a steam engine, a porch; **you can buy Gust** |
-| 5 | Manor | 1,600 | 140 | an observatory, a winter garden, a golden teapot |
+| 3 | Timber house | 250 | 40 | a second floor, a water tank; gable, big cog, boiler house, diver or great wheel; **you can buy Lug** |
+| 4 | Stone house | 700 | 80 | more rooms in stone, a steam engine; engine wing, organ house, flying machine, rocket or locomotive; **you can buy Gust** |
+| 5 | Manor | 1,600 | 140 | a golden teapot; observatory, clockwork tower, airship, planets or great teapot |
 | | **All five** | **2,670** | **290** | |
 
 - Every level takes about 20 seconds to build.

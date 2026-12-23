@@ -16,6 +16,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 
 ## Tools
 - [x] Water kit v5 (`tools/water_kit.py`, `site/water.js`): river and lake tiles with banks, animated water, fish, lily pads, swaying reeds, physics (2026-12-20)
+- [x] Homes of level 3, 4 and 5 come in five designs each, picked at random on every upgrade; the twelve new ones are bigger and built round one big machine each (`tools/home_designs.py`, `designOf` in `site/homes.js`, 2026-12-23)
 - [x] Six hats that fit all 16 villagers, and paint for doors, shutters and roofs (`tools/hats.py`, `RULES.hats`, `RULES.paint`, 2026-12-23)
 - [x] The farm can be claimed: hens in the yard, eggs to collect, fresh omelettes at the tavern (`tools/chicken.py`, `RULES.farm`, 2026-12-22)
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
@@ -148,6 +149,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Calmer HUD (2026-12-22): slimmer buttons, one row at the bottom instead of a stack, chat messages that fade, your next task beside the coins, and the chat history since your last login (`supabase/migrations/20261222140000_chat_history.sql`)
 - [x] Roomier landing with stone paths (2026-12-22): a paved square, dark grey paths with a raised border and an opening for every building; the paving is a set in the Studio too (`tools/paving.py`, `site/paving.js`); street lights along it, grass at the border, wild bushes in loose groups and six pigeons, one of them a wind-up toy (`tools/pigeon.py`, `site/pigeons.js`)
 - [x] Island Studio mirrors the game (2026-12-22): it draws the shops, stone paths, fishing hut, farm, lantern tree and the homes of friends, in the game's light and with its sea; what makes room in the game makes room there; tree tints, leaning trees and older lamps come through to the game (`site/scenery.js`, `site/plots.js`)
+- [x] No more accidental text selection on the phone (2026-12-23): a long press selects nothing, except in text fields and in the open chat
 
 ## Balance (2026-12-22)
 - [x] Fairness and prices: trees pay by kind, trees grow back faster with friends, new home prices, homes unlock robots, Pip sows your seeds

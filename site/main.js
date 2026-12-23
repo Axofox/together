@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadWorld, loadLiveIsland, RULES, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth } from './net.js';
-import { HOME_SIGN, PLOT, APART, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
+import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -3204,7 +3204,7 @@ async function showHome(h) {              // the old house stays inside the scaf
   const { b, st } = h, level = building(h) ? b.level - 1 : b.level;
   h.shown = b.level + (building(h) ? 0 : 0.5);
   const now = h.shown;
-  const model = level ? await loadShop('home' + level, { ...homeTools, paint: paintOf(b) }) : null;
+  const model = level ? await loadShop(designOf(b, level).model, { ...homeTools, paint: paintOf(b) }) : null;
   if (homes.get(b.id) !== h || h.shown !== now) return model?.remove();   // gone or changed while loading
   h.model?.remove(); h.frame?.removeFromParent();
   h.model = model;
@@ -3216,7 +3216,7 @@ async function showHome(h) {              // the old house stays inside the scaf
   }
   const tag = 'home:' + b.id;
   removeObstacles(o => o[3] === tag);
-  for (const [lx, ly, r] of solidParts(b.level)) addObstacle(...siteToIsland(st, lx, ly), r, tag);   // the next level's walls count from the start
+  for (const [lx, ly, r] of solidParts(b)) addObstacle(...siteToIsland(st, lx, ly), r, tag);   // the next level's walls count from the start
   buildNav();
 }
 function updateHomes(dt) {
@@ -3224,7 +3224,7 @@ function updateHomes(dt) {
     if (h.shown === h.b.level && !building(h)) {
       h.shown = -1;                                                       // once: showHome sets it again
       h.pop = 1;
-      showHome(h).then(() => { if (h.b.owner === WORLD.id) { act(player, 'cheer', 1.2); toast(`Your ${RULES.homes[h.b.level - 1].name.toLowerCase()} is finished!`); } });
+      showHome(h).then(() => { if (h.b.owner === WORLD.id) { act(player, 'cheer', 1.2); toast(`Your ${RULES.homes[h.b.level - 1].name.toLowerCase()} is finished${designOf(h.b).name ? `. Surprise, it is the ${designOf(h.b).name.toLowerCase()} design` : ''}!`); } });
     }
     const near = Math.hypot(h.st.x - player.x, h.st.y - player.y) < 70, o = h.model?.obj;
     if (near) h.sign?.update(dt);
@@ -3452,7 +3452,7 @@ function openBuild() {
   if (placing || !player) return;
   const home = myHome(), garden = myGarden(), G = RULES.garden;
   showSheet(`Build   ·   ${WORLD.me.coins} coins`, [
-    home ? sheetRow('home' + home.b.level, 'Your home', `Level ${home.b.level} of ${RULES.homes.length}`, sheetButton('Open', () => openHome(home)))
+    home ? sheetRow(designOf(home.b).model, 'Your home', `Level ${home.b.level} of ${RULES.homes.length}`, sheetButton('Open', () => openHome(home)))
       : sheetRow('home1', 'Home', `${RULES.homes[0].coins} coins and ${RULES.homes[0].wood} village wood.${WORLD.me.tools?.includes('hammer') ? '' : ' You need a hammer.'}`, sheetButton('Choose a place', () => { closeShop(); startPlacing('home'); })),
     garden ? sheetRow('garden', 'Your garden', gardenStatus(garden), sheetButton('Open', () => openGarden(garden)))
       : sheetRow('garden', 'Garden', !WORLD.gardens ? 'Gardens open soon.' : WORLD.me.shed.plot ? `Your plot is ready. The fence takes ${G.wood} village wood.` : `Grow vegetables and fruit. The greenhouse sells the plot for ${G.coins} coins, the fence takes ${G.wood} village wood.`,
@@ -4216,11 +4216,11 @@ function openHome(h) {
   shopping = false;
   clearPanels();
   const { b } = h, now = RULES.homes[b.level - 1], next = RULES.homes[b.level], mine = b.owner === WORLD.id;
-  const row = (level, ...rest) => sheetRow(level ? 'home' + level : null, ...rest), button = sheetButton;
+  const look = designOf(b), row = (picture, ...rest) => sheetRow(picture || null, ...rest), button = sheetButton;
   const who = mine ? 'Your home' : `${possessive(ownerName(b.owner))} home`;
   $('shopTitle').textContent = `${who}   ·   level ${b.level} of ${RULES.homes.length}`;
   const unlocks = { [RULES.garden.robot.home]: PIP, [RULES.robots.lug.home]: 'Lug', [RULES.robots.gust.home]: 'Gust' };
-  const rows = [row(b.level, now.name, building(h) ? 'The builders are busy. Come back in a moment.' : now.what)];
+  const rows = [row(look.model, look.name ? `${now.name}: ${look.name}` : now.name, building(h) ? 'The builders are busy. Come back in a moment.' : look.what ?? now.what)];
   if (mine && WORLD.stamina != null && WORLD.sleepLevel()) {
     const fresh = WORLD.stamina >= RULES.stamina.full - 1;
     rows.push(row(0, 'Your bed', `${fresh ? 'You are not tired.' : `Stamina ${Math.floor(WORLD.stamina)} of ${RULES.stamina.full}.`} Sleep is free and fills you up in ${WORLD.fillSeconds('sleep')} seconds at most.`, ...(fresh ? [] : [button('Sleep', () => goSleep(h))])));
@@ -4241,7 +4241,8 @@ function openHome(h) {
     });
     up.disabled = building(h) || coins > 0 || wood > 0;
     const need = [coins > 0 && `${coins} more coins`, wood > 0 && `${wood} more wood`].filter(Boolean).join(' and ');
-    rows.push(row(b.level + 1, `Next: ${next.name}`, `${next.what}. Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
+    const designs = designsOf(b.level + 1).length;
+    rows.push(row(designs > 1 ? `home${b.level + 1}_surprise` : designOf(b, b.level + 1).model, `Next: ${next.name}`, `${next.what}.${designs > 1 ? ` One of ${designs} designs, yours is a surprise.` : ''} Costs ${next.coins} coins and ${next.wood} village wood.${need ? ` You need ${need}.` : ''}${unlocks[b.level + 1] ? ` Then you can buy ${unlocks[b.level + 1]} at the robot store.` : ''}`, up));
   }
   if (mine && WORLD.me.hats) rows.push(row(0, 'Paint', `A new colour for the door and shutters, ${RULES.paint.door.price} coins${b.level >= RULES.paint.roof.home ? `, or the roof, ${RULES.paint.roof.price} coins` : ''}.`, button('Choose colours', () => openPaint(h), building(h))));       // hats and paint came to the database together
   if (mine) rows.push(row(0, 'Move away', `Take this home down. You get ${homeRefund(b)} coins back.`, button('Take down', async (e) => {
@@ -5444,11 +5445,11 @@ async function playTest() {
   say('drink');
   console.log('PLAY ' + JSON.stringify(log));
 }
-// ?demo=homes: all five levels side by side. ?demo=home: build, upgrade to the top, take down, and log what happened.
+// ?demo=homes: all five levels side by side; ?demo=homes&level=4: the five designs of that level. ?demo=home: build, upgrade to the top, take down, and log what happened.
 async function homesTest(show) {
   if (show) {
-    const at = freeRow(5);
-    for (let i = 0; i < 5; i++) await raiseHome({ id: 'show' + i, owner: 'show', kind: 'home', level: i + 1, ...at[i], doneAt: 0 });
+    const at = freeRow(5), level = +new URLSearchParams(location.search).get('level');
+    for (let i = 0; i < 5; i++) await raiseHome({ id: 'show' + i, owner: 'show', kind: 'home', level: level || i + 1, design: level ? i : 0, ...at[i], doneAt: 0 });
     console.log('HOMES ' + JSON.stringify(at.map(p => [+p.x.toFixed(1), +p.y.toFixed(1)])));
     window.__mood = setMood;
     window.__home = (i, turn, up, dist, h = 2.5) => {                       // for screenshots
@@ -5476,7 +5477,15 @@ async function homesTest(show) {
     await pause();
   }
   await wait(200);
-  console.log('HOME ' + JSON.stringify({ spot, log, after: { homes: homes.size, coins: WORLD.me.coins } }));
+  // every design: its model and picture are there, the way to the door is free, and the random pick finds all of them
+  const designs = [];
+  for (const level of [1, 2, 3, 4, 5]) for (const [design, d] of designsOf(level).entries()) {
+    const files = await Promise.all(['.glb', '.webp', '_macro.webp'].map(f => fetch(`./assets/shops/${d.model}${f}`, { method: 'HEAD' }).then(r => r.ok)));
+    const way = [-2.9, -3.4, -4].every(y => solidParts({ id: '', level, design }).every(([a, b, r]) => Math.hypot(a + 1, b - y) > r + 0.4));
+    designs.push([d.model, files.every(Boolean) && way]);
+  }
+  const drawn = [3, 4, 5].map(level => new Set(Array.from({ length: 200 }, (_, i) => designOf({ id: 'home' + i, level }).model)).size), same = designOf({ id: 'x', level: 4 }) === designOf({ id: 'x', level: 5 }, 4);
+  console.log('HOME ' + JSON.stringify({ designs, drawn, same, spot, log, after: { homes: homes.size, coins: WORLD.me.coins } }));
 }
 // ?demo=garden: a garden with everything in it, full pockets, crops 20 times faster, yours to play with.
 // ?demo=gardentest: sow, pick by hand, sell, buy the robot, let it work, remove; logs what happened.

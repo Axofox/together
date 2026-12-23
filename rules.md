@@ -232,7 +232,7 @@ Bought once, kept forever.
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
 - **Decided (Tina, 2026-12-22):** one home per player, upgraded on the same plot. To build somewhere else, take the old one down first.
-- **Proposal (idea: Tina, 2026-12-23):** from level 3 on every upgrade is a surprise: one of five designs of that level, picked at random, all in the same style.
+- **Decided (Tina, 2026-12-23):** from level 3 on every upgrade is a surprise: one of five designs of that level, picked at random, all in the same style.
 - **Proposal:** the names. Every design costs the same and does the same. A home keeps the design it got, and friends see the same one. After taking a home down, the next one gets new designs.
 
 | Level | Home | Coins | Village wood | What you get |

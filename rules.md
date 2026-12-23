@@ -85,6 +85,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | Full | 100, about 33 logs | |
 | Chop a pine, apple or birch | costs 3 | |
 | Chop an oak | costs 4 | |
+| Break a stone | costs 4 | |
 | Cider | gives 20 | 2 coins |
 | Hot kettle brew | gives 60 | 5 coins |
 | Garden soup | gives 45 | 4 coins |
@@ -228,25 +229,44 @@ Bought once, kept forever.
 - With everything in your bag, one tap on the pill or the board hands it in. The bag shows how many orders you did today.
 - Not built: orders that ask for time with a friend. The database can't check that yet.
 
+## The quarry (Mole & Mallet)
+
+- **Decided (Tina, 2026-12-23):** a quarry with a wagon that goes in and out, and its stone is used for homes of level 4 and 5.
+- **Proposal:** the name, the mechanical mole, the place in the hill behind the lake, and all numbers below.
+
+| What | Number |
+|---|---|
+| Break one stone | 8 seconds, 4 stamina (3 while you are happy) |
+| It gives | 1 stone for the whole village and 2 coins for you |
+| Working at once | 3, one at each big block of the heap |
+| The wagon | one round in 36 seconds, the same for everyone |
+
+- One tap is enough: your villager goes on until you walk away or they are too tired. The quarry lends the pickaxe.
+- Stone belongs to everyone, like village wood. The number is beside the wood, and the stacks next to the rails grow with it.
+- The wagon is for show: the stone comes from the people.
+- Not with a log in your hands. Take it to the wood workshop first.
+- Estimate: one player needs about 6 minutes and 160 stamina for the 40 stones of a level 4 home.
+
 ## Homes
 
 - **Decided (Tina, 2026-12-22):** five levels, poorest to richest, paid with your coins and village wood. The prices, and that levels unlock robots.
+- **Decided (Tina, 2026-12-23):** levels 4 and 5 also need stone from the [quarry](#the-quarry-mole--mallet). **Proposal:** how much, on top of the coins and wood.
 - **Decided (Tina, 2026-12-22):** one home per player, upgraded on the same plot. To build somewhere else, take the old one down first.
 - **Decided (Tina, 2026-12-23):** from level 3 on every upgrade is a surprise: one of five designs of that level, picked at random, all in the same style.
 - **Proposal:** the names. Every design costs the same and does the same. A home keeps the design it got, and friends see the same one. After taking a home down, the next one gets new designs.
 
-| Level | Home | Coins | Village wood | What you get |
-|---|---|---|---|---|
-| 1 | Hut | 30 | 10 | one room of old boards, patched roof |
-| 2 | Cottage | 90 | 20 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
-| 3 | Timber house | 250 | 40 | a second floor, a water tank; gable, big cog, boiler house, diver or great wheel; **you can buy Lug** |
-| 4 | Stone house | 700 | 80 | more rooms in stone, a steam engine; engine wing, organ house, flying machine, rocket or locomotive; **you can buy Gust** |
-| 5 | Manor | 1,600 | 140 | a golden teapot; observatory, clockwork tower, airship, planets or great teapot |
-| | **All five** | **2,670** | **290** | |
+| Level | Home | Coins | Village wood | Stone | What you get |
+|---|---|---|---|---|---|
+| 1 | Hut | 30 | 10 | 0 | one room of old boards, patched roof |
+| 2 | Cottage | 90 | 20 | 0 | stone corners, tiled roof, brick chimney; **you can buy Pip** |
+| 3 | Timber house | 250 | 40 | 0 | a second floor, a water tank; gable, big cog, boiler house, diver or great wheel; **you can buy Lug** |
+| 4 | Stone house | 700 | 80 | 40 | more rooms in stone, a steam engine; engine wing, organ house, flying machine, rocket or locomotive; **you can buy Gust** |
+| 5 | Manor | 1,600 | 140 | 80 | a golden teapot; observatory, clockwork tower, airship, planets or great teapot |
+| | **All five** | **2,670** | **290** | **120** | |
 
 - Every level takes about 20 seconds to build.
 - **Where:** anywhere on a plot of 10 x 6 m that isn't too steep or too close to the water, a road, a shop, the lantern tree, a garden or another home.
-- **Taking it down** gives back half of the coins you really paid. The wood is gone.
+- **Taking it down** gives back half of the coins you really paid. The wood and the stone are gone.
 
 ## Gardens (greenhouse, Sprout & Sprocket)
 

@@ -39,6 +39,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
 | street | street lights brighten at night and swing, fences, bench and crate block, the way leads through the gate |
+| quarry | the wagon goes one smooth round and tips, the ground is level, rock and rails block, all three places at the heap can be reached, four stones in a row after one tap, walking or tired arms end it, a friend keeps their place, level 4 of a home takes 40 stone |
 | mirror | the Studio draws the same objects and trees on the same ground as the game, with the shops, paths, lantern tree and a friend's home |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the tavern stands in the warehouse's place and blocks; its trees keep the numbers Publish gave them |
 

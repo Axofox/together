@@ -35,6 +35,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223045000_hats_and_paint.sql` | Hats (`hats`, `hat` on players, `buy_hat`, `wear_hat`, `my_hats`) and home colours (`door`, `roof` on buildings, `paint_home`). Goes live together with pull request 68, 2026-12-23. Test: `tests/hats.sql` |
 | `20261223050000_cravings.sql` | Cravings: `craving`, `crave_until`, `crave_next` and `happy_until` on players, `crave`, `treat_friend`; garden soup in `buy_drink`; free rest takes twice as long; happy villagers tire more slowly. Applied 2026-12-23. Test: `tests/cravings.sql` |
 | `20261223060000_tailor_plot.sql` | The tailor's plot in `_shop_plots`, so the count of trees left fits. No data changes. **Not applied yet**: goes live together with the tailor. Test: `tests/planting.sql` |
+| `20261223070000_quarry.sql` | The quarry: `break_stone` (one stone into `village.stone`, 2 coins, 4 stamina), `stone_at` on players, `home_costs` with a `stone` column (40 for level 4, 80 for level 5), `_pay_home` takes it. **Not applied yet**: goes live together with the quarry. Test: `tests/quarry.sql` |
 
 ## Island accounts
 

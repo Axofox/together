@@ -11,8 +11,8 @@ export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   
 // wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe.
 export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
   // Stamina, 0 to 100. Same numbers as chop_cost, buy_drink and _stamina_now in the database. Below `tired` you walk slowly, without enough left you can't chop.
-  // chop: what a tree costs you. sit: seconds from empty to full while you sit down or are away. sleep: the same in your own bed, by home level.
-  stamina: { full: 100, tired: 20, slow: 0.55, chop: { pine: 3, apple: 3, birch: 3, oak: 4 }, sit: 360, sleep: [120, 100, 80, 60, 40] },
+  // chop: what a tree or a stone costs you. sit: seconds from empty to full while you sit down or are away. sleep: the same in your own bed, by home level.
+  stamina: { full: 100, tired: 20, slow: 0.55, chop: { pine: 3, apple: 3, birch: 3, oak: 4, stone: 4 }, sit: 360, sleep: [120, 100, 80, 60, 40] },
   drinks: {
     cider: { name: 'Cider', price: 2, gives: 20, what: 'Cold and fizzy, from the island apples' },
     kettle: { name: 'Hot kettle brew', price: 5, gives: 60, what: 'Spiced and steaming, wakes up tired arms' },
@@ -83,15 +83,18 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   ],
   omelette: { name: 'Fresh omelette', price: 6, what: 'Golden, folded once, with herbs' },     // one egg from the farm, all your stamina back
   tools: { axe: { price: 8, name: 'Axe', what: 'Chop twice as fast, and cut oaks too' }, hammer: { price: 12, name: 'Hammer', what: 'You need it to build a home' } },
-  // your home, level 1 to 5: what each step costs you (coins) and the village (wood). Same numbers as home_costs in the database.
+  // your home, level 1 to 5: what each step costs you (coins) and the village (wood, and stone from the quarry for the last two). Same numbers as home_costs in the database.
   // Robots ask for a home level: the numbers are `home` below, checked in garden_robot and buy_robot.
   homes: [
     { name: 'Hut', coins: 30, wood: 10, what: 'One room of old boards, patched where the wind got in' },
     { name: 'Cottage', coins: 90, wood: 20, what: 'Stone corners, a tiled roof and a real chimney' },
     { name: 'Timber house', coins: 250, wood: 40, what: 'A second floor and warm water from the tank' },
-    { name: 'Stone house', coins: 700, wood: 80, what: 'More rooms in stone, a steam engine and a roof over the door' },
-    { name: 'Manor', coins: 1600, wood: 140, what: 'A golden teapot, and one grand wonder on the roof or beside it' },
+    { name: 'Stone house', coins: 700, wood: 80, stone: 40, what: 'More rooms in stone, a steam engine and a roof over the door' },
+    { name: 'Manor', coins: 1600, wood: 140, stone: 80, what: 'A golden teapot, and one grand wonder on the roof or beside it' },
   ],
+  // The quarry: everyone breaks stone for the village, and the two finest homes need it. seconds: for one stone, coins: for you. You go on by yourself until you
+  // walk away or get too tired. pile: from so many stones on, each part of the stacks beside the rails can be seen. Same numbers as break_stone in the database.
+  quarry: { name: 'Mole & Mallet', seconds: 8, coins: 2, pile: [1, 10, 25, 45, 70, 100] },
   // the robots that follow you, from the robot store. Same prices as buy_robot in the database; logs: how many one delivery is worth, pace: how much faster you walk.
   robots: {
     glim: { name: 'Glim', price: 60, what: 'A clockwork firefly. Hovers beside you and lights your way in the evening' },
@@ -320,19 +323,22 @@ export async function loadWorld() {
     return new TrialWorld(id, secret, 'trying out the farm');
   }
   if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
+  if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
     const forester = sb.rpc('forester');                       // first it plants what fell due while nobody was here, then we look at the trees
-    const [v, c, b, g, f, h] = await withTimeout(Promise.all([
-      sb.from('village').select('wood').eq('id', 1).single(),
+    const [v, c, b, g, f, h, costs] = await withTimeout(Promise.all([
+      sb.from('village').select('wood,stone').eq('id', 1).single(),
       forester.then(() => sb.from('cut_trees').select('*')),
       sb.from('buildings').select('*'),
       sb.from('gardens').select('*'),
       sb.from('farm').select('*').order('id'),
       forester,
+      sb.rpc('home_costs'),                                   // with stone in it: the quarry is open
     ]), 4000);
     if (v.error || c.error || b.error) throw v.error || c.error || b.error;
+    if (costs.error || !costs.data?.some(l => l.stone)) v.data.stone = null;
     return new OnlineWorld(sb, id, secret, v.data, c.data, b.data, g.error ? null : g.data, f.error || f.data.length < RULES.farm.farmers ? null : f.data, h.error ? null : h.data);   // no gardens table yet: the island still opens
   } catch (e) {
     return new OfflineWorld(id, secret, String(e.message || e));
@@ -347,7 +353,7 @@ class OnlineWorld extends World {
   constructor(sb, id, secret, village, cut, buildings, gardens = null, farms = null, forester = null) {
     super();
     Object.assign(this, { sb, id, secret, online: true });
-    this.village = { wood: village.wood };
+    this.village = { wood: village.wood, stone: village.stone };   // stone: null on a database from before the quarry, then no home needs it
     this.cut = new Map(cut.map(r => [r.tree, toCut(r)]));
     this.buildings = buildings.map(toBuilding);
     this.gardens = gardens && gardens.map(toGarden);
@@ -464,7 +470,7 @@ class OnlineWorld extends World {
         this.cut.set(r.tree, c); this.emit('tree', r.tree); this.countForest();
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'village' }, ({ new: r }) => {
-        this.village.wood = r.wood; this.emit('village', this.village);
+        this.village.wood = r.wood; if (this.village.stone != null) this.village.stone = r.stone; this.emit('village', this.village);
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'buildings' }, ({ new: r }) => {
         if (this.buildings.some(b => b.id === r.id)) return;
@@ -566,6 +572,15 @@ class OnlineWorld extends World {
       if (this.stamina != null) this.setStamina(this.stamina - this.costOf(wood), null);
     } else await this.rest(null);                                             // maybe too tired: ask how much stamina is left
     return !error && data;
+  }
+  async breakStone() {                // one stone for the village; false: too tired
+    if (this.village.stone == null) throw new Error('The quarry opens soon');
+    const { data, error } = await this.sb.rpc('break_stone', { p_id: this.id, p_secret: this.secret });
+    if (error) throw new Error(error.message);
+    if (!data) { await this.rest(null); return false; }
+    this.me.coins = data.coins; this.village.stone = data.stone;
+    if (this.stamina != null) this.setStamina(this.stamina - this.costOf('stone'), null);
+    return true;
   }
   async buyTreeSeeds(wood, n = 1) {
     this.me.shed = await this.gardenCall('buy_tree_seeds', { p_wood: wood, p_n: n });
@@ -837,7 +852,7 @@ class OfflineWorld extends World {
     super();
     Object.assign(this, { id, secret, online: false, why });
     const s = store.get('solo', {});
-    this.village = { wood: s.wood ?? 0 };
+    this.village = { wood: s.wood ?? 0, stone: s.stone ?? 0 };
     this.cut = new Map((s.cut || []).map(([tree, c]) => [tree, typeof c === 'number' ? { at: c, wood: null, by: null } : c]));     // a number: saved before planting
     this.seedsOpen = !!s.seedsOpen;
     this.buildings = s.buildings || [];
@@ -851,7 +866,7 @@ class OfflineWorld extends World {
   savedLook() { return store.get('look',1); }
   async nameTaken() { return false; }
   persist() {
-    store.set('solo', { wood: this.village.wood, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, forester: this.forester, me: this.me });
+    store.set('solo', { wood: this.village.wood, stone: this.village.stone, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, forester: this.forester, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
@@ -889,6 +904,13 @@ class OfflineWorld extends World {
     if (!this.canChop(wood)) return false;
     this.setStamina(this.stamina - this.costOf(wood), null);
     this.cut.set(tree, { ...c, at: null, by: null }); this.me.carrying = 'wood'; this.me.log = wood; this.countForest(); this.persist();
+    return true;
+  }
+  async breakStone() {
+    if (!this.canChop('stone')) return false;
+    this.setStamina(this.stamina - this.costOf('stone'), null);
+    this.me.coins += RULES.quarry.coins; this.village.stone += 1; this.persist();
+    this.emit('village', this.village);
     return true;
   }
   async countForest() {
@@ -1026,10 +1048,12 @@ class OfflineWorld extends World {
   needHome({ name, home = 0 }) {
     if (home > (this.buildings.find(b => b.owner === this.id && b.kind === 'home')?.level ?? 0)) throw new Error(`${name} needs a home of level ${home}`);
   }
-  pay({ coins, wood }) {
+  pay({ coins, wood, stone = 0 }) {
+    if (this.village.stone == null) stone = 0;                     // an island without a quarry
     if (this.village.wood < wood) throw new Error(`The wood workshop needs ${wood} wood`);
+    if (stone && this.village.stone < stone) throw new Error(`The quarry needs ${stone} stone`);
     if (this.me.coins < coins) throw new Error(`You need ${coins} coins`);
-    this.me.coins -= coins; this.village.wood -= wood;
+    this.me.coins -= coins; this.village.wood -= wood; if (stone) this.village.stone -= stone;
   }
   async upgradeHome(bid) {
     const b = this.buildings.find(o => o.id === bid);
@@ -1214,10 +1238,11 @@ class OfflineWorld extends World {
 
 // ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=clover, ?demo=stamina, ?demo=fish, ?demo=farm and ?demo=orders: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
-  constructor(...a) { super(...a); this.village = { wood: 400 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false; this.forester = { jar: 0, tree: null, due: null, planted: 0, givers: [] };
+  constructor(...a) { super(...a); this.village = { wood: 400, stone: /demo=quarry/.test(location.search) ? 36 : 200 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false; this.forester = { jar: 0, tree: null, due: null, planted: 0, givers: [] };
     this.farms = freshFarms();
     // the robots and the farm ask for a home: one out at sea, never drawn
-    this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }] : [];
+    this.buildings = /demo=(garden|robots|farm)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }]
+      : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -117, y: 33, yaw: 0.9, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
   }
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, orders: null };      // no orders in the other test modes: the tavern buys everything there

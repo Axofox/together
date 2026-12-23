@@ -33,6 +33,7 @@ MATS = {
     'straw': ('straw', (1, 1, 1)), 'comb': ('metal', (.62, .045, .030)),                                    # the farm (tools/farm.py)
     'linen': ('cloth', (1.0, .90, .72)), 'plum': ('cloth', (.34, .095, .27)), 'tape': ('cloth', (.95, .56, .10)), 'enamel': ('plaster', (.085, .30, .30)),      # the tailor (tools/tailor.py)
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
+    'cliff': ('block', (1.06, .93, .77)), 'grit': ('block', (.78, .62, .44)), 'mole': ('metal', (.17, .125, .15)), 'turf': (None, (.135, .25, .045)), 'quarrysign': ('quarrysign', (1, 1, 1)),       # the quarry (tools/quarry.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
     'clover': ('plaster', (.30, .66, .13)), 'sprig': ('plaster', (.70, .96, .20)), 'dew': (None, (.035, .30, .40)),       # the forester (tools/forester.py): green enamel, water
     'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
@@ -1106,7 +1107,7 @@ def bake_macro(root, name, size=2048):
     em, out = add('Emission'), add('OutputMaterial'); put(em.inputs[0], rgb.outputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
     img = bpy.data.images.new(name + '_macro', size, size); img.colorspace_settings.name = 'Non-Color'
     tex = add('TexImage'); tex.image = img; nt.nodes.active = tex
-    panes = [o for o in obs if o.name.startswith(('glass', 'turntable', 'eyes'))]    # light passes through glass, and what moves about must not keep (or leave) the shade of one spot: these are baked on their own
+    panes = [o for o in obs if o.name.startswith(('glass', 'turntable', 'eyes', 'wagon', 'axle', 'bucket', 'load', 'stock', 'drill'))]    # light passes through glass, and what moves about must not keep (or leave) the shade of one spot: these are baked on their own
     for o in panes: o.location.z += 500
     keep = [[s.material for s in o.material_slots] for o in obs]
     bpy.ops.object.select_all(action='DESELECT')

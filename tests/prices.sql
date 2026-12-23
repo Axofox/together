@@ -27,7 +27,7 @@ begin
 
   -- homes: new prices, and half of what was really paid comes back
   update players set coins = 5000, tools = '{axe,hammer}' where id = me;
-  update village set wood = 1000 where id = 1;
+  update village set wood = 1000, stone = 120 where id = 1;
   b := build(me, k, 'home', 300, 300, 0);
   begin perform buy_robot(me, k, 'lug'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'Lug needs a home of level 3', said; end;
   perform buy_seeds(me, k, 'plot', 1); perform buy_seeds(me, k, 'carrot', 3); perform buy_seeds(me, k, 'grape', 1);

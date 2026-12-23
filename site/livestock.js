@@ -72,12 +72,16 @@ export async function letGraze({ scene, loader, farm, free, groundAt }) {
       const dx = a.to[0] - a.x, dy = a.to[1] - a.y, d = Math.hypot(dx, dy), turn = near(a.yaw, Math.atan2(-dy, -dx));   // the models look to -x
       a.yaw += Math.sign(turn) * Math.min(Math.abs(turn), dt * 1.6);
       const go = Math.abs(turn) < 0.5 ? Math.min(d, dt * pace) : dt * 0.1;
-      if (Math.abs(turn) < 0.5) { a.x += dx / (d || 1) * go; a.y += dy / (d || 1) * go; }
+      if (Math.abs(turn) < 0.5) {
+        const x = a.x + dx / (d || 1) * go, y = a.y + dy / (d || 1) * go;
+        if (!free(x, y)) { a.to = null; a.wait = 0.5; return; }        // a corner the look ahead missed
+        a.x = x; a.y = y;
+      }
       a.step += go / (leg * a.size) * 2.1;
       if (d < 0.05) { a.to = null; a.wait = rand(1, 3); a.graze = Math.random() < 0.8 ? rand(4, 10) : 0; }
     } else if (a.graze > 0) a.graze -= dt;
     else if ((a.wait -= dt) < 0 && !asleep) {
-      const [x, y] = spot(), d = Math.hypot(x - a.x, y - a.y), n = Math.ceil(d / 0.4);
+      const [x, y] = spot(), d = Math.hypot(x - a.x, y - a.y), n = Math.ceil(d / 0.1);
       const clear = Array.from({ length: n + 1 }, (_, i) => i / n).every(k => free(a.x + (x - a.x) * k, a.y + (y - a.y) * k));
       if (d > 0.8 && clear && !crowded(x, y, 1.3, a) && people.every(p => Math.hypot(p.x - x, p.y - y) > 1)) a.to = [x, y];
       else a.wait = 0.3;

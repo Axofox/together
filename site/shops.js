@@ -1,10 +1,10 @@
-// The wood workshop, the tool shop, the tavern, the greenhouse, the robot store, the tailor, the farm and the quarry (and what is built from the same kit). Models: tools/shops.py, tools/tavern.py, tools/greenhouse.py, tools/robotstore.py, tools/tailor.py, tools/quarry.py, painted maps: tools/shop_textures.py.
+// The wood workshop, the tool shop, the tavern, the greenhouse, the robot store, the tailor, the farms and the quarry (and what is built from the same kit). Models: tools/shops.py, tools/tavern.py, tools/greenhouse.py, tools/robotstore.py, tools/tailor.py, tools/farm.py, tools/farms.py, tools/quarry.py, painted maps: tools/shop_textures.py.
 // The models carry only material names and tints; the painted maps are shared, so both shops load them once.
 // Each building adds one map of its own on a second UV: red shade in corners, green dirt, blue broad tone.
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', tailorsign: 'tailorsign', quarrysign: 'quarrysign', cliff: 'block', grit: 'block', mole: 'metal', linen: 'cloth', plum: 'cloth', tape: 'cloth', enamel: 'plaster', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', tailorsign: 'tailorsign', quarrysign: 'quarrysign', cliff: 'block', grit: 'block', mole: 'metal', cowsign: 'cowsign', pigsign: 'pigsign', goatsign: 'goatsign', rosy: 'plaster', linen: 'cloth', plum: 'cloth', tape: 'cloth', enamel: 'plaster', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
 const GLOWS = { clover: ['#58c22a', 0.12, 0.3], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
@@ -15,7 +15,7 @@ const wind = { value: 0 };
 const lamps = [];                     // every glowing material, dimmed or lit together
 let mood = 'golden', level = LIGHT.golden;   // level: how bright the lamps are right now
 const SPIN = { saw: ['x', 16], flywheel: ['x', 5], handwheel: ['x', 6.1], spool: ['y', 1.2], gear: ['z', 1.1], key: ['x', 1.6], turntable: ['y', 1.5], paddle: ['x', 3.4],
-  gear_b: ['z', -2.2], gear_c: ['z', 1.1], wheel_b: ['x', 5], wheel_c: ['x', 5], rotor: ['y', 9], prop: ['x', 11], prop_b: ['x', -11], drill: ['z', 7] };   // idle machines turn slowly, a kick speeds them up
+  gear_b: ['z', -2.2], millwheel: ['z', 1.4], coin: ['y', 1.2], gear_c: ['z', 1.1], wheel_b: ['x', 5], wheel_c: ['x', 5], rotor: ['y', 9], prop: ['x', 11], prop_b: ['x', -11], drill: ['z', 7] };   // idle machines turn slowly, a kick speeds them up
 const IDLE = 0.16;
 const maps = new Map(), mats = new Map();
 let sky = null;

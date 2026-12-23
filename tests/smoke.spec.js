@@ -678,6 +678,31 @@ test('quarry: the wagon goes in and out, one tap breaks stone until you walk awa
   expect(errors).toEqual([]);
 });
 
+test('castle: tasks, tools and stones, a stage that grows, a secret that is kept until the dragon has flown home', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { text, errors } = await openGame(page, 'castletest', 'CASTLE ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('CASTLE '.length));
+  expect(r.place).toEqual({ uneven: 0, list: true, home: 'Too close to the building site', roads: [], empty: true });
+  expect(r.shadow, 'a shadow glides over you').toEqual({ there: true, said: true });
+  expect(r.stages, '10 to 35 tasks that add up, three different ones open, all spots free').toEqual(Array(5).fill({ count: true, open: 3, sum: true, kinds: 3, model: true, spots: true }));
+  expect(r.sheet).toEqual({ text: true, bars: 6, tool: true, pin: 'Building site, stage 1: Lay 7 stones · Bring 5 eggs · Treat the builders to 1 omelette' });
+  expect(r.noTool).toMatch(/You need the tool of this stage/);
+  expect(r).toMatchObject({ shut: true, egg: { got: 3, left: 0 }, coins: { left: 88, done: 1 }, sale: ['Shovel'], shovel: true, choice: true, bag: 10, pill: 'Build' });
+  expect(r.pose).toEqual({ act: 'build', tool: true, pill: 'Stop' });
+  expect(r.built, 'five and two stones').toEqual({ stones: 3, stamina: 8, tool: false });
+  expect(r.turn, 'time is up: what was brought stays').toMatchObject({ kept: 4 });
+  expect(r.next).toEqual({ stage: 2, model: 1, chat: true });
+  expect(r.secret, 'nothing says castle, gate or dragon before he comes').toBe(0);
+  expect(r.arrival).toEqual({ flies: 'flying', gone: true, lands: 'asleep', solid: true, warm: 6, chat: true });
+  expect(r.last).toEqual({ shells: 0, finds: {}, goods: {}, open: ['oil'] });
+  expect(r.home).toMatchObject({ flies: 'flying', lands: 'home', warm: 26 });
+  expect(r.home.thanks).toMatch(/^The dragon: .*Thank you, /);
+  expect(r.awake).toEqual({ over: true, model: 5, pin: true, open: true, through: true });
+  expect(r.shells).toEqual({ lie: 8, dry: true, again: 'You have this one already', got: 1, left: 7 });
+  expect(r.friend).toBe('build');
+  expect(errors).toEqual([]);
+});
+
 test('fishing hut: walk over the bridge, ten seconds to a fish, two spots for two people, the tavern buys the catch', async ({ page }) => {
   const { text, errors } = await openGame(page, 'fishtest', 'FISHHUT ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('FISHHUT '.length));

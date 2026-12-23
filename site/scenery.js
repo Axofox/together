@@ -10,6 +10,7 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
 import { QUARRY, runQuarry } from './quarry.js';
+import { CASTLE, CASTLE_LAWN, castleLevel, castleSolid, loadCastle } from './castle.js';
 import { BRIDGE } from './bridge.js';
 import { LAMPS, drawStones } from './steps.js';
 import { loadStand, STAND } from './finds.js';
@@ -26,7 +27,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
   const [farm, ...fields] = [FARM, ...FIELDS].map(st => ({ st, reach: LEVEL_REACH.farm, objects: [] })), pastures = ANIMAL_FARMS.map(st => ({ st, reach: LEVEL_REACH.pasture, objects: [] }));
-  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, ...homes];   // each on level ground of its own
+  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, gate = { st: CASTLE, reach: LEVEL_REACH.castle, level: castleLevel, more: [CASTLE_LAWN], objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, gate, ...homes];   // each on level ground of its own
   let base = null, hut = null, lake = null, tree = null, glow = null, slabs = null;
   scene.add(all); all.add(arrival);
   const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {
@@ -48,7 +49,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     const floor = height(camp.x, camp.y);
     flat(mid, LEVEL_REACH.landing, landing, floor);
     flat(SHORE, LEVEL_REACH.hut, [SHORE], river.level(HUT.x, HUT.y) + DECK - 0.03);
-    for (const h of standing()) { flat(h.st, h.reach, [h.st], h.level ? h.level(height) : meanLevel(h.st, height)); h.objects.forEach(o => { o.position.y = h.st.level; }); }
+    for (const h of standing()) { flat(h.st, h.reach, [h.st, ...h.more ?? []], h.level ? h.level(height) : meanLevel(h.st, height)); h.objects.forEach(o => { o.position.y = h.st.level; }); }
     base ??= floor;
     arrival.position.y = floor - base;
     slabs?.settle();
@@ -93,6 +94,11 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     all.add(put(shop.obj, QUARRY, QUARRY.level, QUARRY.name)); quarry.objects.push(shop.obj);
     alive.push({ update: (dt) => { shop.update(dt); show.update(); } });
   }
+  async function drawCastle() {                                       // finished, as it will be: how far it is only shows in the game
+    const castle = loadCastle({ tools });
+    await castle.set(5, 0);
+    all.add(put(castle.obj, CASTLE, CASTLE.level, CASTLE.name)); gate.objects.push(castle.obj); alive.push(castle);
+  }
   async function drawWays() {                                         // the bridge, the stone steps and their lights
     const [b, stones] = await Promise.all([loadShop('bridge', homeTools), loadPiece('stonestep', tools)]);
     slabs = drawStones(stones, height);
@@ -114,7 +120,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     all.add(named(tree.obj, 'The lantern tree'));
   }
   function draw() {
-    return Promise.all([part('the stone paths', drawLanding), part('the fishing hut', drawHut), part('the farm', drawFarm), part('the animal farms', drawAnimals), part('the quarry', drawQuarry), part('the bridge and the steps', drawWays), ...(giant ? [part('the lantern tree', drawTree)] : []),
+    return Promise.all([part('the stone paths', drawLanding), part('the fishing hut', drawHut), part('the farm', drawFarm), part('the animal farms', drawAnimals), part('the quarry', drawQuarry), part('the castle', drawCastle), part('the bridge and the steps', drawWays), ...(giant ? [part('the lantern tree', drawTree)] : []),
       ...SHOPS.map(s => part(s.name, async () => { const shop = await loadShop(s.model, tools); arrival.add(put(shop.obj, s, base, s.name)); alive.push(shop); }))]);
   }
   // rows: buildings and gardens as the game reads them (toBuilding, toGarden in site/net.js)
@@ -159,7 +165,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     covers(o, model) {
       if (!model) return Math.hypot(o.x - TREE.x, o.y - TREE.y) <= TREE.clear ? 'The lantern tree'
         : [...landing, SHORE, ...standing().map(h => h.st)].some(s => clearsTree(s, o.x, o.y)) ? 'A building' : null;
-      const plots = [...landing, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BRIDGE];
+      const plots = [...landing, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, BRIDGE];
       if (!plotUnder(plots, o.x, o.y, 40)) return null;                // far away: no need to measure it
       box.setFromObject(model);
       return plotUnder(plots, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;
@@ -181,7 +187,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     // what you can't walk through when you test the ground
     blocks(x, y) {
       const inside = (st, solid) => { const [u, v] = islandToSite(st, x, y); return solid.some(([x0, y0, x1, y1]) => u > x0 - 0.45 && u < x1 + 0.45 && v > y0 - 0.45 && v < y1 + 0.45); };
-      return [...SHOPS, FARM, QUARRY, ...ANIMAL_FARMS].some(s => inside(s, s.solid)) || (!!tree && tree.solid.some(([a, b, r]) => Math.hypot(x - a, y - b) < r))
+      return [...SHOPS, FARM, QUARRY, { ...CASTLE, solid: castleSolid(5) }, ...ANIMAL_FARMS].some(s => inside(s, s.solid)) || (!!tree && tree.solid.some(([a, b, r]) => Math.hypot(x - a, y - b) < r))
         || homes.some(h => h.solid?.some(([a, b, r]) => { const [u, v] = islandToSite(h.st, x, y); return Math.hypot(u - a, v - b) < r + 0.1; }));
     },
     // the name of a building under the pointer, if it is nearer than `far`

@@ -454,65 +454,62 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 - **Proposal:** The castle grows in stages instead of being one finish line: gate, wall, great hall, tower. Each finished stage gives everyone something.
 - **Proposal:** The game shows who delivered what, as a friendly thank-you board rather than a ranking.
 
-### Stage 1: the gate, Cog & Crown (designed, not in the game yet)
-
-Model: `tools/castle.py` (`--stage 1` to `5` shows every building stage).
+### First part: the gate, Cog & Crown (built, waiting for Tina's go-ahead to go live)
 
 **Decided (Tina, 2026-12-23)**
-- The sleepy dragon stays, and building the castle wakes him or gives him his energy back.
+- **It is a mystery** what is being built, and for whom. Until the end no task, tool, price tag, sign or banner gives it away.
+- At **stage 4** a dragon flies in, circles around the building and falls asleep beside it. Why he came stays a mystery, so everyone keeps building.
+- At the end the dragon **has found his home again**, and thanks everyone in the chat. If there is snow, it melts around him, up to a certain distance.
+- Hints before he comes.
 - The place: the slope east of the landing, where the road forks, between the road and the lake.
 - Prices and resources higher than in the first draft, also food, fish, eggs, dishes, shells or special finds. More stone than wood.
-- The gate is built in five stages that everybody can see, the building is animated, and players buy the tools each stage needs.
+- Five stages that everybody can see, the building is animated, and players buy the tools each stage needs. Each stage has **10 to 35 tasks, drawn at random**.
 - A tap on the building site shows the prices with a progress bar.
-- What the gate needs comes as a task in the chat, for a certain time. If nobody completes it, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
+- What is needed comes as tasks in the chat, for a certain time. If nobody completes one, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
 
-**Everything below is a Proposal**
+**Everything below is a Proposal** (the numbers are in `RULES.castle` and `RULES.shells`)
 
-**The story.** Long ago the dragon kept the island warm. Then his fire went out, and he fell asleep in the snow beside the lake. The islanders can't carry him home, so they build a home around him. Every stage warms him a little, and he shows it:
-
-| Stage | What you see | The dragon |
+| Stage | What you see | The story |
 |---|---|---|
-| 1 Foundations | two stone rings, the path, stakes with a cord | asleep in the grass beside the site, snoring |
-| 2 Stone feet and arch | the gateway stands | his tail twitches, the first little puff of steam |
-| 3 Scaffold and towers | the scaffold and the doors, then both towers grow behind it | he mumbles in his sleep about soup |
-| 4 Roof and banners | the roof, the flag, the banners | everybody hoists him onto the gate, he sleeps on |
-| 5 Wake him | the scaffold is gone, the cog wheels turn | he opens his eyes, the nightcap becomes a crown, and his steam lifts the gate |
+| 1 Foundations | two stone rings, stakes with a cord | a plan without a name lay on the beach |
+| 2 Something round, something wide | the gateway stands | much too wide for a door |
+| 3 Up and up | the scaffold, both towers | who would live here? |
+| 4 A roof for whom? | roof, flag, banners without a sign on them | he comes flying from the sea, circles and falls asleep in the grass |
+| 5 The last pieces | the scaffold goes, the cog wheels turn | he wakes, flies up and lands on the gate, gets his crown, the name board appears and his steam lifts the gate |
 
-**Tasks and tools.** Two tasks for each stage, one to build and one to bring.
+- **Hints in stages 1 to 3:** every six minutes a shadow with wings glides over the island, from another side each time. Once, everyone finds a warm green scale as big as a plate beside a shell.
+- **Snow:** asleep he keeps 6 m free, at home 26 m. It melts slowly outwards.
+- **His two great moments** (arriving and coming home) play for everyone who is there. Whoever was away sees them on the next visit.
 
 | Stage | Tool, bought once by each player | Build | Bring |
 |---|---|---|---|
-| 1 | Shovel, 15 coins | 130 stone | 40 eggs, 10 fresh omelettes |
-| 2 | Trowel, 25 coins | 170 stone | 60 fish of any kind, 2,000 coins for the masons |
+| 1 | Shovel, 15 coins | 130 stone | 40 eggs, 10 omelettes |
+| 2 | Trowel, 25 coins | 170 stone | 60 fish of any kind, 2,000 coins |
 | 3 | Pulley, 45 coins | 100 stone, 100 wood | 80 vegetables or fruits, 20 garden soups |
 | 4 | Ladder, 60 coins | 50 stone, 100 wood | 25 wool |
-| 5 | Oil can, 80 coins | 100 rounds of oiling his cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
+| 5 | Oil can, 80 coins | 100 rounds of oiling the cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
 | **All** | **225 coins** | **450 stone, 200 wood** | **5,000 coins**, the food, the wool and the shells |
 
-- The tool shop sells the tool of the stage that is being built, and the ones before. Only building needs it. Whoever has no tool can still bring things, so nobody is left out.
-- **Building is animated:** with the tool in hand you dig, lay stones, hoist, climb or oil for 8 seconds, for up to 5 stones or logs at a time. Friends see it. The next part of the gate rises out of a cloud of dust, piece by piece, while the task fills up.
-- **A tap on the site** opens the price list: one row with a picture, a price tag and a bar for each thing (for example stone 84 of 120), the time left, the tool you need, a Give button and the thank-you board with everyone who helped.
-
-**How a task runs**
-- One task at a time, the same for everyone, for 24 hours. So whoever plays once a day sees every task that isn't finished sooner.
-- Done early: the next one starts at once.
-- Time is up: the next task of the same stage comes, and they take turns until both are done. What was brought stays. Nothing is lost. Then the next stage begins.
+**Tasks**
+- When a stage begins, its 10 to 35 tasks share what the stage needs. More tasks means smaller ones, never more work.
+- Three are open at a time, the same for everyone, for 8 hours each. Done early: the next one opens at once.
+- Time is up: another one opens. The old one comes back later and keeps what was brought. Nothing is lost.
 - You give any amount. What you gave doesn't come back.
-- Logs and stones for the castle go straight to the building site: no coins for them, and the village's wood and stone for homes stay untouched. Dishes are bought at the tavern "for the builders".
-- Nobody gets stuck: missing goods and dishes can be paid in coins, at twice the tavern's price. Not wood, stone or shells, everyone can get those.
-- **Shells** are new: small ones wash up on the beaches all the time, for everyone to pick up. The tool shop buys them for 1 coin.
+- Nobody gets stuck: missing goods can be paid in coins, at twice the tavern's price. Not wood, stone or shells, everyone can get those. Dishes cost what they cost at the tavern.
+- Estimate: 6 to 19 days for the whole gate if every task takes its full time, 12 on average. Faster when you play together.
 
-**Who sees it, and when**
-- **Playing:** the task is pinned at the top of the chat, with what is missing and the time left. A new task also shows as a message.
-- **Offline:** on the next login the same pin is there, plus one line about what was finished in the meantime. It comes from the database, not from old chat messages, so it can't be missed.
-- **Idle tab:** the game looks again every two minutes, and at once when you come back. The tab's title shows that there is a new task.
-- Nothing runs in the background: whoever asks first after the time is up moves the island on, as with the special finds.
+**Building**
+- The tool shop sells the tool of the stage that is being built, and the ones before. Only building needs it: whoever has no tool can still bring things.
+- Stones for the site come from the quarry: it asks whom they are for. Up to 10 fit into your bag, they earn no coins. What is left over the village takes for 2 coins each.
+- A round takes 8 seconds and lays up to 5 stones or 2 logs. It costs as much stamina as breaking a stone. Friends see you dig, lay stones, hoist, climb or oil, and the next part of the building rises with every task.
 
-**What everyone gets when he is awake:** market day. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
+**Shells:** 8 of your own on the beaches every 10 minutes. The tool shop buys them for 1 coin.
 
-**The place, measured on the live island:** the gate stands at about x -110, y -8 and looks west to the landing. Free there, between the road, the oak and the lake: about 17 m wide and 12 m deep. That is enough for the gate and one building behind it, not for a big courtyard, so the later stages have to grow upwards or along the lake. The ground rises about 2 m and gets levelled.
+**Who sees it, and when:** the open tasks are pinned over the chat, and a new one shows as a message with a button. On your next login one message says what happened meanwhile and what is open. In an idle tab the title shows that there is news, and it is up to date when you come back. Nothing runs in the background: whoever asks first after the time is up moves the island on, as with the special finds.
 
-- Estimate: the goods and dishes are worth about 1,500 coins at the tavern. The stone is an hour of breaking for one person, the wood 200 logs, or 100 deliveries with Lug. If every task takes its full day, the gate takes 10 days.
+**Not built yet, only an idea:** market day when he is home. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
+
+**The place, measured on the live island:** x -103, y -6, looking west to the landing. That is enough for the gate, not for a big courtyard, so later parts have to grow upwards or along the lake.
 
 ## Money
 

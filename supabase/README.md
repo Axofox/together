@@ -38,6 +38,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261223070000_finds.sql` | Special finds: table `finds` (what lies on the island), `finds` on players, `shown` on buildings, `find_kinds` (chances and prices), `island_finds`, `pick_find`, `sell_find`, `show_find`, `unshow_find`, `my_finds`. Goes live together with pull request 74, 2026-12-23. Test: `tests/finds.sql` |
 | `20261223080000_quarry.sql` | The quarry: `break_stone` (one stone into `village.stone`, 2 coins, 4 stamina), `stone_at` on players, `home_costs` with a `stone` column (40 for level 4, 80 for level 5), `_pay_home` takes it. Applied 2026-12-23. Test: `tests/quarry.sql` |
 | `20261223100000_animal_farms.sql` | The cow, pig and goat farm for sale: table `pasture`, `goods` on players, `pasture_kinds` (prices, what they give), `pasture_buy`, `pasture_collect`, `pasture_leave`, `sell_goods`, `my_goods`, `pasture_owners`; `farm_claim` refuses their owners, so everyone has one farm at most. Applied 2026-12-23. Test: `tests/animal_farms.sql` |
+| `20261224090000_castle.sql` | The castle's gate: tables `castle` (stage), `castle_tasks`, `castle_helpers`; `stones`, `built_at`, `shells`, `tide`, `tide_got` on players; `castle_needs`, `castle_tools`, `castle_prices`, `castle` (what is open, and does what fell due), `my_castle`, `buy_castle_tool`, `break_castle_stone`, `castle_stones_back`, `castle_build`, `castle_give`, `pick_shell`, `sell_shells`. **Not applied yet**: waits for Tina. Test: `tests/castle.sql` |
 
 ## Island accounts
 

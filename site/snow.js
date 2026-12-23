@@ -6,6 +6,8 @@ import * as THREE from 'three';
 
 // amount lying 0 to 1, height of the beach line, sparkle, not used. Shared by all materials, so one change reaches them all.
 const LIES = new Float32Array([0, 0, 0, 0]);
+// A warm place where no snow stays: x, z, how far it reaches in metres. Set by site/castle.js: somebody lies there.
+export const WARM = new Float32Array([0, 0, 0, 0]);
 {
   const C = THREE.ShaderChunk;
   C.lights_pars_begin = `#ifndef SNOW_OPEN
@@ -14,7 +16,7 @@ const LIES = new Float32Array([0, 0, 0, 0]);
     #ifndef SNOW_SOFT
       #define SNOW_SOFT 0.6
     #endif
-    uniform vec4 snowLies;\n` + C.lights_pars_begin;
+    uniform vec4 snowLies, snowWarm;\n` + C.lights_pars_begin;
   // SNOW_OPEN: how much snow reaches this place, 0 to 1. A material that knows better (under an eave, on a trodden path) defines it.
   C.normal_fragment_maps += `
     // SNOW_SOFT: how much it evens out the faces below; more on the ground, whose flat triangles would show as squares.
@@ -27,12 +29,14 @@ const LIES = new Float32Array([0, 0, 0, 0]);
         #endif
         float snowWide = texture2D( cloudMap, snowAt.xz / 41.0 ).r, snowNear = texture2D( cloudMap, snowAt.zx / 6.3 + snowAt.y * 0.03 ).r;
         float snowLump = snowWide * 0.45 + snowNear * 0.55;
-        float snowEdge = mix( 1.25, 0.52, snowLies.x ) + ( 0.5 - snowLump ) * 0.55 + ( 1.0 - SNOW_OPEN ) * 0.62 + smoothstep( 0.40, 0.30, snowLump ) * 0.55;      // here and there it lies thin
+        float snowHere = snowLies.x;
+        if ( snowWarm.z > 0.0 ) snowHere *= smoothstep( snowWarm.z * 0.8, snowWarm.z * 1.1, distance( snowAt.xz, snowWarm.xy ) + ( snowLump - 0.5 ) * 5.0 );      // the edge of a melted patch is ragged
+        float snowEdge = mix( 1.25, 0.52, snowHere ) + ( 0.5 - snowLump ) * 0.55 + ( 1.0 - SNOW_OPEN ) * 0.62 + smoothstep( 0.40, 0.30, snowLump ) * 0.55;      // here and there it lies thin
         float snow = smoothstep( snowEdge - 0.09, snowEdge + 0.09, snowUp );
         snow *= smoothstep( snowLies.y, snowLies.y + 0.45, snowAt.y + ( snowLump - 0.5 ) * 1.6 );      // the waves keep the beach free
         #ifdef SNOW_FROST                                                                             // leaves and grass: paler, with rime on every twig
           float snowGrey = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.88, 1.00, 0.92 ) * snowGrey * 0.95 + 0.035, SNOW_FROST * snowLies.x );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.88, 1.00, 0.92 ) * snowGrey * 0.95 + 0.035, SNOW_FROST * snowHere );
         #endif
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.88, 0.91, 0.97 ) * ( 0.84 + 0.30 * snowLump ), snow * 0.96 );
         normal = normalize( mix( normal, normalize( nonPerturbedNormal + vec3( viewMatrix[ 0 ].y, viewMatrix[ 1 ].y, viewMatrix[ 2 ].y ) * SNOW_SOFT ), snow * min( 1.0, 0.6 + 0.25 * SNOW_SOFT ) ) );   // soft: it fills joints and rounds what is below
@@ -50,7 +54,7 @@ const LIES = new Float32Array([0, 0, 0, 0]);
         #endif
       }
     #endif`;
-  for (const lib of ['standard', 'physical', 'lambert', 'phong', 'toon']) THREE.ShaderLib[lib].uniforms.snowLies = { value: LIES };
+  for (const lib of ['standard', 'physical', 'lambert', 'phong', 'toon']) THREE.ShaderLib[lib].uniforms.snowLies = { value: LIES }, THREE.ShaderLib[lib].uniforms.snowWarm = { value: WARM };
 }
 
 // ---- when: the same for everyone, from the clock, nothing is saved
@@ -152,7 +156,7 @@ export function createPrints({ scene, groundAt, snowy, count = 220 }) {
         steps.set(w, { x: w.x, y: w.y, side });
         if (d > 3) continue;                               // just arrived, or jumped
         const dx = (w.x - s.x) / d, dy = (w.y - s.y) / d, x = w.x - dy * 0.11 * side, y = w.y + dx * 0.11 * side;
-        if (!snowy(x, y)) continue;
+        if (!snowy(x, y) || Math.hypot(x - WARM[0], y + WARM[1]) < WARM[2]) continue;
         Object.assign(prints[next], { x, y, yaw: Math.atan2(dx, -dy), age: 0 });
         put(next); next = (next + 1) % count;
       }

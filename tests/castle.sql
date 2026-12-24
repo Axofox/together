@@ -61,12 +61,12 @@ begin
   -- the cheapest go first; a special find counts as five shells; 20 coins are one point
   delete from castle_tasks; update castle set stage = 5;
   insert into castle_tasks (stage, item, need, place, ends_at) values (5, 'fish', 2, 1, now() + interval '1 hour'), (5, 'veg', 5, 2, now() + interval '1 hour'), (5, 'shell', 8, 3, now() + interval '1 hour'), (5, 'coins', 40, 4, now() + interval '1 hour'), (5, 'milk', 2, 5, now() + interval '1 hour'), (5, 'oil', 1, 6, now() + interval '1 hour');
-  update players set fish = '[{"name":"pike","size":50},{"name":"perch","size":20},{"name":"trout","size":30}]', basket = '{"grape":3,"carrot":4}', finds = '{"cog":2}', shells = 9, goods = '{"milk":2,"wool":1}' where id = me;
+  update players set fish = '[{"name":"pike","size":50},{"name":"perch","size":20},{"name":"trout","size":30}]', basket = '{"grape":3,"carrot":4}', finds = '{"cog":2}', shells = '{"fan_rose":5,"whelk":1,"cockle_honey":3}', goods = '{"milk":2,"wool":1}' where id = me;
   r := castle_give(me, k, (select nr from castle_tasks where item = 'fish'), 2); assert jsonb_array_length(r -> 'fish') = 1 and r #>> '{fish,0,name}' = 'pike', r::text;
   r := castle_give(me, k, (select nr from castle_tasks where item = 'veg'), 5); assert r -> 'basket' = '{"grape": 2}', r::text;
   r := castle_give(me, k, (select nr from castle_tasks where item = 'shell'), 1, false, 'cog'); assert (r ->> 'n')::int = 5 and r -> 'finds' = '{"cog": 1}', r::text;
   begin perform castle_give(me, k, (select nr from castle_tasks where item = 'shell'), 1, true); assert false; exception when raise_exception then assert sqlerrm like '%replace%', sqlerrm; end;
-  r := castle_give(me, k, (select nr from castle_tasks where item = 'shell'), 9); assert (r ->> 'n')::int = 3 and (r ->> 'shells')::int = 6, r::text;
+  r := castle_give(me, k, (select nr from castle_tasks where item = 'shell'), 9); assert (r ->> 'n')::int = 3 and r -> 'shells' = '{"fan_rose": 2, "whelk": 1, "cockle_honey": 3}', r::text;
   n := (select points from castle_helpers where player = me); r := castle_give(me, k, (select nr from castle_tasks where item = 'coins'), 40);
   assert (select points from castle_helpers where player = me) = n + 2;
   r := castle_give(me, k, (select nr from castle_tasks where item = 'milk'), 2); assert r -> 'goods' = '{"wool": 1}', r::text;
@@ -74,13 +74,6 @@ begin
   perform castle_build(me, k, (select nr from castle_tasks where item = 'oil'));
   assert castle() ->> 'stage' = '6' and castle() -> 'tasks' = '[]', 'he is awake';
   r := castle(); assert r #>> '{helpers,0,name}' = 'Mason';
-
-  -- shells: eight a tide, each once
-  r := pick_shell(me, k, _tide(), 0); assert (r ->> 'shells')::int = 7 and r -> 'got' = '[0]', r::text;
-  begin perform pick_shell(me, k, _tide(), 0); assert false; exception when raise_exception then assert sqlerrm like '%already%', sqlerrm; end;
-  begin perform pick_shell(me, k, _tide(), 8); assert false; exception when raise_exception then assert sqlerrm like '%sea%', sqlerrm; end;
-  begin perform pick_shell(me, k, _tide() - 1, 1); assert false; exception when raise_exception then assert sqlerrm like '%sea%', sqlerrm; end;
-  n := (r ->> 'coins')::int; r := sell_shells(me, k); assert (r ->> 'coins')::int = n + 7 and (r ->> 'shells')::int = 0, r::text;
 
   -- the whole gate, from the first stone to the open eyes
   delete from castle_tasks; update castle set stage = 1; guard := 0;
@@ -95,7 +88,6 @@ do $$ begin
   begin perform 1 from castle_tasks; assert false, 'anon reads the tasks table'; exception when insufficient_privilege then null; end;
   begin update castle set stage = 6; assert false, 'anon writes the castle'; exception when insufficient_privilege then null; end;
   begin perform _castle_add('x', 1, 1, 1); assert false, 'anon adds'; exception when insufficient_privilege then null; end;
-  begin perform shells from players; assert false, 'anon reads shells'; exception when insufficient_privilege then null; end;
   assert castle() ->> 'stage' = '6';
 end $$;
 rollback;

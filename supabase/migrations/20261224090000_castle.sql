@@ -32,9 +32,6 @@ alter publication supabase_realtime add table public.castle;
 
 alter table public.players add column stones integer not null default 0;          -- for the castle, in your bag
 alter table public.players add column built_at timestamptz;                       -- your last round of building
-alter table public.players add column shells integer not null default 0;
-alter table public.players add column tide bigint not null default 0;             -- the tide you last picked shells in, and which ones
-alter table public.players add column tide_got integer[] not null default '{}';
 
 -- what each stage needs. w: how many of the tasks are about it, compared with the others
 create function public.castle_needs() returns table (stage int, item text, need int, w int) language sql immutable set search_path = public as $$
@@ -101,10 +98,9 @@ begin
     from castle c where c.id = 1);
 end $$;
 
--- what is yours: stones and shells in your bag, and which shells of this tide you have already
-create function public._tide() returns bigint language sql stable set search_path = public as $$ select floor(extract(epoch from now()) / 600)::bigint $$;
+-- what is yours: what is in your bag
 create function public._castle_mine(p public.players) returns jsonb language sql stable set search_path = public as $$
-  select jsonb_build_object('coins', p.coins, 'stones', p.stones, 'shells', p.shells, 'tide', _tide(), 'got', case when p.tide = _tide() then to_jsonb(p.tide_got) else '[]' end,
+  select jsonb_build_object('coins', p.coins, 'stones', p.stones, 'shells', p.shells,
     'tools', to_jsonb(p.tools), 'eggs', p.eggs, 'fish', p.fish, 'basket', p.basket, 'goods', p.goods, 'finds', p.finds, 'carrying', p.carrying, 'log', p.log) $$;
 create function public.my_castle(p_id text, p_secret text) returns jsonb
 language sql stable security definer set search_path = public as $$ select _castle_mine(p) from players p where p.id = p_id and p.secret = p_secret $$;
@@ -215,7 +211,12 @@ begin
     if t.item = 'coins' then points := n / 20; end if;
     perform _pay_coins(p_id, spent);
   elsif t.item = 'shell' then
-    n := least(n, p.shells); points := n; update players set shells = shells - n where id = p_id;
+    b := p.shells; left_over := n;                                        -- only the ones you have twice: one of each kind stays in your collection
+    for e in select a.key as kind, a.value::int - 1 as spare from jsonb_each_text(p.shells) a where a.value::int > 1 order by a.value::int desc, a.key loop
+      k := least(left_over, e.spare); left_over := left_over - k;
+      if k > 0 then b := _put(b, e.kind, -k); end if;
+    end loop;
+    n := n - left_over; points := n; update players set shells = b where id = p_id;
   elsif t.item = 'egg' then
     n := least(n, p.eggs); points := n; update players set eggs = eggs - n where id = p_id;
   elsif t.item in ('wool', 'milk', 'truffle') then
@@ -239,28 +240,6 @@ begin
   return _castle_mine(p) || jsonb_build_object('n', n);
 end $$;
 
--- shells: every tide (10 minutes) brings 8 to the beaches, and everyone has their own. Where they lie is worked out on the screen.
-create function public.pick_shell(p_id text, p_secret text, p_tide bigint, p_i int) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare p public.players;
-begin
-  if not _me(p_id, p_secret) then raise exception 'unknown player'; end if;
-  if p_tide is distinct from _tide() or p_i is null or p_i not between 0 and 7 then raise exception 'The sea took it back'; end if;
-  select * into p from players where id = p_id for update;
-  if p.tide = p_tide and p_i = any(p.tide_got) then raise exception 'You have this one already'; end if;
-  update players set shells = shells + 1, tide = p_tide, tide_got = case when tide = p_tide then tide_got || p_i else array[p_i] end, updated_at = now() where id = p_id returning * into p;
-  return _castle_mine(p);
-end $$;
--- the tool shop pays 1 coin each
-create function public.sell_shells(p_id text, p_secret text) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare p public.players;
-begin
-  if not _me(p_id, p_secret) then raise exception 'unknown player'; end if;
-  update players set coins = coins + shells, shells = 0, updated_at = now() where id = p_id returning * into p;
-  return _castle_mine(p);
-end $$;
-
-revoke execute on function public._castle_draw, public._castle_work, public._castle_mine, public._castle_add, public._castle_task, public._tide from public, anon, authenticated;
-revoke execute on function public.castle, public.my_castle, public.buy_castle_tool, public.break_castle_stone, public.castle_stones_back, public.castle_build, public.castle_give, public.pick_shell, public.sell_shells from public;
-grant execute on function public.castle_needs, public.castle_tools, public.castle_prices, public.castle, public.my_castle, public.buy_castle_tool, public.break_castle_stone, public.castle_stones_back, public.castle_build, public.castle_give, public.pick_shell, public.sell_shells to anon, authenticated;
+revoke execute on function public._castle_draw, public._castle_work, public._castle_mine, public._castle_add, public._castle_task from public, anon, authenticated;
+revoke execute on function public.castle, public.my_castle, public.buy_castle_tool, public.break_castle_stone, public.castle_stones_back, public.castle_build, public.castle_give from public;
+grant execute on function public.castle_needs, public.castle_tools, public.castle_prices, public.castle, public.my_castle, public.buy_castle_tool, public.break_castle_stone, public.castle_stones_back, public.castle_build, public.castle_give to anon, authenticated;

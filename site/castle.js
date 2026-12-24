@@ -3,26 +3,49 @@
 // When all are finished he takes off once more and lands on the gate: he has found his home again. While he is there the snow melts around him.
 // The stage that is being built rises out of the finished one, as high as its tasks are done. The rules are in RULES.castle (site/net.js).
 import * as THREE from 'three';
-import { loadShop } from './shops.js';
-import { siteToIsland } from './plots.js';
+import { loadShop, loadPiece } from './shops.js';
+import { siteToIsland, islandToSite } from './plots.js';
+import { outside } from './homes.js';
+import { CLIMB } from './dirtroads.js';
 
-// On the slope between the landing and the lake, where the road forks (Tina, 2026-12-23). The front looks west, to the landing. No tree stands there.
+// On a ledge on the left shoulder of the mountain, high above the lake (Tina, 2026-12-24). The front looks west, over the island to the landing. No tree stands there.
+// soft: how many metres the ground takes from the ledge back to the mountain.
 export const CASTLE = {
-  x: -103, y: -6, yaw: -1.48, fp: [-7.6, -2.6, 7.6, 3], margin: 1, model: 'castle', name: 'Cog & Crown',
+  x: -66, y: 82, yaw: -1.35, fp: [-7.6, -5.4, 7.6, 7], margin: 1, soft: 6, model: 'castle', name: 'Cog & Crown',
 };
-export const CASTLE_LAWN = { ...CASTLE, fp: [2.9, -8.4, 8, -2.6] };             // he sleeps in front of the gate, on the same level
-// The slope rises behind it: the ground is cut to the height in front, so the road stays as it is.
+export const CASTLE_LAWN = { ...CASTLE, fp: [7.6, -5.4, 14, 2.4] };             // he sleeps beside the gate, on the same ledge
+// The long steps: pts, where they bend; rest: metres of level ground before and after a bend. The ground at the last few steps is theirs.
+export const CASTLE_STEPS = { pts: CLIMB, rest: 1.3 };
+CASTLE.open = CASTLE_LAWN.open = (x, y) => {
+  const [a, b] = CLIMB.slice(-2).map(p => islandToSite(CASTLE, ...p)), d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
+  const along = (x - a[0]) * ux + (y - a[1]) * uy, side = Math.abs((x - a[0]) * uy - (y - a[1]) * ux);
+  return along < d ? Math.max(0, Math.min(1, (3.4 - side) / 1.4)) * Math.max(0, Math.min(1, -5.6 - y)) : 0;
+};
+// The steep banks beside the steps and round the ledge: nobody walks there, so the way up is always the steps.
+export function castleBank(x, y) {
+  if (Math.hypot(x - CASTLE.x, y - CASTLE.y) > 62) return false;
+  let near = Infinity;
+  CLIMB.slice(1).forEach(([bx, by], i) => {
+    const [ax, ay] = CLIMB[i], vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)));
+    near = Math.min(near, Math.hypot(x - ax - vx * t, y - ay - vy * t));
+  });
+  if (near < 2.2) return false;
+  const at = islandToSite(CASTLE, x, y), off = Math.min(outside(...at, CASTLE.fp), outside(...at, CASTLE_LAWN.fp));
+  return off > 1.5 && (off < 7 || near < 4.2 && Math.hypot(x - CLIMB[0][0], y - CLIMB[0][1]) > 5);
+}
+// The mountain is steep: the ledge is cut into it behind the walls and built up in front.
 export function castleLevel(height) {
-  const hs = [-7, -4, -1, 2, 5, 8].map(x => height(...siteToIsland(CASTLE, x, x > 3 ? -7.5 : -3.6)));
+  const hs = [-7, -3, 1, 5, 9, 13].map(x => height(...siteToIsland(CASTLE, x, -1.6)));
   return hs.reduce((a, h) => a + h, 0) / hs.length;
 }
-const LAWN = [5.4, -5], TURN = -0.42;                                        // where he sleeps, and which way he looks
+export const LAWN = [10.8, -0.6], TURN = 0.35;                                       // where he sleeps, and which way he looks
 export const ARRIVES = 3;
 const WALLS = [[-7, 0.15, -4.6, 0.15], [4.5, 0.15, 6.6, 0.15], [-5.3, -1.1, -6, -1.1], [5, -1.35, 5.7, -1.35]];              // the two ends of the wall, barrels, cut stone
+const EDGE = [['stonewall', -6.4], ...[-4.4, -2.4, -0.4, 1.6, 3.6].map(x => ['stonewallmid', x]), ['stonewallright', 5.6], ['stonewall', 12.6]], RIM = -6.3;     // a low old wall along the edge, open at the steps
 const TOWERS = [[-4.1, -1.1, -1.8, 1.3], [1.8, -0.9, 3.9, 1.2]], POLES = [[-5.6, -2.6, -2.1, -2.6], [2.1, -2.4, 5.3, -2.4]];
 // what blocks walking when `done` stages are finished, [x0, y0, x1, y1]. The gate stays shut until the dragon's steam lifts it.
 export function castleSolid(done) {
-  const out = done ? [...TOWERS] : [];
+  const out = [[-7.4, RIM, 6.6, RIM], [11.6, RIM, 13.6, RIM], ...(done ? TOWERS : [])];
   if (done >= 2) out.push(...WALLS, [-1.75, -1.3, -1.6, 1.7], [1.6, -1.3, 1.75, 1.7]);
   if (done >= 3 && done < 5) out.push(...POLES, [-1.2, -0.6, 1.2, -0.6]);
   if (done >= ARRIVES && done < 5) out.push([LAWN[0] - 1.2, LAWN[1] - 1.6, LAWN[0] + 1.2, LAWN[1] + 1.8]);
@@ -39,11 +62,11 @@ const PATCH = { asleep: 6, home: 26 }, PACE = 13;                            // 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // His way through the air, in the castle's metres (height up, front at +z). in: from far out at sea; home: up from the grass and down onto the gate.
 function wayOf(kind) {
-  const P = [], R = 17, ring = (a, r, h) => P.push(V(Math.sin(a) * r, h, Math.cos(a) * r));
-  if (kind === 'in') { for (let i = 0; i < 8; i++) { const s = 1 - i / 8; ring(-2.6 + i * 0.33, R + 120 * s * s, 15 + 30 * s); } for (let i = 0; i <= 18; i++) ring(0.04 + i * 0.62, R, 15 + Math.sin(i) * 0.8); }
-  else { P.push(V(LAWN[0], 1.2, -LAWN[1]), V(LAWN[0] - 2, 3, -LAWN[1] + 5), V(LAWN[0] - 1, 8, -LAWN[1] + 9)); for (let i = 0; i <= 11; i++) ring(0.75 + i * 0.62, R, Math.min(15, 11 + i)); }
-  const [x, z, yaw, h] = kind === 'in' ? [LAWN[0], -LAWN[1], TURN, 1.2] : [0.5, -0.4, 0, 5.2], back = (d, up) => P.push(V(x - Math.sin(yaw) * d, h + up, z - Math.cos(yaw) * d));
-  back(15, 11); back(7, 6); back(2, 1.8); back(0, 0);
+  const P = [], R = 19, ring = (a, r, h) => P.push(V(Math.sin(a) * r, h, 15 + Math.cos(a) * r));       // over the slope in front: behind the walls is the mountain
+  if (kind === 'in') { for (let i = 0; i < 8; i++) { const s = 1 - i / 8; ring(0.55 + i * 0.13, R + 130 * s * s, 18 + 26 * s); } for (let i = 0; i <= 18; i++) ring(1.6 + i * 0.62, R, 18 + Math.sin(i) * 0.8); }
+  else { P.push(V(LAWN[0], 1.2, -LAWN[1]), V(LAWN[0] + 0.5, 3.4, -LAWN[1] + 4), V(LAWN[0] + 3, 9, -LAWN[1] + 9)); for (let i = 0; i <= 11; i++) ring(1.2 + i * 0.62, R, Math.min(18, 12 + i)); }
+  const [x, z, h] = kind === 'in' ? [LAWN[0], -LAWN[1], 1.2] : [0.5, -0.4, 5.2];                    // from the front, then straight down, wings wide
+  for (const [out, up] of [[14, 11], [6, 8.5], [1.2, 6], [0, 3], [0, 0]]) P.push(V(x + out * 0.2, h + up, z + out));
   return new THREE.CatmullRomCurve3(P, false, 'centripetal');
 }
 
@@ -53,6 +76,7 @@ function wayOf(kind) {
 export function loadCastle({ tools, tapped = 'castle', warm = null, onLand = () => {} }) {
   const obj = new THREE.Group(), cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), stones = [];
   obj.userData.what = tapped;
+  const edge = Promise.all(EDGE.map(async ([piece, x]) => { const m = await loadPiece(piece, tools); m.position.set(x, 0, -RIM); obj.add(m); })).catch(e => console.warn('No wall on the ledge', e));
   let now = null, next = null, want = null, busy = null, part = 0, shown = 0, t = 0, lift = 0, up = 1, glad = 0;
   let first = false, him = null, sleeper = null, flyer = null, flight = null, melted = 0, puff = 0;                          // him: null, 'flying', 'asleep' or 'home'
   const node = (shop, n) => shop?.obj.getObjectByName(n);
@@ -153,7 +177,7 @@ export function loadCastle({ tools, tapped = 'castle', warm = null, onLand = () 
       if (same) want[1] = p; else want = [done, p, show];
       part = p;
       if (!same) { busy = (busy ?? Promise.resolve()).then(change); }
-      await busy;
+      await Promise.all([busy, edge]);
     },
     kick() { up = 1.6; (now ?? next)?.kick(); },
     // a stone or a beam flies from the builder's hands to where the wall ends. from: a place in the castle's metres

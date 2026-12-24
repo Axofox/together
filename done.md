@@ -177,3 +177,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Update news: when a new version is live, everyone playing gets one line in the chat with a Reload button (`site/updates.js`, 2026-12-23)
 - [x] Ice skating (2026-12-23): the lake freezes in winter, you glide over it on one of five pairs of skates from the tailor (soup spoons to golden steam engines), they leave lines, and do a twirl, a jump or a swan; the fishing hut keeps its water open (`site/ice.js`)
 - [x] Places menu in groups: Yours (home, garden, farm, field) on top, then Shops, Farms and Around the island; the farm is called Chicken farm (`placeGroups` in `site/main.js`, 2026-12-23)
+- [x] The castle, first part: a gate on the mountain that everybody builds together in five stages, and the dragon it is for (`tools/castle.py`, `site/castle.js`, `RULES.castle`, 2026-12-24)

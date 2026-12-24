@@ -11,7 +11,6 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 - [ ] Delete the old `claude/*` branches (list in the chat of 2026-12-19)
 - [ ] Approve the kit parts (after the kit test)
 - [ ] Draw the real roads and mountains (placeholders now)
-- [ ] Castle gate: try the preview (`?demo=castle`, the dragon's arrival `?demo=castle&stage=4&fly`, the end `?demo=castle&stage=6&fly`), then say if it goes live (merge and the migration `20261224090000_castle.sql`)
 - [ ] Go through the Proposals in `rules.md`
 - [ ] Decide how to keep your villager across devices and browser resets (email login code or a personal island key)
 

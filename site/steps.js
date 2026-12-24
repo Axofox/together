@@ -1,14 +1,16 @@
 // Roads and steps lie in the ground: under every dirt road (dirtroads.js) the ground is level from side to side and never steep along the way.
-// A stone staircase leads from the road up to the quarry, built as a mason would: every step as high as the next, each lying on the back of the
+// Stone staircases lead from the road up to the quarry and up the mountain to the building site (site/castle.js), built as a mason would: every step as high as the next, each lying on the back of the
 // one below, wall stones on both sides, cut into the bank. The game and the Studio both read this file (land.bed in site/land.js). Nothing here
 // changes what is saved in the Studio. Model: tools/crossing.py (stonestep).
 import * as THREE from 'three';
 import { DIRT_ROADS, smoothLine } from './dirtroads.js';
 import { ENDS, BRIDGE, ABOVE } from './bridge.js';
 import { QUARRY, QUARRY_STEPS, quarryLevel } from './quarry.js';
+import { CASTLE, CASTLE_STEPS, castleLevel } from './castle.js';
 import { siteToIsland } from './plots.js';
 
 const FLAT = 2.4, BLEND = 3.6, CLIMB = 0.34;       // metres: half the level width, how far to the natural ground; metres up for one metre along
+const BEDDED = 0.15;                              // long steps lie so deep in the ground, so that no bump comes through
 const RISER = 0.18, SLOPE = 0.56;                 // the highest step, and how steep: comfortable stairs, the yard is dug in as deep as they need
 const WIDE = 2.0, DEEP = 0.64, SIDE = 0.2, WALL = 0.33;   // as in the model: between the wall stones, front to back, how much the walls stand above the tread, how wide they are
 
@@ -28,29 +30,32 @@ function profile(line, step, height, climb) {
   return up.map((h, i) => (h + down[i]) / 2);
 }
 
-// Filled by layBeds. STONES: every step, [x, y, height of its tread, direction, which model]; its front edge is at (x, y), uphill is behind it.
+// Filled by layBeds. STONES: every step, [x, y, height of its tread, direction, which model, which flight]; its front edge is at (x, y), uphill is behind it.
 // POSTS at the four corners and LAMPS beside them: [x, y, direction].
 export const STONES = [], LAMPS = [], POSTS = [];
-let ends = null;                               // where the staircase starts and ends
+const FLIGHTS = [];                            // { foot, top, stones }: the first one is the quarry's, the others lead up the mountain
+const near = new Map(), spot = (x, y) => Math.floor(x / 4) + ',' + Math.floor(y / 4);        // the steps around a place
 // A straight staircase from foot to top, climbing `rise` metres.
 function build(foot, top, rise) {
-  const n = Math.ceil(rise / RISER), dx = top[0] - foot[0], dy = top[1] - foot[1], yaw = Math.atan2(-dx, dy);
-  for (let k = 0; k < n; k++) STONES.push([foot[0] + dx * k / n, foot[1] + dy * k / n, 0, yaw, k * 5 % 3]);
-  const side = ([x, y], s, back) => [x + s * Math.cos(yaw) - back * Math.sin(yaw), y + s * Math.sin(yaw) + back * Math.cos(yaw), yaw], out = WIDE / 2 + WALL / 2, last = STONES[n - 1];
+  const n = Math.ceil(rise / RISER), stones = [], dx = top[0] - foot[0], dy = top[1] - foot[1], yaw = Math.atan2(-dx, dy);
+  for (let k = 0; k < n; k++) stones.push([foot[0] + dx * k / n, foot[1] + dy * k / n, 0, yaw, k * 5 % 3, FLIGHTS.length]);
+  const side = ([x, y], s, back) => [x + s * Math.cos(yaw) - back * Math.sin(yaw), y + s * Math.sin(yaw) + back * Math.cos(yaw), yaw], out = WIDE / 2 + WALL / 2, last = stones[n - 1];
   for (const s of [-1, 1]) POSTS.push(side(foot, s * out, -0.12), side(last, s * out, DEEP + 0.1));
   LAMPS.push(side(foot, -out - 0.75, -0.2), side(last, out + 0.75, DEEP));
-  ends = [foot, top];
+  STONES.push(...stones); FLIGHTS.push({ foot, top, stones });
+  for (const s of stones) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = spot(s[0] + i * 4, s[1] + j * 4); if (!near.has(k)) near.set(k, []); near.get(k).push(s); }
 }
-// Lays the staircase on the finished ground: all steps are equally high.
+// Lays the stairs on the finished ground: all steps of a flight are equally high.
 function settle(height) {
-  if (!ends) return;
-  const low = height(...ends[0]), up = height(...ends[1]) + 0.05 - low;
-  STONES.forEach((s, k) => { s[2] = low + up * (k + 1) / STONES.length; });
+  for (const { foot, top, stones } of FLIGHTS) {
+    const low = height(...foot), up = height(...top) + 0.05 - low;
+    stones.forEach((s, k) => { s[2] = low + up * (k + 1) / stones.length; });
+  }
 }
 // height(x, y): the ground without roads. wet(x, y): is there water? cell(x, y): the number of a point of the terrain. water(x, y): height of the river's surface.
 // Returns the new heights: Map number -> metres.
 export function layBeds(height, wet, cell, water) {
-  STONES.length = LAMPS.length = POSTS.length = 0;
+  STONES.length = LAMPS.length = POSTS.length = FLIGHTS.length = 0; near.clear();
   const step = 0.5, sum = new Map();
   BRIDGE.level = water(BRIDGE.x, BRIDGE.y) + ABOVE;
   // how a strip of ground lies: every point near the line, its distance and the height of the way there
@@ -91,14 +96,31 @@ export function layBeds(height, wet, cell, water) {
   for (let y = foot; y <= top + 1.5; y += 0.1) { line.push(at(y)); h.push(low + (QUARRY.yard - low) * Math.max(0, Math.min(1, (y - foot) / (top - foot)))); }
   for (const [n, [d, up, a, b]] of strip(line, h, 3.2)) { const w = smooth((3.2 - d) / 1.4), was = out.get(n) ?? height(a, b); if (w > 0) out.set(n, was + (up - was) * w); }
   build(at(foot), at(top), QUARRY.yard - low);
+  climb(height, out, cell, strip);
   settle((a, b) => out.get(cell(Math.round(a), Math.round(b))) ?? height(a, b));
   return out;
+}
+// Up the mountain: from the road round the lake to the ledge, flight after flight, with a level place to rest at every bend.
+function climb(height, out, cell, strip) {
+  const { pts, rest } = CASTLE_STEPS, runs = pts.slice(1).map((b, i) => {
+    const a = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (m) => [a[0] + (b[0] - a[0]) * m / d, a[1] + (b[1] - a[1]) * m / d];
+    return { from: i ? rest : 0, to: d - (i === pts.length - 2 ? 0.7 : rest), d, at };
+  });
+  const low = out.get(cell(...pts[0].map(Math.round))) ?? height(...pts[0]), all = runs.reduce((sum, r) => sum + r.to - r.from, 0), line = [], h = [];
+  CASTLE.yard = Math.min(castleLevel(height), low + all * SLOPE);
+  let up = low;
+  for (const r of runs) {
+    const top = up + (CASTLE.yard - low) * (r.to - r.from) / all;
+    for (let m = 0; m <= r.d; m += 0.1) { line.push(r.at(m)); h.push(up + (top - up) * Math.max(0, Math.min(1, (m - r.from) / (r.to - r.from))) - BEDDED * smooth(m - r.from - 0.2) * smooth(r.to - m - 0.2)); }
+    build(r.at(r.from), r.at(r.to), top - up);
+    up = top;
+  }
+  for (const [n, [d, to, a, b]] of strip(line, h, 6)) { const w = smooth((6 - d) / 4.2), was = out.get(n) ?? height(a, b); if (w > 0) out.set(n, was + (to - was) * w); }
 }
 // Top of the step or wall stone under your feet, or null.
 export function stepAt(x, y) {
   let top = null;
-  if (!ends || Math.hypot(x - ends[0][0], y - ends[0][1]) > 8) return top;
-  for (const [a, b, h, yaw] of STONES) {
+  for (const [a, b, h, yaw] of near.get(spot(x, y)) || []) {
     const c = Math.cos(yaw), s = Math.sin(yaw), u = Math.abs((x - a) * c + (y - b) * s), v = (y - b) * c - (x - a) * s;
     if (u > WIDE / 2 + WALL || v < 0 || v > DEEP) continue;
     const up = u < WIDE / 2 ? h : h + SIDE;

@@ -10,7 +10,7 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { HUT, LANDING as SHORE, DECK, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, layNests } from './farm.js';
 import { QUARRY, runQuarry } from './quarry.js';
-import { CASTLE, CASTLE_LAWN, castleLevel, castleSolid, loadCastle } from './castle.js';
+import { CASTLE, CASTLE_LAWN, castleSolid, loadCastle } from './castle.js';
 import { BRIDGE } from './bridge.js';
 import { LAMPS, drawStones } from './steps.js';
 import { loadStand, STAND } from './finds.js';
@@ -27,7 +27,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
   const [farm, ...fields] = [FARM, ...FIELDS].map(st => ({ st, reach: LEVEL_REACH.farm, objects: [] })), pastures = ANIMAL_FARMS.map(st => ({ st, reach: LEVEL_REACH.pasture, objects: [] }));
-  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, gate = { st: CASTLE, reach: LEVEL_REACH.castle, level: castleLevel, more: [CASTLE_LAWN], objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, gate, ...homes];   // each on level ground of its own
+  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, gate = { st: CASTLE, reach: LEVEL_REACH.castle, level: () => CASTLE.yard, more: [CASTLE_LAWN], objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, gate, ...homes];   // each on level ground of its own
   let base = null, hut = null, lake = null, tree = null, glow = null, slabs = null;
   scene.add(all); all.add(arrival);
   const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {

@@ -20,7 +20,7 @@ export function placeOfFind(slot, [x0, y0, x1, y1], ok) {
 }
 
 // a small glint of light, four thin rays
-function glint() {
+export function glint() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'); g.fillStyle = '#fff6d8'; g.beginPath();
   for (let i = 0; i < 8; i++) { const r = i % 2 ? 4 : 30, a = i * Math.PI / 4; g.lineTo(32 + r * Math.sin(a), 32 - r * Math.cos(a)); }

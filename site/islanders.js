@@ -4,7 +4,7 @@ const colors=['Teal','Coral','Honey','Leaf','Blue','Plum','Rose'];
 const dyes=['148681','ed6244','ffae1a','7e992c','547ac0','844475','df596a'];
 // IDs 1–16 preserve each artist palette. Subsequent rows are player dyes.
 const indexOfLook=n=>Number.isInteger(n)&&n>=1&&n<=128?n-1:0;
-const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.72});
+const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72});
 material.defines.NO_SNOW='';                 // people keep moving: snow does not settle on them (site/snow.js)
 const fabrics=new Map();
 const wornMaterials=new Map();
@@ -25,7 +25,7 @@ function weathered(base){
           #include <color_fragment>
           vec3 fabric=texture2D(map,vMapUv).rgb;
           if(vWear>=0.0){
-            diffuseColor.rgb*=0.82+0.36*fabric.r;
+            diffuseColor.rgb*=0.92+0.16*fabric.r;
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.046,.017),fabric.g*vWear*.31);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.356,.161),fabric.b*vWear*.15);
           }
@@ -44,6 +44,28 @@ function load(){
       return models;
     });
   }).catch(e=>{assets=null;throw e});
+}
+// Soft edges: a corner takes the light of the faces around it that turn away less than 50 degrees, big faces count most. Flat stays flat, a worn edge rounds off.
+function softNormals(verts,faces){
+  const n=faces.length/4,face=new Float32Array(n*3),around=new Map(),at=k=>verts[k]+'_'+verts[k+1]+'_'+verts[k+2],out=new Float32Array(n*9);
+  for(let f=0;f<n;f++){
+    const [a,b,c]=[0,1,2].map(j=>3*faces[4*f+j]),d=(i,j,k)=>(verts[i+k]-verts[j+k])/1000;
+    const ux=d(b,a,0),uy=d(b,a,1),uz=d(b,a,2),vx=d(c,a,0),vy=d(c,a,1),vz=d(c,a,2);
+    face[3*f]=uy*vz-uz*vy;face[3*f+1]=uz*vx-ux*vz;face[3*f+2]=ux*vy-uy*vx;
+    for(let j=0;j<3;j++){const k=at(3*faces[4*f+j]);around.has(k)?around.get(k).push(f):around.set(k,[f])}
+  }
+  for(let f=0;f<n;f++){
+    const x=face[3*f],y=face[3*f+1],z=face[3*f+2],l=Math.hypot(x,y,z);
+    for(let j=0;j<3;j++){
+      let a=0,b=0,c=0;
+      for(const g of around.get(at(3*faces[4*f+j]))){
+        const p=face[3*g],q=face[3*g+1],r=face[3*g+2];
+        if(g===f||p*x+q*y+r*z>.64*l*Math.hypot(p,q,r)){a+=p;b+=q;c+=r}
+      }
+      const m=Math.hypot(a,b,c)||1;out.set([a/m,b/m,c/m],9*f+3*j);
+    }
+  }
+  return out;
 }
 function geometry(model){
   const palette=model.palette.map(c=>c==='cloth'?null:new T.Color('#'+c));
@@ -83,7 +105,7 @@ function geometry(model){
     geo.setIndex(fixed.concat(cloth));
     if(fixed.length)geo.addGroup(0,fixed.length,0);
     if(cloth.length)geo.addGroup(fixed.length,cloth.length,1);
-    geo.computeVertexNormals();
+    geo.setAttribute('normal',new T.BufferAttribute(softNormals(verts,faces),3));
     parts.push({name,geo,pivot});
   }
   return parts;
@@ -122,7 +144,7 @@ function make(model,tint,preview=false,hat=null,box=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
-  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
+  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
   for(let {name,geo,pivot} of model.meshes){
     // With the prop comes the arm that carries it (hold_L for arm_L); in the game both hands hang free.
@@ -163,7 +185,7 @@ export function stage(scene,size=1024){
   scene.add(new T.HemisphereLight(0xfff5e8,0xffdccb,1.42),sun,rim);
   return sun;
 }
-export const POSE=[-.03,.10,.05];                // how the pictures hold their heads
+export const POSE=[-.19,0,.022];                // how the pictures hold their heads
 const $=id=>document.getElementById(id);
 function preview(signal){
   const canvas=$('turntable').cloneNode(false);

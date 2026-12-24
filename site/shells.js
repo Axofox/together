@@ -8,8 +8,12 @@ import { glint } from './finds.js';
 const FINE_TO = 8;                        // metres from the camera: closer than this you see the fine model (over 20,000 triangles), further off the light one (about 2,000)
 const SIZE = 1.3;                         // a little bigger than the models, to be seen on a phone
 const FETCH = 26;                         // metres: a fine model is loaded once you are this close to a shell of its shape
-const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
-mat.defines.NO_SNOW = '';                 // the tide has just brought them, no snow lies on them
+const mats = new Map();
+function matOf(kind) {                    // one material for each collection: brass shines more than chalk
+  const { of } = SHELL_BOOK.kinds[kind], [roughness, metal] = SHELL_BOOK.collections[of].finish ?? [0.42, 0];
+  if (!mats.has(of)) { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: metal * 0.5 }); m.defines.NO_SNOW = ''; mats.set(of, m); }          // the tide has just brought them, no snow lies on them
+  return mats.get(of);
+}
 const HIT = new THREE.SphereGeometry(0.6, 8, 6), UNSEEN = new THREE.MeshBasicMaterial();
 
 // Where they lie. sand: every spot by the water you can walk to, [x, y]. The middle of the stretch and ten places round it, the same for the same tide.
@@ -101,7 +105,7 @@ export async function layShells({ scene, loader, groundAt, sand, each }) {
   function add(i, kind) {
     const book = SHELL_BOOK.kinds[kind], p = places.spots[i];
     if (!book || !p) return;
-    const [x, y] = p, obj = new THREE.Group(), lod = new THREE.LOD(), hit = new THREE.Mesh(HIT, UNSEEN), far = new THREE.Mesh(paint(kind, light.getObjectByName(book.shape + '_far').geometry, false), mat), star = new THREE.Sprite(shine), wet = new THREE.Mesh(DISC, damp);
+    const [x, y] = p, obj = new THREE.Group(), lod = new THREE.LOD(), hit = new THREE.Mesh(HIT, UNSEEN), far = new THREE.Mesh(paint(kind, light.getObjectByName(book.shape + '_far').geometry, false), matOf(kind)), star = new THREE.Sprite(shine), wet = new THREE.Mesh(DISC, damp);
     far.castShadow = far.receiveShadow = true; lod.addLevel(far, 0); lod.position.y = -0.015; lod.rotation.y = seeded(tide * 97 + i)() * 6.28;
     hit.visible = false; hit.position.y = 0.2;                              // a finger is wider than a shell: a tap close by counts
     star.raycast = wet.raycast = () => {}; star.position.y = 0.62; star.scale.setScalar(0.5); wet.position.y = 0.03; wet.receiveShadow = true;
@@ -118,7 +122,7 @@ export async function layShells({ scene, loader, groundAt, sand, each }) {
     const { shape } = SHELL_BOOK.kinds[s.kind];
     if (!shapes.has(shape)) shapes.set(shape, get(shape).then(g => g.getObjectByName(shape).geometry));
     try {
-      const mesh = new THREE.Mesh(paint(s.kind, await shapes.get(shape), true), mat), [{ object: far }] = s.lod.levels;
+      const mesh = new THREE.Mesh(paint(s.kind, await shapes.get(shape), true), matOf(s.kind)), [{ object: far }] = s.lod.levels;
       mesh.castShadow = mesh.receiveShadow = true;
       s.lod.remove(far); s.lod.levels.length = 0; s.lod.addLevel(mesh, 0); s.lod.addLevel(far, FINE_TO, 0.1);
     } catch { shapes.delete(shape); }                                       // the light one stays

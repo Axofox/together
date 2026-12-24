@@ -881,7 +881,11 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(s.pill, 'one tap picks up the nearest').toBe('Pick up shell');
   expect(s.walk.left, text).toBe(0);
   expect({ kinds: s.kinds, mine: s.mine, twice: s.twice, gullsLeft: s.gullsLeft, bag: s.bag }).toEqual({ kinds: true, mine: true, twice: 'You have this one already', gullsLeft: true, bag: true });
-  expect(s.book, 'fifteen pictures, the missing ones as shadows').toEqual({ cells: 15, missing: true, says: true, name: 'Peach fan' });
+  expect(s.book, 'fifteen pictures, the missing ones as shadows').toEqual({ cells: 15, missing: true, shelves: 7, says: true, name: 'Peach fan' });
   expect(s.next, 'the next tide').toEqual({ tide: 1, n: 10, word: true, kept: 10 });
+  expect(s.pick, 'the picked collection').toMatchObject({ pick: 'moonlight', stays: true, all: 4 });
+  expect(Math.abs(s.pick.half - 0.5), 'half of three hundred shells').toBeLessThan(0.1);
+  expect(s.swap, 'take a friend\'s swap, offer one, take it back').toEqual({ offers: 3, none: 'You have no spare one of these', got: 1, whelks: 2, left: 2, offer: ['clam', 'deepblue'], clams: 2, back: 3 });
+  expect(s.sell, 'spares, then the collection in two taps').toEqual({ spares: 18, once: 18, full: 318, bag: { windup: 1 }, sold: { storybook: 1 } });
   expect(errors).toEqual([]);
 });

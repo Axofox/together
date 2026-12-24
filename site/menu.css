@@ -1,0 +1,120 @@
+/* Every menu looks like a printed menu card: paper with a fine brass frame, the name in the middle,
+   then rows of name, dots and price. The rows are built in menu.js. Buttons are drawn 30px high; the tap area stays 44px. */
+/* The colours and shapes, one set for each menu style (Island menu, Menu style), so the menus match the bars and buttons around them. */
+body[data-layout]{
+ --paper-card:#fdf6e6;--frame:#0000;--edge-line:#8f6126;--rule:#c99c55;--stitch:1px solid var(--rule);--round:12px;
+ --head:#fdf6e6;--head-ink:#103c36;--mark:var(--rule);--name:Bitter,Georgia,serif;
+ --words:#103c36;--soft:#6b563c;--accent:#8a4f12;--hair:#ecdcbc;--dots:2px dotted #cfae76;
+ --key:#fffcf3;--key-line:var(--rule);--key-round:8px;--pay:#103c36;--pay-ink:#fff8e8;--touch:#ffe3a6
+}
+/* Brass Rail: a green rail with brass edges holds the name */
+body[data-layout=rail]{--frame:#123b36;--edge-line:#e9b55b;--stitch:1.5px solid #e9b55b;--round:18px;--head:linear-gradient(#1b5148,#0c302f);--head-ink:#fff1d2;--mark:#e9b55b}
+/* Pocket Compass: wood and brass, a chart inside, round buttons */
+body[data-layout=compass]{--paper-card:#fff3d9;--frame:#79512c;--edge-line:#4e3018;--stitch:2px solid #e9b55b;--round:26px;--head:#fff3d9;--key-round:20px}
+/* Workshop Tabs: index cards, straight on the left and round on the right */
+body[data-layout=tabs]{--paper-card:#fff1d2;--frame:#f3d9a4;--edge-line:#bb8745;--stitch:0 solid;--round:4px 18px 18px 4px;--head:#f3d9a4;--mark:#c78d36;--key-round:3px 15px 15px 3px;--key-line:#bb8745}
+/* Tool Belt: leather with a seam, a paper patch inside */
+body[data-layout=belt]{--paper-card:#fbeed3;--frame:#5f3018;--edge-line:#392112;--stitch:1.5px dashed #e2a861;--round:15px;--head:linear-gradient(#814626,#5a2d16);--head-ink:#ffda8b;--mark:#e2a861;
+ --words:#3d2113;--accent:#8a4316;--hair:#e6cfa6;--key-round:10px;--key-line:#aa6b37;--pay:#6b361b;--pay-ink:#ffe2a4}
+/* Quiet Mode: no frame, no dots, no outlines */
+body[data-layout=quiet]{--paper-card:#fffaf0;--frame:#0000;--edge-line:#0000;--stitch:0 solid;--round:16px;--head:#fffaf0;--mark:#0000;--name:var(--ui);--accent:#6b563c;--hair:#efe6d3;--dots:0 solid;--key:#f3ead8;--key-line:#0000}
+/* Original: the cream sheets, dark letters and gold buttons of the first version */
+body[data-layout=classic]{--paper-card:#f6efe2;--frame:#0000;--edge-line:#0000;--stitch:0 solid;--round:18px;--head:#f6efe2;--head-ink:#2e2a28;--mark:#e2b23c;--name:var(--ui);
+ --words:#2e2a28;--soft:#5f5348;--accent:#7a5200;--hair:#e3d5bb;--key:#e9dcc4;--key-line:#0000;--key-round:999px;--pay:#e2b23c;--pay-ink:#2e2a28}
+
+body[data-layout] :is(.sheet,#help .card),#hudDialog{
+ color:var(--words);background:var(--paper-card);border:6px solid var(--frame);border-radius:var(--round);
+ outline:var(--stitch);outline-offset:-6px;box-shadow:0 0 0 1px var(--edge-line),0 8px 26px #25150859
+}
+body[data-layout] .sheet,#hudDialog{padding:0 12px 10px}
+body[data-layout] .sheet{gap:8px}
+/* head: your coins on the left, the name in the middle, close on the right */
+.sheet header,#hudDialog header{
+ position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:center;
+ min-height:44px;margin:1px -11px 0;padding:0 48px;background:var(--head);color:var(--head-ink)
+}
+#hudDialog header{margin-bottom:4px}
+:is(.sheet,#hudDialog) header:after{
+ content:'';position:absolute;left:11px;right:11px;bottom:0;height:7px;pointer-events:none;
+ background:linear-gradient(var(--mark),var(--mark)) 0 50%/calc(50% - 9px) 1px no-repeat,linear-gradient(var(--mark),var(--mark)) 100% 50%/calc(50% - 9px) 1px no-repeat
+}
+:is(.sheet,#hudDialog) header:before{content:'';position:absolute;left:50%;bottom:0;width:5px;height:5px;margin:0 0 1px -2.5px;rotate:45deg;background:var(--mark)}
+.sheet header b,#hudDialog header h2{margin:0;padding:6px 0 9px;text-align:center;text-wrap:balance;font:700 19px/1.15 var(--name)}
+.sheet header b i{display:block;margin-top:1px;font:600 12px/1.2 var(--ui);opacity:.82}
+.sheet header .price{position:absolute;left:12px;top:13px}
+body[data-layout] .sheet .panelClose,#hudDialog #hudClose{
+ position:absolute;right:1px;top:0;width:44px;height:44px;min-height:0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font:500 24px/1 var(--ui)
+}
+/* a price: the number and a coin */
+.price{display:inline-flex;align-items:center;gap:3px;flex:none;font:700 15px/1.2 var(--name);font-variant-numeric:tabular-nums}
+.price svg{width:14px;height:14px}
+/* rows */
+.sheet ul{margin:0;padding:0}
+body[data-layout] .sheet li{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.sheet li>img{flex:none;border-radius:8px;box-shadow:0 0 0 1px #d9bd8a}
+.sheet .info{flex:1;min-width:0}
+.sheet .head{display:flex;align-items:flex-end;gap:6px}
+.sheet strong{font:700 15px/1.25 var(--name)}
+.sheet strong i{margin-left:6px;font:600 12px/1.2 var(--ui);color:var(--accent)}
+.sheet .dots{flex:1;min-width:16px;height:0;margin-bottom:5px;border-bottom:var(--dots)}
+.sheet .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 10px;margin-top:2px}
+.sheet .foot small{flex:1 1 130px}
+.sheet .foot.long small{flex-basis:100%}
+.sheet li small{font:500 13px/1.35 var(--ui);color:var(--soft)}
+.sheet .does{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+/* buttons: a fine outline, filled where you pay and for Teleport */
+body[data-layout] .sheet button,body[data-layout] .sheet li button:nth-child(n):not(:disabled),#hudDialog #menuItems button{
+ position:relative;height:auto;min-height:30px;padding:3px 11px;border:1px solid var(--key-line);border-radius:var(--key-round);
+ background:var(--key);color:var(--words);font:700 13px/1.15 var(--ui);cursor:pointer
+}
+body[data-layout] .sheet button:not(.panelClose):after,#hudDialog #menuItems button:after{content:'';position:absolute;inset:-8px -4px}
+body[data-layout] .sheet li button.buy:nth-child(n):not(:disabled),body[data-layout] .sheet #shareBtn{border-color:var(--pay);background:var(--pay);color:var(--pay-ink)}
+.sheet button .cost{white-space:pre}
+.sheet button .price{font:inherit;vertical-align:bottom}
+.sheet button.bare .cost{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+body[data-layout] .sheet li button:disabled{padding-inline:0;border-color:transparent;background:none;color:var(--accent);cursor:default}
+body[data-layout] .sheet li button.buy:disabled{padding-inline:11px;border:1px dashed #d3b98d}
+@media(hover:hover){body[data-layout] .sheet button:not(.buy,:disabled):hover,body[data-layout] .sheet li button:nth-child(n):not(.buy,:disabled):hover,#hudDialog :is(#hudClose,#menuItems button):hover{background:var(--touch)}}
+/* Places and friends: name and distance, dots, small buttons */
+body[data-layout] :is(#placeList,#friendList) li{align-items:center;flex-wrap:wrap;gap:4px 8px;padding:7px 0;font:600 14px/1.25 var(--ui)}
+:is(#placeList,#friendList) .two{flex:1 0 auto;align-items:center}
+:is(#placeList,#friendList) .two:before{content:'';flex:1;min-width:6px;border-bottom:var(--dots);margin-top:8px}
+body[data-layout] #placeList li button:nth-child(n):not(:disabled){padding-inline:9px}
+#friendList .two:before{border:0}
+body[data-layout] .sheet .two button:last-child:nth-child(n):not(:disabled){border-color:var(--ink);background:var(--ink);color:#fff8e8}   /* Teleport, green so it stands out (Tina) */
+/* a heading inside a list */
+body[data-layout] #placeList li.group{justify-content:center;gap:10px;padding:10px 0 3px;border:0;font:700 15px/1.2 var(--name);color:var(--accent)}
+#placeList li.group:before,#placeList li.group:after{content:'';flex:1;height:1px;background:var(--rule)}
+/* the bag: picture, name, dots, how many */
+body[data-layout] #bagList li{display:grid;grid-template-columns:34px auto minmax(12px,1fr) auto;gap:0 8px;align-items:center;padding:6px 0}
+#bagList li:before{content:'';grid-area:1/3;align-self:end;margin-bottom:5px;border-bottom:var(--dots)}
+#bagList li>:is(svg,img){grid-area:1/1/3;width:34px;height:34px;box-sizing:border-box;border-radius:8px!important}
+#bagList svg{padding:5px;background:#f5e4bd}
+#bagList strong{grid-area:1/2}
+#bagList li:has(b:empty):before{display:none}
+#bagList b{grid-area:1/4;justify-self:end;font:700 14px/1.25 var(--name);font-variant-numeric:tabular-nums}
+#bagList b:empty{display:none}
+#bagList small{grid-area:2/2/auto/4}
+#bagList small:empty{display:none}
+#bagList button{grid-area:2/4;margin-top:4px}
+/* actions, camera, quick phrases */
+body[data-layout] .sheet .grid{gap:10px 8px}
+body[data-layout] .sheet .grid button{min-height:34px;padding:4px 5px}
+body[data-layout] .sheet .grid button:after{inset:-5px -4px}
+.sheet>strong{display:flex;align-items:center;gap:10px;color:var(--accent)}
+.sheet>strong:before,.sheet>strong:after{content:'';flex:1;height:1px;background:var(--rule)}
+body[data-layout] .sheet #shareBtn{min-height:36px}
+.sheet p{margin:0;font:500 13px/1.35 var(--ui);color:var(--soft)}
+.sheet .pots{margin-top:4px}
+/* island menu */
+#hudDialog #chooseHud{min-height:44px;margin:0;padding:0 2px;border-radius:0;background:none;color:inherit;font-size:14px}
+#hudDialog #chooseHud strong{color:var(--accent)}
+#hudDialog #menuItems small{margin:0 0 6px;padding:0 2px;font-size:13px;line-height:1.4;color:var(--soft)}
+#menuItems details{border-top:1px solid var(--hair)}
+#menuItems summary{cursor:pointer;padding:11px 2px;font:700 15px/1.45 var(--name)}
+#menuItems details div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px;padding:2px 0 12px}
+#hudDialog #menuItems button{min-height:34px}
+/* how to play */
+body[data-layout] #help .card{padding:4px 18px 16px;font-family:var(--ui)}
+#help h1{padding:8px 0;border-bottom:1px solid var(--rule);text-align:center;font:700 21px/1.2 var(--name)}
+body[data-layout] #help .go{justify-self:center;height:auto;min-height:44px;padding:0 28px;border-radius:var(--key-round);background:var(--pay);color:var(--pay-ink);font:700 15px/1 var(--ui)}

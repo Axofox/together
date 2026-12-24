@@ -148,6 +148,13 @@ Bought once, kept forever.
 - A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
 - **Decided (Tina, 2026-12-23):** a tailor of its own, Bobbin & Brass, sells the hats. Home paint stays at your own home. **Open:** what else the tailor sells.
 
+## Ice skating (winter)
+
+- **Decided (Tina, 2026-12-23):** players can skate on the frozen lake, for fun. Skates come from the tailor in five styles with different prices, weird ones for the poor and pretty ones for the rich. You need a pair to skate, and it does not matter which.
+- **Proposal:** the styles and prices: soup spoons 10 coins, frozen trout 25, curly runners 60, swan skates 250, royal steamers 900. Each pair is bought once, you can own several and choose which one you wear (at the tailor or in your bag), and friends see it.
+- **Proposal:** on the ice you put them on by yourself, go about twice as fast as walking and can do a twirl, a jump and a swan. In boots you may go onto the ice too, but you slither along slower than on land.
+- The lake is frozen while there is snow on your screen. The water around the fishing hut and the river stay open.
+
 | Paint (tap your home) | Coins, each time | From home level |
 |---|---|---|
 | Door and shutters | 25 | 1 |
@@ -358,7 +365,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 ## Tavern (Kettle & Keg)
 
 - **Decided:** a bar where you spend money on drinks.
-- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina). The tool shop sells cider too.
+- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina).
 - Fresh omelettes while the kitchen has eggs from the farm, see [The farm](#the-farm-cluck--cog).
 - The first tap sells your harvest, fish and eggs, the next one opens the bar.
 
@@ -379,7 +386,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 - **Controls (Decided):** tap to walk, or use the keyboard like Second Life.
 - **Speed:** about 3.4 m a second, 4.25 with Gust, slower uphill.
-- **Places:** wood workshop, tool shop, tavern, greenhouse, robot store, lantern tree, your garden. Walk there or teleport.
+- **Places:** a list in four groups: Yours (home, garden, farm, field), Shops, Farms, Around the island. Walk there or teleport. **Decided (Tina, 2026-12-23):** what is yours comes first, and the hens' farm is called chicken farm.
 - **Camera (Decided):** low and close behind you; views Behind, Shoulder, Front and Eyes; hold a finger on anything to look at it. Esc or ⟲ comes back.
 
 ## Time

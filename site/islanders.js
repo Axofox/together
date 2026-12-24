@@ -156,11 +156,11 @@ export async function galleryModels(){
 }
 // The light of the pictures: one strong warm lamp from the front right, little fill, so the sides of every block stay darker than its front.
 export function stage(scene,size=1024){
-  const sun=new T.DirectionalLight(0xffedd5,2.75),rim=new T.DirectionalLight(0xffd9a0,2);
+  const sun=new T.DirectionalLight(0xffedd5,3.2),rim=new T.DirectionalLight(0xffd9a0,2);
   sun.castShadow=true;sun.shadow.normalBias=.007;sun.shadow.mapSize.set(size,size);
   Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});sun.shadow.camera.updateProjectionMatrix();
   sun.position.set(4,6,4);rim.position.set(-2.2,3,-5);
-  scene.add(new T.HemisphereLight(0xfff5e8,0xffd6c6,1.25),sun,rim);
+  scene.add(new T.HemisphereLight(0xfff5e8,0xffdccb,1.42),sun,rim);
   return sun;
 }
 export const POSE=[-.03,.10,.05];                // how the pictures hold their heads

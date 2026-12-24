@@ -241,6 +241,7 @@ def heads():
             inside = next((b for b in buns if all(g['lo'][j] > b['lo'][j] - .02 and g['hi'][j] < b['hi'][j] + .02 for j in range(3))), None)
             if inside and g['c'] == hair: drop += [[*r, round((inside['hi'][1] - .46) * 10000)] for r in runs(g['v'])]
             elif m['name'] == 'Moss': hide += [g] if g['lo'][1] > .6 else []                         # the hood stays, the hat goes over it
+            elif m['name'] == 'Bea' and g['c'] != hair and g['c'] != skin and g['lo'][1] > -.1 and max(abs(g['lo'][0]), abs(g['hi'][0])) > .33: hide.append(g)     # the flaps go with the cap
             elif (g['c'] != hair and g['c'] != skin and g['hi'][1] > .465) or g['lo'][1] > .46: hide.append(g)
         out[m['name']] = dict(hide=runs([i for g in hide for i in g['v']]), drop=drop)
         print(m['name'], len(G), 'pieces,', len(hide), 'off,', len(buns), 'lower')

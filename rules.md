@@ -365,7 +365,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 ## Tavern (Kettle & Keg)
 
 - **Decided:** a bar where you spend money on drinks.
-- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina). The tool shop sells cider too.
+- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina).
 - Fresh omelettes while the kitchen has eggs from the farm, see [The farm](#the-farm-cluck--cog).
 - The first tap sells your harvest, fish and eggs, the next one opens the bar.
 

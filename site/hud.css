@@ -137,53 +137,24 @@ body[data-layout]{
 }
 body[data-layout] :is(.sheet,.sheet button,.dock input,.dock button,.chat,.join button,.buildbar button,.status,.btn,.actbtn,.toast,#hudDialog){font-family:var(--ui)}
 body[data-layout] :is(.sheet,.dock,.join,.buildbar) button:focus-visible,#hudDialog summary:focus-visible{outline:3px solid #bd6b14;outline-offset:-3px}
-body[data-layout] .sheet,#hudDialog{
- background:linear-gradient(155deg,#fffbef,#f9ecd4);color:var(--ink);
- border:1px solid #b98641;border-radius:20px;box-shadow:0 6px 24px #25150840,inset 0 0 0 3px #fff9eb;
-}
 body[data-layout] .sheet{
  /* --x: next to its button, set in hud.js. The last 64px stay free for a notice. */
  top:var(--panel-top);left:var(--x,auto);right:auto;bottom:auto;
  width:min(380px,100vw - var(--edge) - var(--left));
  max-height:calc(100dvh - var(--panel-top) - var(--panel-bottom) - 64px);
- padding:12px 15px 16px;gap:12px;overflow:auto;overscroll-behavior:contain;
+ overflow:auto;overscroll-behavior:contain;
  z-index:5;font:600 15px/1.35 var(--ui);
 }
-.sheet header,#hudDialog header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:6px;gap:6px}
-.sheet header{position:sticky;top:0;z-index:1;background:var(--ivory);box-shadow:0 -16px var(--ivory)}
-.sheet header b{font:700 20px/1.2 Bitter,Georgia,serif}
-body[data-layout] .sheet button,#hudDialog #menuItems button{
- min-height:44px;background:#efe0c4;color:var(--ink);font:750 14px/1.15 var(--ui);
- border-radius:12px;border:1px solid #e1c89e;cursor:pointer;padding:6px 10px;height:auto
-}
-body[data-layout] .sheet .panelClose,#hudDialog #hudClose{
- flex:0 0 44px;height:44px;background:transparent;color:var(--ink);border:none;font:500 26px/1 var(--ui);border-radius:50%
-}
-@media(hover:hover){body[data-layout] .sheet button:hover,#hudDialog #hudClose:hover{background:#ffda90}}
 body[data-layout] .sheet ul{max-height:none;overflow:visible}
 body[data-layout] .sheet li:last-child{border-bottom:none}
 body[data-layout] #placeList .group{font:700 16px/1.2 Bitter,Georgia,serif;color:#8a4f12;padding:16px 0 4px;border-bottom:2px solid #e1c89e}
 body[data-layout] #placeList .group:first-child{padding-top:0}
 body[data-layout] .sheet li button:last-child:not(:disabled),body[data-layout] .sheet #shareBtn{background:var(--ink);color:var(--ivory)}
 .sheet .grid button{overflow-wrap:anywhere}
-#bagList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-body[data-layout] #bagList li{
- display:grid;grid-template-columns:1fr auto;align-content:start;gap:4px;padding:10px;
- background:#fffaf0;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere
-}
-#bagList svg{width:32px;height:32px;background:#f5e4bd;padding:6px;border-radius:12px}
-#bagList b{grid-area:1/2;font-size:13px;font-variant-numeric:tabular-nums}
-#bagList :is(strong,small,button){grid-column:1/-1}
-#bagList small{color:#665533;font-size:13px}
-#bagList small:empty{display:none}
 #menuItems{display:block}
 #menuItems small{display:block;color:#635239;line-height:1.55}
-#menuItems details{border-top:1px solid var(--line)}
-#menuItems summary{cursor:pointer;padding:13px 4px;font:700 16px Bitter,Georgia,serif}
-#menuItems details div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-bottom:10px}
 #hudDialog #menuItems svg{width:19px;height:19px}
 #hudDialog{overscroll-behavior:contain}
-#hudDialog header{position:sticky;top:-10px;background:var(--ivory);z-index:1;border-radius:12px}
 #layoutCards .art{width:100%;overflow:hidden;border-radius:8px}
 #layoutCards img{margin:0;display:block}
 #layoutCards small{font-size:13px}
@@ -207,8 +178,6 @@ body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 66px)}
  body[data-layout=classic] .hud>*{flex-shrink:0}
  body[data-layout=classic] #bagBtn{padding:0 10px}
  body[data-layout=classic] #buildBtn{padding:0 9px;font-size:13px}
- body[data-layout] .sheet{padding:8px 10px 12px}
- body[data-layout] .sheet .grid button{padding:5px;font-size:13px}
  #layoutCards{grid-template-columns:1fr}
  #hudDialog #layoutCards button{padding:7px 7px 12px}
  #layoutCards .original{aspect-ratio:3/1}
@@ -218,8 +187,6 @@ body[data-layout=belt]{--panel-bottom:calc(var(--bottom) + 66px)}
  [data-layout=compass] #shortcuts button{width:clamp(60px,calc(50dvh - 100px),78px);height:clamp(60px,calc(50dvh - 100px),78px)}
 }
 @media(max-height:500px){
- body[data-layout] .sheet{gap:6px;padding:6px 12px}
- body[data-layout] .sheet header{padding-bottom:0}
  body[data-layout=classic]{--panel-top:calc(var(--top) + 80px)}
  body[data-layout=classic]:has(.sheet:not([hidden])) :is(.status,.actbtn,.big){visibility:hidden}
 }
@@ -339,7 +306,6 @@ body:has(.buildbar:not([hidden])) #islandHud #chatShow{display:none!important}
 #shortcuts button,#resources,#nearAction,.sayform button,.modebar,.buildbar .row button{position:relative}
 :is(#hudMenu,#resources,#hudWheel,#nearAction,.modebar):after,.sayform button:after,.buildbar .row button:after,[data-layout]:not([data-layout=compass]) #shortcuts button:after{content:'';position:absolute;inset:-4px -2px}
 .dock #chatHide:after{inset:-4px}
-#hudDialog #chooseHud{min-height:44px}
 body[data-layout] .dock .sayform button[type=submit]{height:36px;padding:0 14px;font-size:13px}
 body[data-layout] .buildbar{padding:9px 10px}
 body[data-layout] .buildbar .row button{height:38px;font-size:14px}
@@ -383,4 +349,4 @@ body[data-layout] .sheet .pots button:not(:disabled):nth-child(n){position:relat
  body[data-layout] .sheet.peek{top:auto;bottom:var(--panel-bottom);max-height:44dvh}
  body:has(.sheet.peek:not([hidden])) #notices{top:var(--panel-top)!important;bottom:auto!important}
 }
-body[data-layout] .sheet.peek li>button:not(:disabled){background:var(--ink);color:var(--ivory)}
+

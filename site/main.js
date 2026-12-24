@@ -4542,24 +4542,19 @@ function openShop() {
 }
 function renderStock() {
   menuTitle($('shopTitle'), `Tool shop   ·   ${WORLD.me.coins} coins`);
-  const stock = { ...RULES.tools, drink: { ...RULES.drinks.cider, what: WORLD.stamina == null ? RULES.drinks.cider.what : `Gives ${RULES.drinks.cider.gives} stamina` } };
-  $('shopList').replaceChildren(...Object.entries(stock).map(([id, t]) => {
+  $('shopList').replaceChildren(...Object.entries(RULES.tools).map(([id, t]) => {
     const owned = WORLD.me.tools?.includes(id), buy = async () => {
       if (!shopping || buying || !atCounter() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
       buying = true;
       renderStock();
       try {
-        const coins = await (id === 'drink' ? WORLD.drink() : WORLD.buyTool(id));
+        const coins = await WORLD.buyTool(id);
         if (coins == null) return toast('Purchase unavailable. Check your balance and try again.');
         refreshHud();
-        if (id === 'drink') {
-          cheers('cider');
-        } else {
-          toolShop?.kick();                                                // the clockwork sign whirls
-          act(player, 'cheer', 1.2);
-          holdTool(player, id, 2);
-          toast(`${t.name} added to your bag. ${t.what}.`);
-        }
+        toolShop?.kick();                                                  // the clockwork sign whirls
+        act(player, 'cheer', 1.2);
+        holdTool(player, id, 2);
+        toast(`${t.name} added to your bag. ${t.what}.`);
       } catch (error) {
         console.warn('Workshop purchase', error);
         toast('Check your bag and balance before retrying.');
@@ -5588,14 +5583,14 @@ spawnPeople().finally(endLoading).then(async () => {
     await run(3);
     task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.6 }; player.walkTo(...task.at);
     for (let t = 0; t < 40 && $('shopSheet').hidden; t++) await run(0.5);
-    const open = !$('shopSheet').hidden;
+    const open = !$('shopSheet').hidden, sells = [...$('shopList').querySelectorAll('strong')].map(e => e.textContent);
     for (let i = 0; i < 2; i++) {
       $('shopList').querySelectorAll('button')[i].click();
       await new Promise(r => setTimeout(r, 100));
       await run(1);
     }
     const solid = [storeObj, workshopObj].every(o => blocked(o.position.x, -o.position.z, groundAt(o.position.x, -o.position.z)));
-    console.log('SHOP ' + JSON.stringify({ pill, sold, open, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
+    console.log('SHOP ' + JSON.stringify({ pill, sold, open, sells, coins: WORLD.me.coins, tools: WORLD.me.tools, sign: +toolShop.speed.toFixed(2), solid }));
     closeShop();
     camMode = 'free';
     window.__look = (which, yaw, up, dist, h = 2) => {                       // for screenshots

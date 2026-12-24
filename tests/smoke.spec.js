@@ -401,6 +401,7 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(s.sold, 'the log is paid for').toMatchObject({ coins: 45, carrying: false });
   expect(s.sold.saw, 'the steam saw speeds up').toBeGreaterThan(0.5);
   expect(s.open, 'the counter opens').toBe(true);
+  expect(s.sells, 'tools only, the drinks are at the tavern').toEqual(['Axe', 'Hammer']);
   expect(s.tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
   expect(s.coins, 'axe 8 and hammer 12 are paid').toBe(25);
   expect(s.solid, 'you cannot walk through the buildings').toBe(true);

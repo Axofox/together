@@ -148,6 +148,13 @@ Bought once, kept forever.
 - A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
 - **Decided (Tina, 2026-12-23):** a tailor of its own, Bobbin & Brass, sells the hats. Home paint stays at your own home. **Open:** what else the tailor sells.
 
+## Ice skating (winter)
+
+- **Decided (Tina, 2026-12-23):** players can skate on the frozen lake, for fun. Skates come from the tailor in five styles with different prices, weird ones for the poor and pretty ones for the rich. You need a pair to skate, and it does not matter which.
+- **Proposal:** the styles and prices: soup spoons 10 coins, frozen trout 25, curly runners 60, swan skates 250, royal steamers 900. Each pair is bought once, you can own several and choose which one you wear (at the tailor or in your bag), and friends see it.
+- **Proposal:** on the ice you put them on by yourself, go about twice as fast as walking and can do a twirl, a jump and a swan. In boots you may go onto the ice too, but you slither along slower than on land.
+- The lake is frozen while there is snow on your screen. The water around the fishing hut and the river stay open.
+
 | Paint (tap your home) | Coins, each time | From home level |
 |---|---|---|
 | Door and shutters | 25 | 1 |

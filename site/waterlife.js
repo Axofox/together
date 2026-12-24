@@ -124,7 +124,7 @@ export function waterLife({ scene, kit, sun, surfaces, lake = null, keepOff = []
     group.add(padM, flowerM);
   }
   function updatePads(t) {
-    if (!padM) return;
+    if (!padM?.visible) return;
     const place = (p, mesh, i, s) => {
       q4.setFromAxisAngle(up, p.a + 0.10 * Math.sin(t * 0.3 + p.x));
       v3.set(p.x + 0.05 * Math.sin(t * 0.4 + p.y), p.h + 0.035 + 0.012 * Math.sin(t * 1.3 + p.x * 2), -p.y);
@@ -168,7 +168,8 @@ export function waterLife({ scene, kit, sun, surfaces, lake = null, keepOff = []
   }
 
   return {
-    pads, ring, get jumps() { return jumps; },
+    pads, ring,
+    freeze(on) { if (padM) padM.visible = flowerM.visible = !on; },         // no lily pads in the ice get jumps() { return jumps; },
     update(dt, t, target, camera) {
       camera.updateMatrixWorld();
       updateGlints(dt, target, camera); updateRings(dt); updatePads(t); updateFish(dt, t, target, camera);

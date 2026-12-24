@@ -1469,7 +1469,10 @@ const walkers = [];
 const BLOB_GEO = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ color: '#1e1b1a', transparent: true, opacity: 0.28, depthWrite: false,
   polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const TRICKS = { twirl: { text: 'Twirl', time: 2.6 }, leap: { text: 'Jump', time: 1.15 }, swan: { text: 'Glide like a swan', time: 3 } };      // on the ice, one after the other from the pill beside the coins
+// on the ice, one after the other from the pill beside the coins; the best skates do more of it (grand), the worst end on your bottom (clumsy)
+const TRICKS = { twirl: { text: 'Twirl', time: 2.6, grand: { text: 'Grand twirl', time: 3.4 }, clumsy: { text: 'Try a twirl', time: 3.4 } }, leap: { text: 'Jump', time: 1.15, grand: { text: 'Triple jump', time: 1.8 }, clumsy: { text: 'Try a jump', time: 3 } },
+  swan: { text: 'Glide like a swan', time: 3, grand: { text: 'Swan with a turn', time: 3.6 }, clumsy: { text: 'Try the swan', time: 3.4 } } };
+const skillOf = (skates) => (skates ? RULES.skates[skates]?.skill ?? 'normal' : 'boots'), trickOf = (w, kind) => TRICKS[kind][skillOf(w.hasSkates)] ?? TRICKS[kind];
 const WALK = 3.4;                 // metres a second for you and your friends, slower when tired, faster with Gust (paceOf, staminaTick)
 class Walker {
   constructor(obj, x, y, speed = 3.2) {
@@ -1499,7 +1502,7 @@ class Walker {
   }
   stopActing() {
     const P = this.parts;
-    this.acting = null; this.drop = 0; this.bounce = 0; this.twirl = 0; this.pitch = 0;
+    this.acting = null; this.fallen = false; this.drop = 0; this.bounce = 0; this.twirl = 0; this.pitch = 0;
     for (const n of ['arm_L', 'arm_R', 'body', 'head', 'leg_L', 'leg_R']) if (P[n]) { P[n].rotation.z = 0; P[n].rotation.x = 0; }
     if (this.mug) this.mug.visible = false;
     if (this.held?.pickaxe) this.held.pickaxe.visible = false;           // it belongs to the quarry
@@ -1568,9 +1571,10 @@ class Walker {
     this.animate(dt);
     this.place();
   }
-  // On the ice you have momentum: long strokes, wide bows, and you glide on when you stop. Twice as fast as walking with skates, in boots you slither along.
+  // On the ice you have momentum: long strokes, wide bows, and you glide on when you stop. How well, says RULES.skating; in boots you slither along.
   skate(dt, dx, dy, d, steer) {
-    const top = this.speed * (this.hasSkates ? 1.9 : 0.8), GRIP = this.hasSkates ? 6.5 : 3.2;
+    const skill = RULES.skating[skillOf(this.hasSkates)], top = this.speed * skill.fast;
+    if (this.fallen) d = 0;                                                    // on your bottom you only slide
     const v = this.v ??= [Math.sin(this.yaw) * this.speed * this.move, -Math.cos(this.yaw) * this.speed * this.move], was = Math.hypot(...v);
     const corner = !steer && this.path?.length;
     if (corner && d < 1.4) this.target = this.path.shift();                    // cut the corners of the way
@@ -1578,9 +1582,9 @@ class Walker {
     if (d > 0.001) {
       const want = steer ? top * Math.min(1, d) : corner ? Math.min(top, 2 + d * 1.6) : Math.min(top, 0.9 + d * 1.5);
       ax = dx / d * want - v[0]; ay = dy / d * want - v[1];
-      const a = Math.hypot(ax, ay), k = Math.min(1, GRIP * dt / (a || 1));
+      const a = Math.hypot(ax, ay), k = Math.min(1, skill.grip * dt / (a || 1));
       ax *= k; ay *= k;
-    } else { const k = Math.min(1, ((this.hasSkates ? 0.5 : 1.1) + 0.35 / Math.max(was, 0.1)) * dt); ax = -v[0] * k; ay = -v[1] * k; }
+    } else { const k = Math.min(1, ((this.fallen ? 1.6 : skill.brake) + 0.35 / Math.max(was, 0.1)) * dt); ax = -v[0] * k; ay = -v[1] * k; }
     const side = was > 0.3 ? (v[0] * ay - v[1] * ax) / was / dt : 0;           // how hard you turn: you lean into the bow
     v[0] += ax; v[1] += ay;
     this.bank = (this.bank || 0) + (THREE.MathUtils.clamp(-side * 0.05, -0.28, 0.28) - (this.bank || 0)) * Math.min(1, dt * 5);
@@ -1708,15 +1712,21 @@ class Walker {
     const P = this.parts, s = Math.sin(this.phase), u = this.push || 0, go = this.move;
     if (!this.skated) { this.skated = true; }
     wearSkates(this, this.hasSkates);                                // nothing to do, unless the pair or the look changed
+    const clumsy = skillOf(this.hasSkates) === 'clumsy';
     if (!this.acting) this.pitch = 0.05 * go + 0.13 * u * go;
     for (const [n, side] of [['L', 1], ['R', -1]]) {
-      const out = Math.max(0, s * side) * u * go, leg = P['leg_' + n], arm = P['arm_' + n];
+      const out = Math.max(0, s * side) * u * go * (clumsy ? 0.55 : 1), leg = P['leg_' + n], arm = P['arm_' + n];
       if (leg) { leg.rotation.x = out * 0.75 - this.pitch - 0.10 * go * (1 - out); leg.rotation.z = side * (0.05 + out * 0.42); }
       if (arm) { arm.rotation.x = -s * side * 0.75 * u * go; arm.rotation.z = side * (0.12 + (0.45 - 0.25 * u) * go); }     // arms out while you glide
     }
     const low = -0.035 * go + 0.03 * Math.abs(s) * u * go;
     for (const n of ['body', 'head', 'arm_L', 'arm_R']) if (P[n]) P[n].position.y = this.baseY[n] + low;
     if (P.head) P.head.rotation.x = -this.pitch * 0.7;
+    if (clumsy && !this.acting) {                                    // rowing with both arms, never quite upright
+      const w = Math.sin(this.phase * 0.9) * Math.sin(this.phase * 0.37 + 1), r = this.phase * 2.3;
+      for (const [n, side] of [['L', 1], ['R', -1]]) if (P['arm_' + n]) { P['arm_' + n].rotation.x = -1.1 * go * Math.sin(r + side); P['arm_' + n].rotation.z = side * (0.2 + (0.9 + 0.45 * w * side) * go); }
+      this.bank = 0.17 * w * go; this.pitch += 0.12 * go * Math.sin(this.phase * 0.7);
+    }
   }
   slipPose() {                   // boots on ice: small careful steps, arms out, a wobble now and then
     const P = this.parts, go = this.move, w = Math.sin(this.phase * 0.43) * Math.sin(this.phase * 0.17 + 1);
@@ -1732,20 +1742,37 @@ class Walker {
     for (const [n, side] of [['L', 1], ['R', -1]]) if (P['arm_' + n]) { P['arm_' + n].rotation.x = -1.35 + 0.35 * s; P['arm_' + n].rotation.z = side * (0.5 + 0.45 * s); }
     if ((this.rings = (this.rings || 0) - dt) < 0) { this.rings = 1.1; WATER_LIFE.ring(this.x, this.y, ice.swim(this.x, this.y) ?? 0, 0.8); }
   }
+  tumblePose(kind, k) {          // a brave try, then down on your bottom, still turning, and up again
+    const P = this.parts, ease = (v) => { const t = THREE.MathUtils.clamp(v, 0, 1); return t * t * (3 - 2 * t); }, start = ease(k / 0.12), down = ease((k - 0.34) / 0.1), sit = down * (1 - ease((k - 0.84) / 0.14)), row = Math.sin(k * 60) * start * (1 - down);
+    const air = THREE.MathUtils.clamp((k - 0.14) / 0.24, 0, 1), goes = 1 - ease((k - 0.9) / 0.1);
+    this.fallen = down > 0.3 && k < 0.93;
+    this.twirl = { twirl: 4, leap: 2, swan: 0 }[kind] * Math.PI * (1 - (1 - Math.min(1, k / 0.78)) ** 2);
+    this.bounce = kind === 'leap' ? 4 * air * (1 - air) * 0.4 : 0;
+    this.pitch = (kind === 'swan' ? 0.55 : 0.15) * start * (1 - down) - 0.16 * sit; this.bank = 0.2 * row;
+    this.drop = 0.43 * sit;
+    for (const [n, side] of [['L', 1], ['R', -1]]) {
+      const leg = P['leg_' + n], arm = P['arm_' + n];
+      if (leg) { leg.rotation.x = -1.45 * sit + (side < 0 ? 0.7 : -0.1) * start * (1 - down); leg.rotation.z = side * 0.22 * sit; }
+      if (arm) { arm.rotation.x = 0.55 * sit - (0.9 + 0.7 * row * side) * start * (1 - down); arm.rotation.z = side * (0.35 * sit + 1.25 * start * (1 - down)) * goes; }
+    }
+    if (P.head) { P.head.rotation.x = 0.1 * sit; P.head.rotation.z = 0.12 * sit * Math.sin(k * 26); }      // a little dizzy
+  }
   trickPose(kind, k) {
+    const skill = skillOf(this.hasSkates), grand = skill === 'grand';
+    if (skill === 'clumsy') return this.tumblePose(kind, k);
     const P = this.parts, inOut = Math.min(1, k * 5, (1 - k) * 5), soft = inOut * inOut * (3 - 2 * inOut), turned = k * k * (3 - 2 * k);
     const set = (n, x, z) => { if (P[n]) { P[n].rotation.x += (x - P[n].rotation.x) * soft; P[n].rotation.z += (z - P[n].rotation.z) * soft; } };
     if (kind === 'twirl') {                                          // arms up over the head, one foot at the knee
-      this.twirl = turned * Math.PI * 10; this.pitch = 0;
+      this.twirl = turned * Math.PI * (grand ? 18 : 10); this.pitch = 0;
       set('arm_L', -2.75, 0.45); set('arm_R', -2.75, -0.45); set('leg_L', 0, 0); set('leg_R', -0.75, 0.35);
     }
     if (kind === 'leap') {                                           // crouch, up and once round, land softly
       const air = THREE.MathUtils.clamp((k - 0.2) / 0.6, 0, 1);
-      this.bounce = 4 * air * (1 - air) * 0.95; this.twirl = air * air * (3 - 2 * air) * Math.PI * 2; this.pitch = k < 0.2 ? 0.25 * k / 0.2 : 0.25 * (1 - air);
+      this.bounce = 4 * air * (1 - air) * (grand ? 2 : 0.95); this.twirl = air * air * (3 - 2 * air) * Math.PI * (grand ? 6 : 2); this.pitch = k < 0.2 ? 0.25 * k / 0.2 : 0.25 * (1 - air);
       set('arm_L', air > 0 && air < 1 ? -1.2 : 0.8, 0.9); set('arm_R', air > 0 && air < 1 ? -1.2 : 0.8, -0.9); set('leg_L', 0.35, 0.15); set('leg_R', -0.45, -0.1);
     }
     if (kind === 'swan') {                                           // flat over one leg, the other one high behind, arms like wings
-      this.pitch = 0.85 * soft; this.bounce = 0.42 * (1 - Math.cos(this.pitch));
+      this.pitch = 0.85 * soft; this.bounce = 0.42 * (1 - Math.cos(this.pitch)); if (grand) this.twirl = turned * Math.PI * 4;
       set('leg_L', -this.pitch, 0); set('leg_R', 0.75, 0); set('arm_L', -0.15, 1.45); set('arm_R', -0.15, -1.45);
       if (P.head) P.head.rotation.x = -0.6 * soft;
     }
@@ -2346,9 +2373,10 @@ async function dress(w, look, hat) {
 
 // actions: emotes and things to say
 const EMOTE_TIME = { wave: 2.2, cheer: 1.4, dance: 6, sit: Infinity, bow: 1.6, ...Object.fromEntries(Object.entries(TRICKS).map(([k, t]) => [k, t.time])) };
+const emoteTime = (w, kind) => (TRICKS[kind] ? trickOf(w, kind).time : EMOTE_TIME[kind]);
 function emote(kind) {
   if (!player) return;
-  act(player, kind, EMOTE_TIME[kind]);
+  act(player, kind, emoteTime(player, kind));
   WORLD.sendAct(kind);
   closeSheet();
 }
@@ -2480,7 +2508,7 @@ function showHelp() {
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'Phone getting hot? Island menu, Preferences, Season: choose Summer and the snow is gone, on your screen only.',
-    ...(ice ? ['In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; you need a pair, but they all skate alike. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.'] : []),
+    ...(ice ? ['In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; the cheapest pair skates worst, the dearest best. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.'] : []),
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
@@ -2802,7 +2830,7 @@ function nextAction() {
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
   if (player.onIce && !player.hasSkates) return { text: 'Get skates', run: visitTailor };
-  if (player.onIce) return { text: TRICKS[nextTrick()].text, run: doTrick };
+  if (player.onIce) return { text: trickOf(player, nextTrick()).text, run: doTrick };
   if (fishHut && near(fishHut.obj) && bagFull()) return { text: 'Sell fish', coins: `+${fishWorth(WORLD.goods().rest.fish)}`, run: go('bar', barObj.userData.spot, 1.4) };
   if (fishHut && near(fishHut.obj)) return { text: 'Go fishing', run: () => goFishing() };
   let tree = null, best = 5;
@@ -4247,7 +4275,7 @@ function hookNetwork() {
     });
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
     if (p.act === 'carry') setCarrying(w, true);
-    if (EMOTE_TIME[p.act]) act(w, p.act, EMOTE_TIME[p.act]);
+    if (EMOTE_TIME[p.act]) act(w, p.act, emoteTime(w, p.act));
     if (p.act === 'say' && p.text) { say(w, String(p.text)); chatLine(w.name || 'friend', String(p.text)); }
     if (p.act === 'watch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', true);
     if (p.act === 'unwatch' && p.to) setWatched(p.to, p.id, w.name || 'A friend', false);
@@ -4790,7 +4818,7 @@ function openHats() {
       return sheetRow('skates_' + id, S.name + (on ? ' · yours, you wear them' : mine ? ' · yours' : ` · ${S.price} coins`), S.what + '.', ...(on ? [] : mine ? [sheetButton('Wear', () => { pickSkates(id); toast(`${S.name} it is, next time you are on the ice.`); openHats(); })]
         : [sheetButton(short > 0 ? `Need ${short} more` : 'Buy', (e) => gardenDo(e, async () => { if (await WORLD.buyTool(id) == null) throw new Error('That didn\'t go through. Try again.'); pickSkates(id); }, () => { tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`${S.name}: yours! ${ice?.frozen ? 'Off to the frozen lake!' : 'Now wait for winter!'}`); openHats(); }), short > 0)]));
     });
-    const head = sheetRow(null, 'Ice skates', `Any pair takes you over the frozen lake, and they all skate alike.${ice?.frozen ? ' It is frozen now!' : ''}`);
+    const head = sheetRow(null, 'Ice skates', `Any pair takes you over the frozen lake. Soup spoons wobble, royal steamers fly.${ice?.frozen ? ' It is frozen now!' : ''}`);
     if (ice?.frozen) rows.unshift(head, ...pairs); else rows.push(head, ...pairs);
   }
   if (peeking()) leaveSheet = null; else lookAtMe();
@@ -6807,7 +6835,7 @@ async function skateTest(test) {
   if (!test) {
     winter(true); await run(0.2); put(...freeSpot(tailor.obj.userData.spot[0] + 1, tailor.obj.userData.spot[1]), [tailor.obj.position.x, -tailor.obj.position.z]);
     const w = await friend(RX, RY); let t = 0;
-    setInterval(() => { t += 0.1; w.net = { x: RX + 1 + 3.5 * Math.sin(t * 0.9), y: RY + 1 + 7 * Math.sin(t * 0.45), yaw: null }; if (Math.random() < 0.012 && !w.acting) { const k = Object.keys(TRICKS)[Math.floor(Math.random() * 3)]; act(w, k, TRICKS[k].time); } }, 100);
+    setInterval(() => { t += 0.1; w.net = { x: RX + 1 + 3.5 * Math.sin(t * 0.9), y: RY + 1 + 7 * Math.sin(t * 0.45), yaw: null }; if (Math.random() < 0.012 && !w.acting) { const k = Object.keys(TRICKS)[Math.floor(Math.random() * 3)]; act(w, k, trickOf(w, k).time); } }, 100);
     return toast('The lake is frozen. Buy skates here at the tailor, then open Places and go to Frozen lake. Fern is there already. Nothing is saved.', 9000);
   }
   winter(false); await run(0.2);
@@ -6831,8 +6859,16 @@ async function skateTest(test) {
   const end = [player.x, player.y]; log.there = +Math.hypot(end[0] - RX, end[1] - RY).toFixed(1); log.fast = +fast.toFixed(1);
   await run(3); log.glide = +Math.hypot(player.x - end[0], player.y - end[1]).toFixed(2); log.stands = Math.hypot(...player.v) < 0.1;
   log.lines = ice.lines.shown; log.skates = player.skates?.pair[0].visible && player.skates.kind; log.cog = player.skates?.pair[0].children[0]?.rotation.x > 1; log.height = +(player.obj.position.y - RIVER.level(player.x, player.y)).toFixed(2);
-  log.pills = []; for (let i = 0; i < 3; i++) { const a = nextAction(); a.run(); log.pills.push([a.text, player.acting?.kind]); await run(3.2); }
+  log.pills = []; for (let i = 0; i < 3; i++) { const a = nextAction(); a.run(); log.pills.push([a.text, player.acting?.kind]); await run(4); }
   log.upright = Math.abs(player.pitch) < 0.05 && !player.twirl && !player.acting;
+  // the same way in three pairs: the worst, a normal one and the best
+  WORLD.me.tools = [...WORLD.me.tools, 'trout']; log.skill = {};
+  for (const id of ['spoons', 'trout', 'royals']) {
+    pickSkates(id); put(RX, RY - 7); await run(0.2); player.walkTo(RX, RY + 7); let top = 0, up = 0, sat = false;
+    for (let t = 0; t < 12 && player.target; t += 0.1) { await run(0.1); top = Math.max(top, Math.hypot(...(player.v ?? [0, 0]))); }
+    tricks = 1; const a = nextAction(), floor = player.obj.position.y; a.run(); while (player.acting) { await run(0.1); up = Math.max(up, player.bounce); sat ||= !!player.fallen; }
+    log.skill[id] = { top: +top.toFixed(1), jump: +up.toFixed(1), sat, text: a.text, after: !player.fallen && !player.drop && Math.abs(player.obj.position.y - floor) < 0.1 };
+  }
   // straight at the open water around the hut, and round the lake
   for (const [x, y] of [[LX, LY - 5], at(8.5, -5), [LX - 20, LY], [LX + 12, LY + 10]]) { for (let t = 0; t < 40; t++) { const d = Math.hypot(x - player.x, y - player.y); player.update(0.05, d > 1 ? [(x - player.x) / d, (y - player.y) / d] : null); if (player.onIce) near = Math.min(near, iceEdge(player.x, player.y)); } await run(0.03); }
   log.dry = near > 0.4 && !(RIVER.depth(player.x, player.y) > 0.16 && !player.onIce);

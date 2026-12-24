@@ -139,13 +139,20 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
   },
   // Sold by the tailor, bought once, kept with the tools (buy_tool in the database). Without them you slip about on the frozen lake in your boots.
-  // Any pair will do, they all skate alike: the price is only for the looks. Models: site/skates.js.
+  // Any pair will do. The cheapest skates worst, the dearest best (skill, see skating below), the ones between alike. Models: site/skates.js.
   skates: {
-    spoons: { name: 'Soup spoons', price: 10, what: 'Two spoons and some string. Grandma wants them back' },
+    spoons: { name: 'Soup spoons', price: 10, skill: 'clumsy', what: 'Two spoons and some string. Slow and wobbly, and every trick ends on your bottom' },
     trout: { name: 'Frozen trout', price: 25, what: 'Stiff as a board. Please do not let them thaw' },
     runners: { name: 'Curly runners', price: 60, what: 'Proper steel with a brass knob. The ones everybody knows' },
     swans: { name: 'Swan skates', price: 250, what: 'White feathers and golden blades. They look down on ducks' },
-    royals: { name: 'Royal steamers', price: 900, what: 'Gold, rubies, a crown on every toe and a steam engine on every heel' },
+    royals: { name: 'Royal steamers', price: 900, skill: 'grand', what: 'Gold, rubies and a steam engine on every heel. The fastest on the ice, with the biggest tricks' },
+  },
+  // On the ice. fast: times your walking speed. grip: how hard you push off and turn. brake: how soon you stop gliding. Only in the game, nothing of it is in the database.
+  skating: {
+    boots: { fast: 0.8, grip: 3.2, brake: 1.1 },
+    clumsy: { fast: 1.3, grip: 4, brake: 0.9 },
+    normal: { fast: 1.9, grip: 6.5, brake: 0.5 },
+    grand: { fast: 2.6, grip: 11, brake: 0.3 },
   },
   // Special things that turn up somewhere on the island, the same for everyone: one every six minutes, gone after ten. Whoever is there first has it.
   // Sell it at the tool shop (pay), or show one of each kind on the stand in front of your home, where friends see it. w: how often each kind comes, out of 100.

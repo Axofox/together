@@ -10,7 +10,7 @@ from math import cos, pi, sin
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from villager_box import Matrix, Sight, cube, hull, line, rows, slab
+from villager_box import Matrix, Sight, cube, hull, line, rows, slab, solid
 from villager_kit import *
 from hats import SITE
 
@@ -221,31 +221,53 @@ def finn():
         n = round(run[-1] / (r * 1.55)); at = lambda u: next(way[k].lerp(way[k + 1], (u - run[k]) / max(1e-6, run[k + 1] - run[k])) for k in range(len(way) - 1) if u <= run[k + 1] + 1e-6)
         for i in range(n):
             a, b_ = at(run[-1] * i / n), at(run[-1] * (i + 1) / n); f = (b_ - a).normalized(); rod(p, tuple(a - f * r * .10), tuple(b_ + f * r * .10), ((0, r * .84), (.16, r * 1.0), (.80, r * 1.06), (1, r * .84)), ROPE, 8, .97 + .05 * (i % 2))
-    cord(((.130, .925, -.03), (.125, .905, .070), (.075, .805, .165), (-.020, .700, .178), (-.115, .610, .185), (-.160, .575, .185)), .031); cord(((.130, .925, -.03), (.10, .84, -.140), (-.04, .70, -.172), (-.19, .58, -.150)), .026)
-    c = Vector((-.200, .480, .205)); d = Vector((-.36, -.02, 1)).normalized(); t = lying(c, d, (.10, 1, 0)); box = lambda y, w, k: [Vector(t((x * w, y, z * k))) for x, z in ((-1, 1), (-1, -1), (1, -1), (1, 1))]
-    rows(p, [box(-.108, .092, .036), box(.0, .092, .038), box(.100, .086, .034)], BAG, edge=.012); anchor(p, t, (0, -.004), .070, .050, GOLD, .02); rod(p, t((0, .095, 0)), t((-.004, .160, -.01)), ((0, .020), (1, .017)), ROPE, 9)
+    # the pouch hangs aslant and gives: narrow where the rope pulls it up, full and heavy at the bottom
+    TL, TR, BR, BL = b(351, 443, .140), b(500, 449, .285), b(460, 702, .290), b(279, 682, .140); out = (TR - TL).cross(TL - BL).normalized(); out = out if out.z > 0 else -out; deep = .070
+    def t(u, v, z=0):
+        """A point on the front of the pouch: u, v from -1 to 1, z off the cloth."""
+        k, m = (u + 1) / 2, (v + 1) / 2; full = max(0, 1 - u * u) * max(0, 1 - abs(v) ** 3)
+        o = BL.lerp(BR, k).lerp(TL.lerp(TR, k), m); o += (TR - TL) * .045 * u * (1 - v * v) - Vector((0, .013 * (1 - u * u) * (1 if v < 0 else -.55) * abs(v) ** 3, 0))
+        return o + out * (.016 * full * (1 - .35 * v) + z)
+    way = [(-1, -.93), (-.92, -1), (-.45, -1), (0, -1), (.45, -1), (.92, -1), (1, -.93), (1, -.45), (1, 0), (1, .45), (1, .95), (.94, 1), (.4, 1), (0, 1), (-.4, 1), (-.94, 1), (-1, .95), (-1, .45), (-1, 0), (-1, -.45)]
+    side = [[t(u * k, v * k, z) for u, v in way] for k, z in ((.93, -deep), (1.0, -deep + .010), (1.03, -deep * .5), (1.0, -.010), (.95, 0))]
+    n = len(way); vs = [v for q in side for v in q]; fs = [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for j in range(4) for i in range(n)]
+    for k in (.62, .30): vs += [t(u * k, v * k) for u, v in way]
+    fs += [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for j in (4, 5) for i in range(n)]; vs.append(t(0, 0)); fs += [[6 * n + i, 6 * n + (i + 1) % n, 7 * n] for i in range(n)] + [list(range(n))[::-1]]
+    solid(p, vs, fs, BAG, edge=0, shade=lambda v: .90 + .10 * min(1, max(0, (v - TL).dot(out) / .03 + 1)))
+    line(p, [t(u * .985, v * .985, -.004) for u, v in way + way[:1]], BAG, 1.22, .0042, 5)                  # piping round the front
+    for u0, v0, u1, v1 in ((-.10, .93, -.42, .62), (.22, .93, .50, .66)): line(p, [t(u0, v0, .0005), t((u0 + u1) / 2 + .03, (v0 + v1) / 2, .0008), t(u1, v1, .0002)], BAG, .72, .0026)      # folds under the pull
+    f = lambda *o: slab(p, [t(u, v, .004) for u, v in o], .013, GOLD, edge=.0025)
+    p.tube([tuple(t(.02 + .125 * cos(a), .56 + .115 * sin(a), .010)) for a in (2 * pi * i / 12 for i in range(13))], .0085, GOLD, 6)
+    f((-.10, -.60), (.13, -.60), (.085, .46), (-.045, .46)); f((-.36, .12), (.42, .12), (.42, .28), (-.36, .28))
+    for q in (-1, 1): f(*[(.015 + q * u, v) for u, v in ((0, -.84), (.44, -.52), (.36, -.32), (0, -.55))][::q]); f(*[(.015 + q * u, v) for u, v in ((.26, -.30), (.58, -.60), (.66, -.10))][::q])
+    k = t(0, 1.0, -.03); cube(p, [(k - Vector((0, .02, 0)), .032, .010), (k + Vector((.002, .030, -.004)), .026, .010)], BELT, edge=.004); rod(p, tuple(k + Vector((-.004, -.004, .014))), tuple(k + Vector((.004, .055, .006))), ((0, .015), (.3, .021), (1, .019)), ROPE, 9, 1.12)
+    cord(((.130, .925, -.03), (.125, .905, .070), (.075, .805, .165), (-.030, .700, .186), k + Vector((.085, .060, .035)), k + Vector((.045, .010, .010))), .031); cord([k + Vector(v) for v in ((.052, .030, .020), (.020, .066, .030), (-.024, .056, .016), (-.030, .020, -.004))], .021); cord(((.130, .925, -.03), (.10, .84, -.140), (-.04, .70, -.172), (-.19, .58, -.150)), .026)
 
     p.part('head', (0, .89, 0))
-    hull(p, [(.930, .240, .205, 0, .125), (1.420, .244, .205, 0, .125)], SKIN, edge=.034, seg=3)
+    hull(p, [(.930, .240, .205, 0, .125), (1.385, .243, .205, 0, .125)], SKIN, edge=.034, seg=3)
     for s in (-1, 1):
         hull(p, [(.975, .080, .046, s * .275, .010), (1.128, .084, .050, s * .278, .010)], SKIN, edge=.022, seg=3)
         p.plate(oval(.027, .052, 14, 3), .3365, INK, .003, lambda v, s=s: (v[0] + s * .139, v[1] + 1.133, v[2]), 1, .32)
-        cube(p, [((s * .098, 1.226, .334), .015, .012), ((s * .150, 1.237, .334), .018, .013), ((s * .188, 1.224, .334), .014, .011)], HAIR, (0, 1, 0), edge=.007, shade=.95)
+        cube(p, [((s * .092, 1.214, .336), .017, .013), ((s * .145, 1.226, .336), .020, .015), ((s * .188, 1.212, .336), .015, .012)], HAIR, (0, 1, 0), edge=.007, shade=.95)
     vs = []
-    for i in range(11): a = -pi / 2 + (i / 10 - .5) * 2.2; w = .0075 if 0 < i < 10 else .004; vs += [(r * cos(a), 1.076 + r * .82 * sin(a), z) for r, z in ((.058 - w, .326), (.058, .335), (.058 + w, .326))]
+    for i in range(11): a = -pi / 2 + (i / 10 - .5) * 2.2; w = .0095 if 0 < i < 10 else .004; vs += [(r * cos(a), 1.076 + r * .82 * sin(a), z) for r, z in ((.058 - w, .326), (.058, .335), (.058 + w, .326))]
     p.skin(vs, 3, '7a3226'); p.painted |= {'e58a5e'}; rnd = random.Random(3)
     for s in (-1, 1):
         for x, y in ((.105, .012), (.135, .030), (.150, .000), (.178, .016), (.190, -.020), (.165, -.034), (.205, .034), (.120, -.022), (.070, .022)): p.dot((s * x + rnd.uniform(-.008, .008), 1.050 + y + rnd.uniform(-.006, .006), .3306), .0062, .0056, 'e58a5e', 6)
 
     # hair: one cube a lock, from under the hat to the front and down
     hull(p, [(.960, .250, .150, 0, -.105), (1.10, .285, .180, 0, -.10), (1.300, .290, .200, 0, -.08), (1.430, .270, .225, 0, -.05), (1.500, .190, .170, 0, -.04)], HAIR, .06, edge=.02, shade=.86)
-    hull(p, [(1.310, .245, .030, 0, .318), (1.395, .235, .030, 0, .310)], HAIR, .02, edge=.012, shade=.85)
-    def lock(*path, across=(1, 0, 0), k=1): cube(p, path, HAIR, across, edge=.013, shade=k)
-    lock((h(790, 330, .240), .062, .050), (h(845, 400, .450), .068, .052), (h(822, 512, .400), .060, .046)); lock((h(650, 370, .240), .056, .048), (h(650, 420, .435), .064, .050), (h(625, 515, .390), .052, .040), k=.97)
-    lock((h(985, 340, .240), .054, .046), (h(1010, 390, .430), .058, .046), (h(1035, 472, .375), .046, .038), k=1.02)
-    lock((h(480, 470, .160), .070, .055), (h(470, 560, .335), .072, .056), (h(500, 720, .315), .034, .036), across=(1, 0, .45), k=1.0)
-    lock((h(1090, 420, .180), .050, .046), (h(1125, 490, .320), .054, .046), (h(1115, 588, .300), .040, .034), across=(1, 0, -.5), k=.98); lock((h(1095, 560, .200), .040, .040), (h(1110, 610, .250), .042, .040), (h(1108, 668, .240), .034, .030), across=(1, 0, -.7), k=.93)
-    lock((h(370, 540, .06), .050, .042), (h(355, 600, .11), .054, .044), (h(385, 665, .11), .040, .036), across=(.3, 0, 1), k=.92)
+    tuft = len(p.now['v']); p.hair = HAIR
+    # the hair on top fills the hat: the brim rests on it all the way round, no skin between the two
+    F = h(730, 425, .345).y; rows(p, [[(x, y, z) for x, z in ((.262 + g, .10), (.262 + g, .315 + g), (.225 + g, .345 + g), (-.225 - g, .345 + g), (-.262 - g, .315 + g), (-.262 - g, .10))] for y, g in ((F, 0), (F + .05, .020), (F + .12, .010), (F + .20, -.05))], HAIR, edge=.012, shade=.88)
+    for q in (-1, 1): hull(p, [(F - .070, .022, .075, q * .252, .225), (F + .02, .034, .100, q * .258, .215), (F + .10, .030, .110, q * .258, .20)], HAIR, .012, edge=.009, shade=.90)
+    def lock(*path, across=(1, 0, 0), k=1): cube(p, path, HAIR, across, edge=.008, shade=k, pull=(rnd.uniform(.18, .34), rnd.uniform(-.25, .25), rnd.uniform(-.12, .12)))
+    lock((h(785, 270, .300), .070, .060), (h(828, 385, .428), .072, .052), (h(805, 505, .400), .060, .046)); lock((h(645, 300, .300), .066, .056), (h(640, 420, .420), .068, .052), (h(612, 505, .390), .052, .040), k=.97)
+    lock((h(975, 270, .300), .064, .056), (h(998, 385, .416), .064, .050), (h(1035, 472, .375), .046, .038), k=1.02)
+    lock((h(500, 380, .200), .082, .064), (h(468, 545, .335), .080, .058), (h(500, 720, .315), .034, .036), across=(1, 0, .45), k=1.0)
+    lock((h(1080, 350, .230), .060, .054), (h(1118, 485, .320), .060, .050), (h(1115, 588, .300), .040, .034), across=(1, 0, -.5), k=.98); lock((h(1095, 560, .200), .040, .040), (h(1110, 610, .250), .042, .040), (h(1108, 668, .240), .034, .030), across=(1, 0, -.7), k=.93)
+    for o, k in ((((400, 440, .10, .070), (350, 540, .16, .074), (375, 650, .15, .048)), .97), (((330, 520, -.02, .064), (262, 600, .02, .070), (285, 700, .02, .046)), .92), (((320, 640, -.08, .058), (265, 730, -.05, .064), (300, 830, -.06, .044)), 1.0), (((370, 790, -.12, .054), (330, 840, -.10, .058), (375, 905, -.11, .040)), .92), (((470, 830, -.14, .05), (450, 880, -.12, .056), (470, 935, -.13, .040)), .97)):
+        lock(*[(h(x, y, z), w, w * .8) for x, y, z, w in o], across=(.45, 0, 1), k=k)
     for x, y, z, w, L, k in ((-.300, 1.190, -.050, .062, .105, 1), (-.305, 1.110, -.120, .058, .110, .93), (-.295, 1.030, -.150, .054, .100, 1.02), (-.255, .985, -.175, .056, .085, .95), (.300, 1.190, -.060, .060, .110, .97), (.300, 1.080, -.130, .058, .115, 1.03), (.265, 1.000, -.170, .056, .09, .94)):
         lock(((x * .82, y + .035, z * .9), w * .9, w * .75), ((x * 1.10, y + .020, z), w, w * .8), ((x * 1.12, y - L * .8, z - .01), w * .72, w * .6), across=(0, 0, 1), k=k)
     for i, x in enumerate((-.20, -.07, .07, .20)):
@@ -254,6 +276,12 @@ def finn():
     # the hat: twelve panels, a crown and a brim in one shell, worn far back on the head
     turn = Matrix.Rotation(-.529, 3, 'X'); n = 12
     def ring(r, y, k=1.017): return [turn @ Vector((r * cos(a), y, r * k * sin(a))) + Vector((0, 1.131, -.034)) for a in (-.168 + i * pi / 6 for i in range(n))]
+    # the hat presses on the hair: whatever would stick out is pushed in until it lies against the cloth
+    for i in range(tuft, len(p.now['v'])):
+        v = turn.inverted() @ (Vector(p.now['v'][i]) - Vector((0, .241, -.034))); lim = [(-.014, .566), (.200, .405), (.325, .345), (.435, .245), (.470, .10)]
+        if v.y < -.014: continue
+        y = min(v.y, .43); R = next(q0 + (q1 - q0) * (y - y0) / (y1 - y0) for (y0, q0), (y1, q1) in zip(lim, lim[1:]) if y <= y1) * cos(pi / 12) - .004; a = math.hypot(v.x, v.z)
+        near = min(1, max(0, (a - R + .05) / .05)); g = min(1, R / max(a, 1e-6)); p.now['v'][i] = tuple(turn @ Vector((v.x * g, y, v.z * g)) + Vector((0, .241, -.034))); p.now['ao'][i] *= 1 - .28 * near
     out = [ring(.592, .004), ring(.434, .210, 1), ring(.378, .358, 1), ring(.276, .486, 1), ring(.115, .530, 1)]
     first = len(p.now['v']); rows(p, [ring(.10, .470, 1), ring(.245, .435, 1), ring(.345, .325, 1), ring(.405, .200, 1), ring(.566, -.014), *out], 'cloth', edge=.007, sharp=9, glint=1.16)
     up = lambda v, e=.0015: v + (v - turn @ Vector((0, .15, 0)) - Vector((0, 1.131, -.034))).normalized() * e

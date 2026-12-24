@@ -62,13 +62,16 @@ def rows(p, rings, col, closed=True, **k):
     solid(p, vs, fs + [list(range(n))[::-1], [(len(rings) - 1) * n + i for i in range(n)]], col, **k)
 
 
-def cube(p, path, col, across=(1, 0, 0), **k):
-    """One cube, extruded along a path of (point, half width, half thickness): bent, tapered, soft at the edges. across: which way its width runs."""
+def cube(p, path, col, across=(1, 0, 0), pull=None, **k):
+    """One cube, extruded along a path of (point, half width, half thickness): bent, tapered, soft at the edges. across: which way its width runs.
+    pull: split each broad face down its middle and pull that edge (out by so much of the thickness, sideways, and twisted from end to end)."""
     pts = [Vector(q[0]) for q in path]; rings = []; prev = None
     for i, (_, w, h) in enumerate(path):
         d = ((pts[min(i + 1, len(pts) - 1)] - pts[i]).normalized() + (pts[i] - pts[max(i - 1, 0)]).normalized()).normalized() if 0 < i < len(pts) - 1 else (pts[1] - pts[0] if i == 0 else pts[-1] - pts[-2]).normalized()
         u = Vector(across); u = (u - d * u.dot(d)).normalized(); n = u.cross(d); stretch = 1 if i in (0, len(pts) - 1) else 1 / max(.6, d.dot((pts[i] - pts[i - 1]).normalized()))
-        rings.append([pts[i] + u * w * x + n * h * stretch * y for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        o = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        if pull: out, side, twist = pull; m = side + twist * (2 * i / (len(path) - 1) - 1); o = ((-1, -1), (m, -1 - out), (1, -1), (1 + out * .4, 0), (1, 1), (m, 1 + out), (-1, 1), (-1 - out * .4, 0))
+        rings.append([pts[i] + u * w * x + n * h * stretch * y for x, y in o])
     rows(p, rings, col, **k)
 
 

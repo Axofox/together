@@ -22,7 +22,7 @@ TURN = .38                                                          # how far th
 
 class Villager(Hat):
     def __init__(self, name, base, seed):
-        super().__init__(seed); self.parts = {}; self.name, self.base = name, base; self.buns = []; self.painted = set()                     # painted: colours that lie flat on the skin and take no shade of their own
+        super().__init__(seed); self.parts = {}; self.name, self.base = name, base; self.buns = []; self.painted = set(); self.hair = None                     # painted: colours that lie flat on the skin and take no shade of their own
 
     # shapes
     def block(self, rings, col, r=.03, seg=2, lip=.012, turn=None, shade=1, foot=True):
@@ -172,7 +172,7 @@ class Villager(Hat):
         """hold_R, hold_L: arms that carry something, shown instead of arm_R, arm_L where the prop is shown too."""
         self.bake(); d = self.out(); order = [n for n in ('leg_R', 'arm_R', 'leg_L', 'arm_L', 'body', 'head', 'hold_R', 'hold_L', 'prop') if n in d['parts']]
         return dict(name=self.name, base=self.base, palette=d['palette'], angle=TURN, parts={n: d['parts'][n] for n in order},
-                    textiles={n: self.tailor(n, cloth) for n in order if n not in ('head', 'prop')}, buns=self.buns)
+                    textiles={n: self.tailor(n, cloth) for n in order if n not in ('head', 'prop')}, buns=self.buns, **({'hair': self.hair} if self.hair else {}))
 
 
 def along(a, b, front=(0, 0, 1)):

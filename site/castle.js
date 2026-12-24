@@ -19,7 +19,7 @@ export const CASTLE_STEPS = { pts: CLIMB, rest: 1.3 };
 CASTLE.open = CASTLE_LAWN.open = (x, y) => {
   const [a, b] = CLIMB.slice(-2).map(p => islandToSite(CASTLE, ...p)), d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
   const along = (x - a[0]) * ux + (y - a[1]) * uy, side = Math.abs((x - a[0]) * uy - (y - a[1]) * ux);
-  return along < d ? Math.max(0, Math.min(1, (3.4 - side) / 1.4)) * Math.max(0, Math.min(1, -5.6 - y)) : 0;
+  return along < d ? Math.max(0, Math.min(1, (3.4 - side) / 1.4)) * Math.max(0, Math.min(1, -6.3 - y)) : 0;
 };
 // The steep banks beside the steps and round the ledge: nobody walks there, so the way up is always the steps.
 export function castleBank(x, y) {

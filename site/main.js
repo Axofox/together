@@ -3376,7 +3376,7 @@ function passTick() {
 
 // the other hint, once for everyone: a scale beside a shell (site/shells.js)
 function warmScale() {
-  if (castleOver(WORLD.castle) || WORLD.castle.stage > ARRIVES) return false;
+  if (!WORLD.castle || castleOver(WORLD.castle) || WORLD.castle.stage > ARRIVES) return false;
   try { if (!WORLD.trial) { if (localStorage.getItem('together.scale')) return false; localStorage.setItem('together.scale', '1'); } else if (warmScale.told) return false; } catch { return false; }
   warmScale.told = true;
   toast('Beside the shell lies a green scale, as big as a plate. It is still warm!', 7000);

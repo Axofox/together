@@ -364,7 +364,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, the nine on the landing and the two at the quarry steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2, lanterns: 4 + 9 + 2, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps and eight at the steps up the mountain; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8, lanterns: 4 + 9 + 2 + 8, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -651,7 +651,7 @@ test('bridge and steps: teleport to the bridge, walk over it, climb the stone st
   expect(r.quarry, 'on foot from the landing to the quarry').toBeLessThan(1);
   expect(r.up, 'up the middle of the steps').toEqual({ left: expect.any(Number), straight: true });
   expect(r.up.left).toBeLessThan(1);
-  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 });
+  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 + 8 });
   expect(r.steps.rise).toBeGreaterThan(0.12); expect(r.steps.rise).toBeLessThan(0.19);
   expect(r.steps.deep, 'room for a foot').toBeGreaterThan(0.28);
   expect(r.steps.first, 'the lowest step starts on the road').toBeLessThan(0.25);

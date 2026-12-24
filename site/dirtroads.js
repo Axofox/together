@@ -5,7 +5,7 @@
 const WIDTH = 2.3, EDGE = 1.1;               // metres from the middle to the edge, and how softly it ends
 
 // The long steps up the mountain, from the road north of the lake (site/castle.js, site/steps.js): straight flights between these points.
-export const CLIMB = [[-86, 31.4], [-86.4, 46], [-80.4, 55.6], [-73.6, 62], [-70.6, 71.6]];
+export const CLIMB = [[-86, 31.4], [-86.4, 46], [-80.4, 55.6], [-73.6, 62], [-70.9, 70.65]];
 // Points in island metres; the road runs through them in one smooth line. Each begins on a road that is already there.
 export const DIRT_ROADS = [
   { to: 'the farms, south of the lake', pts: [[-123.4, -11], [-118.6, -10], [-114.2, -14], [-111, -19.8], [-106.4, -23.4], [-100, -24.8], [-94, -24.4], [-87.3, -23.6], [-80.1, -23], [-73.4, -22.2], [-67, -23.5], [-61, -25.4], [-55.4, -25.6]] },

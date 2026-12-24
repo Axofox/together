@@ -33,22 +33,23 @@ function profile(line, step, height, climb) {
 // Filled by layBeds. STONES: every step, [x, y, height of its tread, direction, which model, which flight]; its front edge is at (x, y), uphill is behind it.
 // POSTS at the four corners and LAMPS beside them: [x, y, direction].
 export const STONES = [], LAMPS = [], POSTS = [];
-const FLIGHTS = [];                            // { foot, top, stones }: the first one is the quarry's, the others lead up the mountain
+const FLIGHTS = [];                            // { foot, end, stones }: the first one is the quarry's, the others lead up the mountain
 const near = new Map(), spot = (x, y) => Math.floor(x / 4) + ',' + Math.floor(y / 4);        // the steps around a place
 // A straight staircase from foot to top, climbing `rise` metres.
-function build(foot, top, rise) {
+// end: where the ground is as high as the last step should be.
+function build(foot, top, rise, end = top) {
   const n = Math.ceil(rise / RISER), stones = [], dx = top[0] - foot[0], dy = top[1] - foot[1], yaw = Math.atan2(-dx, dy);
   for (let k = 0; k < n; k++) stones.push([foot[0] + dx * k / n, foot[1] + dy * k / n, 0, yaw, k * 5 % 3, FLIGHTS.length]);
   const side = ([x, y], s, back) => [x + s * Math.cos(yaw) - back * Math.sin(yaw), y + s * Math.sin(yaw) + back * Math.cos(yaw), yaw], out = WIDE / 2 + WALL / 2, last = stones[n - 1];
   for (const s of [-1, 1]) POSTS.push(side(foot, s * out, -0.12), side(last, s * out, DEEP + 0.1));
   LAMPS.push(side(foot, -out - 0.75, -0.2), side(last, out + 0.75, DEEP));
-  STONES.push(...stones); FLIGHTS.push({ foot, top, stones });
+  STONES.push(...stones); FLIGHTS.push({ foot, end, stones });
   for (const s of stones) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = spot(s[0] + i * 4, s[1] + j * 4); if (!near.has(k)) near.set(k, []); near.get(k).push(s); }
 }
 // Lays the stairs on the finished ground: all steps of a flight are equally high.
 function settle(height) {
-  for (const { foot, top, stones } of FLIGHTS) {
-    const low = height(...foot), up = height(...top) + 0.05 - low;
+  for (const { foot, end, stones } of FLIGHTS) {
+    const low = height(...foot), up = height(...end) + 0.05 - low;
     stones.forEach((s, k) => { s[2] = low + up * (k + 1) / stones.length; });
   }
 }
@@ -111,8 +112,8 @@ function climb(height, out, cell, strip) {
   let up = low;
   for (const r of runs) {
     const top = up + (CASTLE.yard - low) * (r.to - r.from) / all;
-    for (let m = 0; m <= r.d; m += 0.1) { line.push(r.at(m)); h.push(up + (top - up) * Math.max(0, Math.min(1, (m - r.from) / (r.to - r.from))) - BEDDED * smooth(m - r.from - 0.2) * smooth(r.to - m - 0.2)); }
-    build(r.at(r.from), r.at(r.to), top - up);
+    for (let m = 0; m <= r.d; m += 0.1) { line.push(r.at(m)); h.push(up + (top - up) * Math.max(0, Math.min(1, (m - r.from) / (r.to + 0.5 - r.from))) - BEDDED * smooth(m - r.from - 0.2) * smooth(r.to - m - 0.2)); }
+    build(r.at(r.from), r.at(r.to), top - up, r.at(Math.min(r.d, r.to + 1.1)));                  // the ground is level half a metre behind the last step, which covers it
     up = top;
   }
   for (const [n, [d, to, a, b]] of strip(line, h, 6)) { const w = smooth((6 - d) / 4.2), was = out.get(n) ?? height(a, b); if (w > 0) out.set(n, was + (to - was) * w); }

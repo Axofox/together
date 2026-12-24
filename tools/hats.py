@@ -232,6 +232,9 @@ def heads():
         G = [dict(v=g, c={colour[i] for i in g if i in colour}, lo=[min(pts[i][j] for i in g) / 10000 for j in range(3)], hi=[max(pts[i][j] for i in g) / 10000 for j in range(3)]) for g in groups.values()]
         hair = next((g['c'] for g in G if g['lo'][2] < -.32 and g['lo'][1] < .07 and g['hi'][0] - g['lo'][0] > .6 and g['c'] != {'cloth'}), None)
         skin = G[0]['c']
+        for a, b in m.get('buns', []):                                    # tools/villagers.py says which points are a bun: it slides down in one piece
+            own = [g for g in G if a <= g['v'][0] <= b]; G = [g for g in G if g not in own]
+            G.append(dict(v=sorted(i for g in own for i in g['v']), c=hair, lo=[min(g['lo'][j] for g in own) for j in range(3)], hi=[max(g['hi'][j] for g in own) for j in range(3)]))
         buns = [g for g in G if g['c'] == hair and g['hi'][1] > .55 and (g['hi'][0] > .55 or g['lo'][0] < -.55 or g['lo'][2] < -.5)]
         hide, drop = [], []
         for g in G:

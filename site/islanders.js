@@ -121,7 +121,7 @@ function make(model,tint,preview=false,hat=null,box=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
-  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
+  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
   for(const {name,geo,pivot} of model.meshes){
     if(name==='prop'&&!preview)continue;

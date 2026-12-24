@@ -396,7 +396,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 
 - **Controls (Decided):** tap to walk, or use the keyboard like Second Life.
 - **Speed:** about 3.4 m a second, 4.25 with Gust, slower uphill.
-- **Places:** wood workshop, tool shop, tavern, greenhouse, robot store, lantern tree, your garden. Walk there or teleport.
+- **Places:** a list in four groups: Yours (home, garden, farm, field), Shops, Farms, Around the island. Walk there or teleport. **Decided (Tina, 2026-12-23):** what is yours comes first, and the hens' farm is called chicken farm.
 - **Camera (Decided):** low and close behind you; views Behind, Shoulder, Front and Eyes; hold a finger on anything to look at it. Esc or ⟲ comes back.
 
 ## Time

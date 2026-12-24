@@ -174,3 +174,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] The island tidied up, layout A (2026-12-23): all farms on one lane south of the lake, a bridge over the river with a paddle wheel, stone steps from the road up to the quarry, new dirt roads on level ground, rocks in groups along the shore (`tools/crossing.py`, `site/bridge.js`, `site/steps.js`, `site/tidy.js`)
 - [x] Winter (2026-12-23): snow lies on ground, roofs and trees from December to February, falls in showers, everyone leaves footprints; each player can choose the season for their own screen (`site/snow.js`)
 - [x] Update news: when a new version is live, everyone playing gets one line in the chat with a Reload button (`site/updates.js`, 2026-12-23)
+- [x] Places menu in groups: Yours (home, garden, farm, field) on top, then Shops, Farms and Around the island; the farm is called Chicken farm (`placeGroups` in `site/main.js`, 2026-12-23)

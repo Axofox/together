@@ -137,7 +137,7 @@ Rules:
 | Dusk | #f8b193, #b394c4, #56649f | #ff9a68, 8 degrees, sets over the sea | lights start to glow, fireflies over the water |
 | Night | #544f8a, #302f68, #171a42 | moon #aab4ff, weak | stars, warm pools of lamplight |
 
-**Snow (2026-12-23, preview, not yet approved by Tina):** soft white with cool shade, never plain white paint. It lies on what faces the sky, leaves eaves, walls and the beach free, lets tiles and stones show at their edges, and lies thin here and there. Stone paths, roads and garden beds are swept. Leaves turn paler, with rime. Flakes are few and slow. Rules in `site/snow.js`.
+**Snow (2026-12-23, approved by Tina):** soft white with cool shade, never plain white paint. It lies on what faces the sky, leaves eaves, walls and the beach free, lets tiles and stones show at their edges, and lies thin here and there. Stone paths, roads and garden beds are swept. Leaves turn paler, with rime. Flakes are few and slow. Rules in `site/snow.js`.
 
 - Defined in `MOODS` in `site/sky.js` (2026-12-22; `tools/lowpoly.py` holds the old values). Light button and `#golden` / `#day` / `#dusk` / `#night`.
 - Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour. The sea mirrors the sky toward the horizon and melts into it.

@@ -38,6 +38,7 @@
   .friends li .two { display: flex; gap: 6px; }
   .friends li .two button:last-child { background: #e9dcc4; }
   .friends .share { width: 100%; background: #e9dcc4; }
+  #season { display: none; }            /* in the Island menu, under Preferences */
   @media (max-width: 520px) { #mood { display: none; } #seed { display: none; } }
   .dock { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom)); width:min(440px,100vw - 420px); }
   .dock .sayform { padding:5px; background:#302921ed; border-radius:24px; box-shadow:0 4px 16px #241c1740; gap:4px; }
@@ -137,6 +138,7 @@
   <button class="btn wide" id="island" aria-label="See the whole island" title="See the whole island">Island</button>
   <button class="btn wide" id="placesBtn" aria-controls="placeSheet" aria-expanded="false">Places</button>
   <button class="btn wide" id="mood" aria-label="Change light" title="Change light">Golden</button>
+  <button class="btn wide" id="season" aria-label="Change season" title="Change season">Auto</button>
 </div>
 <div class="status" aria-live="polite"><span id="coins">20 coins</span><span id="carry">hands free</span><span id="stamina" hidden></span><span id="wood">wood workshop 0 wood</span><span id="trees"></span><button id="online" aria-controls="friendSheet" aria-expanded="false">connecting</button></div>
 <section class="dock" aria-label="Island chat">

@@ -503,7 +503,7 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 - Stones for the site come from the quarry: it asks whom they are for. Up to 10 fit into your bag, they earn no coins. What is left over the village takes for 2 coins each.
 - A round takes 8 seconds and lays up to 5 stones or 2 logs. It costs as much stamina as breaking a stone. Friends see you dig, lay stones, hoist, climb or oil, and the next part of the building rises with every task.
 
-**Shells:** 8 of your own on the beaches every 10 minutes. The tool shop buys them for 1 coin.
+**Shells:** 8 of your own on the beaches every 10 minutes. The tool shop buys them for 1 coin. They are simple ones: when the collections (Sea shells, further down) come into the game, those shells take their place, and a task then takes any of them.
 
 **Who sees it, and when:** the open tasks are pinned over the chat, and a new one shows as a message with a button. On your next login one message says what happened meanwhile and what is open. In an idle tab the title shows that there is news, and it is up to date when you come back. Nothing runs in the background: whoever asks first after the time is up moves the island on, as with the special finds.
 
@@ -535,6 +535,14 @@ These worked in the old village and are switched off while the island comes from
 - **Dish of the day:** one crop pays double for the first 6 you sell.
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
+
+## Sea shells (2026-12-23)
+
+- **Tina's idea (2026-12-23):** people pick up shells from the beach. Everyone picks a collection to find, maybe 4 collections of 15 shells each, common, special and rare. They swap shells to fill it, then sell it.
+- **Proposal:** the collections Storybook Shore, Deep Blue, Moonlight and Clockwork; 9 common, 4 special and 2 rare kinds in each (75, 20 and 5 of 100).
+- **Proposal:** about 10 shells every 12 minutes on a changing stretch of beach; the same places for everyone, but each player finds their own kinds, half of them from their own collection.
+- **Proposal:** a full collection sells for 300 coins, single shells for 1, 2 or 8. All four collections earn a shell hat.
+- Built so far: three shells of Storybook Shore and a test beach (`?demo=shells`) that saves nothing.
 
 ## Ideas
 

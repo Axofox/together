@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, castleHas, castleOver, shellTide } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, castleHas, castleOver, shellTide as beachTide } from './net.js';
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
@@ -18,6 +18,7 @@ import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, 
 import { createBuddies } from './buddies.js';
 import { createForester } from './forester.js';
 import { layFinds, placeOfFind, loadStand, STAND } from './finds.js';
+import { layShells, SHELLS, SHELL_TEST } from './shells.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
@@ -26,7 +27,7 @@ import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, ne
 import { FARM, FIELDS, NESTS, HENS, YARD, layNests, nestOf } from './farm.js';
 import { QUARRY, SPOTS as STONES, runQuarry } from './quarry.js';
 import { CASTLE, CASTLE_LAWN, BUILD_SPOTS, castleLevel, castleSolid, castleSpot, loadCastle, ARRIVES } from './castle.js';
-import { layShells } from './shells.js';
+import { layBeach } from './beach.js';
 import * as BR from './bridge.js';
 import { STONES as STONES_LAID, LAMPS as STEP_LAMPS, POSTS as STEP_POSTS, layBeds, stepAt, drawStones } from './steps.js';
 import { tidyIsland } from './tidy.js';
@@ -209,12 +210,27 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 // light moods, sky and haze: site/sky.js
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 // winter: site/snow.js. The other test modes stay without snow; ?snow lets it snow at any time of the year, ?snow=1 is a clear winter day, ?snow=0 has no snow
+const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
+let season = 'auto';
 const SNOW = createSnow({ scene, renderer, camera, sun, hemi, few: TOUCH });
 {
   const ask = new URLSearchParams(location.search), want = ask.get('snow');
   if (want !== null) SNOW.hold = want === '0' ? { lies: 0, falls: 0 } : { lies: 1, falls: want === '1' ? 0 : 0.8 };
   else if (ask.has('demo')) SNOW.hold = { lies: 0, falls: 0 };
+  else try { setSeason(localStorage.getItem('together.season')); } catch { /* fine */ }
 }
+// The season on your own screen only: by the calendar, always summer (no snow to draw, for phones that get hot) or always winter. Remembered in this browser.
+function setSeason(name) {
+  season = SEASONS[name] ? name : 'auto';
+  SNOW.hold = { summer: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
+  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0 ? 'winter' : 'summer'})` : SEASONS[season].label;
+}
+document.getElementById('season').addEventListener('click', () => {
+  const names = Object.keys(SEASONS);
+  setSeason(names[(names.indexOf(season) + 1) % names.length]);
+  if (!/[?&]demo/.test(location.search)) try { localStorage.setItem('together.season', season); } catch { /* fine */ }
+  toast(SEASONS[season].says);
+});
 // footprints: on open ground, not on stones, planks, roads or the beach
 const PRINTS = createPrints({ scene, groundAt, snowy: (x, y) => { const h = terrainGroundAt(x, y); return h > 0.4 && Math.abs(groundAt(x, y) - h) < 0.01 && dirtRoad(x, y) < 0.4 && !(STUDIO?.land.river.depth(x, y) > 0); } });
 let moodName = 'golden';
@@ -2373,6 +2389,7 @@ function showHelp() {
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
+    'Phone getting hot? Island menu, Preferences, Season: choose Summer and the snow is gone, on your screen only.',
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
@@ -2669,6 +2686,8 @@ function nextAction() {
   if (WORLD.me.carrying) return null;
   const find = nearFind(9);
   if (find) return { text: `Pick up the ${FINDS[find.kind].name.toLowerCase()}`, run: () => goFind(find) };
+  const shell = nearShell(9);
+  if (shell) return { text: 'Pick up shell', run: () => goShell(shell) };
   if (near(orderBoard?.obj) && WORLD.orders) {
     const o = readyOrder();
     if (o) return { text: 'Hand in', coins: `+${o.pay}`, run: () => visitBoard(o.slot) };
@@ -2695,8 +2714,8 @@ function nextAction() {
     const t = WORLD.me.tools.includes(stageNow().tool) && WORLD.castle.tasks.find(o => BUILT.includes(o.item) && castleHas(WORLD.me, o.item));
     return t ? { text: 'Build', run: () => goBuild(t.nr) } : { text: 'See the tasks', run: visitCastle };
   }
-  const shell = nearShell(7);
-  if (shell) return { text: 'Pick up the shell', run: () => goShell(shell) };
+  const small = nearBeach(7);
+  if (small) return { text: 'Pick up the shell', run: () => goBeach(small) };
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
   if (tailor && near(tailor.obj)) return { text: 'Try on hats', run: visitTailor };
@@ -2717,7 +2736,7 @@ function nextAction() {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, castle?.obj, ...(shells?.objs ?? []), ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, castle?.obj, ...(beach?.objs ?? []), ...(shells?.objs ?? []), ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2762,6 +2781,7 @@ function onTapThing(ray, groundHit) {
   if (!o) return false;
   if (o.userData.what === 'find') { goFind(o.userData.find); return true; }
   if (o.userData.what === 'shell') { goShell(o.userData.shell); return true; }
+  if (o.userData.what === 'beach') { goBeach(o.userData.shell); return true; }
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
   if (o === castle?.obj) { visitCastle(); return true; }
   if (o === clover?.obj) { if (foresterPaid()) showSheet('Clover, the forester', [foresterRow()]); else visitRobots(); return true; }
@@ -2818,6 +2838,7 @@ async function doTask(tk) {
     return tk.finds ? openFinds() : openShop();
   }
   if (tk.kind === 'find') return takeFind(tk.slot);
+  if (tk.kind === 'shell') return takeShell(tk.shell);
   if (tk.kind === 'fishing') return startFishing(tk.spot ?? 0);
   if (tk.kind === 'fishhut') { player.yaw = Math.atan2(HUT.x - player.x, player.y - HUT.y); return openHut(); }
   if (tk.kind === 'pick') {
@@ -2905,7 +2926,7 @@ async function doTask(tk) {
   if (tk.kind === 'dig') return startDigging(tk.spot, tk.castle);
   if (tk.kind === 'castle') { player.yaw = Math.atan2(CASTLE.x - player.x, -(CASTLE.y - player.y)); return openCastle(); }
   if (tk.kind === 'build') return startBuilding(tk.spot, tk.nr);
-  if (tk.kind === 'shell') return takeShell(tk.shell);
+  if (tk.kind === 'beach') return takeBeach(tk.shell);
   if (tk.kind === 'pasture') {
     const p = pastures.find(o => o.st.animal === tk.farm), { st, shop } = p;
     player.yaw = Math.atan2(st.x - player.x, -(st.y - player.y)); shop.kick();
@@ -2998,7 +3019,7 @@ const ASKS = {
 const askText = (item, n) => `${ASKS[item][3]} ${n} ${ASKS[item][n === 1 ? 1 : 2]}`;
 const RIDDLES = ['The plan lay on the beach one morning, without a name on it. It says: two circles, very deep.', 'Now it says: an opening. Much too wide for a door.', 'Two towers. But who would live here?', 'A dragon! He lies down beside our building as if he knew it. Why here?', 'He turns in his sleep with every stone we lay. The plan has one page left.'];
 const siteName = () => (castleOver(WORLD.castle) ? CASTLE.name : GATE.secret);
-let atWork = null, shells = null;          // atWork: { spot, nr, t: seconds of this round, busy } while you build
+let atWork = null, beach = null;          // atWork: { spot, nr, t: seconds of this round, busy } while you build
 
 function visitCastle() {
   if (!castleOpen()) return toast('Somebody has measured the ground here. Whatever for?', 6000);
@@ -3205,8 +3226,8 @@ function passTick() {
   chatLine('Island', 'A big shadow with wings glided over the island. Nobody saw what it was.');
 }
 
-// ---- shells on the beaches
-async function buildShells() {
+// ---- small shells on the beaches (site/beach.js), for the building site and the tool shop
+async function buildBeach() {
   if (!castleOpen()) return;
   const dry = (x, y) => { const h = terrainGroundAt(x, y), [i, j] = cellOf(x, y); return h > 0.02 && h < 0.7 && okCell(i, j) && !(dirtRoad(x, y) > 0.1); };
   // sand: low ground with the open sea close by, and a way to get there
@@ -3220,17 +3241,17 @@ async function buildShells() {
     }
     return null;
   };
-  shells = layShells({ scene, groundAt, placeOf }); shells.shore = shore;
-  shellTick();
-  setInterval(shellTick, 20000);
+  beach = layBeach({ scene, groundAt, placeOf }); beach.shore = shore;
+  beachTick();
+  setInterval(beachTick, 20000);
 }
-function shellTick() { const tide = shellTide(); shells.set(tide, RULES.shells.each, WORLD.me.tide === tide ? WORLD.me.tideGot : []); }
-function goShell(s) {
+function beachTick() { const tide = beachTide(); beach.set(tide, RULES.shells.each, WORLD.me.tide === tide ? WORLD.me.tideGot : []); }
+function goBeach(s) {
   const d = Math.hypot(player.x - s.x, player.y - s.y) || 1;
-  task = { kind: 'shell', shell: s, at: [s.x + (player.x - s.x) / d * 0.6, s.y + (player.y - s.y) / d * 0.6], near: 1.5, look: [s.x, s.y] };
+  task = { kind: 'beach', shell: s, at: [s.x + (player.x - s.x) / d * 0.6, s.y + (player.y - s.y) / d * 0.6], near: 1.5, look: [s.x, s.y] };
   player.walkTo(...task.at);
 }
-const nearShell = (reach) => shells?.all.map(s => ({ s, d: Math.hypot(s.x - player.x, s.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.s;
+const nearBeach = (reach) => beach?.all.map(s => ({ s, d: Math.hypot(s.x - player.x, s.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.s;
 // the other hint, once for everyone: a scale between the shells
 function warmScale() {
   if (castleOver(WORLD.castle) || WORLD.castle.stage > ARRIVES) return false;
@@ -3240,10 +3261,10 @@ function warmScale() {
   chatLine('Island', 'You found a green scale on the beach, as big as a plate and still warm. You leave it where it is.');
   return true;
 }
-function takeShell(s) {
+function takeBeach(s) {
   act(player, 'bow', 0.9, async () => {
     try { await WORLD.pickShell(s.tide, s.i); warmScale() || toast(`A shell! You have ${WORLD.me.shells}.`, 2500); } catch (e) { toast(e.message); }
-    shellTick();
+    beachTick();
   });
 }
 
@@ -3316,6 +3337,44 @@ function takeFind(slot) {
     toast(`${name}! ${what}. Sell it at the tool shop for ${pay} coins, or show it in front of your home.`, 7000);
     refreshHud();
   });
+}
+// ---------------------------------------------------------------- Sea shells, first beach test (site/shells.js): only with ?demo=shells, nothing is saved
+const myShells = {};
+let shells = null, shellTide = 1, shellWait = 0;
+const nearShell = (reach) => (shells?.all ?? []).map(s => ({ s, d: Math.hypot(s.x - player.x, s.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.s;
+async function buildShells() {
+  const wet = (x, y) => [3, 6, 9].some(d => [0, 1, 2, 3, 4, 5, 6, 7].some(k => heightAt(x + d * Math.cos(k * Math.PI / 4), y + d * Math.sin(k * Math.PI / 4)).h < SEA_Y));       // the water is a few steps away
+  const ok = (x, y) => {
+    const [i, j] = cellOf(x, y);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!okCell(i + a, j + b)) return false;
+    if (heightAt(x, y).h > 0.6 || !wet(x, y)) return false;
+    const path = findPath(CAMP.x, CAMP.y, x, y), end = path?.at(-1);
+    return !!end && Math.hypot(end[0] - x, end[1] - y) < 0.8;
+  };
+  shells = await layShells({ scene, loader, groundAt, ok });
+  shells.wash(shellTide);
+}
+function goShell(s) {
+  if (WORLD.me.carrying) return toast('Your hands are full of wood.');
+  const d = Math.hypot(player.x - s.x, player.y - s.y) || 1;
+  task = { kind: 'shell', shell: s, at: [s.x + (player.x - s.x) / d * 0.7, s.y + (player.y - s.y) / d * 0.7], near: 1.6, look: [s.x, s.y] };
+  player.walkTo(...task.at);
+}
+function takeShell(s) {
+  act(player, 'bow', 0.9, () => {
+    if (!shells.take(s)) return;
+    myShells[s.kind] = (myShells[s.kind] || 0) + 1;
+    const { name, rare } = SHELLS[s.kind], left = shells.all.length;
+    if (rare !== 'common') act(player, 'cheer', 1.2);
+    if (!left) shellWait = SHELL_TEST.next;
+    toast(`${name}${rare === 'common' ? '' : `, a ${rare} one`}! ${left ? `${left} more on this beach.` : `That was the last one. The sea brings new ones in ${SHELL_TEST.next} seconds.`}`, 4000);
+    refreshHud();
+  });
+}
+function updateShells(dt) {
+  if (!shells) return;
+  shells.update(dt);
+  if (shellWait > 0 && (shellWait -= dt) <= 0) { shells.wash(++shellTide); toast('New shells have washed up on the beach!', 5000); }
 }
 // your finds: sold at the counter of the tool shop, shown at home from anywhere
 function openFinds() {
@@ -4792,6 +4851,11 @@ function openBag() {
     if(kind){const img=document.createElement('img');img.src=`./assets/shops/treasure_${kind}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';li.querySelector('svg').replaceWith(img)}
     if(n||WORLD.myHome()?.shown?.length)li.append(sheetButton('See them',openFinds));
   }
+  if(shells)for(const [kind,s] of Object.entries(SHELLS)){
+    slot('flower',s.name,myShells[kind]||0,`Storybook Shore · ${s.rare}`);
+    const img=document.createElement('img');img.src=`./assets/shops/shell_${kind}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
+    rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
   slot('flower','Flowers',bouquet||0,bouquet?'Tap a friend to give':'Pick in a meadow');
   const fish=me.fish;
   if(!fish.length)slot('fish','Fish',0,'Try the fishing hut on the lake');
@@ -5756,6 +5820,7 @@ function tick(dt) {
     buildTick(dt);
     if (castle && Math.hypot(camera.position.x - CASTLE.x, camera.position.z + CASTLE.y) < 150 || castle?.him === 'flying') castle?.update(dt);
     if (castle) passTick();
+    updateShells(dt);
     followCamera(dt);
   }
   if (fishing.of(player) && Math.hypot(player.x - fishing.of(player).at[0], player.y - fishing.of(player).at[1]) > 1) stopFishing();     // you walked off, tell the friends too
@@ -5800,6 +5865,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
   if (/demo=clover(test)?\b/.test(location.search)) return foresterTest(/demo=clovertest/.test(location.search));
   if (/demo=finds(test)?\b/.test(location.search)) return findsTest(/demo=findstest/.test(location.search));
+  if (/demo=shells(test)?\b/.test(location.search)) return shellsTest(/demo=shellstest/.test(location.search));
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=orders(test)?\b/.test(location.search)) return ordersTest(/demo=orderstest/.test(location.search));
   if (/demo=ways(test)?\b/.test(location.search)) return waysTest(/demo=waystest/.test(location.search));
@@ -5851,6 +5917,10 @@ spawnPeople().finally(endLoading).then(async () => {
     SNOW.hold = { lies: 0, falls: 1 };
     await run(0.2); renderer.render(scene, camera);
     Object.assign(log, { summer: [SNOW.lies, SNOW.flakes.visible, PRINTS.mesh.visible] });
+    const pick = $('season');
+    log.seasons = [];
+    setSeason('auto');
+    for (let i = 0; i < 3; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
     const day = (m, d) => +winterAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2), hours = Array.from({ length: 3000 }, (_, i) => snowfallAt(i));
     log.year = { nov: day(11, 15), dec: day(12, 24), jan: day(1, 15), feb: day(2, 27), mar: day(3, 3), apr: day(4, 1), jul: day(7, 1) };
     log.showers = +(hours.filter(v => v > 0.05).length / hours.length).toFixed(2);
@@ -6532,7 +6602,7 @@ async function castleTest(test) {
   };
   const stock = () => Object.assign(me, { stones: 10, shells: 12, eggs: 30, basket: { carrot: 20, grape: 4 }, fish: Array.from({ length: 12 }, (_, i) => ({ name: i ? 'perch' : 'pike', size: 20 })), goods: { wool: 9, milk: 6, truffle: 4 }, finds: { cog: 2 } });
   put(at(-1, -5.2)); player.yaw = CASTLE.yaw + Math.PI;
-  window.__castle = { CASTLE, BUILD_SPOTS, castle, SNOW, PASSING, pass: (s) => { passClock = s; passTick(); }, player, WORLD, stage, stock, openCastle, goBuild, visitCastle, showCastle, castleTell, shells, blocked, groundAt, at, put, run, setMood, addPeer, peers, showBuilding, homes, siteProblem, until,
+  window.__castle = { CASTLE, BUILD_SPOTS, castle, SNOW, PASSING, pass: (s) => { passClock = s; passTick(); }, player, WORLD, stage, stock, openCastle, goBuild, visitCastle, showCastle, castleTell, beach, blocked, groundAt, at, put, run, setMood, addPeer, peers, showBuilding, homes, siteProblem, until,
     draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
     look: (turn, up, far, high = 3, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = at(x, y), a = CASTLE.yaw + turn; controls.minDistance = 0.5; controls.target.set(gx, CASTLE.level + high, -gy); camera.position.set(gx + Math.sin(a) * far, CASTLE.level + high + up, -gy + Math.cos(a) * far); controls.update(); } };
   if (!test) {
@@ -6589,8 +6659,8 @@ async function castleTest(test) {
   const oil = WORLD.castle.tasks[0]; await WORLD.castleBuild(oil.nr); await showCastle(); await until(() => castle.done === 5, 10); log.home = { flies: castle.him }; await until(() => castle.him === 'home', 60); await run(20); log.home.lands = castle.him; log.home.warm = Math.round(WARM[2]); log.home.thanks = $('chat').lastElementChild.textContent.replace(/^[\d:.\sAPM]*/, '');
   log.awake = { over: castleOver(WORLD.castle), model: castle.done, pin: $('castlePin').hidden, open: !solid(0, -0.6), through: (() => { const end = findPath(...at(0, -4), ...at(0, 5))?.at(-1), p = at(0, 5); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1; })() };
   // shells on the beach: free, reachable, each once
-  await buildShells(); const s = shells.all[0], n = me.shells; log.shells = { lie: shells.all.length, dry: shells.all.every(o => groundAt(o.x, o.y) > -0.1), again: null };
-  put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => me.shells > n); log.shells.got = me.shells - n; log.shells.left = shells.all.length; log.shells.again = await WORLD.pickShell(s.tide, s.i).catch(e => e.message);
+  await buildBeach(); const s = beach.all[0], n = me.shells; log.shells = { lie: beach.all.length, dry: beach.all.every(o => groundAt(o.x, o.y) > -0.1), again: null };
+  put(freeSpot(s.x + 2, s.y)); goBeach(s); await until(() => me.shells > n); log.shells.got = me.shells - n; log.shells.left = beach.all.length; log.shells.again = await WORLD.pickShell(s.tide, s.i).catch(e => e.message);
   await addPeer({ id: 'pal', name: 'Pal', look: 2, x: buildAt(0)[0], y: buildAt(0)[1] }); showBuilding(peers.get('pal'), 0, 'oilcan'); await run(0.5); log.friend = peers.get('pal').acting?.kind;
   console.log('CASTLE ' + JSON.stringify(log));
 }
@@ -6630,6 +6700,33 @@ async function quarryTest(test) {
   await until(() => home.b.level === 4, 5); log.built = { level: home.b.level, stone: had - WORLD.village.stone, wood: wood - WORLD.village.wood };
   renderer.render(scene, camera);
   console.log('QUARRY ' + JSON.stringify(log));
+}
+// ?demo=shells: stand on the beach with ten shells around you, nothing is saved. ?demo=shellstest: where they lie, pick all up, the bag counts, new ones come; logs what happened.
+async function shellsTest(test) {
+  const log = {}, until = async (ok, most = 60) => { for (let t = 0; t < most && !ok(); t += 0.5) await run(0.5); return !!ok(); };
+  window.__log = log;
+  await buildShells();
+  const all = shells.all, mid = [0, 1].map(k => all.reduce((n, s) => n + (k ? s.y : s.x), 0) / (all.length || 1)), [x, y] = freeSpot(...mid);
+  const put = (x, y, yaw = player.yaw) => { Object.assign(player, { x, y, yaw, yS: null, target: null, path: [], acting: null }); player.place(); task = null; playerView(); };
+  const first = [...all].sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  put(x, y, first ? Math.atan2(first.x - x, y - first.y) + 0.45 : player.yaw); refreshHud();
+  window.__shells = { shells, heightAt, okCell, cellOf, player, run, put, myShells, groundAt, openBag, setMood, look: (x, y, turn, up, far, high = 0.2) => { camMode = 'free'; const z = groundAt(x, y) + high; controls.minDistance = 0.3; controls.target.set(x, z, -y); camera.position.set(x + Math.sin(turn) * far, z + up, -y + Math.cos(turn) * far); controls.update(); }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
+  if (!test) return toast('Ten shells lie on this beach. Tap one, or the button beside your coins. Your bag counts them. Nothing is saved.', 9000);
+  await run(3);
+  log.lie = { n: all.length, kinds: Object.fromEntries(Object.keys(SHELLS).map(k => [k, all.filter(s => s.kind === k).length])), blocked: all.filter(s => blocked(s.x, s.y, groundAt(s.x, s.y))).length, float: +Math.max(...all.map(s => Math.abs(s.obj.position.y - groundAt(s.x, s.y)))).toFixed(2), high: +Math.max(...all.map(s => groundAt(s.x, s.y))).toFixed(2), grown: all.every(s => s.obj.scale.x === 1) };
+  const seen = all.find(s => s.kind === 'whelk'), lod = seen.obj.children[0], from = (d) => { const c = new THREE.Vector3(seen.x + d, seen.obj.position.y, -seen.y), eye = camera.clone(); eye.position.copy(c); eye.updateMatrixWorld(); lod.updateWorldMatrix(true, false); lod.update(eye); return lod.levels[0].object.visible ? 'fine' : 'light'; };
+  log.detail = { close: from(3), off: from(15) };
+  const near = nearShell(9); log.pill = !!near && nextAction()?.text === 'Pick up shell';
+  const start = [player.x, player.y]; let way = 0, last = start, seconds = 0;
+  while (all.length && seconds < 400) {                                    // from one to the next, like somebody who strolls along
+    const s = nearShell(1e4), n = all.length; goShell(s);
+    if (!await until(() => { way += Math.hypot(player.x - last[0], player.y - last[1]); last = [player.x, player.y]; seconds += 0.5; return all.length < n; })) { log.stuck = [s.x, s.y]; break; }
+  }
+  log.walk = { left: all.length, metres: Math.round(way), seconds }; log.mine = { ...myShells };
+  await until(() => !player.acting, 5); openBag(); log.bag = /Pearl clam/.test($('bagSheet').textContent) && /Storybook Shore/.test($('bagSheet').textContent);
+  log.again = await until(() => all.length === SHELL_TEST.n, SHELL_TEST.next + 5);
+  renderer.render(scene, camera);
+  console.log('SHELLS ' + JSON.stringify(log));
 }
 // ?demo=finds: a find every half minute, one of each in your bag and a cottage, nothing is saved. ?demo=findstest: one turns up, pick it up, sell, show at home, take back, one fades; logs what happened.
 async function findsTest(test) {

@@ -89,6 +89,7 @@ function geometry(model){
   return parts;
 }
 // Hats (tools/hats.py): one more mesh on the head. Whatever a villager wears there comes off, the hair is pressed flat below LINE.
+const HEAD=.93;
 export const HATS=['beanie','straw','acorn','mushroom','teapot','inventor'];
 const LINE=.5;
 let hatBox;
@@ -123,12 +124,16 @@ function make(model,tint,preview=false,hat=null,box=null){
   const color=dyes[tint-1]||model.base;
   if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
-  for(const {name,geo,pivot} of model.meshes){
-    if(name==='prop'&&!preview)continue;
+  for(let {name,geo,pivot} of model.meshes){
+    // With the prop comes the arm that carries it (hold_L for arm_L); in the game both hands hang free.
+    if(!preview&&(name==='prop'||name.startsWith('hold')))continue;
+    if(preview&&model.parts[name.replace('arm','hold')]&&name.startsWith('arm'))continue;
+    name=name.replace('hold','arm');
     const materials=[material,fabrics.get(color)];
     const mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
     mesh.name=name;mesh.position.fromArray(pivot).multiplyScalar(.0001);
     mesh.castShadow=mesh.receiveShadow=true;
+    if(name==='head'){mesh.scale.setScalar(HEAD);mesh.position.y+=.03}   // a little smaller than built, on a neck that shows, like the pictures; a hat comes along
     if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
     group.add(mesh);
   }
@@ -145,9 +150,20 @@ export async function galleryModels(){
     const actor=make(model,0,true);
     actor.name=model.name;
     actor.userData.restYaw=model.angle;
+    actor.getObjectByName('head').rotation.set(...POSE);
     return actor;
   });
 }
+// The light of the pictures: one strong warm lamp from the front right, little fill, so the sides of every block stay darker than its front.
+export function stage(scene,size=1024){
+  const sun=new T.DirectionalLight(0xffedd5,2.75),rim=new T.DirectionalLight(0xffd9a0,2);
+  sun.castShadow=true;sun.shadow.normalBias=.007;sun.shadow.mapSize.set(size,size);
+  Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(4,6,4);rim.position.set(-2.2,3,-5);
+  scene.add(new T.HemisphereLight(0xfff5e8,0xffd6c6,1.25),sun,rim);
+  return sun;
+}
+export const POSE=[-.03,.10,.05];                // how the pictures hold their heads
 const $=id=>document.getElementById(id);
 function preview(signal){
   const canvas=$('turntable').cloneNode(false);
@@ -156,14 +172,8 @@ function preview(signal){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
-  camera.position.set(0,1.42,6);camera.lookAt(0,.86,0);
-  scene.add(new T.HemisphereLight(0xfff5e8,0xffd6c6,1.61));
-  const sun=new T.DirectionalLight(0xffedd5,2.1),rim=new T.DirectionalLight(0xffd686,3.2);
-  sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.007;
-  sun.shadow.mapSize.set(1024,1024);
-  sun.position.set(4,6,4);rim.position.set(-4,3,-4);scene.add(sun,rim);
+  camera.position.set(0,1.62,6);camera.lookAt(0,.86,0);
+  const sun=stage(scene);
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const aspect=w/h,half=Math.max(1.09,.79/aspect);
@@ -184,8 +194,8 @@ function preview(signal){
       actor.rotation.y=angle+(drag===null?.07*Math.sin(t*1.6):0);
       for(const m of actor.children)if(!m.name.startsWith('leg'))m.position.y=m.userData.rest+bob;
       const head=actor.getObjectByName('head');
-      head.rotation.z=.047*Math.sin(t*2.35);
-      head.rotation.y=.105*Math.sin(t*1.9);
+      head.rotation.x=POSE[0];head.rotation.z=POSE[2]+.047*Math.sin(t*2.35);
+      head.rotation.y=POSE[1]+.105*Math.sin(t*1.9);
       const hand=actor.getObjectByName(['Pip','Nell'].includes(actor.name)?'arm_L':'arm_R');
       const wave=(t+6)%8;
       const lift=actor.name!=='Rio' && wave<1.8?Math.sin(Math.PI*wave/1.8)**2:0;

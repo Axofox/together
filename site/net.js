@@ -119,6 +119,15 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     teapot: { name: 'Teapot', price: 350, what: 'Copper, with a brass lid. Please do not pour' },
     inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
   },
+  // Sold by the tailor, bought once, kept with the tools (buy_tool in the database). Without them you slip about on the frozen lake in your boots.
+  // Any pair will do, they all skate alike: the price is only for the looks. Models: site/skates.js.
+  skates: {
+    spoons: { name: 'Soup spoons', price: 10, what: 'Two spoons and some string. Grandma wants them back' },
+    trout: { name: 'Frozen trout', price: 25, what: 'Stiff as a board. Please do not let them thaw' },
+    runners: { name: 'Curly runners', price: 60, what: 'Proper steel with a brass knob. The ones everybody knows' },
+    swans: { name: 'Swan skates', price: 250, what: 'White feathers and golden blades. They look down on ducks' },
+    royals: { name: 'Royal steamers', price: 900, what: 'Gold, rubies, a crown on every toe and a steam engine on every heel' },
+  },
   // Special things that turn up somewhere on the island, the same for everyone: one every six minutes, gone after ten. Whoever is there first has it.
   // Sell it at the tool shop (pay), or show one of each kind on the stand in front of your home, where friends see it. w: how often each kind comes, out of 100.
   // The same numbers as find_kinds() and _find_slots() in the finds migration. Models: tools/treasures.py.
@@ -368,6 +377,7 @@ export async function loadWorld() {
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   if (/[?&]demo=orders(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the daily orders');
+  if (/[?&]demo=skate(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the ice');
   if (/[?&]demo=dress(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out hats and paint');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // like the garden
@@ -1107,7 +1117,7 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   async buyTool(tool) {
-    const t = RULES.fishing.nets.find(n => n.id === tool) || RULES.tools[tool], level = RULES.fishing.nets.indexOf(t);
+    const t = RULES.fishing.nets.find(n => n.id === tool) || RULES.skates[tool] || RULES.tools[tool], level = RULES.fishing.nets.indexOf(t);
     if (!t || this.me.coins < t.price || this.me.tools.includes(tool) || (level > 0 && !this.me.tools.includes(RULES.fishing.nets[level - 1].id))) return null;
     if (level >= 0) this.me.line = null;                                      // a new net starts empty
     this.me.coins -= t.price; this.me.tools = [...this.me.tools, tool]; this.persist();

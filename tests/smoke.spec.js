@@ -401,6 +401,7 @@ test('shops: sell a log at the wood workshop, buy tools at the tool shop', async
   expect(s.sold, 'the log is paid for').toMatchObject({ coins: 45, carrying: false });
   expect(s.sold.saw, 'the steam saw speeds up').toBeGreaterThan(0.5);
   expect(s.open, 'the counter opens').toBe(true);
+  expect(s.sells, 'tools only, the drinks are at the tavern').toEqual(['Axe', 'Hammer']);
   expect(s.tools).toEqual(expect.arrayContaining(['axe', 'hammer']));
   expect(s.coins, 'axe 8 and hammer 12 are paid').toBe(25);
   expect(s.solid, 'you cannot walk through the buildings').toBe(true);
@@ -560,7 +561,7 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   expect(d.tailor, 'you walk to the tailor, its machine sews, it blocks, it is on the map').toEqual({ near: true, sews: true, blocks: true, place: true, home: 'Too close to a shop' });
   expect(d.home.list, 'your home is in Places').toEqual(['My home']);
   expect(d.home.off, 'and leads to its door').toBeLessThan(1.6);
-  expect(d.shelf).toEqual({ rows: 7, title: 'Bobbin & Brass   ·   3000 coins' });
+  expect(d.shelf).toEqual({ rows: 13, title: 'Bobbin & Brass   ·   3000 coins' });
   expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
   expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
   expect(d.bought, 'bought is worn').toEqual({ on: true, coins: 2650, hats: ['teapot'], hat: 'teapot' });
@@ -785,6 +786,27 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   expect(s.showers, 'clear air between the showers').toBeGreaterThan(0.2);
   expect(s.showers).toBeLessThan(0.7);
   expect(errors, 'the snow shaders compile').toEqual([]);
+});
+
+test('skating: the lake freezes in winter, the tailor sells five kinds of skates, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'skatetest', 'SKATE ', require('./fixtures-live-island.json'));
+  const s = JSON.parse(text.slice('SKATE '.length));
+  expect(s, text).toMatchObject({
+    summer: { water: true, list: false },
+    winter: { ice: true, list: true, finds: true, open: [true, true, true], deck: true, river: true },
+    boots: { slow: true, bare: true, pill: 'Get skates' },
+    shelf: ['Soup spoons · 10 coins', 'Frozen trout · 25 coins', 'Curly runners · 60 coins', 'Swan skates · 250 coins', 'Royal steamers · 900 coins'],
+    poor: { coins: -10, wears: 'spoons', twice: null }, rich: { coins: -910, wears: 'royals' }, again: 'spoons', both: ['spoons', 'royals'],
+    shore: true, stands: true, skates: 'royals', cog: true, upright: true, dry: true,
+    pills: [['Twirl', 'twirl'], ['Jump', 'leap'], ['Glide like a swan', 'swan']],
+    friend: { skates: 'trout', there: true },
+    thaw: { dry: true, friend: true, ice: false, list: false, water: true },
+  });
+  expect(s.there, 'you get to the place you tapped').toBeLessThan(1);
+  expect(s.fast, 'faster than walking (3.4)').toBeGreaterThan(5);
+  expect(s.glide, 'you glide on after the last stroke').toBeGreaterThan(0.5);
+  expect(s.lines, 'lines in the ice').toBeGreaterThan(20);
+  expect(errors, 'the ice shader compiles').toEqual([]);
 });
 
 test('forester: everyone fills one jar, Clover gathers seeds, plants and waters the stumps, one a minute, also while nobody is there', async ({ page }) => {

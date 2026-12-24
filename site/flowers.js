@@ -45,17 +45,17 @@ function shape(k) {                                        // Blender axes and m
 
 /* Where the patches lie. The same island gives every player the same flowers, because the order of the clumps
    is what friends send when they pick one. ground(x, y): may a clump grow here? trees: [[x, y], ...] */
-function plan(patches, { start, bounds, ground, trees }) {
-  let s = 20261222;
+function plan(patches, { start, bounds, ground, trees }, { seed = 20261222, count = COUNT, taken = [] } = {}) {
+  let s = seed;
   const rand = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  const names = { open: [], wood: [] }, used = {}, out = [], centres = [];
+  const names = { open: [], wood: [] }, used = {}, out = [], centres = [];                    // taken: middles of patches that are there already
   for (const [n, p] of Object.entries(patches)) names[p.home].push(n);
-  for (let t = 0; t < 9000 && centres.length < COUNT; t++) {
+  for (let t = 0; t < 9000 && centres.length < count; t++) {
     const close = centres.length < CLOSE && t < 1500, a = rand() * 6.283, r = 9 + rand() * 24;
     const x = close ? start[0] + Math.cos(a) * r : bounds[0] + rand() * (bounds[2] - bounds[0]);
     const y = close ? start[1] + Math.sin(a) * r : bounds[1] + rand() * (bounds[3] - bounds[1]);
     const pick = rand(), turn = rand() * 6.283, flip = rand() < 0.5 ? -1 : 1, size = 0.9 + rand() * 0.25;
-    if (!ground(x, y) || centres.some(c => Math.hypot(c[0] - x, c[1] - y) < (close ? 13 : 19))) continue;
+    if (!ground(x, y) || centres.some(c => Math.hypot(c[0] - x, c[1] - y) < (close ? 13 : 19)) || taken.some(c => Math.hypot(c[0] - x, c[1] - y) < 9)) continue;
     const shade = trees.filter(q => Math.hypot(q[0] - x, q[1] - y) < 9).length;
     if (shade < 3 && trees.some(q => Math.hypot(q[0] - x, q[1] - y) < 5)) continue;   // not hidden under a single tree
     const from = names[shade > 2 ? 'wood' : 'open'], least = Math.min(...from.map(n => used[n] || 0));
@@ -90,16 +90,19 @@ function plant(clumps, kinds, mat) {
   });
   const p = new THREE.Vector3();
   let wait = 0;
+  const bed = { mesh, update, out: 1 };                   // out: 0 to 1, how many of the clumps have come up
   function update(dt, camera) {
+    mesh.visible = bed.out > 0;
+    if (!mesh.visible) return;
     if ((wait -= dt) > 0) return;
     wait = 0.25;
     mesh.userData.slots.forEach((sl, i) => {
       const d = p.set(sl.x, sl.top ?? 0, -sl.y).distanceTo(camera.position), near = d < NEAR + (sl.near ? 3 : 0);
-      mesh.setVisibleAt(i, !sl.hidden && d < GONE);
+      mesh.setVisibleAt(i, !sl.hidden && d < GONE && (i * 0.618) % 1 < bed.out);
       if (near !== sl.near) { sl.near = near; mesh.setGeometryIdAt(i, sl.pair[near ? 0 : 1]); }
     });
   }
-  return { mesh, update };
+  return bed;
 }
 
 export async function growFlowers(where) {
@@ -112,18 +115,25 @@ export async function growFlowers(where) {
     sway(dt, camera);
     for (const b of beds) b.update(dt, camera);
   }
+  // Spring flowers (site/spring.js) in patches of their own, once everything else stands. out follows the season.
+  let spring = null;
+  function addSpring(free) {                               // free(x, y): nothing stands here
+    const p = plan(data.spring, { ...where, ground: (x, y) => where.ground(x, y) && free(x, y) }, { seed: 20270320, count: 34, taken: centres });
+    spring = plant(p.clumps, data.kinds, mat); spring.out = 0; spring.mesh.visible = false; spring.centres = p.centres; beds.push(spring);
+    return spring;
+  }
   // More clumps in a mesh of their own (the grass along the stone paths), so the numbers friends send for a picked flower stay the same.
   function add(list) { const bed = plant(list, data.kinds, mat); beds.push(bed); return bed.mesh; }
   // What a tap means: the nearest bloom within a finger's width of the ray. Petals are too thin to hit exactly.
   function tapped(ray) {
     let best = null;
-    mesh.userData.slots.forEach((sl, i) => {
+    for (const bed of spring?.out > 0.9 ? [mesh, spring.mesh] : [mesh]) bed.userData.slots.forEach((sl, i) => {
       if (sl.hidden || sl.kind === 'grass') return;
       p.set(sl.x, sl.top + 0.36 * sl.scale[1], -sl.y);
       const distance = p.distanceTo(ray.origin);
-      if (distance < 60 && ray.distanceSqToPoint(p) < 0.055 && (!best || distance < best.distance)) best = { object: mesh, batchId: i, distance };
+      if (distance < 60 && ray.distanceSqToPoint(p) < 0.055 && (!best || distance < best.distance)) best = { object: bed, batchId: i, distance };
     });
     return best;
   }
-  return { mesh, update, add, tapped, centres, posy: new THREE.Mesh(shape(data.posy), mat) };
+  return { mesh, update, add, addSpring, get spring() { return spring; }, tapped, centres, posy: new THREE.Mesh(shape(data.posy), mat) };
 }

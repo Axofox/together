@@ -9,7 +9,7 @@ const DIR = './assets/';
 const SPECIES = {
   oak: { leaves: 'oak', bark: 'bark', wood: [1.72, 1.60, 1.36], moss: 1, deep: [0.72, 1.02, 0.80], sunny: [1.50, 1.48, 0.85] },
   birch: { leaves: 'birch', bark: 'birch', wood: [1.26, 1.18, 1.05], moss: 0.35, deep: [0.80, 1.00, 0.80], sunny: [1.30, 1.26, 0.80] },
-  apple: { leaves: 'apple', bark: 'bark', wood: [1.60, 1.56, 1.45], moss: 1, deep: [0.85, 1.02, 0.85], sunny: [1.45, 1.50, 1.05] },
+  apple: { leaves: 'apple', bark: 'bark', wood: [1.60, 1.56, 1.45], moss: 1, deep: [0.85, 1.02, 0.85], sunny: [1.45, 1.50, 1.05], petals: [1.46, 0.98, 1.02] },
   pine: { leaves: 'pine', bark: 'bark', wood: [1.75, 1.42, 1.14], moss: 0.6, deep: [1.20, 1.25, 1.10], sunny: [2.10, 1.85, 1.15] },
 };
 SPECIES.oak2 = SPECIES.oak;
@@ -17,7 +17,7 @@ SPECIES.giant = { ...SPECIES.oak, own: 'giant', bend: [6, 20] };     // the lant
 // wild bushes (LANDING.bushes in site/plots.js): the leaves of the trees, smaller, and they give way from low down
 const BUSH = { set: 'bush', wood: [1.40, 1.25, 1.05], moss: 0.5, bend: [0.25, 3.2] };
 SPECIES.bush1 = { ...SPECIES.birch, ...BUSH, bark: 'bark', deep: [0.72, 0.98, 0.72], sunny: [1.12, 1.16, 0.70] };
-SPECIES.bush2 = { ...SPECIES.apple, ...BUSH };
+SPECIES.bush2 = { ...SPECIES.apple, ...BUSH, petals: [1.50, 0.86, 0.02] };      // golden in spring
 SPECIES.bush3 = { ...SPECIES.oak, ...BUSH, wood: [1.40, 1.25, 1.05] };
 // the kinds of the island and of the Studio: which model draws them, and how big
 const KINDS = {
@@ -35,7 +35,8 @@ export function treeModel(kind) {              // 'oak_A_young' -> ['oak', 0.57]
 export const treeWood = (kind) => treeModel(kind)[0].replace('2', '');
 // what you plant is a full-grown kind of its species
 export const PLANTED = { oak: 'oak_A', apple: 'beech_A', birch: 'birch_A', pine: 'pine_A' };
-const wind = { value: 0 }, lamp = { value: 0 };     // lamp: how bright the lanterns of the giant are
+const wind = { value: 0 }, lamp = { value: 0 }, blossom = { value: null }, bloom = { value: 0 };     // bloom: how many of the apple twigs are in blossom.
+// lamp: how bright the lanterns of the giant are
 
 // The crown leans with slow gusts that travel over the island, and every twig trembles a little.
 const SWAY = `
@@ -89,6 +90,15 @@ export function crownPush(height, out) {
   return out.set(push, 0, push * 0.35);
 }
 
+// Spring (site/spring.js): the picture of the blossoming twigs is fetched only once there is something to see.
+let fetchBlossom = null;
+export function openBlossoms(spring) {
+  if (spring > 0 && fetchBlossom) { const go = fetchBlossom; fetchBlossom = null; go().then(t => { blossom.value = t; }, e => console.warn('No blossoms', e)); }
+  bloom.value = blossom.value ? spring : 0;
+}
+// a tree that stands in blossom in spring and drops petals
+export const blossoms = (kind) => treeWood(kind) === 'apple';
+
 export async function loadTrees({ loader, renderer, prepare }) {
   const files = new THREE.TextureLoader();
   const tex = async (file, color) => {
@@ -97,6 +107,7 @@ export async function loadTrees({ loader, renderer, prepare }) {
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
+  fetchBlossom = () => tex('trees/leaves_blossom.webp', true);
   const once = new Map(), shared = (key, make) => { if (!once.has(key)) once.set(key, make()); return once.get(key); };   // species share their maps
   const barkMaps = (name) => shared('bark ' + name, async () => {
     const maps = await Promise.all([tex(`shops/${name}_color.webp`, true), tex(`shops/${name}_normal.webp`), tex(`shops/${name}_orm.webp`)]);
@@ -139,18 +150,32 @@ function barkMaterial(look, maps, prepare) {
 function leafMaterial(look, map, prepare) {
   const m = new THREE.MeshStandardMaterial({ name: 'leaf', map, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   prepare(m);
-  hook(m, m.customProgramCacheKey() + '-tree-leaf', (sh) => {
+  hook(m, m.customProgramCacheKey() + '-tree-leaf' + (look.petals ? '-blossom' : ''), (sh) => {
     NUMBERS(sh); moving(sh, true, look.bend);
     Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
+    if (look.petals) Object.assign(sh.uniforms, { uBlossom: blossom, uBloom: bloom, uPetals: vec(look.petals) });
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#define SNOW_OPEN (0.35 + 0.65 * vNum.g * vNum.r)\n#define SNOW_FROST 0.42\n#include <common>\nuniform vec3 uDeep, uSunny;')
+      .replace('#include <common>', '#define SNOW_OPEN (0.35 + 0.65 * vNum.g * vNum.r)\n#define SNOW_FROST 0.42\n#include <common>\nuniform vec3 uDeep, uSunny;' + (look.petals ? '\nuniform sampler2D uBlossom; uniform float uBloom; uniform vec3 uPetals;' : ''))
       .replace('#include <map_fragment>', `#include <map_fragment>
+        float open = 0.0;
+        ${look.petals ? `if (uBloom > 0.0) {                                                  // twig by twig, a few stay green
+          vec4 petal = texture2D(uBlossom, vMapUv);
+          open = step(vNum.b, uBloom * 0.88);
+          float fruit = smoothstep(1.1, 1.5, diffuseColor.r / max(diffuseColor.g, 0.001)) * min(1.0, uBloom * 4.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.30, 0.06), fruit);                  // no apples yet
+          diffuseColor = mix(diffuseColor, petal, open);
+        }` : ''}
         vec2 px = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * 1024.0;
         diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(px.x, px.y)));                       // far away the small gaps would eat the crown
-        diffuseColor.rgb *= mix(uDeep, uSunny, smoothstep(0.10, 0.95, vNum.g)) * (0.90 + 0.20 * vNum.b) * vTree;
-        diffuseColor.rgb *= mix(vec3(0.30, 0.40, 0.36), vec3(1.0), vNum.r);`)
+        vec3 tone = mix(uDeep, uSunny, smoothstep(0.10, 0.95, vNum.g));
+        #ifdef SEASONS_HERE
+          tone *= mix(vec3(1.0), vec3(1.14, 1.12, 0.78), snowLies.w);                               // spring: young leaves; the Studio has no seasons
+        #endif
+        ${look.petals ? 'tone = mix(tone, uPetals * (0.86 + 0.16 * vNum.g), open);' : ''}
+        diffuseColor.rgb *= tone * (0.90 + 0.20 * vNum.b) * vTree;
+        diffuseColor.rgb *= mix(mix(vec3(0.30, 0.40, 0.36), vec3(0.62, 0.50, 0.58), open), vec3(1.0), vNum.r);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * 0.22 * vNum.r;                 // light that shines through the leaves`)
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * ${look.petals ? '(0.22 + 0.16 * open)' : '0.22'} * vNum.r;                 // light that shines through the leaves`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');   // both sides of a twig are lit as part of the round crown
   });
   return m;

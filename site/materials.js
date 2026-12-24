@@ -110,6 +110,9 @@ export function finishIsland(renderer,land,water,depot,trees){
   vec2 groundUV=studioPos.xz;
   float meadow=smoothstep(.02,.145,diffuseColor.g-diffuseColor.r);
   float trodden=smoothstep(.15,.36,(diffuseColor.r-diffuseColor.g)/max(diffuseColor.r,.01));   // roads and bare earth: less snow stays (site/snow.js)
+  #ifdef SEASONS_HERE
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.90,1.10,.80),meadow*snowLies.w);   // spring: fresh green (site/spring.js); the Studio has no seasons
+  #endif
   vec3 blades=texture2D(turf,groundUV/8.).rgb;
   vec3 grit=texture2D(gravel,groundUV/4.5).rgb;
   vec3 fine=texture2D(fleck,groundUV/1.65).rgb;

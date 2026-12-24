@@ -4,6 +4,7 @@
 // database change feeds for trees, buildings and the storehouse).
 // Offline (no network, or the artifact preview): the same rules, run locally and
 // saved in this browser, so the game is always playable solo.
+import { SHELL_BOOK } from './shellbook.js';
 import { createClient } from './vendor/supabase.js';
 
 export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
@@ -138,6 +139,8 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     beetle: { name: 'Clockwork beetle', w: 8, pay: 50, what: 'It still ticks' },
     star: { name: 'Fallen star', w: 6, pay: 100, what: 'Somebody caught it in a lantern' },
   } },
+  // Sea shells: every tide brings `each` to another stretch of beach, your own ones (site/shells.json has the kinds and how rare they are). Same numbers as _tide() and _shell_at() in the shells migration.
+  shells: { everyMs: 12 * 60 * 1000, each: 10 },
   // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
   paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
     colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
@@ -172,6 +175,12 @@ export const findSlots = (now = Date.now()) => { const { everyMs, lastsMs } = RU
 export const findWorth = (finds) => Object.entries(finds || {}).reduce((sum, [kind, n]) => sum + n * (RULES.finds.kinds[kind]?.pay || 0), 0);
 export const seeded = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };      // the same numbers on every screen
 const kindOfFind = (slot) => { let r = seeded(slot)() * 100; return Object.entries(RULES.finds.kinds).find(([, k]) => (r -= k.w) < 0)[0]; };       // solo only, online the database draws it
+const kindOfShell = (id, tide, i) => {                 // solo only, online the database draws it
+  const random = seeded([...`${id}:${tide}:${i}`].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)), kinds = Object.entries(SHELL_BOOK.kinds);
+  let r = random() * 100; const rare = Object.entries(SHELL_BOOK.chances).find(([, w]) => (r -= w) < 0)?.[0], of = kinds.filter(([, k]) => k.rare === rare);
+  return of[Math.floor(random() * of.length)]?.[0];
+};
+const NO_SHELLS = () => /[?&]demo/.test(location.search) && !/[?&]demo=shells/.test(location.search);
 const NO_FINDS = () => /[?&]demo/.test(location.search) && !/[?&]demo=finds/.test(location.search);          // the other test modes stay as they are
 export const FORESTER = 'forester';                    // `by` of a tree the forester planted
 // whoever planted a tree cuts it first. Returns the planter while that lasts
@@ -313,6 +322,9 @@ class World extends Emitter {
   myHome() { return this.buildings.find(b => b.owner === this.id && b.kind === 'home') ?? null; }
   showStand(shown) { const b = this.myHome(); if (b) { b.shown = shown; this.emit('shown', b); } }
   setFinds(list) { this.finds = list; this.emit('finds', list); }
+  // ---- sea shells. shells: what this tide brought you, { tide, until, kinds: ten of them, taken: a bit for each one you have picked up }; null on a database without them. me.shells: { kind: how many } in your bag
+  shells = null;
+  setShells(next) { const news = next && next.tide !== this.shells?.tide; this.shells = next; this.emit('shells', next, news); }
   setForester(next) { const old = this.forester; this.forester = next; this.emit('forester', next, old); }
   setStamina(value, rest = this.me.rest ?? null) { Object.assign(this.me, { stamina: value == null ? null : Math.max(0, Math.min(RULES.stamina.full, value)), staminaAt: Date.now(), rest }); }
   get tired() { return this.stamina != null && this.stamina < RULES.stamina.tired; }
@@ -378,7 +390,7 @@ export async function loadWorld() {
   if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
   if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
   if (/[?&]demo=finds(test)?\b/.test(location.search)) { RULES.finds.everyMs /= 12; RULES.finds.lastsMs /= 4; return new TrialWorld(id, secret, 'trying out special finds'); }      // one every half minute
-  if (/[?&]demo=shells(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out sea shells');
+  if (/[?&]demo=shells(test)?\b/.test(location.search)) { RULES.shells.everyMs /= 6; return new TrialWorld(id, secret, 'trying out sea shells'); }      // a tide every two minutes
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -507,6 +519,7 @@ class OnlineWorld extends World {
     await this.askOrders();
     const mine = (await this.sb.rpc('my_finds', { p_id: this.id, p_secret: this.secret })).data;                                    // nothing: this database has no finds yet
     this.me.finds = mine ?? {};
+    await this.askShells();
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
@@ -584,6 +597,19 @@ class OnlineWorld extends World {
   async sellFind(kind, n = 1) { await this.findCall('sell_find', { p_kind: kind, p_n: n }); }
   async showFind(kind) { await this.findCall('show_find', { p_kind: kind }); }
   async unshowFind(kind) { await this.findCall('unshow_find', { p_kind: kind }); }      // back into your bag
+  async askShells() {
+    clearTimeout(this.nextTide);
+    const { data, error } = await this.sb.rpc('my_shells', { p_id: this.id, p_secret: this.secret });
+    if (data) { this.me.shells = data.bag; this.setShells({ tide: Number(data.tide), until: Date.now() + data.ms, kinds: data.kinds, taken: data.taken }); }
+    if (error && /my_shells/.test(error.message) && !this.shells) return;                      // this database has no shells yet
+    this.nextTide = setTimeout(() => this.askShells(), data ? data.ms + 200 + Math.random() * 1500 : 30000);
+  }
+  async pickShell(i) {
+    const { tide } = this.shells, { data, error } = await this.sb.rpc('pick_shell', { p_id: this.id, p_secret: this.secret, p_tide: tide, p_i: i });
+    if (error) { this.askShells(); throw new Error(error.message); }
+    this.me.shells = data.bag;
+    if (this.shells.tide === tide) this.setShells({ ...this.shells, taken: data.taken });
+  }
   // How many trees are left: the database counts, so everyone sees the same number. Several changes at once are one question.
   async countForest(wait = 300) {
     clearTimeout(this.counting);
@@ -982,19 +1008,19 @@ class OfflineWorld extends World {
   savedLook() { return store.get('look',1); }
   async nameTaken() { return false; }
   persist() {
-    store.set('solo', { wood: this.village.wood, stone: this.village.stone, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, pastures: this.pastures, forester: this.forester, taken: this.taken, me: this.me });
+    store.set('solo', { wood: this.village.wood, stone: this.village.stone, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, pastures: this.pastures, forester: this.forester, taken: this.taken, picked: this.picked, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
-      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, shells: old?.shells ?? {}, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
-    this.askFinds();
+    this.askFinds(); this.askShells();
     this.emit('count', 1);
     return this.me;
   }
@@ -1127,6 +1153,23 @@ class OfflineWorld extends World {
     if (!f || f.until <= Date.now()) throw new Error('It is gone. Somebody was faster.');
     this.taken = [...this.taken, slot]; this.me.finds = put(this.me.finds, f.kind); this.persist();
     this.setFinds(this.finds.filter(o => o !== f));
+  }
+  // ---- sea shells: the same rules as the database functions. tideSkew: the test's clock runs ahead
+  picked = store.get('solo', {}).picked ?? { tide: 0, taken: 0 };
+  askShells() {
+    if (NO_SHELLS()) return;
+    clearTimeout(this.nextTide);
+    const { everyMs, each } = RULES.shells, now = Date.now() + (this.tideSkew || 0), tide = Math.floor(now / everyMs), left = (tide + 1) * everyMs - now;
+    this.me.shells ??= {};
+    this.setShells({ tide, until: Date.now() + left, kinds: Array.from({ length: each }, (_, i) => this.nextShell?.[i] ?? kindOfShell(this.id, tide, i)), taken: this.picked.tide === tide ? this.picked.taken : 0 });
+    this.nextTide = setTimeout(() => this.askShells(), left + 50);
+  }
+  async pickShell(i) {
+    const { tide, taken, kinds, until } = this.shells;
+    if (until <= Date.now()) throw new Error('The sea has taken it back.');
+    if (taken & (1 << i)) throw new Error('You have this one already');
+    this.me.shells = put(this.me.shells, kinds[i]); this.picked = { tide, taken: taken | (1 << i) }; this.persist();
+    this.setShells({ ...this.shells, taken: this.picked.taken });
   }
   async sellFind(kind, n = 1) {
     if (n < 1 || (this.me.finds[kind] || 0) < n) throw new Error('You don\'t have that many');
@@ -1419,8 +1462,8 @@ class TrialWorld extends OfflineWorld {
       : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -60, y: 18, yaw: 0.6, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
-    this.taken = []; this.askFinds();
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells();
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);

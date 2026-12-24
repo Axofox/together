@@ -181,6 +181,23 @@ Bought once, kept forever.
 - The tool shop buys them. Average 18 coins, so a player who runs after every single one gets about 3 coins a minute on top.
 - **At home:** a stand in front of your home, right of the name sign, holds one of each kind. It comes with the first thing you show. You can take things back any time, and they go into your bag when the home is taken down.
 
+## Sea shells
+
+- **Decided (Tina, 2026-12-23):** people pick up shells from the beach, in every season, snow too. The game says that the tide brought something, and the collection is in the bag. Shells are very finely modelled.
+- **Proposal:** the names, all numbers below, and that everyone has their own shells.
+
+| What | Number |
+|---|---|
+| A new tide | every 12 minutes, day and night |
+| It brings | 10 shells to one stretch of beach, another one each time |
+| They stay | until the next tide |
+| Common, special, rare | 75, 20 and 5 of 100 |
+| The collection Storybook Shore | 9 common, 4 special and 2 rare kinds |
+
+- The places are the same for everyone, the shells are your own: nobody can take yours, and your friends find other kinds.
+- Gulls circle above the shells until you have picked up the last one. Collecting costs no stamina.
+- The bag opens the collection. A missing shell is a shadow there.
+
 ## The farm (Cluck & Cog)
 
 - **Decided (Tina, 2026-12-22):** a farmer's house in the steampunk style of the fishing hut, a building that shows at first sight who lives there.
@@ -485,13 +502,11 @@ These worked in the old village and are switched off while the island comes from
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
 
-## Sea shells (2026-12-23)
+## Sea shells, the next steps
 
-- **Tina's idea (2026-12-23):** people pick up shells from the beach. Everyone picks a collection to find, maybe 4 collections of 15 shells each, common, special and rare. They swap shells to fill it, then sell it.
-- **Proposal:** the collections Storybook Shore, Deep Blue, Moonlight and Clockwork; 9 common, 4 special and 2 rare kinds in each (75, 20 and 5 of 100).
-- **Proposal:** about 10 shells every 12 minutes on a changing stretch of beach; the same places for everyone, but each player finds their own kinds, half of them from their own collection.
+- **Tina's idea (2026-12-23):** maybe 4 collections of 15 shells each, everyone picks the one they want to find, players swap shells to fill it, then sell it.
+- **Proposal:** the other three collections are Deep Blue, Moonlight and Clockwork. Half of the shells you find are from the collection you picked.
 - **Proposal:** a full collection sells for 300 coins, single shells for 1, 2 or 8. All four collections earn a shell hat.
-- Built so far: three shells of Storybook Shore and a test beach (`?demo=shells`) that saves nothing.
 
 ## Ideas
 

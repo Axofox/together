@@ -350,3 +350,14 @@ body[data-layout] .sheet .pots button:not(:disabled):nth-child(n){position:relat
  body:has(.sheet.peek:not([hidden])) #notices{top:var(--panel-top)!important;bottom:auto!important}
 }
 
+/* the shell collection: five in a row, a missing one is only a shadow */
+.shellbook{display:block!important}
+.shellbook>div:first-child{display:flex;justify-content:space-between;margin-bottom:8px}
+.shellbook small{display:block;min-height:1.4em;margin-top:8px;color:#705d48}
+.shellgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+body[data-layout] .sheet li .shellgrid button.shell:nth-child(n):not(:disabled){position:relative;min-width:0;min-height:44px;aspect-ratio:1;padding:2px;border:1.5px solid #e3d5bb;border-radius:12px;background:#fffaf0;color:#3b2b20}
+body[data-layout] .sheet li .shellgrid button.special:nth-child(n):not(:disabled){border-color:#d98a7e}
+body[data-layout] .sheet li .shellgrid button.rare:nth-child(n):not(:disabled){border-color:#c99a2e;background:#fff3d2}
+.shellgrid img{width:100%;height:100%;object-fit:contain;display:block}
+.shellgrid .missing img{filter:brightness(0);opacity:.16}
+.shellgrid i{position:absolute;right:4px;bottom:2px;font:700 12px/1 inherit;font-style:normal;font-size:12px}

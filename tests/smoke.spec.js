@@ -798,12 +798,17 @@ test('skating: the lake freezes in winter, the tailor sells five kinds of skates
     shelf: ['Soup spoons · 10 coins', 'Frozen trout · 25 coins', 'Curly runners · 60 coins', 'Swan skates · 250 coins', 'Royal steamers · 900 coins'],
     poor: { coins: -10, wears: 'spoons', twice: null }, rich: { coins: -910, wears: 'royals' }, again: 'spoons', both: ['spoons', 'royals'],
     shore: true, stands: true, skates: 'royals', cog: true, upright: true, dry: true,
-    pills: [['Twirl', 'twirl'], ['Jump', 'leap'], ['Glide like a swan', 'swan']],
+    pills: [['Grand twirl', 'twirl'], ['Triple jump', 'leap'], ['Swan with a turn', 'swan']],
+    skill: { spoons: { sat: true, text: 'Try a jump', after: true }, trout: { sat: false, text: 'Jump', after: true }, royals: { sat: false, text: 'Triple jump', after: true } },
     friend: { skates: 'trout', there: true },
     thaw: { dry: true, friend: true, ice: false, list: false, water: true },
   });
   expect(s.there, 'you get to the place you tapped').toBeLessThan(1);
   expect(s.fast, 'faster than walking (3.4)').toBeGreaterThan(5);
+  expect(s.skill.spoons.top, 'the cheapest pair is the slowest, but faster than walking').toBeGreaterThan(3.6);
+  expect(s.skill.trout.top - s.skill.spoons.top, 'a normal pair is faster').toBeGreaterThan(1);
+  expect(s.skill.royals.top - s.skill.trout.top, 'the dearest is the fastest').toBeGreaterThan(1);
+  expect(s.skill.royals.jump, 'and jumps highest').toBeGreaterThan(s.skill.trout.jump + 0.5);
   expect(s.glide, 'you glide on after the last stroke').toBeGreaterThan(0.5);
   expect(s.lines, 'lines in the ice').toBeGreaterThan(20);
   expect(errors, 'the ice shader compiles').toEqual([]);

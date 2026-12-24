@@ -160,7 +160,7 @@ def head(p, SKIN, BLUSH, HAIR, HAIR2, RED, STRAP, PAD, INK):
 def finn():
     """The fisher: a yellow rain hat, ginger curls, a rope over the shoulder, a pouch with an anchor, a bucket with today's catch."""
     p = Villager('Finn', 'f2ae2e', 31); S = Sight(396); H, B = S.head, S.at
-    h = lambda x, y, z: H(40 + x / 2, y / 2, z); b = lambda x, y, z: B(130 + x / 2, 430 + y / 2, z)      # pixels of the two enlarged halves of the picture
+    h = lambda x, y, z: H(40 + x / 2, y / 2, z); g3 = lambda x, y, z: H(50 + x / 3, y / 3, z); b = lambda x, y, z: B(130 + x / 2, 430 + y / 2, z)      # pixels of the two enlarged halves of the picture
     SKIN, HAIR, INK, NAVY, CREAM, BELT, BAG, GOLD, ROPE = 'f6bd98', 'cf6a41', '2a1a1c', '4a4f78', 'e3d5c4', '7d4b32', '514b5a', 'f4b32f', 'e3a850'
     BOOT, TOE, SOLE = '7d5442', '8f6350', '6f4a3a'
 
@@ -247,11 +247,11 @@ def finn():
     cord(((.130, .925, -.03), (.125, .905, .070), (.075, .805, .165), (-.030, .700, .186), k + Vector((.085, .060, .035)), k + Vector((.045, .010, .010))), .031); cord([k + Vector(v) for v in ((.052, .030, .020), (.020, .066, .030), (-.024, .056, .016), (-.030, .020, -.004))], .021); cord(((.130, .925, -.03), (.10, .84, -.140), (-.04, .70, -.172), (-.19, .58, -.150)), .026)
 
     p.part('head', (0, .89, 0))
-    hull(p, [(.930, .240, .205, 0, .125), (1.385, .243, .205, 0, .125)], SKIN, edge=.034, seg=3)
+    hull(p, [(.930, .240, .205, 0, .125), (h(730, 425, .345).y + .020, .243, .205, 0, .125)], SKIN, edge=.034, seg=3)
     for s in (-1, 1):
         hull(p, [(.975, .080, .046, s * .275, .010), (1.128, .084, .050, s * .278, .010)], SKIN, edge=.022, seg=3)
         p.plate(oval(.027, .052, 14, 3), .3365, INK, .003, lambda v, s=s: (v[0] + s * .139, v[1] + 1.133, v[2]), 1, .32)
-        cube(p, [((s * .092, 1.214, .336), .017, .013), ((s * .145, 1.226, .336), .020, .015), ((s * .188, 1.212, .336), .015, .012)], HAIR, (0, 1, 0), edge=.007, shade=.95)
+    for o in (((888, 806), (960, 786), (1036, 774)), ((1356, 748), (1420, 746), (1484, 760))): cube(p, [(g3(x, y, .334), w, .012) for (x, y), w in zip(o, (.014, .017, .015))], HAIR, (0, 1, 0), edge=.006, shade=.95)
     vs = []
     for i in range(11): a = -pi / 2 + (i / 10 - .5) * 2.2; w = .0095 if 0 < i < 10 else .004; vs += [(r * cos(a), 1.076 + r * .82 * sin(a), z) for r, z in ((.058 - w, .326), (.058, .335), (.058 + w, .326))]
     p.skin(vs, 3, '7a3226'); p.painted |= {'e58a5e'}; rnd = random.Random(3)
@@ -262,13 +262,14 @@ def finn():
     hull(p, [(.960, .250, .150, 0, -.105), (1.10, .285, .180, 0, -.10), (1.300, .290, .200, 0, -.08), (1.430, .270, .225, 0, -.05), (1.500, .190, .170, 0, -.04)], HAIR, .06, edge=.02, shade=.86)
     tuft = len(p.now['v']); p.hair = HAIR
     # the hair on top fills the hat: the brim rests on it all the way round, no skin between the two
-    F = h(730, 425, .345).y; rows(p, [[(x, y, z) for x, z in ((.262 + g, .10), (.262 + g, .315 + g), (.225 + g, .345 + g), (-.225 - g, .345 + g), (-.262 - g, .315 + g), (-.262 - g, .10))] for y, g in ((F, 0), (F + .05, .020), (F + .12, .010), (F + .20, -.05))], HAIR, edge=.012, shade=.88)
+    F = h(730, 425, .345).y; rows(p, [[(x, y, z) for x, z in ((.262 + g, .10), (.262 + g, .305 + g * .3), (.225 + g, .334 + g * .3), (-.225 - g, .334 + g * .3), (-.262 - g, .305 + g * .3), (-.262 - g, .10))] for y, g in ((F, 0), (F + .05, .020), (F + .12, .010), (F + .20, -.05))], HAIR, edge=.012, shade=.88)
     for q in (-1, 1): hull(p, [(F - .070, .022, .075, q * .252, .225), (F + .02, .034, .100, q * .258, .215), (F + .10, .030, .110, q * .258, .20)], HAIR, .012, edge=.009, shade=.90)
     def lock(*path, across=(1, 0, 0), k=1): cube(p, path, HAIR, across, edge=.008, shade=k, pull=(rnd.uniform(.18, .34), rnd.uniform(-.25, .25), rnd.uniform(-.12, .12)))
-    lock((h(785, 270, .300), .070, .060), (h(828, 385, .428), .072, .052), (h(805, 505, .400), .060, .046)); lock((h(645, 300, .300), .066, .056), (h(640, 420, .420), .068, .052), (h(612, 505, .390), .052, .040), k=.97)
-    lock((h(975, 270, .300), .064, .056), (h(998, 385, .416), .064, .050), (h(1035, 472, .375), .046, .038), k=1.02)
-    lock((h(500, 380, .200), .082, .064), (h(468, 545, .335), .080, .058), (h(500, 720, .315), .034, .036), across=(1, 0, .45), k=1.0)
-    lock((h(1080, 350, .230), .060, .054), (h(1118, 485, .320), .060, .050), (h(1115, 588, .300), .040, .034), across=(1, 0, -.5), k=.98); lock((h(1095, 560, .200), .040, .040), (h(1110, 610, .250), .042, .040), (h(1108, 668, .240), .034, .030), across=(1, 0, -.7), k=.93)
+    # each lies on the skin: out from under the brim, a crease, then in again until the tip touches the face
+    for o, a, k in ((((1215, 440, .300, .074, .050), (1240, 628, .372, .072, .040), (1182, 785, .345, .066, .028)), 0, 1), (((910, 500, .300, .072, .050), (935, 618, .370, .066, .038), (895, 772, .344, .054, .026)), 0, .97),
+                    (((1455, 460, .300, .070, .050), (1495, 598, .366, .066, .038), (1518, 704, .343, .042, .026)), 0, 1.02), (((690, 600, .190, .080, .056), (680, 830, .312, .078, .044), (722, 1078, .300, .030, .026)), .45, 1),
+                    (((1570, 540, .220, .056, .048), (1645, 728, .296, .054, .040), (1652, 860, .280, .036, .028)), -.5, .98), (((1590, 820, .200, .040, .038), (1622, 900, .238, .040, .034), (1618, 990, .228, .032, .026)), -.7, .93)):
+        lock(*[(g3(x, y, z), w, e) for x, y, z, w, e in o], across=(1, 0, a), k=k)
     for o, k in ((((400, 440, .10, .070), (350, 540, .16, .074), (375, 650, .15, .048)), .97), (((330, 520, -.02, .064), (262, 600, .02, .070), (285, 700, .02, .046)), .92), (((320, 640, -.08, .058), (265, 730, -.05, .064), (300, 830, -.06, .044)), 1.0), (((370, 790, -.12, .054), (330, 840, -.10, .058), (375, 905, -.11, .040)), .92), (((470, 830, -.14, .05), (450, 880, -.12, .056), (470, 935, -.13, .040)), .97)):
         lock(*[(h(x, y, z), w, w * .8) for x, y, z, w in o], across=(.45, 0, 1), k=k)
     for x, y, z, w, L, k in ((-.300, 1.190, -.050, .062, .105, 1), (-.305, 1.110, -.120, .058, .110, .93), (-.295, 1.030, -.150, .054, .100, 1.02), (-.255, .985, -.175, .056, .085, .95), (.300, 1.190, -.060, .060, .110, .97), (.300, 1.080, -.130, .058, .115, 1.03), (.265, 1.000, -.170, .056, .09, .94)):
@@ -279,17 +280,28 @@ def finn():
     # the hat: twelve panels, a crown and a brim in one shell, worn far back on the head
     turn = Matrix.Rotation(-.529, 3, 'X'); n = 12
     def ring(r, y, k=1.017): return [turn @ Vector((r * cos(a), y, r * k * sin(a))) + Vector((0, 1.131, -.034)) for a in (-.168 + i * pi / 6 for i in range(n))]
+    out = [ring(.592, .004), ring(.434, .210, 1), ring(.378, .358, 1), ring(.276, .486, 1), ring(.115, .530, 1)]; inner = [ring(.566, -.014), ring(.405, .200, 1), ring(.345, .325, 1), ring(.245, .435, 1), ring(.10, .470, 1)]
+    # soft cloth: no line runs even. What the picture shows is pulled to its place there, the rest a little out of line
+    seen = {(0, 0): (1810, 1060), (0, 1): (1925, 778), (0, 2): (1735, 515), (0, 3): (1345, 400), (0, 4): (918, 480), (0, 5): (515, 735), (0, 6): (145, 965), (0, 7): (60, 1250), (0, 8): (262, 1415), (0, 9): (545, 1455), (0, 11): (1560, 1265),
+            (1, 2): (1452, 335), (1, 3): (1170, 270), (1, 4): (838, 333), (1, 5): (545, 525), (1, 6): (300, 750), (2, 2): (1300, 195), (2, 3): (1068, 160), (2, 4): (795, 238), (2, 5): (540, 320), (2, 6): (355, 480), (3, 2): (1130, 100), (3, 3): (905, 52), (3, 4): (757, 120), (3, 5): (590, 165), (3, 6): (440, 310)}
+    for j in range(4):
+        for i in range(n):
+            v = out[j][i]; d = g3(*seen[j, i], v.z) - v if (j, i) in seen else Vector([rnd.uniform(-.014, .014) for _ in range(3)]); d *= min(1, .075 / max(d.length, 1e-6)); out[j][i] = v + d; inner[j][i] = inner[j][i] + d
     # the hat presses on the hair: whatever would stick out is pushed in until it lies against the cloth
+    walls = [[turn.inverted() @ (q - Vector((0, 1.131, -.034))) for q in w] for w in inner]
     for i in range(tuft, len(p.now['v'])):
-        v = turn.inverted() @ (Vector(p.now['v'][i]) - Vector((0, .241, -.034))); lim = [(-.014, .566), (.200, .405), (.325, .345), (.435, .245), (.470, .10)]
-        if v.y < -.014: continue
-        y = min(v.y, .43); R = next(q0 + (q1 - q0) * (y - y0) / (y1 - y0) for (y0, q0), (y1, q1) in zip(lim, lim[1:]) if y <= y1) * cos(pi / 12) - .004; a = math.hypot(v.x, v.z)
+        v = turn.inverted() @ (Vector(p.now['v'][i]) - Vector((0, .241, -.034))); a = math.hypot(v.x, v.z); lim = []
+        for w in walls:                                                                # how far it is to the cloth in this direction, ring by ring
+            for q0, q1 in zip(w, w[1:] + w[:1]):
+                k = q0.x * v.z - q0.z * v.x; m = k - (q1.x * v.z - q1.z * v.x)
+                if abs(m) > 1e-9 and 0 <= k / m <= 1 and (q0.lerp(q1, k / m)).x * v.x + (q0.lerp(q1, k / m)).z * v.z > 0: q = q0.lerp(q1, k / m); lim.append((q.y, math.hypot(q.x, q.z))); break
+        if len(lim) < 5 or v.y < lim[0][0]: continue
+        y = min(v.y, lim[3][0] - .01); R = next(r0 + (r1 - r0) * (y - y0) / (y1 - y0) for (y0, r0), (y1, r1) in zip(lim, lim[1:]) if y <= y1) - .006
         near = min(1, max(0, (a - R + .05) / .05)); g = min(1, R / max(a, 1e-6)); p.now['v'][i] = tuple(turn @ Vector((v.x * g, y, v.z * g)) + Vector((0, .241, -.034))); p.now['ao'][i] *= 1 - .28 * near
-    out = [ring(.592, .004), ring(.434, .210, 1), ring(.378, .358, 1), ring(.276, .486, 1), ring(.115, .530, 1)]
-    first = len(p.now['v']); rows(p, [ring(.10, .470, 1), ring(.245, .435, 1), ring(.345, .325, 1), ring(.405, .200, 1), ring(.566, -.014), *out], 'cloth', edge=.007, sharp=9, glint=1.16)
+    rows(p, [*inner[::-1], *out], 'cloth', edge=.009, sharp=9, glint=1.16)
     up = lambda v, e=.0015: v + (v - turn @ Vector((0, .15, 0)) - Vector((0, 1.131, -.034))).normalized() * e
     line(p, [up(v) for v in out[1] + out[1][:1]], shade=.60, r=.0045)
-    for i in range(n): line(p, [up(o[i], .000) for o in out[1:4]], shade=.66, r=.0032)
+    for i in range(n): line(p, [up(o[i], .000) for o in out[1:4]], shade=.74, r=.0028)
     m = [(a + b_) / 2 for a, b_ in zip(out[2], out[2][1:] + out[2][:1])]; line(p, [up(v) for v in out[2] + out[2][:1]], shade=.80, r=.0025)
     i = 5; a, b_, c_, d = out[1][i], out[1][i + 1], out[2][i + 1], out[2][i]; q = lambda u, v, e=0: up((a.lerp(b_, u)).lerp(d.lerp(c_, u), v), e)
     slab(p, [q(1.02, .12, .004), q(.06, .12, .004), q(.06, 1.10, .004), q(1.02, 1.10, .004)][::-1], .016, 'f0d9a0', edge=.004); slab(p, [q(.97, .18, .012), q(.11, .18, .012), q(.11, 1.04, .012), q(.97, 1.04, .012)][::-1], .014, '4c78a6', edge=.003)

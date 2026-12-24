@@ -41,7 +41,7 @@ export function castleLevel(height) {
 export const LAWN = [10.8, -0.6], TURN = 0.35;                                       // where he sleeps, and which way he looks
 export const ARRIVES = 3;
 const WALLS = [[-7, 0.15, -4.6, 0.15], [4.5, 0.15, 6.6, 0.15], [-5.3, -1.1, -6, -1.1], [5, -1.35, 5.7, -1.35]];              // the two ends of the wall, barrels, cut stone
-const EDGE = [['stonewall', -6.4], ...[-4.4, -2.4, -0.4, 1.6, 3.6].map(x => ['stonewallmid', x]), ['stonewallright', 5.6], ['stonewall', 12.6]], RIM = -6.3;     // a low old wall along the edge, open at the steps
+const EDGE = [['stonewall', -6.4], ...[-4.4, -2.4, -0.4, 1.6, 3.6].map(x => ['stonewallmid', x]), ['stonewallright', 5.6], ['stonewall', 12.6]], RIM = -6.05;     // a low old wall along the edge, open at the steps
 const TOWERS = [[-4.1, -1.1, -1.8, 1.3], [1.8, -0.9, 3.9, 1.2]], POLES = [[-5.6, -2.6, -2.1, -2.6], [2.1, -2.4, 5.3, -2.4]];
 // what blocks walking when `done` stages are finished, [x0, y0, x1, y1]. The gate stays shut until the dragon's steam lifts it.
 export function castleSolid(done) {

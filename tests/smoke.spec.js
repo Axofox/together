@@ -821,15 +821,18 @@ test('special finds: one turns up on open ground, you pick it up, sell it at the
   expect(errors).toEqual([]);
 });
 
-test('sea shells: ten lie on the sand by the water, you walk from one to the next, the bag counts them and new ones wash up', async ({ page }) => {
+test('sea shells: every tide brings ten to a beach, the word says where, you pick them up, the bag shows the collection', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shellstest', 'SHELLS ', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('SHELLS '.length));
-  expect(s.lie, 'on free ground, low by the water, all three kinds').toMatchObject({ n: 10, kinds: { fan: 7, whelk: 2, clam: 1 }, blocked: 0, float: 0, grown: true });
-  expect(s.lie.high).toBeLessThan(0.7);
+  expect(s.places, 'forty tides: ten free places by the water each, the same on every screen').toMatchObject({ ten: true, blocked: 0, high: true, same: true });
+  expect(s.places.wide, 'on many beaches').toBeGreaterThan(100);
+  expect(s.lie).toEqual({ n: 10, float: 0, gulls: true });
   expect(s.detail, 'the fine shell close by, the light one far away').toEqual({ close: 'fine', off: 'light' });
-  expect(s.pill, 'one tap picks up the nearest').toBe(true);
+  expect(s.word).toMatch(/The tide brought something in! Shells lie on the beach, .+\. Look for the gulls\./);
+  expect(s.pill, 'one tap picks up the nearest').toBe('Pick up shell');
   expect(s.walk.left, text).toBe(0);
-  expect(s.mine).toEqual({ fan: 7, whelk: 2, clam: 1 });
-  expect({ bag: s.bag, again: s.again }).toEqual({ bag: true, again: true });
+  expect({ kinds: s.kinds, mine: s.mine, twice: s.twice, gullsLeft: s.gullsLeft, bag: s.bag }).toEqual({ kinds: true, mine: true, twice: 'You have this one already', gullsLeft: true, bag: true });
+  expect(s.book, 'fifteen pictures, the missing ones as shadows').toEqual({ cells: 15, missing: true, says: true, name: 'Peach fan' });
+  expect(s.next, 'the next tide').toEqual({ tide: 1, n: 10, word: true, kept: 10 });
   expect(errors).toEqual([]);
 });

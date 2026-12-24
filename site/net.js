@@ -147,7 +147,8 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     star: { name: 'Fallen star', w: 6, pay: 100, what: 'Somebody caught it in a lantern' },
   } },
   // Sea shells: every tide brings `each` to another stretch of beach, your own ones (site/shells.json has the kinds and how rare they are). Same numbers as _tide() and _shell_at() in the shells migration.
-  shells: { everyMs: 12 * 60 * 1000, each: 10 },
+  // The collection you picked (`first`, until you pick one) makes up half of them, from the next tide on. The tailor pays `pay` for a spare one and `full` for a whole collection. At most `offers` swaps open.
+  shells: { everyMs: 12 * 60 * 1000, each: 10, first: 'storybook', pay: { common: 1, special: 2, rare: 8 }, full: 300, offers: 3 },
   // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
   paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
     colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
@@ -182,9 +183,12 @@ export const findSlots = (now = Date.now()) => { const { everyMs, lastsMs } = RU
 export const findWorth = (finds) => Object.entries(finds || {}).reduce((sum, [kind, n]) => sum + n * (RULES.finds.kinds[kind]?.pay || 0), 0);
 export const seeded = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };      // the same numbers on every screen
 const kindOfFind = (slot) => { let r = seeded(slot)() * 100; return Object.entries(RULES.finds.kinds).find(([, k]) => (r -= k.w) < 0)[0]; };       // solo only, online the database draws it
-const kindOfShell = (id, tide, i) => {                 // solo only, online the database draws it
+export const shellsOf = (of) => Object.keys(SHELL_BOOK.kinds).filter(k => SHELL_BOOK.kinds[k].of === of);
+// what the tailor pays for every shell you have more than once
+export const spareShells = (bag) => Object.entries(bag ?? {}).filter(([k, n]) => n > 1 && SHELL_BOOK.kinds[k]).reduce((o, [k, n]) => ({ n: o.n + n - 1, worth: o.worth + (n - 1) * RULES.shells.pay[SHELL_BOOK.kinds[k].rare] }), { n: 0, worth: 0 });
+const kindOfShell = (id, tide, i, pick) => {                 // solo only, online the database draws it
   const random = seeded([...`${id}:${tide}:${i}`].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)), kinds = Object.entries(SHELL_BOOK.kinds);
-  let r = random() * 100; const rare = Object.entries(SHELL_BOOK.chances).find(([, w]) => (r -= w) < 0)?.[0], of = kinds.filter(([, k]) => k.rare === rare);
+  let r = random() * 100; const rare = Object.entries(SHELL_BOOK.chances).find(([, w]) => (r -= w) < 0)?.[0], others = Object.keys(SHELL_BOOK.collections).filter(o => o !== pick), from = random() < 0.5 ? pick : others[Math.floor(random() * others.length)], of = kinds.filter(([, k]) => k.rare === rare && k.of === from);
   return of[Math.floor(random() * of.length)]?.[0];
 };
 const NO_SHELLS = () => /[?&]demo/.test(location.search) && !/[?&]demo=shells/.test(location.search);
@@ -331,6 +335,10 @@ class World extends Emitter {
   setFinds(list) { this.finds = list; this.emit('finds', list); }
   // ---- sea shells. shells: what this tide brought you, { tide, until, kinds: ten of them, taken: a bit for each one you have picked up }; null on a database without them. me.shells: { kind: how many } in your bag
   shells = null;
+  // me.shellPick: the collection you want to find, me.shellSold: { collection: how often you sold it full }; both undefined on a database with one collection only
+  // swaps: what is on offer, [{ id, owner, name, give, want }]; null on a database without swaps, and when you play alone. swapsDone: your own ones a friend took and you have not heard of yet
+  swaps = null; swapsDone = [];
+  setSwaps(open, done = []) { this.swaps = open; this.swapsDone = done; this.emit('swaps', open, done); }
   setShells(next) { const news = next && next.tide !== this.shells?.tide; this.shells = next; this.emit('shells', next, news); }
   setForester(next) { const old = this.forester; this.forester = next; this.emit('forester', next, old); }
   setStamina(value, rest = this.me.rest ?? null) { Object.assign(this.me, { stamina: value == null ? null : Math.max(0, Math.min(RULES.stamina.full, value)), staminaAt: Date.now(), rest }); }
@@ -527,6 +535,7 @@ class OnlineWorld extends World {
     const mine = (await this.sb.rpc('my_finds', { p_id: this.id, p_secret: this.secret })).data;                                    // nothing: this database has no finds yet
     this.me.finds = mine ?? {};
     await this.askShells();
+    if (this.me.shellPick) await this.askSwaps();
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
@@ -607,7 +616,7 @@ class OnlineWorld extends World {
   async askShells() {
     clearTimeout(this.nextTide);
     const { data, error } = await this.sb.rpc('my_shells', { p_id: this.id, p_secret: this.secret });
-    if (data) { this.me.shells = data.bag; this.setShells({ tide: Number(data.tide), until: Date.now() + data.ms, kinds: data.kinds, taken: data.taken }); }
+    if (data) { Object.assign(this.me, { shells: data.bag, shellPick: data.pick, shellSold: data.sold }); this.setShells({ tide: Number(data.tide), until: Date.now() + data.ms, kinds: data.kinds, taken: data.taken }); }
     if (error && /my_shells/.test(error.message) && !this.shells) return;                      // this database has no shells yet
     this.nextTide = setTimeout(() => this.askShells(), data ? data.ms + 200 + Math.random() * 1500 : 30000);
   }
@@ -616,6 +625,29 @@ class OnlineWorld extends World {
     if (error) { this.askShells(); throw new Error(error.message); }
     this.me.shells = data.bag;
     if (this.shells.tide === tide) this.setShells({ ...this.shells, taken: data.taken });
+  }
+  async shellCall(name, args = {}) {
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  async chooseShells(of) { this.me.shellPick = await this.shellCall('choose_shells', { p_of: of }); }
+  async sellShells(of = null) {
+    const data = await this.shellCall('sell_shells', { p_of: of });
+    Object.assign(this.me, { coins: data.coins, shells: data.bag, shellSold: data.sold });
+  }
+  async swapCall(name, args) {
+    const data = await this.shellCall(name, args);
+    this.me.shells = data.bag; this.setSwaps(data.open, data.done);
+  }
+  async askSwaps(seen = []) { await this.swapCall('my_swaps', { p_seen: seen }).catch(() => {}); }
+  async offerSwap(give, want) { await this.swapCall('offer_swap', { p_give: give, p_want: want }); this.sendAct('swaps', { give, want }); }
+  async cancelSwap(id) { await this.swapCall('cancel_swap', { p_swap: id }); this.sendAct('swaps'); }
+  async takeSwap(id) {
+    const s = this.swaps.find(o => o.id === id);
+    try { await this.swapCall('take_swap', { p_swap: id }); }
+    catch (e) { this.askSwaps(); throw e; }
+    this.sendAct('swaps', { to: s?.owner });
   }
   // How many trees are left: the database counts, so everyone sees the same number. Several changes at once are one question.
   async countForest(wait = 300) {
@@ -1021,7 +1053,7 @@ class OfflineWorld extends World {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
-      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, shells: old?.shells ?? {}, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, shells: old?.shells ?? {}, shellPick: old?.shellPick, shellSold: old?.shellSold, shellBefore: old?.shellBefore, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
@@ -1167,8 +1199,9 @@ class OfflineWorld extends World {
     if (NO_SHELLS()) return;
     clearTimeout(this.nextTide);
     const { everyMs, each } = RULES.shells, now = Date.now() + (this.tideSkew || 0), tide = Math.floor(now / everyMs), left = (tide + 1) * everyMs - now;
-    this.me.shells ??= {};
-    this.setShells({ tide, until: Date.now() + left, kinds: Array.from({ length: each }, (_, i) => this.nextShell?.[i] ?? kindOfShell(this.id, tide, i)), taken: this.picked.tide === tide ? this.picked.taken : 0 });
+    this.me.shells ??= {}; this.me.shellPick ??= RULES.shells.first; this.me.shellSold ??= {};
+    const was = this.me.shellBefore, pick = was && was.tide === tide ? was.pick : this.me.shellPick;       // a new choice counts from the next tide on
+    this.setShells({ tide, until: Date.now() + left, kinds: Array.from({ length: each }, (_, i) => this.nextShell?.[i] ?? kindOfShell(this.id, tide, i, pick)), taken: this.picked.tide === tide ? this.picked.taken : 0 });
     this.nextTide = setTimeout(() => this.askShells(), left + 50);
   }
   async pickShell(i) {
@@ -1177,6 +1210,42 @@ class OfflineWorld extends World {
     if (taken & (1 << i)) throw new Error('You have this one already');
     this.me.shells = put(this.me.shells, kinds[i]); this.picked = { tide, taken: taken | (1 << i) }; this.persist();
     this.setShells({ ...this.shells, taken: this.picked.taken });
+  }
+  async chooseShells(of) {
+    const { me } = this, { tide } = this.shells;
+    if (me.shellBefore?.tide !== tide) me.shellBefore = { tide, pick: me.shellPick };
+    me.shellPick = of; this.persist();
+  }
+  async sellShells(of = null) {
+    const { me } = this, spare = spareShells(me.shells);
+    if (of) {
+      const all = shellsOf(of);
+      if (!all.every(k => me.shells[k])) throw new Error('This collection is not complete yet');
+      for (const k of all) me.shells = take(me.shells, k);
+      me.coins += RULES.shells.full; me.shellSold = put(me.shellSold, of);
+    } else {
+      if (!spare.n) throw new Error('You have no spare shells');
+      me.shells = Object.fromEntries(Object.keys(me.shells).map(k => [k, 1])); me.coins += spare.worth;
+    }
+    this.persist();
+  }
+  // swaps need friends: only the test mode has any here (TrialWorld)
+  useSpare(kind) { if (!(this.me.shells[kind] > 1)) throw new Error('You have no spare one of these'); this.me.shells = take(this.me.shells, kind); }
+  async askSwaps(seen = []) { if (this.swaps) this.setSwaps(this.swaps, this.swapsDone.filter(s => !seen.includes(s.id))); }
+  async offerSwap(give, want) {
+    if (this.swaps.filter(s => s.owner === this.id).length >= RULES.shells.offers) throw new Error('You have three swaps open already');
+    this.useSpare(give); this.swapId = (this.swapId ?? 100) + 1;
+    this.setSwaps([...this.swaps, { id: this.swapId, owner: this.id, name: this.me.name, give, want }], this.swapsDone);
+  }
+  async cancelSwap(id) {
+    const s = this.swaps.find(o => o.id === id && o.owner === this.id);
+    if (!s) throw new Error('This swap is gone');
+    this.me.shells = put(this.me.shells, s.give); this.setSwaps(this.swaps.filter(o => o !== s), this.swapsDone);
+  }
+  async takeSwap(id) {
+    const s = this.swaps.find(o => o.id === id);
+    if (!s) throw new Error('Somebody was faster. This swap is gone.');
+    this.useSpare(s.want); this.me.shells = put(this.me.shells, s.give); this.setSwaps(this.swaps.filter(o => o !== s), this.swapsDone);
   }
   async sellFind(kind, n = 1) {
     if (n < 1 || (this.me.finds[kind] || 0) < n) throw new Error('You don\'t have that many');
@@ -1470,13 +1539,29 @@ class TrialWorld extends OfflineWorld {
   }
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
-    this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells();
+    this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells(); this.trySwaps();
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);
     return this.me;
   }
   persist() {}
+  // ?demo=shells: a complete collection, some spares, and two friends who swap (they are not really there)
+  trySwaps() {
+    if (!/demo=shells/.test(location.search)) return;
+    if (!/demo=shellstest/.test(location.search)) this.me.shells = { ...Object.fromEntries(shellsOf('storybook').map(k => [k, 1])), fan_rose: 3, cockle_cocoa: 2, limpet_berry: 2, whelk: 2, fan_tide: 1, urchin_teal: 1, star_coral: 1, dollar_night: 2, cog_brass: 1 };
+    this.setSwaps([{ id: 1, owner: 'mika', name: 'Mika', give: 'windup', want: 'whelk' }, { id: 2, owner: 'juno', name: 'Juno', give: 'dollar_lilac', want: 'fan_rose' }, { id: 3, owner: 'juno', name: 'Juno', give: 'engine', want: 'clam' }]);
+  }
+  async offerSwap(give, want) {
+    await super.offerSwap(give, want);
+    const id = this.swapId;
+    setTimeout(() => {                                                        // Mika takes it after a while
+      const s = this.swaps.find(o => o.id === id);
+      if (!s) return;
+      this.me.shells = put(this.me.shells, s.want);
+      this.setSwaps(this.swaps.filter(o => o !== s), [...this.swapsDone, { ...s, name: 'Mika' }]);
+    }, 15000);
+  }
   get trial() { return true; }
   fillPockets() {                     // ?demo=orders: what today's orders ask for, except logs
     const { me } = this;

@@ -4,7 +4,7 @@
 // What moves about (people, animals, robots) or glows stays free of it: bare(material). Rules: style/STYLE.md, Snow.
 import * as THREE from 'three';
 
-// amount lying 0 to 1, height of the beach line, sparkle, not used. Shared by all materials, so one change reaches them all.
+// amount lying 0 to 1, height of the beach line, sparkle, how far spring is 0 to 1 (site/spring.js). Shared by all materials, so one change reaches them all.
 const LIES = new Float32Array([0, 0, 0, 0]);
 // A warm place where no snow stays: x, z, how far it reaches in metres. Set by site/castle.js: somebody lies there.
 export const WARM = new Float32Array([0, 0, 0, 0]);
@@ -16,6 +16,7 @@ export const WARM = new Float32Array([0, 0, 0, 0]);
     #ifndef SNOW_SOFT
       #define SNOW_SOFT 0.6
     #endif
+    #define SEASONS_HERE
     uniform vec4 snowLies, snowWarm;\n` + C.lights_pars_begin;
   // SNOW_OPEN: how much snow reaches this place, 0 to 1. A material that knows better (under an eave, on a trodden path) defines it.
   C.normal_fragment_maps += `
@@ -102,6 +103,7 @@ export function createSnow({ scene, renderer, camera, sun, hemi, few }) {
   scene.add(flakes);
   const WHITE = new THREE.Color('#ffffff'), BOUNCE = new THREE.Color('#b9c4dc'), ahead = new THREE.Vector3();
   const api = {
+    set spring(v) { LIES[3] = v; },
     flakes, hold: null,                                    // hold: { lies, falls } keeps one weather (a player's own season, tests, pictures); without falls it comes and goes by the clock
     get lies() { return LIES[0]; }, get falls() { return U.uFall.value; },
     // after the sky has set its light. middle: where you look. S: the sky's numbers of this moment

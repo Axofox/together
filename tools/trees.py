@@ -58,6 +58,8 @@ LEAVES = {
     'birch': dict(shape=birch_leaf, count=46, length=.19, colours=('5b8030', '8fb040', 'c3d05c', 'dde58c'), seed=32),
     'apple': dict(shape=apple_leaf, count=36, length=.22, colours=('3f6b33', '659443', '95bb58', 'bcd17f'), seed=33, fruit=5),
     'pine': dict(colours=('2f5a3c', '4a7f4a', '7ca65c', '7a5638'), seed=34),
+    # spring: the apple twigs in blossom, a few young leaves behind the flowers (site/trees.js mixes them in twig by twig)
+    'blossom': dict(shape=apple_leaf, count=15, length=.19, colours=('6f9a45', '93bb55', 'b9d572', 'd3e39a'), seed=35, flowers=30),
 }
 
 
@@ -103,6 +105,35 @@ def apples(rng, verts, faces, cols, ox, oy, count):
         faces += [(i + 1 + q * 16 + j, i + 17 + q * 16 + j, i + 17 + q * 16 + (j + 1) % 16, i + 1 + q * 16 + (j + 1) % 16) for q in range(2) for j in range(16)]
 
 
+def blossoms(rng, verts, faces, cols, ox, oy, count):
+    """Apple blossom: five round petals, white with a pink edge, a yellow heart, and pink buds between them."""
+    white, blush, pink, bud, heart = lin('fff8f4'), lin('fbdde4'), lin('f2a9bf'), lin('e0708f'), lin('e9b83c')
+    for k in range(count):
+        f = k / (count - 1); a = k * 2.39996 + rng.uniform(-.3, .3); d = .37 * (1 - f) ** .55 * rng.uniform(.86, 1.05)      # the last ones lie on top, in the middle
+        x, y, z = ox + math.cos(a) * d, oy + math.sin(a) * d, .30 + .25 * f
+        if k % 6 == 1:                                             # a bud, still closed
+            i = len(verts); r = rng.uniform(.026, .034)
+            verts.append((x, y, z + .02)); cols.append(pink)
+            for j in range(10): b = j * math.tau / 10; verts.append((x + math.cos(b) * r, y + math.sin(b) * r * 1.2, z)); cols.append(bud)
+            faces += [(i, i + 1 + j, i + 1 + (j + 1) % 10) for j in range(10)]
+            continue
+        R, turn, squash, lean = rng.uniform(.078, .100), rng.uniform(0, 6.28), rng.uniform(.74, 1), rng.uniform(0, 3.14)      # some look to the side
+        def put(u, v, up, c):
+            p, q = u * math.cos(lean) + v * math.sin(lean), (v * math.cos(lean) - u * math.sin(lean)) * squash
+            verts.append((x + p * math.cos(lean) - q * math.sin(lean), y + p * math.sin(lean) + q * math.cos(lean), z + up)); cols.append(c)
+        tone = rng.uniform(0, .55)
+        for j in range(5):
+            b = turn + j * math.tau / 5; i = len(verts); cb, sb = math.cos(b), math.sin(b); lit = 1 - .10 * (.5 - .5 * math.cos(b - 2.2)); up = .004 * (j % 2)
+            put(cb * R * .10, sb * R * .10, up, blush * .90)
+            rim = [(.42, -.26), (.76, -.40), (1.0, -.24), (.94, 0), (1.0, .24), (.76, .40), (.42, .26)]                       # a small notch at the tip
+            for l, w in rim:
+                put((cb * l - sb * w) * R, (sb * l + cb * w) * R, up + .002, ((white * (1 - tone) + blush * tone) * (1.35 - l) + pink * tone * (l - .35) + white * (1 - tone) * (l - .35)) * lit)
+            faces.extend((i, i + 1 + q, i + 2 + q) for q in range(len(rim) - 1))
+        i = len(verts); put(0, 0, .02, heart * 1.1)
+        for j in range(8): b = j * math.tau / 8; put(math.cos(b) * R * .20, math.sin(b) * R * .20, .014, heart * .85)
+        faces += [(i, i + 1 + j, i + 1 + (j + 1) % 8) for j in range(8)]
+
+
 def twig(rng, verts, faces, cols, ox, oy, shape, count, length, colours, **_):
     """One twig seen from above, inside a 1 x 1 cell: outer leaves first, small bright ones on top."""
     t, w = shape()
@@ -144,6 +175,7 @@ def make_leaves(kind, size=1024):
         at = i % 2 - .5, i // 2 - .5
         if kind == 'pine': bough(rng, V, F, C, *at, spec['colours'])
         else: twig(rng, V, F, C, *at, **spec)
+        if spec.get('flowers'): blossoms(rng, V, F, C, *at, spec['flowers'])
         if spec.get('fruit') and i in (1, 2): apples(rng, V, F, C, *at, spec['fruit'])
     me = bpy.data.meshes.new('twigs'); me.from_pydata(V, [], F)
     me.attributes.new('paint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.c_[np.array(C), np.ones(len(C))].ravel().astype(np.float32))

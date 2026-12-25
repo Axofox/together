@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, castleHas, castleOver } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, shellsOf, spareShells, castleHas, castleOver } from './net.js';
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
@@ -35,12 +35,13 @@ import { tidyIsland } from './tidy.js';
 import { ANIMAL_FARMS, FOR_SALE, letGraze, layGoods } from './livestock.js';
 import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
-import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED } from './trees.js';
+import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED, blossoms, openBlossoms } from './trees.js';
 import { growLanternTree, TREE } from './lanterntree.js';
 import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
 import { letPigeons } from './pigeons.js';
 import { createSky, MOODS, PASSING } from './sky.js';
 import { createSnow, createPrints, winterAt, snowfallAt, WARM } from './snow.js';
+import { createSpring, springAt } from './spring.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
 import { wearSkates, turnCogs, BLADE } from './skates.js';
 import { watchUpdates } from './updates.js';
@@ -213,20 +214,25 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 // light moods, sky and haze: site/sky.js
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 // winter: site/snow.js. The other test modes stay without snow; ?snow lets it snow at any time of the year, ?snow=1 is a clear winter day, ?snow=0 has no snow
-const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
+const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February, blossoms from March to May.' }, spring: { label: 'Spring', says: 'Always spring, on your screen only.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
 let season = 'auto';
 const SNOW = createSnow({ scene, renderer, camera, sun, hemi, few: TOUCH });
+// spring: site/spring.js. ?spring shows it at any time of the year (?spring=0.4 is an early one); like the snow it stays out of the other test modes
+const SPRING = createSpring({ scene, renderer, camera, groundAt, trees: () => [...treeById.values()].filter(t => !t.sl.hidden && !t.cleared && (t.sl.grow ?? 1) >= 1 && blossoms(t.sl.item[2])).map(t => t.sl) });
 {
   const ask = new URLSearchParams(location.search), want = ask.get('snow');
   if (want !== null) SNOW.hold = want === '0' ? { lies: 0, falls: 0 } : { lies: 1, falls: want === '1' ? 0 : 0.8 };
   else if (ask.has('demo')) SNOW.hold = { lies: 0, falls: 0 };
   else try { setSeason(localStorage.getItem('together.season')); } catch { /* fine */ }
+  if (ask.has('spring')) { SPRING.hold = Math.min(1, Math.max(0, Number(ask.get('spring') || 1) || 0)); if (want === null) SNOW.hold = { lies: 0, falls: 0 }; }
+  else if (want !== null || ask.has('demo')) SPRING.hold = 0;
 }
-// The season on your own screen only: by the calendar, always summer (no snow to draw, for phones that get hot) or always winter. Remembered in this browser.
+// The season on your own screen only: by the calendar, always summer (nothing extra to draw, for phones that get hot), always spring or always winter. Remembered in this browser.
 function setSeason(name) {
   season = SEASONS[name] ? name : 'auto';
-  SNOW.hold = { summer: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
-  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0 ? 'winter' : 'summer'})` : SEASONS[season].label;
+  SNOW.hold = { spring: { lies: 0, falls: 0 }, summer: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
+  SPRING.hold = { spring: 1, summer: 0, winter: 0 }[season] ?? null;
+  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0.5 ? 'winter' : springAt(Date.now()) > 0 ? 'spring' : 'summer'})` : SEASONS[season].label;
 }
 document.getElementById('season').addEventListener('click', () => {
   const names = Object.keys(SEASONS);
@@ -915,6 +921,11 @@ async function buildFlowers() {
   scene.add(FLOWERS.mesh);
   instanced.push(FLOWERS.mesh); flowerMeshes.push(FLOWERS.mesh);
   settle(FLOWERS.mesh);
+}
+function buildSpringFlowers() {            // after all buildings, so none has to be cleared again; hidden until spring (site/spring.js)
+  if (!FLOWERS) return;
+  const bed = FLOWERS.addSpring((x, y) => !blocked(x, y, groundAt(x, y)));
+  scene.add(bed.mesh); instanced.push(bed.mesh); flowerMeshes.push(bed.mesh); settle(bed.mesh);
 }
 function clearFlowers(inside) {            // buildings stand on bare ground
   for (const m of flowerMeshes) { for (const sl of m.userData.slots) if (inside(sl.x, sl.y)) sl.hidden = sl.cleared = true; settle(m, sl => sl.cleared); }
@@ -2275,6 +2286,7 @@ async function buildCamp() {
       toast('Quarry unavailable. Reload to try again.');
     }).then(buildCastle).catch(e => console.warn('No castle', e)).then(buildWays).catch(e => console.warn('No bridge or steps', e))]);
     buildBushes();
+    buildSpringFlowers();
     return;
   }
   const [tSite, hSite] = SITES;
@@ -2531,8 +2543,9 @@ function showHelp() {
     `The greenhouse sells garden plots (${R.garden.coins} coins) and seeds. Place your plot with Build: the fence takes ${R.garden.wood} village wood. Sow a bed, come back when it is ripe, pick it and sell it at the tavern. Your first tap on the tavern sells the harvest, the next one opens the bar.`,
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
-    'Phone getting hot? Island menu, Preferences, Season: choose Summer and the snow is gone, on your screen only.',
-    ...(ice ? ['In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; the cheapest pair skates worst, the dearest best. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.'] : []),
+    'In spring, from March to May, the apple trees blossom, and tulips, daffodils and crocuses come up. You can pick them too.',
+    'Phone getting hot? Island menu, Preferences, Season: choose Summer, the lightest one to draw. It changes your screen only.',
+    ...(ice ? [`In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; the cheapest pair skates worst, the dearest best. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.`] : []),
     'A sign in front of every home and garden shows whose it is.',
     `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
@@ -2543,7 +2556,7 @@ function showHelp() {
     ...(WORLD.orders ? [`The order board on the square asks for three things a day, the same for everyone: ${listed(R.orders.map(o => o.pay))} coins. That is about twice what the tavern pays. The tavern leaves what an open order needs in your bag. New orders come every day at ${new Date(86400000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`] : []),
     ...(WORLD.farms ? [`The big hen beside the lake is the chicken farm. Two players can be farmers. It takes a level ${R.farm.home} home, ${R.farm.coins} coins and ${R.farm.wood} village wood. A farmer gets a field with ${BEDS.length} more beds and ${R.farm.nests} nests with an egg a minute. The tavern pays ${R.farm.pay} coins for each.`,
       `While the tavern has eggs from the farm it sells omelettes: ${R.omelette.price} coins, all your stamina back, and ${R.farm.share} coins go to the farmer who sold the egg.`] : []),
-    ...(WORLD.shells ? [`Every ${R.shells.everyMs / 60000} minutes the tide brings ${R.shells.each} shells to another stretch of beach, summer and winter. Look for the gulls. They are yours alone, your friends find their own. Your bag shows the collection.`] : []),
+    ...(WORLD.shells ? [`Every ${R.shells.everyMs / 60000} minutes the tide brings ${R.shells.each} shells to another stretch of beach, summer and winter. Look for the gulls. They are yours alone, your friends find their own. Your bag shows the collection${WORLD.me.shellPick ? `s: four with ${shellsOf(R.shells.first).length} kinds each. Pick the one you want, and half of your shells are from it. The tailor pays ${R.shells.full} coins for a full one and buys spares too` : ''}.`, ...(WORLD.swaps ? ['Tap a shell you have twice to offer it for one you are missing. Friends can take the swap, also while you are away.'] : [])] : []),
     ...(WORLD.finds ? [`Every ${R.finds.everyMs / 60000} minutes something special turns up somewhere on the island, the same for everyone, and after ${R.finds.lastsMs / 60000} minutes it is gone. Whoever is there first has it: ${Object.values(FINDS).map(f => `${f.name.toLowerCase()} ${f.pay}`).join(', ')} coins at the tool shop. Or show it in front of your home.`] : []),
     ...(pastures.length ? ['Out in the countryside stand a cow farm, a pig farm and a goat farm. Find them under Places. Tap an animal to say hello.',
       ...(WORLD.pastures ? [`They are for sale once your home has level ${R.pastures.home}: ${listed(Object.values(R.pastures.kinds).map(k => `${k.name} ${k.coins} coins`))}, and ${R.pastures.kinds.cow.wood} village wood each. The cows give milk, the pigs dig up truffles, the goats give wool. Collect it and sell it at the tavern.`,
@@ -3094,7 +3107,7 @@ async function doTask(tk) {
   }
   if (tk.kind === 'tailor') {
     const [hx, hy] = siteToIsland(TAILOR, 1.85, 0); player.yaw = Math.atan2(hx - player.x, -(hy - player.y));     // to the hats in the window
-    return openTailor();
+    return tk.shells ? openShells() : openTailor();
   }
   if (tk.kind === 'farm') {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
@@ -3500,6 +3513,7 @@ async function buildShells() {
   shells = await layShells({ scene, loader, groundAt, sand, each: RULES.shells.each });
   shells.sand = sand; shells.set(WORLD.shells);
   if (!WORLD.trial) setTimeout(() => tideNews(), 12000);                     // you have just arrived
+  if (WORLD.swapsDone.length) setTimeout(() => swapNews(WORLD.swaps, WORLD.swapsDone), 5000);         // taken while you were away
 }
 const nearShell = (reach) => (shells?.all ?? []).map(s => ({ s, d: Math.hypot(s.x - player.x, s.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.s;
 function tideNews() {                                                        // waits until the notice before it is gone, like the finds' word
@@ -3519,7 +3533,6 @@ function goShell(s) {
   task = { kind: 'shell', shell: s, at: [s.x + (player.x - s.x) / d * 0.7, s.y + (player.y - s.y) / d * 0.7], near: 1.6, look: [s.x, s.y] };
   player.walkTo(...task.at);
 }
-const shellsOf = (of) => Object.keys(SHELLS).filter(k => SHELLS[k].of === of);
 function takeShell(s) {
   act(player, 'bow', 0.9, async () => {
     if (!shells.all.includes(s)) return toast('The sea has taken it back.');
@@ -3528,7 +3541,7 @@ function takeShell(s) {
     const { name, rare, of } = SHELLS[s.kind], left = shells.all.length, mine = shellsOf(of), have = mine.filter(k => WORLD.me.shells[k]).length, book = SHELL_BOOK.collections[of].name;
     if (rare !== 'common' || (first && have === mine.length)) act(player, 'cheer', 1.2);
     const what = rare === 'common' ? name : `${name}, a ${rare} one`;
-    if (!(rare === 'common' && !(first && have === mine.length) && warmScale())) toast(first && have === mine.length ? `${what}! Your collection ${book} is complete, all ${mine.length} shells!` : `${what}! ${first ? `New in ${book}: ${have} of ${mine.length}.` : `You have ${WORLD.me.shells[s.kind]} of these.`} ${left ? `${left} more here.` : 'That was the last one of this tide.'}`, 5000);
+    if (!(rare === 'common' && !(first && have === mine.length) && warmScale())) toast(first && have === mine.length ? `${what}! Your collection ${book} is complete, all ${mine.length} shells!${WORLD.me.shellPick ? ` The tailor pays ${RULES.shells.full} coins for it.` : ''}` : `${what}! ${first ? `New in ${book}: ${have} of ${mine.length}.` : `You have ${WORLD.me.shells[s.kind]} of these.`} ${left ? `${left} more here.` : 'That was the last one of this tide.'}`, 5000);
     refreshHud();
   });
 }
@@ -3537,26 +3550,105 @@ function goBeach() {
   const s = [...shells.all].sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0], to = s ? [s.x, s.y] : shells.at;
   task = null; playerView(); player.walkTo(...to);
 }
-// your collection: every kind with its picture, a missing one only as a shadow. The shells are easy to tell apart, so a tap says the name
+// your collections: every kind with its picture, a missing one only as a shadow. The shells are easy to tell apart, so a tap says the name and what you can do with it.
+// One collection is open (shelf), the others are a row each. At the tailor's window you can sell here.
+let shelf = null;
+const shellPic = (kind) => '../shells/' + kind, spare = (kind) => (WORLD.me.shells[kind] || 0) > 1, aShell = (kind) => SHELLS[kind]?.name ?? 'shell';
+const friendSwaps = () => (WORLD.swaps ?? []).filter(s => s.owner !== WORLD.id && SHELLS[s.give] && SHELLS[s.want]);
+function shellGrid(kinds, onTap) {
+  const grid = document.createElement('div');
+  grid.className = 'shellgrid';
+  for (const k of kinds) {
+    const n = WORLD.me.shells[k] || 0, { name, rare } = SHELLS[k], cell = document.createElement('button'), img = document.createElement('img');
+    cell.className = `shell ${rare}${n ? '' : ' missing'}`; img.src = `./assets/shells/${k}.webp`; img.alt = ''; cell.append(img);
+    cell.setAttribute('aria-label', n ? `${name}, ${rare}, you have ${n}` : `${name}, ${rare}, still missing`);
+    if (n > 1) { const many = document.createElement('i'); many.textContent = '×' + n; cell.append(many); }
+    cell.addEventListener('click', () => onTap(k, n, cell));
+    grid.append(cell);
+  }
+  return grid;
+}
+function shellShelf(id, selling) {
+  const me = WORLD.me, book = SHELL_BOOK.collections[id], kinds = shellsOf(id), have = kinds.filter(k => me.shells[k]).length, full = have === kinds.length, sold = me.shellSold?.[id];
+  const li = document.createElement('li'), head = document.createElement('div'), foot = document.createElement('div'), says = document.createElement('small'), does = document.createElement('span'), { full: pay } = RULES.shells;
+  li.className = 'shellbook'; foot.className = 'foot'; does.className = 'does'; says.setAttribute('role', 'status');
+  head.innerHTML = '<strong></strong><b></b>'; head.firstChild.textContent = book.name; head.lastChild.textContent = `${have} of ${kinds.length}`;
+  says.textContent = `${full ? `Complete!${me.shellPick ? ` The tailor pays ${pay} coins for one of each.` : ''}` : `${book.what}. ${me.shellPick === id ? 'You look for these. ' : ''}Tap a shell for its name.`}${sold ? ` Sold ${sold === 1 ? 'once' : `${sold} times`}.` : ''}`;
+  if (full && selling) {
+    let sure = false;                                                       // fifteen shells are quickly gone: it takes two taps
+    does.append(sheetButton(`Sell · ${pay} coins`, (e) => {
+      if (!sure) { sure = true; says.textContent = 'One of each kind goes to the tailor. Tap again to sell them.'; return; }
+      gardenDo(e, () => WORLD.sellShells(id), () => { tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`${book.name} sold. +${pay} coins!`); openShells(); });
+    }));
+  } else if (me.shellPick && me.shellPick !== id) does.append(sheetButton('Look for these', (e) => gardenDo(e, () => WORLD.chooseShells(id), () => { toast(`From the next tide on, half of your shells are from ${book.name}.`, 5000); openShells(); })));
+  li.append(head, shellGrid(kinds, (k, n) => {
+    const { name, rare } = SHELLS[k], offer = !n && friendSwaps().find(s => s.give === k);
+    says.textContent = `${name} · ${rare} · ${n ? `you have ${n}` : offer ? `${offer.name} would swap one` : 'still missing'}`;
+    does.replaceChildren(...(WORLD.swaps && n > 1 ? [sheetButton('Swap one', () => openSwap(k))] : offer ? [sheetButton('See the swap', openSwaps)] : []));
+  }), foot);
+  foot.append(says, does);
+  return li;
+}
 function openShells() {
-  const me = WORLD.me, rows = [], minutes = Math.max(1, Math.round((WORLD.shells.until - Date.now()) / 60000)), left = shells?.all.length ?? 0;
+  const me = WORLD.me, rows = [], minutes = Math.max(1, Math.round((WORLD.shells.until - Date.now()) / 60000)), left = shells?.all.length ?? 0, selling = atTailor(), more = spareShells(me.shells);
+  shelf ??= me.shellPick ?? RULES.shells.first;
   rows.push(sheetRow(null, left ? `${left} shell${left > 1 ? 's' : ''} on the beach` : 'The beach is empty', left ? `${whereIs({ x: shells.at[0], y: shells.at[1] }).replace(/^./, c => c.toUpperCase())}. Look for the gulls. The next tide comes in ${minutes} min.` : `The next tide comes in ${minutes} min.`, ...(left ? [sheetButton('Go there', goBeach)] : [])));
   for (const [id, book] of Object.entries(SHELL_BOOK.collections)) {
-    const kinds = shellsOf(id), have = kinds.filter(k => me.shells[k]).length, li = document.createElement('li'), head = document.createElement('div'), grid = document.createElement('div'), says = document.createElement('small');
-    li.className = 'shellbook'; grid.className = 'shellgrid'; says.setAttribute('role', 'status');
-    head.innerHTML = '<strong></strong><b></b>'; head.firstChild.textContent = book.name; head.lastChild.textContent = `${have} of ${kinds.length}`;
-    says.textContent = have === kinds.length ? 'Complete!' : `${book.what}. Tap a shell for its name.`;
-    for (const k of kinds) {
-      const n = me.shells[k] || 0, { name, rare } = SHELLS[k], cell = document.createElement('button'), img = document.createElement('img');
-      cell.className = `shell ${rare}${n ? '' : ' missing'}`; img.src = `./assets/shells/${k}.webp`; img.alt = ''; cell.append(img);
-      cell.setAttribute('aria-label', n ? `${name}, ${rare}, you have ${n}` : `${name}, ${rare}, still missing`);
-      if (n > 1) { const many = document.createElement('i'); many.textContent = '×' + n; cell.append(many); }
-      cell.addEventListener('click', () => { says.textContent = `${name} · ${rare} · ${n ? `you have ${n}` : 'still missing'}`; });
-      grid.append(cell);
-    }
-    li.append(head, grid, says); rows.push(li);
+    if (id === shelf) { rows.push(shellShelf(id, selling)); continue; }
+    const kinds = shellsOf(id), have = kinds.filter(k => me.shells[k]);
+    rows.push(sheetRow(shellPic(have.at(-1) ?? kinds[0]), `${book.name} · ${have.length} of ${kinds.length}`, `${book.what}.${me.shellPick === id ? ' You look for these.' : ''}`, sheetButton('Open', () => { shelf = id; openShells(); $('shopList').querySelector('.shellbook').scrollIntoView({ block: 'nearest' }); })));
   }
-  showSheet('Your shells', rows);
+  if (WORLD.swaps) {
+    const offers = friendSwaps(), good = offers.filter(s => spare(s.want)).length, mine = WORLD.swaps.length - offers.length;
+    rows.push(sheetRow(null, 'Swaps', `${offers.length ? `${offers.length} from friends${good ? `, you can take ${good}` : ''}.` : 'No friend offers one right now.'} ${mine ? `${mine} of your own.` : 'Tap a shell you have twice to offer it.'}`, sheetButton('Look', openSwaps)));
+  }
+  if (me.shellPick && more.n) rows.push(sheetRow(null, `${more.n} spare shell${more.n > 1 ? 's' : ''} · ${more.worth} coins`, 'What you have more than once. One of each stays with you.', selling
+    ? sheetButton('Sell spares', (e) => gardenDo(e, () => WORLD.sellShells(), () => { tailor?.kick(); toast(`Spare shells sold. +${more.worth} coins.`); openShells(); }))
+    : sheetButton('Go to the tailor', () => { closeShop(); goSellShells(); })));
+  showSheet(selling && me.shellPick ? `Your shells   ·   ${me.coins} coins` : 'Your shells', rows);
+}
+function goSellShells() {
+  if (!tailor) return toast('The tailor is closed right now.');
+  task = { kind: 'tailor', shells: true, at: tailor.obj.userData.spot, near: 1.4 }; playerView(); player.walkTo(...task.at);
+}
+// what friends offer, and your own offers
+function openSwaps() {
+  const me = WORLD.me, offers = friendSwaps().sort((a, b) => spare(b.want) - spare(a.want) || !!me.shells[a.give] - !!me.shells[b.give]), mine = WORLD.swaps.filter(s => s.owner === WORLD.id), again = (said) => () => { toast(said, 5000); openSwaps(); };
+  const rows = offers.map(s => sheetRow(shellPic(s.give), aShell(s.give), `${s.name} wants a ${aShell(s.want)} for it.${me.shells[s.give] ? '' : ' You don\'t have this one yet!'}`, spare(s.want)
+    ? sheetButton('Swap', (e) => gardenDo(e, () => WORLD.takeSwap(s.id), () => { act(player, 'cheer', 1.2); again(`${aShell(s.give)} is yours! ${s.name} gets your ${aShell(s.want)}.`)(); }))
+    : sheetButton(me.shells[s.want] ? 'You have only one' : 'You have none', () => {}, true)));
+  rows.push(...mine.map(s => sheetRow(shellPic(s.give), `${aShell(s.give)} · yours`, `You want a ${aShell(s.want)} for it. A friend can take it, also while you are away.`, sheetButton('Take back', (e) => gardenDo(e, () => WORLD.cancelSwap(s.id), again(`${aShell(s.give)} is in your bag again.`))))));
+  if (!rows.length) rows.push(sheetRow(null, 'Nothing here yet', 'Open your collection and tap a shell you have twice. Then you can offer it to your friends.'));
+  rows.push(sheetRow(null, 'Your collection', `You can offer ${RULES.shells.offers} shells at a time.`, sheetButton('Open', openShells)));
+  showSheet('Swaps', rows);
+}
+// offer a spare one: which shell do you want for it?
+function openSwap(give) {
+  const lack = Object.keys(SHELLS).filter(k => k !== give && !WORLD.me.shells[k]), wish = lack.length ? lack : Object.keys(SHELLS).filter(k => k !== give);
+  const rows = [sheetRow(shellPic(give), `Your ${aShell(give)}`, `${lack.length ? 'Which missing shell' : 'Which shell'} do you want for it? Tap one.`, sheetButton('Back', openShells))];
+  let want = null;
+  for (const [id, book] of Object.entries(SHELL_BOOK.collections)) {
+    const kinds = wish.filter(k => SHELLS[k].of === id), li = document.createElement('li'), head = document.createElement('div'), foot = document.createElement('div'), says = document.createElement('small'), does = document.createElement('span');
+    if (!kinds.length) continue;
+    li.className = 'shellbook wish'; foot.className = 'foot'; does.className = 'does'; head.innerHTML = '<strong></strong>'; head.firstChild.textContent = book.name; says.setAttribute('role', 'status');
+    foot.append(says, does);
+    li.append(head, shellGrid(kinds, (k, n, cell) => {
+      for (const o of $('shopList').querySelectorAll('.wish')) { o.querySelector('small').textContent = ''; o.querySelector('.does').replaceChildren(); o.querySelector('[aria-pressed]')?.removeAttribute('aria-pressed'); }
+      want = k; cell.setAttribute('aria-pressed', 'true'); says.textContent = `${aShell(k)} · ${SHELLS[k].rare}`;
+      does.replaceChildren(sheetButton('Offer the swap', (e) => gardenDo(e, () => WORLD.offerSwap(give, want), () => { toast(`Your friends can see it now: ${aShell(give)} for a ${aShell(want)}.`, 5000); openSwaps(); })));
+      foot.scrollIntoView({ block: 'nearest' });
+    }), foot);
+    rows.push(li);
+  }
+  showSheet('Offer a swap', rows);
+}
+function swapNews(open, done) {                                             // a friend took your offer: say so once the notice before it is gone
+  if (!$('shopSheet').hidden && $('shopTitle').textContent === 'Swaps') openSwaps();
+  if (!done.length || !player) return;
+  if ($('toast').classList.contains('on') || player.asleep) { clearTimeout(swapNews.later); swapNews.later = setTimeout(() => swapNews(WORLD.swaps, WORLD.swapsDone), 900); return; }
+  const [s] = done;
+  toast(`${s.name} took your swap: you get a ${aShell(s.want)} for your ${aShell(s.give)}!`, 6000);
+  act(player, 'cheer', 1.2); refreshHud(); WORLD.askSwaps([s.id]);
 }
 // your finds: sold at the counter of the tool shop, shown at home from anywhere
 function openFinds() {
@@ -4599,6 +4691,10 @@ function hookNetwork() {
     if (p.act === 'jar' && p.n > 0) toast(`${w.name || 'A friend'} put ${Math.floor(p.n)} coins into the jar for ${RULES.forester.name}.`);
     if (p.act === 'found' && FINDS[p.kind]) { act(w, 'cheer', 1.2); toast(`${w.name || 'A friend'} found ${/^[aeiou]/i.test(FINDS[p.kind].name) ? 'an' : 'a'} ${FINDS[p.kind].name.toLowerCase()}!`); }
     if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
+    if (p.act === 'swaps' && WORLD.swaps) {
+      WORLD.askSwaps();
+      if (SHELLS[p.give] && SHELLS[p.want] && !WORLD.me.shells[p.give] && spare(p.want)) toast(`${w.name || 'A friend'} would swap a ${aShell(p.give)} for your spare ${aShell(p.want)}. Look in your bag, under Sea shells.`, 6000);
+    }
     if (p.act === 'fish') showFishing(w, p.spot, p);
     if (p.act === 'stopfish') fishing.stop(w);
     if (p.act === 'dig' && quarry && STONES[p.spot]) showDigging(w, p.spot);
@@ -4633,7 +4729,7 @@ function hookNetwork() {
   WORLD.on('painted', (b) => { const h = homes.get(b.id); if (h) { h.b = b; h.model?.paint(paintOf(b)); } });
   WORLD.on('shown', (b) => { const h = homes.get(b.id); if (h) { h.b = b; showStand(h).then(() => blockHome(h)).catch(e => console.warn('Stand could not load', e)); } });
   WORLD.on('finds', (list) => findNews(list));
-  WORLD.on('shells', shellNews);
+  WORLD.on('shells', shellNews); WORLD.on('swaps', swapNews);
   WORLD.on('unbuilt', (id) => removeHome(id));
   WORLD.on('farm', farmNews);
   WORLD.on('pasture', pastureNews);
@@ -5145,6 +5241,7 @@ function openHats() {
         buyButton('Buy', h.price, me.coins, put(async () => { await WORLD.buyHat(id); tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); }, `${h.name} is yours. It suits you!`))]));
   });
   rows.unshift(sheetRow(null, 'Every hat fits every villager', 'Switch, and your hats come along.', sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(); })));
+  if (selling && WORLD.shells && me.shellPick) rows.unshift(sheetRow(shellPic('fan_peach'), 'Sea shells', `The tailor sews with them: ${RULES.shells.full} coins for a full collection, and a few for spares.`, sheetButton('Sell shells', openShells)));
   if (selling) {                                                           // skates on top while the lake is frozen, below the hats for the rest of the year
     const pairs = Object.entries(RULES.skates).map(([id, S]) => {
       const mine = me.tools?.includes(id), on = mySkates() === id, short = S.price - me.coins;
@@ -5990,6 +6087,13 @@ function makeAir() {
   }
   return createAir({ scene, renderer, camera, places: { trees: L.trees, water, groundAt } });
 }
+const petalLight = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
+function springTick(dt) {
+  const now = SPRING.now, sky = scene.fog.color;
+  SNOW.spring = now; openBlossoms(now);
+  if (FLOWERS?.spring) FLOWERS.spring.out = now;
+  SPRING.update(dt, petalLight.copy(sky).lerp(WHITE, 0.7 * Math.min(1, sky.r + sky.g + sky.b)));      // petals are as bright as the day
+}
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
   sea.position.y = (TERRAIN ? SEA_Y : 0) + Math.sin(t * 0.6) * 0.06;
@@ -6036,6 +6140,7 @@ function tick(dt) {
   sun.target.position.copy(focus);
   sun.position.copy(focus).add(SKY.offset);
   SKY.update(dt, dist);
+  springTick(dt);
   SNOW.update(dt, controls.target, SKY.state);
   if (player) PRINTS.update(dt, [player, ...peers.values()], SNOW.lies);
   skateTick(dt);
@@ -6116,11 +6221,37 @@ spawnPeople().finally(endLoading).then(async () => {
     const pick = $('season');
     log.seasons = [];
     setSeason('auto');
-    for (let i = 0; i < 3; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
+    for (let i = 0; i < 4; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
     const day = (m, d) => +winterAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2), hours = Array.from({ length: 3000 }, (_, i) => snowfallAt(i));
     log.year = { nov: day(11, 15), dec: day(12, 24), jan: day(1, 15), feb: day(2, 27), mar: day(3, 3), apr: day(4, 1), jul: day(7, 1) };
     log.showers = +(hours.filter(v => v > 0.05).length / hours.length).toFixed(2);
     console.log('SNOW ' + JSON.stringify(log));
+    return;
+  }
+  if (/demo=spring/.test(location.search)) {               // test: blossoms, petals and flowers, pick one, cut a tree, summer, the calendar
+    const log = window.__log = {}, bed = FLOWERS.spring, up = () => bed.mesh.visible, wait = (ms) => new Promise(r => setTimeout(r, ms));
+    SNOW.hold = { lies: 0, falls: 0 }; SPRING.hold = 1;
+    await run(0.2); await wait(1500); await run(2);
+    log.spring = { ...SPRING.petals, up: up(), kinds: [...new Set(bed.mesh.userData.slots.map(sl => sl.kind))].sort(), patches: bed.centres.length, stuck: bed.mesh.userData.slots.filter(sl => !sl.hidden && blocked(sl.x, sl.y, groundAt(sl.x, sl.y))).length };
+    const i = bed.mesh.userData.slots.findIndex(sl => !sl.hidden && sl.kind === 'tulip'), sl = bed.mesh.userData.slots[i], eye = new THREE.Vector3(sl.x + 1, sl.top + 3, -sl.y + 1);
+    const hit = () => { const h = FLOWERS.tapped(new THREE.Ray(eye, new THREE.Vector3(sl.x, sl.top + 0.36, -sl.y).sub(eye).normalize())); return !!h && h.object === bed.mesh && h.batchId === i; };
+    log.tap = hit();
+    log.picked = [pickFlower(flowerMeshes.indexOf(bed.mesh), i), sl.hidden, hit()];
+    const [id] = [...treeById].find(([, t]) => !t.sl.hidden && blossoms(t.sl.item[2]));
+    cutTree(id, false); await run(2);
+    log.cut = SPRING.petals.lying < log.spring.lying;
+    SPRING.hold = 0.4; await run(0.5);
+    log.early = SPRING.petals.lying > 0 && SPRING.petals.lying < log.spring.lying / 2;
+    renderer.render(scene, camera);
+    SPRING.hold = 0; await run(0.5);
+    log.summer = { ...SPRING.petals, up: up(), tap: hit() };
+    const pick = $('season');
+    setSeason('auto'); log.seasons = [];
+    for (let k = 0; k < 4; k++) { pick.click(); await run(0.1); log.seasons.push([season, SPRING.hold, SNOW.hold?.lies ?? null]); }
+    const day = (m, d) => +springAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2);
+    log.year = { feb: day(2, 20), early: day(3, 7), mar: day(3, 20), may: day(5, 25), jul: day(7, 1), dec: day(12, 24) };
+    SPRING.hold = 1; await run(0.2);                       // the picture at the end: the shaders have to compile
+    console.log('SPRING ' + JSON.stringify(log));
     return;
   }
   if (/demo=ground/.test(location.search)) { console.log('GROUND ' + JSON.stringify(groundReport())); return; }
@@ -6311,7 +6442,7 @@ spawnPeople().finally(endLoading).then(async () => {
       renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/jpeg', 0.92);
     };
-    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__snow = SNOW; window.__info = renderer.info.render;
+    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__snow = SNOW; window.__spring = SPRING; window.__bed = FLOWERS.spring; window.__bushes = bushes.find(m => m.material.some(o => o.customProgramCacheKey().includes('blossom')))?.userData.slots; window.__info = renderer.info.render;
     const aim = up.find(sl => sl.kind !== 'grass' && Math.hypot(sl.x - player.x, sl.y - player.y) < 12), eye = camera.position;
     const hit = FLOWERS.tapped(new THREE.Ray(eye.clone(), new THREE.Vector3(aim.x + 0.1, aim.top + 0.36, -aim.y).sub(eye).normalize()));
     console.log('FLOWERS ' + JSON.stringify({ tap: hit && slots[hit.batchId].kind, bouquet, hud: $('carry').textContent, patches: FLOWERS.centres.length, clumps: slots.length, kinds: [...new Set(slots.map(sl => sl.kind))].length,
@@ -6918,7 +7049,7 @@ async function shellsTest(test) {
   const put = (x, y, yaw = player.yaw) => { Object.assign(player, { x, y, yaw, yS: null, target: null, path: [], acting: null }); player.place(); task = null; playerView(); };
   const stand = () => { const s = near(), [x, y] = freeSpot(...shells.at); put(x, y, s ? Math.atan2(s.x - x, y - s.y) + 0.45 : player.yaw); };
   stand(); refreshHud();
-  window.__shells = { shells, WORLD, SHELLS, player, run, put, stand, groundAt, openBag, openShells, tideNews, setMood, look: (x, y, turn, up, far, high = 0.2) => { camMode = 'free'; const z = groundAt(x, y) + high; controls.minDistance = 0.3; controls.target.set(x, z, -y); camera.position.set(x + Math.sin(turn) * far, z + up, -y + Math.cos(turn) * far); controls.update(); }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
+  window.__shells = { shells, WORLD, SHELLS, player, run, put, stand, groundAt, openBag, openShells, openSwaps, openSwap, tideNews, setMood, look: (x, y, turn, up, far, high = 0.2) => { camMode = 'free'; const z = groundAt(x, y) + high; controls.minDistance = 0.3; controls.target.set(x, z, -y); camera.position.set(x + Math.sin(turn) * far, z + up, -y + Math.cos(turn) * far); controls.update(); }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
   if (!test) return tideNews();
   // forty tides: always ten, on free ground by the water, on many beaches, the same every time
   const { placesOfShells } = await import('./shells.js'), tides = Array.from({ length: 40 }, (_, i) => placesOfShells(9000 + i, shells.sand, 10)), spots = tides.flatMap(p => p.spots);
@@ -6938,10 +7069,25 @@ async function shellsTest(test) {
   log.twice = await WORLD.pickShell(0).catch(e => e.message);
   await until(() => !player.acting && !shells.sky.visible, 8); log.gullsLeft = !shells.sky.visible;
   openBag(); log.bag = /Sea shells/.test($('bagSheet').textContent); openShells();
-  const grid = $('shopList').querySelector('.shellgrid'); log.book = { cells: grid.children.length, missing: grid.querySelectorAll('.missing').length === 15 - new Set(kinds).size, says: /The beach is empty/.test($('shopList').textContent) }; grid.children[0].click(); log.book.name = $('shopList').querySelector('.shellbook small').textContent.split(' · ')[0]; closeShop();
+  const grid = $('shopList').querySelector('.shellgrid'); log.book = { cells: grid.children.length, missing: grid.querySelectorAll('.missing').length === 15 - new Set(kinds.filter(k => SHELLS[k].of === 'storybook')).size, shelves: $('shopList').querySelectorAll('li').length, says: /The beach is empty/.test($('shopList').textContent) }; grid.children[0].click(); log.book.name = $('shopList').querySelector('.shellbook small').textContent.split(' · ')[0]; closeShop();
   const tide = WORLD.shells.tide; WORLD.tideSkew = (WORLD.tideSkew || 0) + RULES.shells.everyMs; $('toast').classList.remove('on'); WORLD.askShells(); clearTimeout(WORLD.nextTide); await wait(900);
   log.next = { tide: WORLD.shells.tide - tide, n: all.length, word: /The tide brought something in/.test($('toast').textContent), kept: countOf(me.shells) };
-  openShells(); renderer.render(scene, camera);
+  // pick a collection: what lies there stays, the next tides bring more of it
+  const press = async (label, row) => { const b = [...$('shopList').querySelectorAll('button')].find(o => o.textContent.startsWith(label) && (!row || o.closest('li').textContent.includes(row))); b?.click(); await wait(30); return !!b; }, now = String(WORLD.shells.kinds);
+  openShells(); await press('Open', 'Moonlight'); await press('Look for these'); WORLD.askShells(); clearTimeout(WORLD.nextTide);
+  const share = []; for (let i = 0; i < 30; i++) { WORLD.tideSkew += RULES.shells.everyMs; WORLD.askShells(); clearTimeout(WORLD.nextTide); if (!i) log.pick = { pick: me.shellPick, stays: String(share.now ?? now) === now }; share.push(...WORLD.shells.kinds.map(k => SHELLS[k].of)); }
+  log.pick.half = share.filter(o => o === 'moonlight').length / share.length; log.pick.all = new Set(share).size;
+  // swap: take a friend's, offer one, take it back
+  me.shells = { ...Object.fromEntries(shellsOf('storybook').map(k => [k, 1])), whelk: 3, clam: 3 };
+  openSwaps(); log.swap = { offers: WORLD.swaps.length, none: await WORLD.takeSwap(2).catch(e => e.message) }; await press('Swap', 'Wind-up snail');
+  Object.assign(log.swap, { got: me.shells.windup, whelks: me.shells.whelk, left: WORLD.swaps.length });
+  shelf = 'storybook'; openShells(); [...$('shopList').querySelectorAll('.shell')].find(c => c.getAttribute('aria-label').startsWith('Pearl clam')).click(); await press('Swap one');
+  $('shopList').querySelector('.wish .shell').click(); await press('Offer the swap'); const own = WORLD.swaps.find(o => o.owner === WORLD.id);
+  Object.assign(log.swap, { offer: own && [own.give, SHELLS[own.want].of], clams: me.shells.clam }); await press('Take back'); log.swap.back = me.shells.clam;
+  // sell at the tailor's window: the spares, then the full collection in two taps
+  Object.assign(player, { x: tailor.obj.userData.spot[0], y: tailor.obj.userData.spot[1] }); const purse = me.coins;
+  openShells(); await press('Sell spares'); log.sell = { spares: me.coins - purse }; await press('Sell'); log.sell.once = me.coins - purse; await press('Sell'); Object.assign(log.sell, { full: me.coins - purse, bag: { ...me.shells }, sold: me.shellSold });
+  renderer.render(scene, camera);
   console.log('SHELLS ' + JSON.stringify(log));
 }
 // ?demo=finds: a find every half minute, one of each in your bag and a cottage, nothing is saved. ?demo=findstest: one turns up, pick it up, sell, show at home, take back, one fades; logs what happened.

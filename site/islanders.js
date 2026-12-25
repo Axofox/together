@@ -4,7 +4,7 @@ const colors=['Teal','Coral','Honey','Leaf','Blue','Plum','Rose'];
 const dyes=['148681','ed6244','ffae1a','7e992c','547ac0','844475','df596a'];
 // IDs 1–16 preserve each artist palette. Subsequent rows are player dyes.
 const indexOfLook=n=>Number.isInteger(n)&&n>=1&&n<=128?n-1:0;
-const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.72});
+const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.72});
 material.defines.NO_SNOW='';                 // people keep moving: snow does not settle on them (site/snow.js)
 const fabrics=new Map();
 const wornMaterials=new Map();
@@ -25,7 +25,7 @@ function weathered(base){
           #include <color_fragment>
           vec3 fabric=texture2D(map,vMapUv).rgb;
           if(vWear>=0.0){
-            diffuseColor.rgb*=0.82+0.36*fabric.r;
+            diffuseColor.rgb*=0.92+0.16*fabric.r;
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.046,.017),fabric.g*vWear*.31);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.356,.161),fabric.b*vWear*.15);
           }
@@ -44,6 +44,28 @@ function load(){
       return models;
     });
   }).catch(e=>{assets=null;throw e});
+}
+// Soft edges: a corner takes the light of the faces around it that turn away less than 50 degrees, big faces count most. Flat stays flat, a worn edge rounds off.
+function softNormals(verts,faces){
+  const n=faces.length/4,face=new Float32Array(n*3),around=new Map(),at=k=>verts[k]+'_'+verts[k+1]+'_'+verts[k+2],out=new Float32Array(n*9);
+  for(let f=0;f<n;f++){
+    const [a,b,c]=[0,1,2].map(j=>3*faces[4*f+j]),d=(i,j,k)=>(verts[i+k]-verts[j+k])/1000;
+    const ux=d(b,a,0),uy=d(b,a,1),uz=d(b,a,2),vx=d(c,a,0),vy=d(c,a,1),vz=d(c,a,2);
+    face[3*f]=uy*vz-uz*vy;face[3*f+1]=uz*vx-ux*vz;face[3*f+2]=ux*vy-uy*vx;
+    for(let j=0;j<3;j++){const k=at(3*faces[4*f+j]);around.has(k)?around.get(k).push(f):around.set(k,[f])}
+  }
+  for(let f=0;f<n;f++){
+    const x=face[3*f],y=face[3*f+1],z=face[3*f+2],l=Math.hypot(x,y,z);
+    for(let j=0;j<3;j++){
+      let a=0,b=0,c=0;
+      for(const g of around.get(at(3*faces[4*f+j]))){
+        const p=face[3*g],q=face[3*g+1],r=face[3*g+2];
+        if(g===f||p*x+q*y+r*z>.64*l*Math.hypot(p,q,r)){a+=p;b+=q;c+=r}
+      }
+      const m=Math.hypot(a,b,c)||1;out.set([a/m,b/m,c/m],9*f+3*j);
+    }
+  }
+  return out;
 }
 function geometry(model){
   const palette=model.palette.map(c=>c==='cloth'?null:new T.Color('#'+c));
@@ -83,12 +105,13 @@ function geometry(model){
     geo.setIndex(fixed.concat(cloth));
     if(fixed.length)geo.addGroup(0,fixed.length,0);
     if(cloth.length)geo.addGroup(fixed.length,cloth.length,1);
-    geo.computeVertexNormals();
+    geo.setAttribute('normal',new T.BufferAttribute(softNormals(verts,faces),3));
     parts.push({name,geo,pivot});
   }
   return parts;
 }
 // Hats (tools/hats.py): one more mesh on the head. Whatever a villager wears there comes off, the hair is pressed flat below LINE.
+const HEAD=.93;
 export const HATS=['beanie','straw','acorn','mushroom','teapot','inventor'];
 const LINE=.5;
 let hatBox;
@@ -121,14 +144,18 @@ function make(model,tint,preview=false,hat=null,box=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
-  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,flatShading:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
+  if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
-  for(const {name,geo,pivot} of model.meshes){
-    if(name==='prop'&&!preview)continue;
+  for(let {name,geo,pivot} of model.meshes){
+    // With the prop comes the arm that carries it (hold_L for arm_L); in the game both hands hang free.
+    if(!preview&&(name==='prop'||name.startsWith('hold')))continue;
+    if(preview&&model.parts[name.replace('arm','hold')]&&name.startsWith('arm'))continue;
+    name=name.replace('hold','arm');
     const materials=[material,fabrics.get(color)];
     const mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
     mesh.name=name;mesh.position.fromArray(pivot).multiplyScalar(.0001);
     mesh.castShadow=mesh.receiveShadow=true;
+    if(name==='head'){mesh.scale.setScalar(HEAD);mesh.position.y+=.03}   // a little smaller than built, on a neck that shows, like the pictures; a hat comes along
     if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
     group.add(mesh);
   }
@@ -145,9 +172,20 @@ export async function galleryModels(){
     const actor=make(model,0,true);
     actor.name=model.name;
     actor.userData.restYaw=model.angle;
+    actor.getObjectByName('head').rotation.set(...POSE);
     return actor;
   });
 }
+// The light of the pictures: one strong warm lamp from the front right, little fill, so the sides of every block stay darker than its front.
+export function stage(scene,size=1024){
+  const sun=new T.DirectionalLight(0xffedd5,3.2),rim=new T.DirectionalLight(0xffd9a0,2);
+  sun.castShadow=true;sun.shadow.normalBias=.007;sun.shadow.mapSize.set(size,size);
+  Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(4,6,4);rim.position.set(-2.2,3,-5);
+  scene.add(new T.HemisphereLight(0xfff5e8,0xffdccb,1.42),sun,rim);
+  return sun;
+}
+export const POSE=[-.19,0,.022];                // how the pictures hold their heads
 const $=id=>document.getElementById(id);
 function preview(signal){
   const canvas=$('turntable').cloneNode(false);
@@ -156,14 +194,8 @@ function preview(signal){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
-  camera.position.set(0,1.42,6);camera.lookAt(0,.86,0);
-  scene.add(new T.HemisphereLight(0xfff5e8,0xffd6c6,1.61));
-  const sun=new T.DirectionalLight(0xffedd5,2.1),rim=new T.DirectionalLight(0xffd686,3.2);
-  sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:2,bottom:-1,near:1,far:14});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.007;
-  sun.shadow.mapSize.set(1024,1024);
-  sun.position.set(4,6,4);rim.position.set(-4,3,-4);scene.add(sun,rim);
+  camera.position.set(0,1.62,6);camera.lookAt(0,.86,0);
+  const sun=stage(scene);
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const aspect=w/h,half=Math.max(1.09,.79/aspect);
@@ -184,8 +216,8 @@ function preview(signal){
       actor.rotation.y=angle+(drag===null?.07*Math.sin(t*1.6):0);
       for(const m of actor.children)if(!m.name.startsWith('leg'))m.position.y=m.userData.rest+bob;
       const head=actor.getObjectByName('head');
-      head.rotation.z=.047*Math.sin(t*2.35);
-      head.rotation.y=.105*Math.sin(t*1.9);
+      head.rotation.x=POSE[0];head.rotation.z=POSE[2]+.047*Math.sin(t*2.35);
+      head.rotation.y=POSE[1]+.105*Math.sin(t*1.9);
       const hand=actor.getObjectByName(['Pip','Nell'].includes(actor.name)?'arm_L':'arm_R');
       const wave=(t+6)%8;
       const lift=actor.name!=='Rio' && wave<1.8?Math.sin(Math.PI*wave/1.8)**2:0;

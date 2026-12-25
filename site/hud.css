@@ -371,3 +371,8 @@ body[data-layout] .sheet li .shellgrid button.rare:nth-child(n):not(:disabled){b
 .shellgrid img{width:100%;height:100%;object-fit:contain;display:block}
 .shellgrid .missing img{filter:brightness(0);opacity:.16}
 .shellgrid i{position:absolute;right:4px;bottom:2px;font:700 12px/1 inherit;font-style:normal;font-size:12px}
+
+.shellbook .foot{margin-top:8px}
+.shellbook .foot small{margin-top:0}
+body[data-layout] .sheet li .shellgrid button.shell[aria-pressed]:nth-child(n):not(:disabled){border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.wish .missing img{filter:none;opacity:1}

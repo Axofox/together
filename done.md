@@ -19,6 +19,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Homes of level 3, 4 and 5 come in five designs each, picked at random on every upgrade; the twelve new ones are bigger and built round one big machine each (`tools/home_designs.py`, `designOf` in `site/homes.js`, 2026-12-23)
 - [x] Special finds: six things that turn up on the island and go again, to sell or to show on a stand in front of your home (`tools/treasures.py`, `site/finds.js`, `RULES.finds`, 2026-12-23)
 - [x] Six hats that fit all 16 villagers, and paint for doors, shutters and roofs (`tools/hats.py`, `RULES.hats`, `RULES.paint`, 2026-12-23)
+- [x] All 16 villagers rebuilt to match their pictures, with the thing each one carries in the gallery and when choosing a character (`tools/villagers.py`, `tools/villager_kit.py`, 2026-12-24)
 - [x] The farm can be claimed: hens in the yard, eggs to collect, fresh omelettes at the tavern (`tools/chicken.py`, `RULES.farm`, 2026-12-22)
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
 - [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)
@@ -177,4 +178,5 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Update news: when a new version is live, everyone playing gets one line in the chat with a Reload button (`site/updates.js`, 2026-12-23)
 - [x] Ice skating (2026-12-23): the lake freezes in winter, you glide over it on one of five pairs of skates from the tailor (soup spoons to golden steam engines), they leave lines, and do a twirl, a jump or a swan; the royal steamers skate best, the soup spoons worst, their tricks end on your bottom; the fishing hut keeps its water open (`site/ice.js`)
 - [x] Places menu in groups: Yours (home, garden, farm, field) on top, then Shops, Farms and Around the island; the farm is called Chicken farm (`placeGroups` in `site/main.js`, 2026-12-23)
+- [x] Spring (2026-12-24): from March to May the apple trees blossom and drop petals, bushes turn golden, tulips, daffodils and crocuses come up and can be picked, everything is a fresher green; a choice on the Season button too (`site/spring.js`)
 - [x] The castle, first part: a gate on the mountain that everybody builds together in five stages, and the dragon it is for (`tools/castle.py`, `site/castle.js`, `RULES.castle`, 2026-12-24)

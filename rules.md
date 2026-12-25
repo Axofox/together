@@ -201,8 +201,16 @@ Bought once, kept forever.
 | It brings | 10 shells to one stretch of beach, another one each time |
 | They stay | until the next tide |
 | Common, special, rare | 75, 20 and 5 of 100 |
-| The collection Storybook Shore | 9 common, 4 special and 2 rare kinds |
+| Collections | 4: Storybook Shore, Deep Blue, Moonlight, Clockwork |
+| In each collection | 9 common, 4 special and 2 rare kinds |
+| From the collection you picked | half of your shells, from the next tide on |
+| The tailor pays for a full collection | 300 coins, one of each kind goes away |
+| The tailor pays for a spare shell | 1 coin common, 2 special, 8 rare |
+| Swaps you can have open | 3 |
 
+- **Tina's idea (2026-12-23), built 2026-12-24:** 4 collections of 15 shells each, you pick the one you want to find, swap with friends to fill it, then sell it.
+- Swaps: offer a shell you have more than once and say which one you want for it. It waits outside your bag. A friend with a spare one of what you want can take the swap, also while you are away. You can take your offer back.
+- One of each kind always stays with you when you sell spares or swap.
 - The places are the same for everyone, the shells are your own: nobody can take yours, and your friends find other kinds.
 - Gulls circle above the shells until you have picked up the last one. Collecting costs no stamina.
 - The bag opens the collection. A missing shell is a shadow there.
@@ -569,11 +577,9 @@ These worked in the old village and are switched off while the island comes from
 - **Later home levels:** level 4 adds a bigger order, level 5 lets you host a feast.
 - **Village projects:** everyone pays into one project at a time, priced per active player: Village well, Lantern walk, Market stop, Orchard picnic, fishing hut, then the castle. Each gives everyone something.
 
-## Sea shells, the next steps
+## Sea shells, the next step
 
-- **Tina's idea (2026-12-23):** maybe 4 collections of 15 shells each, everyone picks the one they want to find, players swap shells to fill it, then sell it.
-- **Proposal:** the other three collections are Deep Blue, Moonlight and Clockwork. Half of the shells you find are from the collection you picked.
-- **Proposal:** a full collection sells for 300 coins, single shells for 1, 2 or 8. All four collections earn a shell hat.
+- **Proposal:** whoever has sold all four collections earns a shell hat (the database already counts what you sold).
 
 ## Ideas
 

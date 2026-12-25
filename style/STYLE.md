@@ -139,6 +139,8 @@ Rules:
 
 **Snow (2026-12-23, approved by Tina):** soft white with cool shade, never plain white paint. It lies on what faces the sky, leaves eaves, walls and the beach free, lets tiles and stones show at their edges, and lies thin here and there. Stone paths, roads and garden beds are swept. Leaves turn paler, with rime. Flakes are few and slow. Rules in `site/snow.js`.
 
+**Spring (2026-12-24, Proposal, waiting for Tina):** warm pale pink blossom with green showing through, never a solid pink ball. Petals are few and slow. Tulips red, yellow and pink, daffodils yellow and white, crocuses violet, white and yellow. Grass and young leaves a little fresher, not neon. Rules in `site/spring.js`.
+
 - Defined in `MOODS` in `site/sky.js` (2026-12-22; `tools/lowpoly.py` holds the old values). Light button and `#golden` / `#day` / `#dusk` / `#night`.
 - Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour. The sea mirrors the sky toward the horizon and melts into it.
 - View curve: AgX with extra contrast, close to the Blender renders' Medium High Contrast (`CONTRAST`, `SATURATION` in `site/sky.js`). Don't go back to plain AgX: it looks grey.

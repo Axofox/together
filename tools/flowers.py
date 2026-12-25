@@ -24,7 +24,8 @@ C = {                                                     # sRGB, from the palet
     'root': '#2f5a22', 'leaf': '#4f8a30', 'tip': '#8fb548', 'grass': '#6f9f3a', 'straw': '#b9bd62',
     'white': '#fbf5e6', 'cream': '#e6dcc0', 'yolk': '#eaa91f', 'yolk_dark': '#b8741a', 'butter': '#f7d23c', 'butter_deep': '#e09a1c',
     'red': '#e2543f', 'red_deep': '#a82a2a', 'soot': '#33222c', 'pink': '#efa6c4', 'pink_deep': '#c95f92', 'blush': '#fae0e6',
-    'violet': '#9a63cc', 'violet_deep': '#5e3a9c', 'lilac': '#c7a3e6', 'blue': '#7d8fe0', 'blue_deep': '#4d54b4'}
+    'violet': '#9a63cc', 'violet_deep': '#5e3a9c', 'lilac': '#c7a3e6', 'blue': '#7d8fe0', 'blue_deep': '#4d54b4',
+    'coral': '#f0785a', 'orange': '#f29a2e'}
 C = {k: tuple(int(v[i:i + 2], 16) / 255 for i in (1, 3, 5)) for k, v in C.items()}
 UP = Vector((0, 0, 1))
 
@@ -157,7 +158,47 @@ def grass(k):
     k.leaves(13, .40, .012, .55, 'grass', 'straw' if k.kind == 1 else 'tip', .16)
 
 
-KINDS = {'daisy': daisy, 'buttercup': buttercup, 'poppy': poppy, 'cosmos': cosmos, 'lupin': lupin, 'bluebell': bluebell, 'grass': grass}
+# ---- spring flowers: only there from March to May (site/spring.js)
+def cup(k, M, r, h, heart, edge, rim, n=6, open_=.72):
+    """An upright bloom of broad petals that close to a cup: three outside, three inside. open_: how wide the tips stand."""
+    if k.far:
+        vs = [(M @ Vector((0, 0, -.004)), C[heart], 1)] + [(M @ Vector((r * cos(j * pi / 2), r * sin(j * pi / 2), h * .42)), C[edge], 1) for j in range(4)] + [(M @ Vector((0, 0, h * .96)), C[rim], 1)]
+        return k.add(vs, [f for j in range(4) for f in ((0, 1 + j, 1 + (j + 1) % 4), (5, 1 + (j + 1) % 4, 1 + j))])
+    for i in range(n):
+        inner = i % 2; a = 2 * pi * i / n; R = M @ Matrix.Rotation(a, 4, 'Z'); q = r * (.86 if inner else 1); H = h * k.r.uniform(.92, 1.06) * (.97 if inner else 1); w = r * .62
+        pts = [((q * .16, 0, 0), C[heart]), ((q * .92, -w * .86, H * .34), mix(C[heart], C[edge], .7)), ((q * 1.04, 0, H * .36), C[edge]), ((q * .92, w * .86, H * .34), mix(C[heart], C[edge], .7)),
+               ((q * .90, -w * .70, H * .72), C[edge]), ((q * .98, 0, H * .74), mix(C[edge], C[rim], .35)), ((q * .90, w * .70, H * .72), C[edge]), ((q * open_, 0, H), C[rim])]
+        k.add([(R @ Vector(p), c, 1) for p, c in pts], [(0, 1, 2), (0, 2, 3), (1, 4, 5), (1, 5, 2), (2, 5, 6), (2, 6, 3), (4, 7, 5), (5, 7, 6)])
+
+
+def tulip(k):
+    cols = (('red_deep', 'red', 'coral'), ('butter_deep', 'butter', 'cream'), ('pink_deep', 'pink', 'blush'))[k.kind]
+    k.leaves(6, .34, .036, .55, 'leaf', 'tip', .12)
+    for top, d, h in k.heads(5, .22, .34, .54): cup(k, k.face(top, d, .14), k.r.uniform(.046, .054), k.r.uniform(.105, .125), *cols)
+
+
+def daffodil(k):
+    k.leaves(8, .36, .017, .38, 'leaf', 'tip', .12)
+    pale = k.kind == 1; side = k.r.uniform(0, 6.28)
+    for top, d, h in k.heads(5, .22, .34, .50):           # the trumpets look to the side, all roughly the same way, as they do towards the light
+        a = side + k.r.uniform(-.8, .8); out = Vector((cos(a), sin(a), .30)).normalized(); M = k.face(top + out * .012, out, .12); r = k.r.uniform(.078, .092)
+        k.bloom(M, 6, r, .30, .06, 'butter' if not pale else 'cream', 'butter' if not pale else 'white', None)
+        m = 4 if k.far else 7; L = r * .74; a0, b0 = r * .24, r * .40; deep = 'orange' if pale or k.kind == 2 else 'yolk'
+        ring = lambda q, z, c: [(M @ Vector((q * cos(2 * pi * j / m), q * sin(2 * pi * j / m), z)), C[c], 1) for j in range(m)]
+        k.add(ring(a0, .004, 'butter_deep') + ring(b0, L, deep), [f for j in range(m) for f in ((j, (j + 1) % m, m + (j + 1) % m), (j, m + (j + 1) % m, m + j))])
+        k.add(ring(b0 * .94, L * .96, 'orange') + [(M @ Vector((0, 0, L * .30)), C['yolk_dark'], 1)], [(j, (j + 1) % m, m) for j in range(m)])      # looking into it
+
+
+def crocus(k):
+    cols = (('violet_deep', 'violet', 'lilac'), ('cream', 'white', 'white'), ('butter_deep', 'yolk', 'butter'))[k.kind]
+    k.leaves(9, .15, .008, .5, 'leaf', 'tip', .12)
+    for top, d, h in k.heads(6, .20, .10, .17):
+        M = k.face(top, d, .25); cup(k, M, k.r.uniform(.036, .044), k.r.uniform(.075, .092), *cols, open_=1.05)
+        if not k.far: k.add([(M @ Vector((.006 * cos(j * 2.09), .006 * sin(j * 2.09), .01)), C['butter_deep'], 1) for j in range(3)] + [(M @ Vector((0, 0, .068)), C['orange'], 1)], [(j, (j + 1) % 3, 3) for j in range(3)])
+
+
+SPRING = {'tulip': tulip, 'daffodil': daffodil, 'crocus': crocus}
+KINDS = {'daisy': daisy, 'buttercup': buttercup, 'poppy': poppy, 'cosmos': cosmos, 'lupin': lupin, 'bluebell': bluebell, 'grass': grass, **SPRING}
 
 
 def clump(kind, i, far=False):
@@ -188,6 +229,15 @@ PATCHES = {
     'violet spill': dict(line=[(-1.6, -.6, .6), (.1, .2, 1.1), (1.5, -.3, .6)], kinds=[('lupin', .8, .9), ('buttercup', .7, .2)], home='open'),
 }
 
+# These have places of their own in the game, so the summer patches (and the numbers friends send for a picked flower) stay as they are.
+SPRING_PATCHES = {
+    'tulip row': dict(line=[(-3.6, .8, .7), (-1.4, -.3, 1.4), (1.0, .2, 1.1), (3.0, -.7, .6)], kinds=[('tulip', 1, .8), ('crocus', .30, .1)], home='open'),
+    'daffodil bank': dict(line=[(-4.6, -1.2, .8), (-2.0, .4, 1.6), (.8, .1, 1.2), (3.4, 1.4, 1.0)], kinds=[('daffodil', 1, .7), ('crocus', .26, .1)], home='open'),
+    'crocus lawn': dict(line=[(-3.4, .3, .9), (-.8, -.5, 1.7), (1.8, .5, 1.3), (3.6, .2, .6)], kinds=[('crocus', 1, .5)], home='open'),
+    'spring mix': dict(line=[(-3.0, -.8, .8), (-.6, .4, 1.6), (1.8, -.2, 1.3), (3.4, .8, .6)], kinds=[('tulip', .7, .8), ('daffodil', .7, .6), ('crocus', .7, .2)], home='open'),
+    'daffodil wood': dict(line=[(-3.6, 1.6, .8), (-1.6, -.4, 1.5), (1.2, -.9, 1.3), (3.2, .8, .8)], kinds=[('daffodil', 1, .6), ('crocus', .5, .2)], home='wood'),
+}
+
 
 def hills(r, size):
     """Smooth random hills about size metres wide, -1 to 1."""
@@ -197,7 +247,7 @@ def hills(r, size):
 
 def patch(name):
     """[kind, variant, x, y, scale, turn] for every clump of a patch."""
-    P = PATCHES[name]; r = random.Random(name); wob, gaps = hills(r, 1.5), hills(r, 2.4); drift = {k: hills(r, 2.6) for k, _, _ in P['kinds']}
+    P = {**PATCHES, **SPRING_PATCHES}[name]; r = random.Random(name); wob, gaps = hills(r, 1.5), hills(r, 2.4); drift = {k: hills(r, 2.6) for k, _, _ in P['kinds']}
     path = [tuple(a[j] + (b[j] - a[j]) * i / 14 for j in range(3)) for a, b in zip(P['line'], P['line'][1:]) for i in range(15)]
     def depth(x, y):                                      # 1 on the line, 0 at the edge, below 0 outside
         return max(1 - hypot(x - a, y - b) / w for a, b, w in path) + .34 * wob(x, y) - .55 * max(0, gaps(x, y) - .45)
@@ -218,13 +268,14 @@ def export():
     def pack(k):                                          # millimetres, sRGB 0-255, bend in percent
         return dict(p=[round(q * 1000) for v in k.v for q in v], c=[round(q * 255) for c in k.c for q in c], b=[round(b * 100) for b in k.b], i=[i for f in k.f for i in f])
     data = dict(kinds={n: [[pack(clump(n, i)), pack(clump(n, i, True))] for i in range(VARIANTS)] for n in KINDS}, posy=pack(posy()),
-                patches={n: dict(home=p['home'], clumps=patch(n)) for n, p in PATCHES.items()})
+                patches={n: dict(home=p['home'], clumps=patch(n)) for n, p in PATCHES.items()},
+                spring={n: dict(home=p['home'], clumps=patch(n)) for n, p in SPRING_PATCHES.items()})
     f = os.path.join(where, 'flowers.json'); json.dump(data, open(f, 'w'), separators=(',', ':')); print('FLOWERS', os.path.getsize(f) // 1024, 'KB')
 
 
 def report():
     for n in KINDS: print(f'{n:10} triangles near {[len(clump(n, i).f) for i in range(VARIANTS)]} far {[len(clump(n, i, True).f) for i in range(VARIANTS)]}')
-    for n in PATCHES:
+    for n in [*PATCHES, *SPRING_PATCHES]:
         c = patch(n); print(f'{n:16} {len(c):4} clumps, near {sum(len(clump(k[0], k[1]).f) for k in c):6} far {sum(len(clump(k[0], k[1], True).f) for k in c):5} triangles')
 
 
@@ -265,16 +316,17 @@ def main():
     if 'kinds' in a.shots:
         ms = fresh(); bpy.context.scene.cycles.samples = 16
         for j, n in enumerate(KINDS):
-            for i in range(VARIANTS): o = bpy.data.objects.new(n, ms[n, i]); bpy.context.collection.objects.link(o); o.location = ((j % 4 - 1.5) * 1.5 + (i - 1) * .48 + (.7 if j > 3 else 0), -1.2 * (j // 4), 0)
+            for i in range(VARIANTS): o = bpy.data.objects.new(n, ms[n, i]); bpy.context.collection.objects.link(o); o.location = ((j % 4 - 1.5) * 1.5 + (i - 1) * .48 + (.7 if 3 < j < 8 else 0), -1.2 * (j // 4), 0)
         S.shot(os.path.join(a.out, 'kinds.png'), (0, -.6, .25), 0, 28, 7.6, (a.size * 3 // 2, a.size))
-    spots = {'daisy drift': (-10, 8), 'poppy bank': (4, 8), 'lupin stand': (15, 8), 'bluebell wood': (-12, -1), 'cosmos corner': (-1, -1), 'wild mix': (10, -1), 'buttercup trail': (-8, -9), 'small spill': (5, -8), 'violet spill': (11, -8)}
+    spots = {'daisy drift': (-10, 8), 'poppy bank': (4, 8), 'lupin stand': (15, 8), 'bluebell wood': (-12, -1), 'cosmos corner': (-1, -1), 'wild mix': (10, -1), 'buttercup trail': (-8, -9), 'small spill': (5, -8), 'violet spill': (11, -8),
+             'tulip row': (-10, -16), 'daffodil bank': (0, -16), 'crocus lawn': (10, -16), 'spring mix': (-5, -23), 'daffodil wood': (6, -23)}
     if 'patches' in a.shots or a.blend:
         ms = fresh(); bpy.context.scene.cycles.samples = 12
         for n, at in spots.items(): show(n, at, ms)
-        if 'patches' in a.shots: S.shot(os.path.join(a.out, 'patches.png'), (1, -1, 0), 0, 38, 44, (a.size * 3 // 2, a.size))
+        if 'patches' in a.shots: S.shot(os.path.join(a.out, 'patches.png'), (1, -7, 0), 0, 42, 52, (a.size * 3 // 2, a.size))
         if a.blend:
             for (n, i), me in ms.items():                 # single clumps to place by hand, in a row in front
-                o = bpy.data.objects.new(me.name, me); bpy.context.collection.objects.link(o); o.location = (list(KINDS).index(n) * 1.8 - 6 + i * .5, -15, 0); o.asset_mark(); o.asset_data.tags.new('flowers')
+                o = bpy.data.objects.new(me.name, me); bpy.context.collection.objects.link(o); o.location = (list(KINDS).index(n) * 1.8 - 6 + i * .5, -30, 0); o.asset_mark(); o.asset_data.tags.new('flowers')
             bpy.context.scene.render.engine = 'BLENDER_EEVEE'
             bpy.ops.wm.save_as_mainfile(filepath=os.path.join(a.out, 'flowers.blend'), compress=True)
 

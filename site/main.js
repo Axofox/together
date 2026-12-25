@@ -7059,7 +7059,7 @@ async function shellsTest(test) {
   const lod = all[0].lod, eye = (d) => { const c = camera.clone(); c.position.copy(all[0].obj.position); c.position.x += d; c.updateMatrixWorld(); lod.updateWorldMatrix(true, false); lod.update(c); return lod.levels[0].object.visible ? 'fine' : 'light'; };
   log.detail = { close: eye(3), off: eye(15) };
   $('toast').classList.remove('on'); tideNews(); log.word = $('toast').textContent; log.pill = nextAction()?.text;
-  WORLD.nextShell = null; const kinds = WORLD.shells.kinds; log.kinds = kinds.every(k => SHELLS[k]);
+  WORLD.nextShell = null; const kinds = WORLD.shells.kinds; log.kinds = kinds.every(k => SHELLS[k]); log.hasDuplicates = new Set(kinds).size < kinds.length;
   const last = [player.x, player.y]; let way = 0, seconds = 0;
   while (all.length && seconds < 400) {                                    // from one to the next, like somebody who strolls along
     const n = all.length, s = nearShell(1e4); goShell(s);

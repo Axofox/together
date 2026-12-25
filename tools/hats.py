@@ -230,14 +230,18 @@ def heads():
         groups = {}
         for i in range(len(pts)): groups.setdefault(root(i), []).append(i)
         G = [dict(v=g, c={colour[i] for i in g if i in colour}, lo=[min(pts[i][j] for i in g) / 10000 for j in range(3)], hi=[max(pts[i][j] for i in g) / 10000 for j in range(3)]) for g in groups.values()]
-        hair = next((g['c'] for g in G if g['lo'][2] < -.32 and g['lo'][1] < .07 and g['hi'][0] - g['lo'][0] > .6 and g['c'] != {'cloth'}), None)
+        hair = {m['hair']} if 'hair' in m else next((g['c'] for g in G if g['lo'][2] < -.32 and g['lo'][1] < .07 and g['hi'][0] - g['lo'][0] > .6 and g['c'] != {'cloth'}), None)
         skin = G[0]['c']
+        for a, b in m.get('buns', []):                                    # tools/villagers.py says which points are a bun: it slides down in one piece
+            own = [g for g in G if a <= g['v'][0] <= b]; G = [g for g in G if g not in own]
+            G.append(dict(v=sorted(i for g in own for i in g['v']), c=hair, lo=[min(g['lo'][j] for g in own) for j in range(3)], hi=[max(g['hi'][j] for g in own) for j in range(3)]))
         buns = [g for g in G if g['c'] == hair and g['hi'][1] > .55 and (g['hi'][0] > .55 or g['lo'][0] < -.55 or g['lo'][2] < -.5)]
         hide, drop = [], []
         for g in G:
             inside = next((b for b in buns if all(g['lo'][j] > b['lo'][j] - .02 and g['hi'][j] < b['hi'][j] + .02 for j in range(3))), None)
             if inside and g['c'] == hair: drop += [[*r, round((inside['hi'][1] - .46) * 10000)] for r in runs(g['v'])]
             elif m['name'] == 'Moss': hide += [g] if g['lo'][1] > .6 else []                         # the hood stays, the hat goes over it
+            elif m['name'] == 'Bea' and g['c'] != hair and g['c'] != skin and g['lo'][1] > -.1 and max(abs(g['lo'][0]), abs(g['hi'][0])) > .33: hide.append(g)     # the flaps go with the cap
             elif (g['c'] != hair and g['c'] != skin and g['hi'][1] > .465) or g['lo'][1] > .46: hide.append(g)
         out[m['name']] = dict(hide=runs([i for g in hide for i in g['v']]), drop=drop)
         print(m['name'], len(G), 'pieces,', len(hide), 'off,', len(buns), 'lower')

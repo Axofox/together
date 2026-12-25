@@ -364,7 +364,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, the nine on the landing and the two at the quarry steps; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2, lanterns: 4 + 9 + 2, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps and eight at the steps up the mountain; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8, lanterns: 4 + 9 + 2 + 8, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -651,12 +651,15 @@ test('bridge and steps: teleport to the bridge, walk over it, climb the stone st
   expect(r.quarry, 'on foot from the landing to the quarry').toBeLessThan(1);
   expect(r.up, 'up the middle of the steps').toEqual({ left: expect.any(Number), straight: true });
   expect(r.up.left).toBeLessThan(1);
-  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 });
+  expect(r.steps, 'every step as high as the next, no ground comes through').toMatchObject({ even: true, poke: 0, lamps: 2 + 8 });
   expect(r.steps.rise).toBeGreaterThan(0.12); expect(r.steps.rise).toBeLessThan(0.19);
   expect(r.steps.deep, 'room for a foot').toBeGreaterThan(0.28);
   expect(r.steps.first, 'the lowest step starts on the road').toBeLessThan(0.25);
   expect(Math.abs(r.steps.flush), 'the last one ends at the yard').toBeLessThan(0.08);
   expect(r.roads, 'every road is free').toEqual([]);
+  expect(r.climb, 'the long steps up to the ledge').toMatchObject({ flights: 4, even: true, poke: [0, 0, 0, 0], left: 0, onSteps: true });
+  expect(r.climb.high).toBeGreaterThan(18);
+  expect(Math.abs(r.climb.top)).toBeLessThan(0.12);
   expect(r.rocks).toMatchObject({ road: 0, deep: 0, bridge: 0 });
   expect(r.rocks.n).toBeGreaterThan(20);
   expect(errors).toEqual([]);
@@ -681,6 +684,31 @@ test('quarry: the wagon goes in and out, one tap breaks stone until you walk awa
   expect(r.other, 'a friend keeps their place').not.toBe(0);
   expect(r.tired).toEqual({ stones: 1, says: 'You are too tired to break stone. S', pick: false });
   expect(r.built).toEqual({ level: 4, stone: 40, wood: 80 });
+  expect(errors).toEqual([]);
+});
+
+test('castle: tasks, tools and stones, a stage that grows, a secret that is kept until the dragon has flown home', async ({ page }) => {
+  test.setTimeout(240_000);
+  const { text, errors } = await openGame(page, 'castletest', 'CASTLE ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('CASTLE '.length));
+  expect(r.place).toEqual({ uneven: 0, list: true, home: 'Too close to the building site', roads: [], empty: true });
+  expect(r.shadow, 'a shadow glides over you').toEqual({ there: true, said: true });
+  expect(r.stages, '10 to 35 tasks that add up, three different ones open, all spots free').toEqual(Array(5).fill({ count: true, open: 3, sum: true, kinds: 3, model: true, spots: true }));
+  expect(r.sheet).toEqual({ text: true, bars: 6, tool: true, pin: 'Building site, stage 1: Lay 7 stones · Bring 5 eggs · Treat the builders to 1 omelette' });
+  expect(r.noTool).toMatch(/You need the tool of this stage/);
+  expect(r).toMatchObject({ shut: true, egg: { got: 3, left: 0 }, coins: { left: 88, done: 1 }, sale: ['Shovel'], shovel: true, choice: true, bag: 10, pill: 'Build' });
+  expect(r.pose).toEqual({ act: 'build', tool: true, pill: 'Stop' });
+  expect(r.built, 'five and two stones').toEqual({ stones: 3, stamina: 8, tool: false });
+  expect(r.turn, 'time is up: what was brought stays').toMatchObject({ kept: 4 });
+  expect(r.next).toEqual({ stage: 2, model: 1, chat: true });
+  expect(r.secret, 'nothing says castle, gate or dragon before he comes').toBe(0);
+  expect(r.arrival).toEqual({ flies: 'flying', gone: true, lands: 'asleep', solid: true, warm: 6, chat: true });
+  expect(r.last, 'one shell of each kind stays in the collection').toEqual({ shells: { fan_rose: 1, whelk: 1 }, finds: {}, goods: {}, open: ['oil'] });
+  expect(r.home).toMatchObject({ flies: 'flying', lands: 'home', warm: 26 });
+  expect(r.home.thanks).toMatch(/^The dragon: .*Thank you, /);
+  expect(r.awake).toEqual({ over: true, model: 5, pin: true, open: true, through: true });
+  expect(r.scale, 'the first hint lies beside a shell').toBe(true);
+  expect(r.friend).toBe('build');
   expect(errors).toEqual([]);
 });
 
@@ -881,7 +909,7 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(s.pill, 'one tap picks up the nearest').toBe('Pick up shell');
   expect(s.walk.left, text).toBe(0);
   expect({ kinds: s.kinds, mine: s.mine, twice: s.twice, gullsLeft: s.gullsLeft, bag: s.bag }).toEqual({ kinds: true, mine: true, twice: 'You have this one already', gullsLeft: true, bag: true });
-  expect(s.book, 'fifteen pictures, the missing ones as shadows').toEqual({ cells: 15, missing: true, shelves: 7, says: true, name: 'Peach fan' });
+  expect(s.book, 'fifteen pictures, the missing ones as shadows').toEqual({ cells: 15, missing: true, shelves: s.hasDuplicates ? 7 : 6, says: true, name: 'Peach fan' });
   expect(s.next, 'the next tide').toEqual({ tide: 1, n: 10, word: true, kept: 10 });
   expect(s.pick, 'the picked collection').toMatchObject({ pick: 'moonlight', stays: true, all: 4 });
   expect(Math.abs(s.pick.half - 0.5), 'half of three hundred shells').toBeLessThan(0.1);

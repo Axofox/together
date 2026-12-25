@@ -491,8 +491,66 @@ Jobs, the castle, going inside, placing roads, clothes and lending coins are not
 ## The castle (shared goal)
 
 - **Decided:** The group builds **a castle (or something like it) together**.
-- **Proposal:** The castle grows in stages instead of being one finish line, for example wall, gate, tower, great hall, keep. Each finished stage unlocks something for everyone, like new jobs, a market day or a festival.
+- **Decided (Tina, 2026-12-23):** the castle is built next, and the gate comes first.
+- **Proposal:** The castle grows in stages instead of being one finish line: gate, wall, great hall, tower. Each finished stage gives everyone something.
 - **Proposal:** The game shows who delivered what, as a friendly thank-you board rather than a ranking.
+
+### First part: the gate, Cog & Crown (in the game since 2026-12-24)
+
+**Decided (Tina, 2026-12-23)**
+- **It is a mystery** what is being built, and for whom. Until the end no task, tool, price tag, sign or banner gives it away.
+- At **stage 4** a dragon flies in, circles around the building and falls asleep beside it. Why he came stays a mystery, so everyone keeps building.
+- At the end the dragon **has found his home again**, and thanks everyone in the chat. If there is snow, it melts around him, up to a certain distance.
+- Hints before he comes.
+- The place (Tina, 2026-12-24): a ledge on the left shoulder of the mountain, high above the lake, with stairs up to it. It replaces the slope by the lake road.
+- Prices and resources higher than in the first draft, also food, fish, eggs, dishes, shells or special finds. More stone than wood.
+- Five stages that everybody can see, the building is animated, and players buy the tools each stage needs. Each stage has **10 to 35 tasks, drawn at random**.
+- A tap on the building site shows the prices with a progress bar.
+- What is needed comes as tasks in the chat, for a certain time. If nobody completes one, the next one comes and nothing bad happens. Players who were offline, and those with the game in an idle tab, see it too.
+
+**Everything below is a Proposal** (the numbers are in `RULES.castle`)
+
+| Stage | What you see | The story |
+|---|---|---|
+| 1 Foundations | two stone rings, stakes with a cord | a plan without a name lay on the beach |
+| 2 Something round, something wide | the gateway stands | much too wide for a door |
+| 3 Up and up | the scaffold, both towers | who would live here? |
+| 4 A roof for whom? | roof, flag, banners without a sign on them | he comes flying from the sea, circles and falls asleep on the ledge |
+| 5 The last pieces | the scaffold goes, the cog wheels turn | he wakes, flies up and lands on the gate, gets his crown, the name board appears and his steam lifts the gate |
+
+- **Hints in stages 1 to 3:** every six minutes a shadow with wings glides over the island, from another side each time. Once, everyone finds a warm green scale as big as a plate beside a shell.
+- **Snow:** asleep he keeps 6 m free, at home 26 m. It melts slowly outwards.
+- **His two great moments** (arriving and coming home) play for everyone who is there. Whoever was away sees them on the next visit.
+
+| Stage | Tool, bought once by each player | Build | Bring |
+|---|---|---|---|
+| 1 | Shovel, 15 coins | 130 stone | 40 eggs, 10 omelettes |
+| 2 | Trowel, 25 coins | 170 stone | 60 fish of any kind, 2,000 coins |
+| 3 | Pulley, 45 coins | 100 stone, 100 wood | 80 vegetables or fruits, 20 garden soups |
+| 4 | Ladder, 60 coins | 50 stone, 100 wood | 25 wool |
+| 5 | Oil can, 80 coins | 100 rounds of oiling the cogs | 40 shells (a special find counts as 5), 3,000 coins, 20 milk, 12 truffles |
+| **All** | **225 coins** | **450 stone, 200 wood** | **5,000 coins**, the food, the wool and the shells |
+
+**Tasks**
+- When a stage begins, its 10 to 35 tasks share what the stage needs. More tasks means smaller ones, never more work.
+- Three are open at a time, the same for everyone, for 8 hours each. Done early: the next one opens at once.
+- Time is up: another one opens. The old one comes back later and keeps what was brought. Nothing is lost.
+- You give any amount. What you gave doesn't come back.
+- Nobody gets stuck: missing goods can be paid in coins, at twice the tavern's price. Not wood, stone or shells, everyone can get those. Dishes cost what they cost at the tavern.
+- Estimate: 6 to 19 days for the whole gate if every task takes its full time, 12 on average. Faster when you play together.
+
+**Building**
+- The tool shop sells the tool of the stage that is being built, and the ones before. Only building needs it: whoever has no tool can still bring things.
+- Stones for the site come from the quarry: it asks whom they are for. Up to 10 fit into your bag, they earn no coins. What is left over the village takes for 2 coins each.
+- A round takes 8 seconds and lays up to 5 stones or 2 logs. It costs as much stamina as breaking a stone. Friends see you dig, lay stones, hoist, climb or oil, and the next part of the building rises with every task.
+
+**Shells:** the ones the tide brings (Sea shells). A task takes only those you have twice or more: one of each kind always stays in your collection.
+
+**Who sees it, and when:** the open tasks are pinned over the chat, and a new one shows as a message with a button. On your next login one message says what happened meanwhile and what is open. In an idle tab the title shows that there is news, and it is up to date when you come back. Nothing runs in the background: whoever asks first after the time is up moves the island on, as with the special finds.
+
+**Not built yet, only an idea:** market day when he is home. Every day a trader at the gate pays half as much again for one kind of farm goods or harvest, up to 10 pieces for each player.
+
+**The place, measured on the live island:** x -66, y 82, about 29 m up, 20 m above the lake road, looking west to the landing. Four flights of steps with lamps lead up from the road north of the lake; the banks beside them are too steep to walk. A low old wall runs along the edge. Behind the gate is a small yard, then the rock: later parts can grow up the mountain.
 
 ## Money
 

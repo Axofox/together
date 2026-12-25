@@ -8,11 +8,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, shellsOf, spareShells } from './net.js';
+import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, shellsOf, spareShells, castleHas, castleOver } from './net.js';
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
-import { DIRT_ROADS, dirtRoad } from './dirtroads.js';
+import { CLIMB, DIRT_ROADS, dirtRoad } from './dirtroads.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, meanLevel, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
 import { studioWorld, street as STREET_KIT, seasonColors } from './world.js';
 import { GARDEN, BEDS, CRATE_SPOT, ENTRANCE, GARDEN_SIGN, bedSpot, gardenSolid, gardenPart, loadGarden } from './garden.js';
@@ -28,6 +28,7 @@ import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel }
 import { HUT, LANDING as HUT_LANDING, DECK, SPOTS, floorAt, inTheWay, atRope, nearHut, walkingFloor, hutWater } from './fishhut.js';
 import { FARM, FIELDS, NESTS, HENS, YARD, layNests, nestOf } from './farm.js';
 import { QUARRY, SPOTS as STONES, runQuarry } from './quarry.js';
+import { CASTLE, CASTLE_LAWN, BUILD_SPOTS, castleBank, castleSolid, castleSpot, loadCastle, ARRIVES, LAWN } from './castle.js';
 import * as BR from './bridge.js';
 import { STONES as STONES_LAID, LAMPS as STEP_LAMPS, POSTS as STEP_POSTS, layBeds, stepAt, drawStones } from './steps.js';
 import { tidyIsland } from './tidy.js';
@@ -38,8 +39,8 @@ import { loadTrees, treeModel, treeWood, fallingLeaves, PLANTED, blossoms, openB
 import { growLanternTree, TREE } from './lanterntree.js';
 import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
 import { letPigeons } from './pigeons.js';
-import { createSky, MOODS } from './sky.js';
-import { createSnow, createPrints, winterAt, snowfallAt } from './snow.js';
+import { createSky, MOODS, PASSING } from './sky.js';
+import { createSnow, createPrints, winterAt, snowfallAt, WARM } from './snow.js';
 import { createSpring, springAt } from './spring.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
 import { wearSkates, turnCogs, BLADE } from './skates.js';
@@ -178,6 +179,7 @@ addSeeThrough(SEE);
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.localClippingEnabled = true;                                        // the castle grows (site/castle.js)
 const TOUCH = navigator.maxTouchPoints > 1 || matchMedia('(pointer: coarse)').matches;   // phones and iPads (iPad Safari says it's a Mac)
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -1268,7 +1270,7 @@ if (STUDIO) {                                                     // objects pla
     m.traverse(p => { if (p.isMesh) p.castShadow = p.receiveShadow = true; });
     box.setFromObject(m);
     const wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
+    if (!VILLAGE && plotUnder([...SHOPS, ...PAVED, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, BR.BRIDGE], o.x, o.y, wide)) continue;   // it stands on a building's plot or on the paths of the landing
     things.add(m);
     if (PAVING[o.type]) { pavedTiles.push(pieceTile(o)); continue; }        // you walk on it
     let lit = false; m.traverse(n => { if (n.userData.bulb && !n.userData.blue) lit = true; });
@@ -1391,7 +1393,7 @@ function readNav(i0, j0, i1, j1) {         // where you can walk in this part of
   for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
     const [x, y] = centerOf(i, j), hh = heightAt(x, y).h;
     NAV.height[j * NAV.w + i] = hh;
-    NAV.walk[j * NAV.w + i] = blocked(x, y, hh) ? 0 : 1;
+    NAV.walk[j * NAV.w + i] = blocked(x, y, hh) || (castle && castleBank(x, y)) ? 0 : 1;
   }
 }
 const cellOf = (x, y) => [Math.floor((x - NAV.x0) / NAV.size), Math.floor((y - NAV.y0) / NAV.size)];
@@ -1517,7 +1519,7 @@ class Walker {
     this.acting = null; this.fallen = false; this.drop = 0; this.bounce = 0; this.twirl = 0; this.pitch = 0;
     for (const n of ['arm_L', 'arm_R', 'body', 'head', 'leg_L', 'leg_R']) if (P[n]) { P[n].rotation.z = 0; P[n].rotation.x = 0; }
     if (this.mug) this.mug.visible = false;
-    if (this.held?.pickaxe) this.held.pickaxe.visible = false;           // it belongs to the quarry
+    for (const kind of ['pickaxe', ...Object.keys(RULES.castle.tools)]) if (this.held?.[kind]) this.held[kind].visible = false;           // they stay where the work is
   }
   swapModel(obj) {                 // a new villager look, same place, same tags
     const old = this.obj;
@@ -1677,6 +1679,14 @@ class Walker {
         const u = (k % 1.6) / 1.6, up = u < 0.55 ? Math.sin(u / 0.55 * Math.PI / 2) : u < 0.7 ? 1 - ((u - 0.55) / 0.15) ** 2 : 0;
         P.arm_R.rotation.x = -0.75 - up * 2.0; P.arm_L.rotation.x = -0.7 - up * 1.85;
         if (P.body) P.body.rotation.x = 0.22 - up * 0.3;
+      }
+      if (a.kind === 'build' && P.arm_R && P.arm_L) {                  // the work at the castle, another one with every tool
+        const u = (k % 1.5) / 1.5, s = Math.sin(k * 5), R = P.arm_R.rotation, L = P.arm_L.rotation, B = P.body?.rotation;
+        if (a.tool === 'shovel') { const up = Math.max(0, Math.sin(u * Math.PI * 2)); R.x = -0.5 - up * 1.1; L.x = -0.75 - up * 0.9; if (B) { B.x = 0.35 - up * 0.3; B.z = up * 0.12; } }                          // in, lift, throw
+        if (a.tool === 'trowel') { R.x = -1.35 + s * 0.25; R.z = Math.sin(k * 2.5) * 0.45; L.x = -1.2; if (B) B.x = 0.14; }                                                                     // spread the mortar
+        if (a.tool === 'pulley') { R.x = -1.7 + s * 0.75; L.x = -1.7 - s * 0.75; if (B) B.x = -0.1 + s * 0.05; if (P.head) P.head.rotation.x = -0.25; }                                           // hand over hand on the rope
+        if (a.tool === 'ladder') { const step = Math.sin(k * 6); R.x = -2.5 + step * 0.35; L.x = -2.5 - step * 0.35; if (P.leg_L) P.leg_L.rotation.x = -0.35 - step * 0.35; if (P.leg_R) P.leg_R.rotation.x = -0.35 + step * 0.35; this.drop = -(0.55 + 0.35 * Math.sin(k * 0.8)); if (this.held?.ladder) this.held.ladder.position.y = 1.55 + this.drop; }     // up and down the rungs, the ladder stands still
+        if (a.tool === 'oilcan') { R.x = -1.9 + s * 0.12; R.z = Math.sin(k * 1.4) * 0.3; L.x = -0.3; if (P.head) P.head.rotation.x = -0.15; }                                                     // a drop here, a drop there
       }
       if (a.kind === 'drink' && P.arm_R) {
         P.arm_R.rotation.x = k < 0.5 ? -k * 4.2 : -2.1 + Math.sin(k * 3) * 0.15;
@@ -2050,6 +2060,18 @@ async function buildQuarry() {
   quarry.obj.position.y = QUARRY.level;
   wagon = runQuarry(quarry);
 }
+// Cog & Crown, the castle gate. Tasks and building are further down (The castle).
+let castle = null;
+async function buildCastle() {
+  if (!STUDIO) return;
+  CASTLE.level = CASTLE_LAWN.level = CASTLE.yard;
+  levelPlot(CASTLE, LEVEL_REACH.castle);
+  clearTreesFor(CASTLE); clearTreesFor(CASTLE_LAWN);
+  castle = loadCastle({ tools: homeTools, warm: WARM, onLand: dragonLanded });
+  castle.obj.position.set(CASTLE.x, CASTLE.level, -CASTLE.y); castle.obj.rotation.y = CASTLE.yaw; castle.obj.userData.spot = castleSpot();
+  scene.add(castle.obj);
+  clearFlowers((x, y) => [CASTLE, CASTLE_LAWN].some(s => outside(...islandToSite(s, x, y), s.fp) <= 0));
+}
 // The bridge over the river, the stone steps up to the quarry, their lights (site/bridge.js, site/steps.js).
 async function buildWays() {
   if (!STUDIO) return;
@@ -2262,7 +2284,7 @@ async function buildCamp() {
     }).then(buildPastures).catch(e => console.warn('No animal farms', e)).then(buildQuarry).catch(error => {                                     // after the farm, as in the Studio
       console.error('Quarry could not load', error);
       toast('Quarry unavailable. Reload to try again.');
-    }).then(buildWays).catch(e => console.warn('No bridge or steps', e))]);
+    }).then(buildCastle).catch(e => console.warn('No castle', e)).then(buildWays).catch(e => console.warn('No bridge or steps', e))]);
     buildBushes();
     buildSpringFlowers();
     return;
@@ -2512,6 +2534,7 @@ function showHelp() {
     ...(WORLD.me?.craveNext == null ? [] : [
       `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
       'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
+    ...(castleOpen() ? [`${castleOver(WORLD.castle) ? 'We built a home for the dragon,' : 'We are building something up on the mountain, and nobody knows what it will be. It goes up'} in ${GATE.stages.length} stages. Each stage has ${GATE.tasks[0]} to ${GATE.tasks[1]} small tasks, ${GATE.open} open at a time, for ${GATE.taskMs / 3600000} hours. If one isn't done in time nothing bad happens: it comes back later and keeps what was brought. Tap the building site to see what is missing. For building you need the tool of the stage from the tool shop, bringing things needs none.`] : []),
     `The tool shop sells tools: axe ${R.tools.axe.price} coins (chop twice as fast, and cut oaks), hammer ${R.tools.hammer.price} coins (you need it to build).`,
     `The tailor has hats, from ${Math.min(...Object.values(R.hats).map(h => h.price))} to ${Math.max(...Object.values(R.hats).map(h => h.price))} coins. Try them on for free, change them in your bag. Tap your home to paint the door (${R.paint.door.price} coins) or the roof (${R.paint.roof.price} coins, from level ${R.paint.roof.home} on). All of it is just for show.`,
     `Build your home: ${R.homes[0].coins} coins and ${R.homes[0].wood} village wood. Pick a flat place, then tap your home to see the next level. Level ${R.garden.robot.home} lets you buy ${PIP}, level ${R.robots.lug.home} lets you buy Lug, level ${R.robots.gust.home} lets you buy Gust.`,
@@ -2808,6 +2831,9 @@ function goChop(sl) {
 function nextAction() {
   if (player?.asleep) return { text: 'Wake up', run: wakeUp };
   const logOrder = !task && player && !placing && !delivering && !drop && orderBoard && WORLD.me.carrying === 'wood' && readyOrder(true);
+  const beam = !task && player && !placing && !delivering && !drop && WORLD.me.carrying === 'wood' && castleOpen() && !castleOver(WORLD.castle) && nearCastle() && !atWork && WORLD.me.tools.includes(stageNow().tool) && WORLD.castle.tasks.find(t => t.item === 'wood');
+  if (beam) return { icon: 'log', text: 'Build it in', run: () => goBuild(beam.nr) };
+  if (atWork) return { text: 'Stop', run: stopBuilding };
   if (logOrder) return { icon: 'log', text: 'Hand in', coins: `+${logOrder.pay}`, run: () => visitBoard(logOrder.slot) };
   if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${payOf(WORLD.me)}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing.of(player) || drop || !player || (player.acting && !player.acting.loop)) return null;
@@ -2839,7 +2865,12 @@ function nextAction() {
     if (n) return { text: `Collect ${eggText(n)}`, run: goEggs };
     if (near(farm.obj) && !WORLD.farm && !WORLD.pasture && farmFree() && homeLevel() >= RULES.farm.home) return { text: 'Become a farmer', run: visitFarm };
   }
-  if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Stop', run: stopDigging } : { text: 'Break stone', coins: `+${RULES.quarry.coins}`, run: () => goDig() };
+  if (quarry && stoneOpen() && islandToSite(QUARRY, player.x, player.y)[1] > -10 && far(QUARRY.x, QUARRY.y) < 13) return digging ? { text: 'Stop', run: stopDigging } : { text: 'Break stone', ...(castleOpen() && !castleOver(WORLD.castle) ? {} : { coins: `+${RULES.quarry.coins}` }), run: () => goDig() };
+  if (castleOpen() && !castleOver(WORLD.castle) && nearCastle()) {
+    if (atWork) return { text: 'Stop', run: stopBuilding };
+    const t = WORLD.me.tools.includes(stageNow().tool) && WORLD.castle.tasks.find(o => BUILT.includes(o.item) && castleHas(WORLD.me, o.item));
+    return t ? { text: 'Build', run: () => goBuild(t.nr) } : { text: 'See the tasks', run: visitCastle };
+  }
   if (greenhouse && near(greenhouse.obj)) return { text: 'Buy seeds', run: visitGreenhouse };
   if (ice?.frozen && !player.hasSkates && tailor && near(tailor.obj)) return { text: 'Get skates', run: visitTailor };
   if (robotStore && near(robotStore.obj)) return { text: 'Meet the robots', run: visitRobots };
@@ -2896,7 +2927,7 @@ function skateTick(dt) {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), ...(shells?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, castle?.obj, ...(shells?.objs ?? []), ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2942,6 +2973,7 @@ function onTapThing(ray, groundHit) {
   if (o.userData.what === 'find') { goFind(o.userData.find); return true; }
   if (o.userData.what === 'shell') { goShell(o.userData.shell); return true; }
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
+  if (o === castle?.obj) { visitCastle(); return true; }
   if (o === clover?.obj) { if (foresterPaid()) showSheet('Clover, the forester', [foresterRow()]); else visitRobots(); return true; }
   if (o.userData.what === 'field') { tapField(o.userData.field, h.point); return true; }
   if (o.userData.what === 'garden') { tapGarden(o.userData.garden, h.point); return true; }
@@ -3081,7 +3113,9 @@ async function doTask(tk) {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
     return openFarm();
   }
-  if (tk.kind === 'dig') return startDigging(tk.spot);
+  if (tk.kind === 'dig') return startDigging(tk.spot, tk.castle);
+  if (tk.kind === 'castle') { player.yaw = Math.atan2(CASTLE.x - player.x, -(CASTLE.y - player.y)); return openCastle(); }
+  if (tk.kind === 'build') return startBuilding(tk.spot, tk.nr);
   if (tk.kind === 'pasture') {
     const p = pastures.find(o => o.st.animal === tk.farm), { st, shop } = p;
     player.yaw = Math.atan2(st.x - player.x, -(st.y - player.y)); shop.kick();
@@ -3107,15 +3141,22 @@ async function doTask(tk) {
 const stoneOpen = () => WORLD.village.stone != null;
 let digging = null;                       // { spot, t: seconds on this stone, busy } while you break stone
 const digAt = (i) => siteToIsland(QUARRY, ...STONES[i].stand);
-function goDig(lx, ly) {                   // to the block you tapped, or the nearest one nobody works on
+function goDig(lx, ly, forCastle = null) {                   // to the block you tapped, or the nearest one nobody works on
   if (!stoneOpen()) return toast(`${QUARRY.name} · The quarry opens soon.`);
   if (digging) return;
   if (WORLD.me.carrying) return toast('Put the wood in the wood workshop first, then come and break stone.');
   if (!WORLD.canChop('stone')) return toast(tooTired('break stone'));
+  const wanted = castleOpen() && WORLD.castle.items.stone && WORLD.castle.items.stone[0] < WORLD.castle.items.stone[1], { stones = 0 } = WORLD.me;
+  if (forCastle == null && (wanted || (castleOpen() && stones))) return showSheet(QUARRY.name, [
+    ...(wanted ? [sheetRow(stageNow().tool, 'For the building site', `Into your bag, ${GATE.bag} at most. You have ${stones}. Then carry them over and build.`, stones >= GATE.bag ? sheetButton('Go to the site', () => { closeShop(); visitCastle(); }) : sheetButton('Break stone', () => { closeShop(); goDig(lx, ly, true); }))] : []),
+    sheetRow('stone', 'For the village', `Homes need it. ${RULES.quarry.coins} coins for every stone.`, sheetButton('Break stone', () => { closeShop(); goDig(lx, ly, false); }),
+      ...(stones ? [sheetButton(`Hand in your ${stones}`, (e) => gardenDo(e, () => WORLD.castleStonesBack(), () => { closeShop(); quarry.kick(); toast(`${stones} stone${stones > 1 ? 's' : ''} for the village. +${stones * RULES.quarry.coins} coins`); }))] : [])),
+  ]);
+  if (forCastle && stones >= GATE.bag) return toast('Ten stones are all you can carry. Bring them to the building site.');
   const [px, py] = lx == null ? islandToSite(QUARRY, player.x, player.y) : [lx, ly], far = (i) => Math.hypot(STONES[i].stand[0] - px, STONES[i].stand[1] - py);
   const free = STONES.map((_, i) => i).filter(i => ![...peers.values()].some(w => w && Math.hypot(w.x - digAt(i)[0], w.y - digAt(i)[1]) < 0.9)).sort((a, b) => far(a) - far(b));
   if (!free.length) return toast('All three places at the heap are taken. Wait until somebody takes a break.');
-  task = { kind: 'dig', spot: free[0], at: digAt(free[0]), near: 0.4 };
+  task = { kind: 'dig', castle: !!forCastle, spot: free[0], at: digAt(free[0]), near: 0.4 };
   playerView();
   player.walkTo(...task.at);
 }
@@ -3125,11 +3166,11 @@ function showDigging(w, i) {
   if (w.acting?.kind !== 'dig') act(w, 'dig', Infinity);
   holdTool(w, 'pickaxe', 3600);
 }
-function startDigging(spot) {
-  digging = { spot, t: 0, busy: false };
+function startDigging(spot, forCastle = false) {
+  digging = { spot, castle: forCastle, t: 0, busy: false };
   showDigging(player, spot);
   WORLD.sendAct('dig', { spot });
-  toast(`One stone every ${RULES.quarry.seconds} seconds, for all of us. Walk away to stop.`);
+  toast(`One stone every ${RULES.quarry.seconds} seconds, ${forCastle ? 'for the building site' : 'for all of us'}. Walk away to stop.`);
 }
 function stopDigging() { if (player.acting?.kind === 'dig') player.stopActing(); }
 function digTick(dt) {
@@ -3141,14 +3182,248 @@ function digTick(dt) {
   }
   if (mine.busy || (mine.t += dt) < RULES.quarry.seconds) return;
   mine.busy = true;
-  WORLD.breakStone().then(ok => {
-    if (ok) { quarry.kick(); toast(`+1 stone, now ${WORLD.village.stone}   ·   +${RULES.quarry.coins} coins`, 2500); }
+  (mine.castle ? WORLD.breakCastleStone() : WORLD.breakStone()).then(ok => {
+    if (ok && mine.castle) { quarry.kick(); toast(`+1 stone for the building site, ${WORLD.me.stones} of ${GATE.bag} in your bag`, 2500); }
+    else if (ok) { quarry.kick(); toast(`+1 stone, now ${WORLD.village.stone}   ·   +${RULES.quarry.coins} coins`, 2500); }
     refreshHud();
     if (!ok || !WORLD.canChop('stone')) { if (digging === mine) stopDigging(); toast(tooTired('break stone'), 5000); }
+    else if (mine.castle && WORLD.me.stones >= GATE.bag) { if (digging === mine) stopDigging(); toast('Your bag is full. Carry the stones to the building site!', 5000); }
     else if (digging === mine) WORLD.sendAct('dig', { spot: mine.spot });                          // also for friends who just arrived
   }, e => { if (digging === mine) stopDigging(); toast(e.message); }).finally(() => { mine.t = 0; mine.busy = false; });
 }
 
+// ---------------------------------------------------------------- The castle: small tasks for everyone, three open at a time, and a gate that grows with them.
+// Nobody knows what it will be and for whom (Tina, 2026-12-23): before the last stage is finished nothing here may say castle, gate, or that a dragon has to do with it.
+// The numbers are in RULES.castle (site/net.js), the model in site/castle.js. WORLD.castle is null on a database without it: then the place is empty.
+const GATE = RULES.castle, castleOpen = () => !!castle && !!WORLD.castle && WORLD.me?.stones != null;
+const stageNow = () => GATE.stages[WORLD.castle.stage - 1], castlePart = (c) => { const [a, b] = Object.values(c.items).reduce(([g, n], [got, need]) => [g + got / need, n + 1], [0, 0]); return b ? a / b : 0; };
+// what a task asks for: picture, one and many, what to do, where to get it
+const ASKS = {
+  stone: ['stone', 'stone', 'stones', 'Lay', 'Break them at the quarry, for the building site.'], wood: ['logs', 'log', 'logs', 'Build in', 'Chop a tree and carry the log here.'],
+  oil: ['oilcan', 'round', 'rounds', 'Oil the old cogs,', 'All it takes is your oil can.'], egg: ['egg', 'egg', 'eggs', 'Bring', 'From the hen farm.'], fish: ['fishnet', 'fish', 'fish', 'Bring', 'Any kind, from the fishing hut. The small ones go first.'],
+  veg: ['crop_carrot', 'vegetable or fruit', 'vegetables or fruits', 'Bring', 'Any kind, from your garden. The cheap ones go first.'], wool: ['wool', 'ball of wool', 'balls of wool', 'Bring', 'From the goat farm.'], milk: ['milk', 'can of milk', 'cans of milk', 'Bring', 'From the cow farm.'],
+  truffle: ['truffle', 'truffle', 'truffles', 'Bring', 'From the pig farm.'], shell: ['shell', 'shell', 'shells', 'Bring', `They lie on the beaches. Who wants shells for a building? A special find counts as ${GATE.find}.`], coins: ['coins', 'coin', 'coins', 'Give', 'For the masons.'],
+  omelette: ['omelette', 'omelette', 'omelettes', 'Treat the builders to', 'You pay, the tavern cooks.'], soup: ['soup', 'garden soup', 'garden soups', 'Treat the builders to', 'You pay, the tavern cooks.'],
+};
+const askText = (item, n) => `${ASKS[item][3]} ${n} ${ASKS[item][n === 1 ? 1 : 2]}`;
+const RIDDLES = ['The plan lay on the beach one morning, without a name on it. It says: two circles, very deep.', 'Now it says: an opening. Much too wide for a door.', 'Two towers. But who would live here?', 'A dragon! He lies down beside our building as if he knew it. Why here?', 'He turns in his sleep with every stone we lay. The plan has one page left.'];
+const siteName = () => (castleOver(WORLD.castle) ? CASTLE.name : GATE.secret);
+let atWork = null;          // atWork: { spot, nr, t: seconds of this round, busy } while you build
+
+function visitCastle() {
+  if (!castleOpen()) return toast('Somebody has measured the ground here. Whatever for?', 6000);
+  task = { kind: 'castle', at: castle.obj.userData.spot, near: 1.8 };
+  playerView();
+  player.walkTo(...task.at);
+}
+// a price tag with a bar: how much is there, how much is needed
+function priceBar(got, need) {
+  const tag = document.createElement('div'), fill = document.createElement('i'), text = document.createElement('b');
+  tag.className = 'pricebar'; tag.setAttribute('role', 'progressbar'); tag.setAttribute('aria-valuenow', got); tag.setAttribute('aria-valuemax', need);
+  fill.style.width = `${Math.min(100, got / need * 100)}%`; text.textContent = `${got} of ${need}`;
+  tag.append(fill, text);
+  return tag;
+}
+const nearCastle = () => castle && Math.hypot(...islandToSite(CASTLE, player.x, player.y).map((v, i) => v - [-0.5, -4][i])) < 12;
+function openCastle() {
+  if (!castleOpen()) return;
+  const c = WORLD.castle, me = WORLD.me, rows = [], here = nearCastle();
+  if (castleOver(c)) {
+    rows.push(sheetRow('castle', 'His home', 'He looked for it for a long time, and we built it again without knowing. Now his steam keeps the snow away, all around him.'));
+  } else {
+    const stage = stageNow(), tool = GATE.tools[stage.tool], mine = me.tools.includes(stage.tool);
+    for (const t of c.tasks) {
+      const missing = t.need - t.got, have = castleHas(me, t.item), n = Math.min(have, missing), [image, one, many, , where] = ASKS[t.item], coin = GATE.coin[t.item], buttons = [], bought = DISHES.includes(t.item) || t.item === 'coins';
+      const give = (label, k, opts) => sheetButton(label, (e) => gardenDo(e, async () => { t.took = await WORLD.castleGive(t.nr, k, opts); }, () => {
+        castle.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`${t.took} ${t.took === 1 ? one : many} for the building. Thank you!`); openCastle();
+      }));
+      if (!here) buttons.push(sheetButton('Go there', () => { closeShop(); visitCastle(); }));
+      else if (BUILT.includes(t.item)) {
+        if (!mine) buttons.push(sheetButton(`Get the ${tool.name.toLowerCase()}`, () => { closeShop(); goToolShop(); }));
+        else if (have) buttons.push(sheetButton('Build', () => { closeShop(); goBuild(t.nr); }));
+        else if (t.item === 'stone' && quarry) buttons.push(sheetButton('Go to the quarry', () => { closeShop(); goDig(null, null, true); }));
+      } else if (bought) {
+        const most = Math.min(n, missing), steps = t.item === 'coins' ? [20, 100, most] : [1, most];
+        for (const k of [...new Set(steps)].filter(k => k > 0 && k <= most)) buttons.push(give(t.item === 'coins' ? `Give ${k}` : `${k} for ${k * coin} coins`, k));
+        if (!most) buttons.push(sheetButton(`Need ${coin} coins`, () => {}, true));
+      } else {
+        if (n) buttons.push(give(`Give ${n}`, n));
+        const find = t.item === 'shell' && Object.keys(FINDS).find(kind => me.finds?.[kind]);
+        if (find) buttons.push(give(`Give the ${FINDS[find].name.toLowerCase()}`, 1, { find }));
+        if (coin && me.coins >= coin) { const k = n ? 1 : Math.min(missing, 5, Math.floor(me.coins / coin)); buttons.push(give(`${k} for ${k * coin} coins`, k, { coins: true })); }
+      }
+      const row = sheetRow(image, askText(t.item, t.need), `${BUILT.includes(t.item) && !mine ? `For this you need the ${tool.name.toLowerCase()}, ${tool.price} coins at the tool shop.` : where} ${!bought && t.item !== 'oil' && have ? `You have ${have}. ` : ''}Still open for ${hoursText(t.endsAt - Date.now())}.`, ...buttons);
+      row.querySelector('span').append(priceBar(t.got, t.need));
+      rows.push(row);
+    }
+    const all = sheetRow(stage.tool, `Stage ${c.stage} of ${GATE.stages.length}: ${stage.name}`, `${c.done} of ${c.count} tasks are done. ${RIDDLES[c.stage - 1]}`), list = document.createElement('div');
+    list.className = 'pricelist';
+    for (const [item, [got, need]] of Object.entries(c.items)) { const line = document.createElement('div'), name = document.createElement('small'); name.textContent = ASKS[item][2]; line.append(name, priceBar(got, need)); list.append(line); }
+    all.querySelector('span').append(list); rows.push(all);
+  }
+  if (c.helpers.length) rows.push(sheetRow(null, 'Thank you', c.helpers.map(h => `${h.name} ${h.points}`).join(', ')));
+  showSheet(`${siteName()}   ·   ${me.coins} coins`, rows);
+}
+const castleSheet = () => !$('shopSheet').hidden && [CASTLE.name, GATE.secret].some(n => $('shopTitle').textContent.startsWith(n));
+function goToolShop() { task = { kind: 'workshop', at: workshopObj.userData.spot, near: 1.4 }; playerView(); player.walkTo(...task.at); }
+
+// ---- building: one round takes RULES.castle.seconds, and it goes on until your bag is empty, the task is done, you are tired or walk away
+const buildAt = (i) => siteToIsland(CASTLE, ...BUILD_SPOTS[i].stand);
+function goBuild(nr) {
+  const t = WORLD.castle?.tasks.find(o => o.nr === nr);
+  if (!t || atWork) return;
+  if (!WORLD.canChop('stone')) return toast(tooTired('build'));
+  const far = (i) => Math.hypot(buildAt(i)[0] - player.x, buildAt(i)[1] - player.y);
+  const free = BUILD_SPOTS.map((_, i) => i).filter(i => ![...peers.values()].some(w => w && Math.hypot(w.x - buildAt(i)[0], w.y - buildAt(i)[1]) < 0.9)).sort((a, b) => far(a) - far(b));
+  if (!free.length) return toast('It is crowded here. Wait until somebody takes a break.');
+  task = { kind: 'build', spot: free[0], nr, at: buildAt(free[0]), near: 0.5 };
+  playerView();
+  player.walkTo(...task.at);
+}
+function showBuilding(w, spot, tool) {
+  const [x, y] = siteToIsland(CASTLE, ...BUILD_SPOTS[spot].look);
+  if (w === player) player.yaw = Math.atan2(x - player.x, -(y - player.y));
+  if (w.acting?.kind !== 'build') { act(w, 'build', Infinity); w.acting.tool = tool; }
+  holdTool(w, tool, 3600);
+}
+function startBuilding(spot, nr) {
+  const tool = stageNow()?.tool;
+  if (!tool || !WORLD.me.tools.includes(tool)) return openCastle();
+  atWork = { spot, nr, tool, t: 0, busy: false };
+  setCarrying(player, false);                                              // the log lies beside you while you work
+  showBuilding(player, spot, tool);
+  WORLD.sendAct('build', { spot, tool });
+}
+function stopBuilding() { if (player.acting?.kind === 'build') player.stopActing(); }
+function buildTick(dt) {
+  if (!atWork) return;
+  const mine = atWork, done = () => { if (atWork === mine) stopBuilding(); };
+  if (player.acting?.kind !== 'build' || Math.hypot(player.x - buildAt(mine.spot)[0], player.y - buildAt(mine.spot)[1]) > 2) {
+    stopBuilding(); atWork = null; WORLD.sendAct('stopbuild'); setCarrying(player, WORLD.me.carrying === 'wood');
+    return;
+  }
+  if (mine.busy || (mine.t += dt) < GATE.seconds) return;
+  mine.busy = true;
+  const item = WORLD.castle?.tasks.find(t => t.nr === mine.nr)?.item, before = WORLD.castle?.stage;
+  WORLD.castleBuild(mine.nr).then(n => {
+    refreshHud();
+    if (!n) { done(); return toast(tooTired('build'), 5000); }
+    if (item !== 'oil') castle.throwIn(BUILD_SPOTS[mine.spot].stand, item);
+    castle.kick(); WORLD.sendAct('build', { spot: mine.spot, tool: mine.tool, item: item === 'oil' ? null : item });
+    const t = WORLD.castle.tasks.find(o => o.nr === mine.nr), more = t && WORLD.castle.stage === before && castleHas(WORLD.me, t.item);
+    if (t) toast(`${n} ${ASKS[item][n === 1 ? 1 : 2]} for the building, ${t.got} of ${t.need}`, 2500);
+    if (!more) { done(); if (t) toast(`${t.got} of ${t.need}. ${ASKS[item][4]}`, 5000); }
+    else if (!WORLD.canChop('stone')) { done(); toast(tooTired('build'), 5000); }
+  }, e => { done(); toast(e.message); }).finally(() => { mine.t = 0; mine.busy = false; });
+}
+
+// ---- news: the model, the pin over the chat, a line in the chat, and a mark on the tab while you look at something else
+async function showCastle(show = false) {
+  if (!castle) return;
+  const c = WORLD.castle, done = c ? c.stage - 1 : 0;
+  if (castle.blocks !== done) {
+    castle.blocks = done;
+    removeObstacles(o => o[3] === 'castle');
+    for (const [x0, y0, x1, y1] of castleSolid(done)) {
+      const nx = Math.max(1, Math.round((x1 - x0) / 0.7)), ny = Math.max(1, Math.round((y1 - y0) / 0.7));
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland(CASTLE, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.42, 'castle');
+    }
+    if (NAV.walk) buildNav();
+  }
+  await castle.set(done, c && !castleOver(c) ? castlePart(c) : 0, show);
+  const [lx, ly] = player ? islandToSite(CASTLE, player.x, player.y) : [0, 0];
+  if (done >= ARRIVES && !castleOver(c) && Math.abs(lx - LAWN[0]) < 2 && Math.abs(ly - LAWN[1]) < 2.6) { [player.x, player.y] = freeSpot(...siteToIsland(CASTLE, 5, -4.6)); player.place(); }         // you stood where he lies down
+}
+const castleLine = (c) => c.tasks.map(t => askText(t.item, t.need - t.got)).join(' · ');
+function castlePin(c) {
+  const pin = $('castlePin');
+  pin.hidden = !castleOpen() || castleOver(c);
+  if (!pin.hidden) pin.textContent = `Building site, stage ${c.stage}: ${castleLine(c)}`;
+}
+$('castlePin').addEventListener('click', (e) => { e.stopPropagation(); openCastle(); });
+function castleTell(text, who = 'Building site') {
+  const row = chatLine(who, text), look = document.createElement('button');
+  look.type = 'button'; look.textContent = castleOver(WORLD.castle) ? 'Have a look' : 'See the tasks';
+  look.addEventListener('click', (e) => { e.stopPropagation(); openCastle(); });
+  for (const b of $('chat').querySelectorAll('.castle button')) b.remove();                 // one button is enough
+  row.classList.add('news', 'castle'); row.append(look);
+  if (!readingBack) scrollChatToBottom();
+  if (document.hidden) document.title = '● Island news · ' + TITLE;
+}
+const TITLE = document.title;
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = TITLE; if (castleOpen()) WORLD.askCastle(); } });
+const castleSeen = { get() { try { return JSON.parse(localStorage.getItem('together.castleSeen')); } catch { return null; } }, set(c) { if (!WORLD.trial) try { localStorage.setItem('together.castleSeen', JSON.stringify({ stage: c.stage, done: c.done })); } catch { /* storage off: fine */ } } };
+function castleNews(c, old) {
+  if (!c || !player) return;
+  castlePin(c); castleSeen.set(c); renamePlace(c);
+  if (castleSheet() && !atWork) openCastle();
+  showCastle(!!old && c.stage > old.stage).catch(e => console.warn('The castle could not load', e));
+  if (!old) return;
+  if (c.stage > old.stage) {
+    const name = GATE.stages[old.stage - 1].name;
+    act(player, 'cheer', 1.4);
+    if (c.stage - 1 === ARRIVES || castleOver(c)) return dragonComes(c);
+    toast(`Stage finished: ${name}!`, 8000);
+    return castleTell(`${name}: finished! ${RIDDLES[c.stage - 1]} Next: ${GATE.stages[c.stage - 1].name}. ${castleLine(c)}.`);
+  }
+  const fresh = c.tasks.filter(t => !old.tasks.some(o => o.nr === t.nr));
+  if (fresh.length) castleTell(`New: ${fresh.map(t => askText(t.item, t.need - t.got)).join(' · ')}. ${c.done} of ${c.count} tasks of this stage are done.`);
+}
+// when you come back: what happened meanwhile, and what is open now
+async function castleHello() {
+  const c = WORLD.castle, was = castleSeen.get();
+  // his two great moments come once for everyone, also for those who were away
+  const moment = castleOpen() && !!was && ((castleOver(c) && !castleOver(was)) || (c.stage - 1 === ARRIVES && was.stage <= ARRIVES));
+  await showCastle(moment).catch(e => console.warn('The castle could not load', e));
+  if (!castleOpen()) return;
+  castlePin(c); castleSeen.set(c);
+  if (moment) return dragonComes(c);
+  if (castleOver(c)) return;
+  const meanwhile = !was ? '' : c.stage > was.stage ? `While you were away: ${GATE.stages[c.stage - 2].name} is finished! ` : c.done > was.done ? `While you were away: ${c.done - was.done} ${c.done - was.done === 1 ? 'task was' : 'tasks were'} finished. ` : '';
+  castleTell(`${meanwhile}${RIDDLES[c.stage - 1]} Stage ${c.stage}: ${stageNow().name}. ${castleLine(c)}.`);
+}
+// ---- the story. He comes when three stages are finished, and flies home when all are
+function dragonComes(c) {
+  toast(castleOver(c) ? 'It is finished, and he opens his eyes! Look up!' : 'Look up! Something big comes flying in from the sea!', 9000);
+  castleTell(castleOver(c) ? 'The last piece is in its place. He is awake!' : 'Something big comes flying in from the sea, and it circles over our building!');
+}
+function dragonLanded(kind) {
+  const c = WORLD.castle;
+  if (kind === 'in') {
+    toast('A dragon! He lies down beside our building and falls asleep.', 7000);
+    return castleTell(`${RIDDLES[ARRIVES]} Next: ${stageNow().name}. ${castleLine(c)}.`);
+  }
+  const names = c.helpers.map(h => h.name), all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'all of you';
+  toast('He has found his home again!', 7000);
+  castleTell(`I looked for my home for so long, and you have built it again. Thank you, ${all}! Come and warm yourselves.`, 'The dragon');
+  if (castleSheet()) openCastle();
+  renamePlace(c);
+}
+const renamePlace = (c) => { const p = PLACES.find(p => p.castle); if (p) p.name = castleOver(c) ? 'Castle' : 'Building site'; };
+// Hints before he comes: every six minutes a shadow with wings passes over the island, for everyone at the same time and from another side each time.
+const PASS = { every: 360, takes: 17, reach: 125, size: 15, over: [-108, -14] };
+let passSaid = false, passClock = null;                                      // passClock: seconds, only for tests and pictures
+function passTick() {
+  const c = WORLD.castle, now = passClock ?? Date.now() / 1000, t = now % PASS.every;
+  if (!castleOpen() || c.stage > ARRIVES || t > PASS.takes) { PASSING[3] = 0; return; }
+  const way = Math.sin(Math.floor(now / PASS.every) * 12.9898) * 43758.5453 % (2 * Math.PI), d = (t / PASS.takes * 2 - 1) * PASS.reach;
+  const x = PASS.over[0] + Math.sin(way) * d, y = PASS.over[1] - Math.cos(way) * d;
+  PASSING.set([x, -y, way, PASS.size * (1 + 0.05 * Math.sin(t * 5))]);
+  if (passSaid || Math.hypot(player.x - x, player.y - y) > 24) return;
+  passSaid = true;
+  toast('A big shadow glides over you. What was that?', 6000);
+  chatLine('Island', 'A big shadow with wings glided over the island. Nobody saw what it was.');
+}
+
+// the other hint, once for everyone: a scale beside a shell (site/shells.js)
+function warmScale() {
+  if (!WORLD.castle || castleOver(WORLD.castle) || WORLD.castle.stage > ARRIVES) return false;
+  try { if (!WORLD.trial) { if (localStorage.getItem('together.scale')) return false; localStorage.setItem('together.scale', '1'); } else if (warmScale.told) return false; } catch { return false; }
+  warmScale.told = true;
+  toast('Beside the shell lies a green scale, as big as a plate. It is still warm!', 7000);
+  chatLine('Island', 'You found a green scale on the beach, as big as a plate and still warm. You leave it where it is.');
+  return true;
+}
 // ---------------------------------------------------------------- Farm: two farmers at most. Each has a field and six nests, and sells to the tavern
 // The numbers are in RULES.farm (site/net.js). WORLD.farm is your own place there, null when you are no farmer; WORLD.farms is null on a database without the farm.
 const eggText = (n) => `${n} egg${n === 1 ? '' : 's'}`;
@@ -3166,7 +3441,7 @@ const FINDS = RULES.finds.kinds;
 let finds = null, toldFind = null;
 async function buildFinds() {
   if (VILLAGE || !WORLD.finds) return;
-  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS, BR.BRIDGE, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
+  const plots = () => [...SHOPS, { ...HUT, fp: [-6, -18, 6, 6] }, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, BR.BRIDGE, ...WORLD.buildings.filter(b => b.kind === 'home').map(homePlot), ...(WORLD.gardens ?? []).map(g => ({ x: g.x, y: g.y, yaw: g.yaw, fp: GARDEN }))];
   const near = [];                                                         // every tree and flower, also those that are gone just now: so all friends get the same place
   for (const { sl } of treeById.values()) near.push([sl.x, sl.y, 2.6]);
   for (const sl of FLOWERS?.mesh.userData.slots ?? []) if (sl.kind !== 'grass') near.push([sl.x, sl.y, 0.7]);
@@ -3266,7 +3541,7 @@ function takeShell(s) {
     const { name, rare, of } = SHELLS[s.kind], left = shells.all.length, mine = shellsOf(of), have = mine.filter(k => WORLD.me.shells[k]).length, book = SHELL_BOOK.collections[of].name;
     if (rare !== 'common' || (first && have === mine.length)) act(player, 'cheer', 1.2);
     const what = rare === 'common' ? name : `${name}, a ${rare} one`;
-    toast(first && have === mine.length ? `${what}! Your collection ${book} is complete, all ${mine.length} shells!${WORLD.me.shellPick ? ` The tailor pays ${RULES.shells.full} coins for it.` : ''}` : `${what}! ${first ? `New in ${book}: ${have} of ${mine.length}.` : `You have ${WORLD.me.shells[s.kind]} of these.`} ${left ? `${left} more here.` : 'That was the last one of this tide.'}`, 5000);
+    if (!(rare === 'common' && !(first && have === mine.length) && warmScale())) toast(first && have === mine.length ? `${what}! Your collection ${book} is complete, all ${mine.length} shells!${WORLD.me.shellPick ? ` The tailor pays ${RULES.shells.full} coins for it.` : ''}` : `${what}! ${first ? `New in ${book}: ${have} of ${mine.length}.` : `You have ${WORLD.me.shells[s.kind]} of these.`} ${left ? `${left} more here.` : 'That was the last one of this tide.'}`, 5000);
     refreshHud();
   });
 }
@@ -3803,6 +4078,7 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
   if (quarry && tooClose(st, QUARRY)) return 'Too close to the quarry';
+  if (castle && [CASTLE, CASTLE_LAWN].some(s => tooClose(st, s))) return 'Too close to the building site';
   if (bridge && tooClose(st, BR.BRIDGE)) return 'Too close to the bridge';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
@@ -3930,7 +4206,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -4423,6 +4699,8 @@ function hookNetwork() {
     if (p.act === 'stopfish') fishing.stop(w);
     if (p.act === 'dig' && quarry && STONES[p.spot]) showDigging(w, p.spot);
     if (p.act === 'stopdig' && w.acting?.kind === 'dig') w.stopActing();
+    if (p.act === 'build' && castle && BUILD_SPOTS[p.spot] && Object.hasOwn(RULES.castle.tools, p.tool)) { showBuilding(w, p.spot, p.tool); if (p.item) castle.throwIn(BUILD_SPOTS[p.spot].stand, p.item); }
+    if (p.act === 'stopbuild' && w.acting?.kind === 'build') w.stopActing();
     if (p.act === 'catch') { act(w, 'cheer', 1.2); if (p.text) say(w, String(p.text).slice(0, 60)); }
     if (p.act === 'plant') act(w, 'bow', 1.2);
     if (p.act === 'pick') { act(w, 'bow', 0.9); pickFlower(p.k, p.i); setBouquet(w, (w.flowers || 0) + 1); }
@@ -4456,6 +4734,7 @@ function hookNetwork() {
   WORLD.on('farm', farmNews);
   WORLD.on('pasture', pastureNews);
   WORLD.on('forester', foresterNews);
+  WORLD.on('castle', castleNews);
   WORLD.on('garden', gardenNews);
   WORLD.on('ungarden', removeGarden);
   WORLD.on('named', renameSigns);
@@ -4748,6 +5027,14 @@ function atCounter() {
 
 const TERRA = new THREE.Color('#c46a4a'), TERRA_D = new THREE.Color('#a9553b');
 function axeGeom() { return mergeGeometries([paint(at(box(0.06, 0.75, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.05, 0.16, 0.24), 0, 0.3, 0.1), C.iron, 0.05)]); }
+// the tools of the castle: along the arm like the others. The ladder stands in front of you instead
+const CASTLE_TOOLS = {
+  shovel: () => mergeGeometries([paint(at(box(0.06, 0.8, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.22, 0.06, 0.06), 0, 0.3, 0), C.trunk, 0.05), paint(at(box(0.26, 0.32, 0.04), 0, -0.54, 0), C.iron, 0.05)]),
+  trowel: () => mergeGeometries([paint(at(box(0.05, 0.2, 0.05), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.16, 0.26, 0.03), 0, 0.24, 0), C.iron, 0.05)]),
+  pulley: () => mergeGeometries([paint(at(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 5), 0, 0.9, 0), C.trunk, 0.05), paint(at(new THREE.TorusGeometry(0.12, 0.03, 5, 10), 0, -0.1, 0), C.iron, 0.05)]),
+  ladder: () => mergeGeometries([...[-1, 1].map(s => paint(at(box(0.07, 3.4, 0.07), s * 0.26, 0, 0), C.trunk, 0.05)), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => paint(at(box(0.5, 0.05, 0.05), 0, -1.5 + i * 0.42, 0), C.trunk, 0.05))]),
+  oilcan: () => mergeGeometries([paint(at(new THREE.CylinderGeometry(0.06, 0.13, 0.22, 8), 0, 0, 0), C.iron, 0.05), paint(at(new THREE.CylinderGeometry(0.012, 0.03, 0.34, 5).rotateX(0.9), 0, 0.16, 0.16), C.iron, 0.05)]),
+};
 function pickaxeGeom() { return mergeGeometries([paint(at(box(0.06, 0.8, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.07, 0.12, 0.2), 0, 0.36, 0), C.iron, 0.05), ...[-1, 1].map(s => paint(at(box(0.055, 0.08, 0.26).rotateX(s * 0.3), 0, 0.325, s * 0.21), C.iron, 0.05))]); }
 function hammerGeom() { return mergeGeometries([paint(at(box(0.06, 0.6, 0.06), 0, 0, 0), C.trunk, 0.05), paint(at(box(0.12, 0.12, 0.3), 0, 0.28, 0), C.iron, 0.05)]); }
 async function buildWorkshop(st) {          // storybook smithy (tools/lowpoly.py workshop()), open side faces the square
@@ -4785,6 +5072,13 @@ function openBag() {
     const owned=me.tools?.includes(id);
     slot(id==='axe'?'axe':'buildBtn',tool.name,owned?'Owned':'',(owned?'Ready to use':'Sold at the tool shop'));
   }
+  for(const [id,tool] of Object.entries(GATE.tools))if(me.tools?.includes(id))slot('buildBtn',tool.name,'Owned',tool.what);
+  if(castleOpen()&&!castleOver(WORLD.castle)){
+    const c=WORLD.castle;
+    slot('compass',GATE.secret,`${c.done} of ${c.count}`,`Stage ${c.stage}: ${stageNow().name}`,openCastle);
+    Object.assign(rows[rows.length-1].querySelector('button'),{textContent:'See',ariaLabel:'See the tasks of the building site'});
+  }
+  if(me.stones)slot('stone','Stones',me.stones,'For the building site');
   for(const id of skatesOf(me)){
     const on=id===mySkates();
     slot('flower',RULES.skates[id].name,on?'On the ice':'Owned',on?'You wear them on the frozen lake':'Ice skates');
@@ -4868,13 +5162,14 @@ function openShop() {
 }
 function renderStock() {
   menuTitle($('shopTitle'), `Tool shop   ·   ${WORLD.me.coins} coins`);
-  $('shopList').replaceChildren(...Object.entries(RULES.tools).map(([id, t]) => {
+  const stages = castleOpen() ? GATE.stages.slice(0, WORLD.castle.stage).map(o => o.tool).reverse() : [];                   // the building site's: the newest first
+  $('shopList').replaceChildren(...[...Object.entries(RULES.tools), ...stages.map(id => [id, GATE.tools[id]])].map(([id, t]) => {
     const owned = WORLD.me.tools?.includes(id), buy = async () => {
       if (!shopping || buying || !atCounter() || WORLD.me.tools?.includes(id) || WORLD.me.coins < t.price) return;
       buying = true;
       renderStock();
       try {
-        const coins = await WORLD.buyTool(id);
+        const coins = await (GATE.tools[id] ? WORLD.buyCastleTool(id).then(() => WORLD.me.coins) : WORLD.buyTool(id));
         if (coins == null) return toast('Purchase unavailable. Check your balance and try again.');
         refreshHud();
         toolShop?.kick();                                                  // the clockwork sign whirls
@@ -4892,7 +5187,7 @@ function renderStock() {
     const button = owned ? sheetButton('Owned', buy, true) : buyButton('Buy', t.price, WORLD.me.coins, buy);
     button.disabled ||= buying;
     button.setAttribute('aria-label', t.name + ' · ' + button.textContent);
-    return sheetRow(null, t.name, t.what, button);
+    return sheetRow(GATE.tools[id] ? id : null, t.name, t.what, button);
   }), ...(WORLD.finds ? [sheetRow('treasure_key', 'Special finds', countOf(WORLD.me.finds) ? `The shop pays ${findWorth(WORLD.me.finds)} coins for what is in your bag.` : 'The shop buys special things you find on the island.', sheetButton('Your finds', openFinds))] : []));
 }
 // Trying things on: on an upright phone the sheet moves to the lower half, and what you look at stands above it.
@@ -5038,7 +5333,10 @@ function openHome(h) {
 }
 function holdTool(w, kind, secs) {            // show the tool in your hand for a while
   if (!w.held) { w.held = {}; }
-  if (!w.held[kind]) { w.held[kind] = new THREE.Mesh({ axe: axeGeom, hammer: hammerGeom, pickaxe: pickaxeGeom }[kind](), MAT); (w.parts.arm_R || w.obj).add(w.held[kind]); w.held[kind].position.set(0, -0.6, 0.12); w.held[kind].rotation.x = 1.4; }
+  if (!w.held[kind]) { w.held[kind] = new THREE.Mesh({ axe: axeGeom, hammer: hammerGeom, pickaxe: pickaxeGeom, ...CASTLE_TOOLS }[kind](), MAT); (kind === 'ladder' ? w.obj : w.parts.arm_R || w.obj).add(w.held[kind]); w.held[kind].position.set(0, -0.6, 0.12); w.held[kind].rotation.x = 1.4;
+    if (kind === 'ladder') { w.held[kind].position.set(0, 1.55, 0.62); w.held[kind].rotation.x = 0.16; }          // it leans against the wall while you climb
+    if (kind === 'shovel') w.held[kind].rotation.x = -0.25;
+  }
   w.held[kind].visible = true;
   clearTimeout(w.held[kind].timer);
   w.held[kind].timer = setTimeout(() => { w.held[kind].visible = false; }, secs * 1000);
@@ -5087,6 +5385,7 @@ function buildPlaces() {
     if (farm) addPlace('Chicken farm', ...farm.obj.userData.spot, { stone: false, group: 'Farms' });
     fieldPlace();
     if (quarry) addPlace('Quarry', ...quarry.obj.userData.spot, { stone: false });
+    if (castle) { addPlace('Building site', ...castle.obj.userData.spot, { stone: false }); PLACES.at(-1).castle = true; if (WORLD?.castle) renamePlace(WORLD.castle); }
     for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false, group: 'Farms' });
     if (ice?.frozen && !PLACES.some(p => p.name === SKATING)) addPlace(SKATING, ...RINK, { stone: false });
     if (bridge) addPlace('Bridge', ...siteToIsland(BR.BRIDGE, 0, -11), { stone: false });
@@ -5440,6 +5739,7 @@ async function spawnPeople() {
   });
   chatHistory(me.chat ?? []);
   watchUpdates(announceUpdate);
+  await castleHello();
   refreshHud();
   playerView();
   endLoading();
@@ -5815,6 +6115,9 @@ function tick(dt) {
     buddies.update(dt, player);
     updateForester(dt);
     finds?.update(dt);
+    buildTick(dt);
+    if (castle && Math.hypot(camera.position.x - CASTLE.x, camera.position.z + CASTLE.y) < 150 || castle?.him === 'flying') castle?.update(dt);
+    if (castle) passTick();
     shells?.update(dt, player.x, player.y);
     followCamera(dt);
   }
@@ -5866,6 +6169,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=robots(test)?\b/.test(location.search)) return robotTest(/demo=robotstest/.test(location.search));
   if (/demo=orders(test)?\b/.test(location.search)) return ordersTest(/demo=orderstest/.test(location.search));
   if (/demo=ways(test)?\b/.test(location.search)) return waysTest(/demo=waystest/.test(location.search));
+  if (/demo=castle(test)?\b/.test(location.search)) return castleTest(/demo=castletest/.test(location.search));
   if (/demo=quarry(test)?\b/.test(location.search)) return quarryTest(/demo=quarrytest/.test(location.search));
   if (/demo=animals(test)?\b/.test(location.search)) return animalsTest(/demo=animalstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
@@ -6609,14 +6913,96 @@ async function waysTest(test) {
   log.quarry = way([CAMP.x + 3, CAMP.y], yard);
   put(...stairs); player.walkTo(...yard); let straight = 0;                 // up the middle of the steps, not around them
   await until(() => { straight = Math.max(straight, Math.abs(islandToSite(QUARRY, player.x, player.y)[0] + 1)); return !player.target && !player.path.length; }); log.up = { left: off(yard), straight: straight < 0.8 };
-  const tread = STONES_LAID.map(s => s[2]), rise = tread.slice(1).map((h, i) => h - tread[i]), last = STONES_LAID.at(-1);
-  log.steps = { n: tread.length, rise: +rise[0].toFixed(2), even: Math.max(...rise) - Math.min(...rise) < 0.001, deep: +Math.hypot(last[0] - STONES_LAID[0][0], last[1] - STONES_LAID[0][1]).toFixed(1) / (tread.length - 1),
-    first: +(tread[0] - terrainGroundAt(...STONES_LAID[0])).toFixed(2), flush: +(tread.at(-1) - QUARRY.level).toFixed(2), poke: STONES_LAID.filter(([x, y, h, a]) => [-0.9, 0, 0.9].some(u => [0.05, 0.28].some(v => terrainGroundAt(x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)) > h + 0.01))).length, lamps: STEP_LAMPS.length };
+  const poke = (list) => list.filter(([x, y, h, a]) => [-0.9, 0, 0.9].some(u => [0.05, 0.28].some(v => terrainGroundAt(x + u * Math.cos(a) - v * Math.sin(a), y + u * Math.sin(a) + v * Math.cos(a)) > h + 0.01))).length;
+  const QUARRY_STONES = STONES_LAID.filter(s => !s[5]), tread = QUARRY_STONES.map(s => s[2]), rise = tread.slice(1).map((h, i) => h - tread[i]), last = QUARRY_STONES.at(-1);
+  log.steps = { n: tread.length, rise: +rise[0].toFixed(2), even: Math.max(...rise) - Math.min(...rise) < 0.001, deep: +Math.hypot(last[0] - QUARRY_STONES[0][0], last[1] - QUARRY_STONES[0][1]).toFixed(1) / (tread.length - 1),
+    first: +(tread[0] - terrainGroundAt(...STONES_LAID[0])).toFixed(2), flush: +(tread.at(-1) - QUARRY.level).toFixed(2), poke: poke(QUARRY_STONES), lamps: STEP_LAMPS.length };
+  // the long steps up the mountain: even in every flight, nothing pokes through, and the way from the landing goes up them
+  const flights = [1, 2, 3, 4].map(k => STONES_LAID.filter(s => s[5] === k)), ledge = siteToIsland(CASTLE, 9, -4), up = findPath(CAMP.x + 3, CAMP.y, ...ledge) ?? [];
+  log.climb = { flights: flights.length, even: flights.every(f => f.every((s, i) => !i || (s[2] - f[i - 1][2] > 0.1 && s[2] - f[i - 1][2] < 0.19))), poke: flights.map(poke), top: +(flights[3].at(-1)[2] - CASTLE.level).toFixed(2), left: way([CAMP.x + 3, CAMP.y], ledge),
+    onSteps: CLIMB.slice(1, -1).every(p => up.some((q, i) => i && segDist(...p, ...up[i - 1], ...q) < 2)), high: Math.round(CASTLE.level - groundAt(...CLIMB[0])) };
   log.roads = DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)))).map(r => r.to);
   const rocks = LIVE.objects.filter(o => /^(Mossy rock|Rock cluster|Stone slab)$/.test(o.type));
   log.rocks = { n: rocks.length, road: rocks.filter(o => dirtRoad(o.x, o.y)).length, deep: rocks.filter(o => RIVER.depth(o.x, o.y) > 0.6).length, bridge: rocks.filter(o => outside(...islandToSite(B, o.x, o.y), B.fp) < 1).length };
   renderer.render(scene, camera);
   console.log('WAYS ' + JSON.stringify(log));
+}
+// ?demo=castle: stand at the building site with full pockets and something of everything, nothing is saved (&stage=1 to 6, &part=0 to 1: how much of it is done).
+// ?demo=castletest: buy the shovel, bring things, break stones, build, a task runs out, a stage is finished, the dragon wakes; logs what happened.
+async function castleTest(test) {
+  if (!castle) return console.log('CASTLE ' + JSON.stringify({ castle: false }));
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), at = (x, y) => siteToIsland(CASTLE, x, y), solid = (x, y) => { const p = at(x, y); return blocked(...p, groundAt(...p)); }, { me } = WORLD, q = new URLSearchParams(location.search);
+  const put = ([x, y]) => { Object.assign(player, { x, y, yS: null, target: null, path: [] }); player.place(); playerView(); };
+  const until = async (f, s = 40) => { for (let t = 0; t < s * 5 && !f(); t++) { await run(0.2); await wait(0); } return !!f(); };
+  const stage = async (n, part = 0) => {                                      // begin stage n, with some of its tasks done
+    WORLD.gate = { stage: n, tasks: [], points: 0 }; if (castleOver(WORLD.gate)) WORLD.gate.tasks = [];
+    await WORLD.askCastle();
+    if (part) { const { tasks } = WORLD.gate; for (const t of tasks.slice(0, Math.round(tasks.length * part))) t.got = t.need; await WORLD.askCastle(); }
+    await showCastle();
+  };
+  const stock = () => Object.assign(me, { stones: 10, shells: { fan_rose: 8, cockle_honey: 5, whelk: 1 }, eggs: 30, basket: { carrot: 20, grape: 4 }, fish: Array.from({ length: 12 }, (_, i) => ({ name: i ? 'perch' : 'pike', size: 20 })), goods: { wool: 9, milk: 6, truffle: 4 }, finds: { cog: 2 } });
+  put(at(-1, -5.2)); player.yaw = CASTLE.yaw + Math.PI;
+  window.__castle = { CASTLE, BUILD_SPOTS, castle, SNOW, PASSING, pass: (s) => { passClock = s; passTick(); }, player, WORLD, stage, stock, openCastle, goBuild, visitCastle, showCastle, castleTell, blocked, groundAt, at, put, run, setMood, addPeer, peers, showBuilding, homes, siteProblem, until, findPath,
+    lookAt: (from, to, up, high) => { camMode = 'free'; controls.minDistance = 0.5; controls.maxDistance = 900; controls.target.set(to[0], high, -to[1]); camera.position.set(from[0], groundAt(...from) + up, -from[1]); controls.update(); },
+    draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+    look: (turn, up, far, high = 3, x = 0, y = 0) => { camMode = 'free'; const [gx, gy] = at(x, y), a = CASTLE.yaw + turn; controls.minDistance = 0.5; controls.target.set(gx, CASTLE.level + high, -gy); camera.position.set(gx + Math.sin(a) * far, CASTLE.level + high + up, -gy + Math.cos(a) * far); controls.update(); } };
+  if (!test) {
+    stock();
+    if (q.has('fly')) { const to = +q.get('stage') === 6 ? 6 : 4; WORLD.gate = { stage: to - 1, tasks: [], points: 7 }; await WORLD.askCastle(); await showCastle(); refreshHud(); await wait(5000); WORLD.gate.tasks.forEach(t => { t.got = t.need; }); return WORLD.askCastle(); }
+    await stage(+q.get('stage') || 1, +q.get('part') || 0); refreshHud();
+    return toast('Here we are building something. Tap the building site to see what is missing. Nothing is saved.', 9000);
+  }
+  const log = window.__log = { }, sheet = () => ($('shopSheet').hidden ? '' : $('shopList').textContent), press = async (text) => { const b = [...$('shopList').querySelectorAll('button')].find(e => e.textContent.startsWith(text) && !e.disabled); b?.click(); await wait(60); return !!b; };
+  const fixed = async (n, ...list) => { WORLD.gate = { stage: n, points: 0, tasks: list.map(([item, need, got = 0], i) => ({ nr: n * 100 + i, place: i, item, need, got, endsAt: null })) }; await WORLD.askCastle(); await showCastle(); };
+  // the place: level, off the roads, you can get to every spot, no home fits there
+  const hs = [...plotGrid(CASTLE.fp), ...plotGrid(CASTLE_LAWN.fp)].map(p => terrainGroundAt(...at(...p)));
+  log.place = { uneven: +(Math.max(...hs) - Math.min(...hs)).toFixed(2), list: PLACES.some(p => p.castle), home: siteProblem(CASTLE.x, CASTLE.y, 0), roads: DIRT_ROADS.filter(r => r.pts.some(p => blocked(...p, groundAt(...p)))).map(r => r.to), empty: !solid(...LAWN) };
+  passClock = PASS.takes / 2; passTick(); log.shadow = { there: PASSING[3] > 5, said: 0 }; put([PASSING[0], -PASSING[1]]); passTick(); log.shadow.said = /big shadow/.test($('chat').lastElementChild.textContent); passClock = null; put(at(-1, -5.2));
+  // every stage draws 10 to 35 tasks that add up, shows three different ones, and its spots stay free
+  log.stages = [];
+  for (let n = 1; n <= 5; n++) {
+    await stage(n); const c = WORLD.castle, needs = Object.entries(GATE.stages[n - 1].needs);
+    log.stages.push({ count: c.count >= 10 && c.count <= 35, open: c.tasks.length, sum: needs.every(([k, [need]]) => c.items[k][1] === need), kinds: new Set(c.tasks.map(t => t.item)).size, model: castle.done === n - 1,
+      spots: BUILD_SPOTS.every((_, i) => { const p = buildAt(i), end = findPath(CAMP.x, CAMP.y, ...p)?.at(-1); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 0.7; }) });
+  }
+  log.shut = solid(0, -0.6) && solid(...LAWN);                                                  // the gate is shut until he wakes
+  // stage 1: no shovel, no digging; eggs from the bag, coins instead, dishes for coins
+  await fixed(1, ['stone', 7], ['egg', 5], ['omelette', 1], ['stone', 9]);
+  me.tools = []; me.eggs = 3; me.coins = 100; openCastle();
+  log.sheet = { text: /Lay 7 stones/.test(sheet()) && /Bring 5 eggs/.test(sheet()), bars: $('shopList').querySelectorAll('[role=progressbar]').length, tool: /you need the shovel, 15 coins/.test(sheet()), pin: $('castlePin').textContent };
+  log.noTool = await WORLD.castleBuild(100).catch(e => e.message);
+  await press('Give 3'); const egg = WORLD.castle.tasks.find(t => t.item === 'egg'); log.egg = { got: egg.got, left: me.eggs };
+  await press('2 for 12'); log.coins = { left: me.coins, done: WORLD.castle.done };
+  put(workshopObj.userData.spot); openShop(); log.sale = [...$('shopList').children].map(l => l.querySelector('strong').textContent).filter(t => GATE.stages.some(s => t.startsWith(GATE.tools[s.tool].name)));
+  await press('Buy · 15'); log.shovel = me.tools.includes('shovel') && me.coins === 73; closeShop();
+  // stones: the quarry asks for whom, ten at most
+  if (quarry) {
+    put(siteToIsland(QUARRY, -1, -8)); goDig(); log.choice = /For the building site/.test(sheet()) && /For the village/.test(sheet()); await press('Break stone');
+    await until(() => digging); me.stones = 8; log.bag = await until(() => { if (digging && !digging.busy) digging.t = Math.max(digging.t, RULES.quarry.seconds - 1); return !digging; }, 30) && me.stones; closeShop();
+  } else me.stones = 10;
+  // walk there and build two rounds: five and two stones
+  put(at(-1, -5)); const pill = nextAction(); log.pill = pill?.text; const stamina = WORLD.stamina; pill?.run();
+  await until(() => atWork); log.pose = { act: player.acting?.kind, tool: !!player.held?.shovel?.visible, pill: nextAction()?.text };
+  await until(() => { if (atWork && !atWork.busy) atWork.t = Math.max(atWork.t, GATE.seconds - 1); return !atWork; }, 60);
+  log.built = { stones: me.stones, stamina: Math.round(stamina - WORLD.stamina), tool: player.held.shovel.visible };
+  // time is up: another task opens, what was brought stays; a stage ends with the last task
+  const t0 = WORLD.castle.tasks.find(t => t.item === 'stone'); WORLD.gate.tasks.find(t => t.nr === t0.nr).got = 4; WORLD.gate.tasks.push({ nr: 190, place: 9, item: 'egg', need: 2, got: 0, endsAt: null }, { nr: 191, place: 10, item: 'egg', need: 3, got: 0, endsAt: null });
+  WORLD.castleSkew = GATE.taskMs + 1000; await WORLD.askCastle(); log.turn = { kept: WORLD.gate.tasks.find(t => t.nr === t0.nr).got, open: WORLD.castle.tasks.map(t => t.nr) };
+  WORLD.gate.tasks.forEach(t => { t.got = t.need; }); await WORLD.askCastle(); await showCastle(); log.next = { stage: WORLD.castle.stage, model: castle.done, chat: [...$('chat').children].some(r => /Foundations: finished!/.test(r.textContent)) };
+  // stage 3 is finished: he comes flying, circles and lies down; the snow melts a little there
+  const spoilt = () => [...$('chat').children, $('castlePin'), $('shopTitle')].filter(e => /dragon|castle|gate\b/i.test(e.textContent)).length;
+  await fixed(3, ['veg', 1]); openCastle(); log.secret = spoilt() + (/dragon|castle|gate\b/i.test(sheet()) ? 1 : 0); closeShop();
+  WORLD.gate.tasks.forEach(t => { t.got = t.need; }); await WORLD.askCastle(); await showCastle(); log.arrival = { flies: castle.him }; await run(3); log.arrival.gone = Math.round(castle.flight.at) > 20;
+  await until(() => castle.him === 'asleep', 60); await run(5); log.arrival.lands = castle.him; log.arrival.solid = solid(...LAWN); log.arrival.warm = Math.round(WARM[2]); log.arrival.chat = /A dragon!/.test($('chat').lastElementChild.textContent);
+  // the last stage: shells, a special find, and he wakes
+  await fixed(5, ['shell', 8], ['oil', 1], ['milk', 2]); Object.assign(me, { shells: { fan_rose: 4, whelk: 1 }, finds: { cog: 1 }, goods: { milk: 2 }, tools: ['oilcan'] }); put(at(-1, -5)); openCastle();
+  await press('Give the lost cog'); await press('Give 3'); await press('Give 2'); log.last = { shells: me.shells, finds: me.finds, goods: me.goods, open: WORLD.castle.tasks.map(t => t.item) }; closeShop();
+  const oil = WORLD.castle.tasks[0]; await WORLD.castleBuild(oil.nr); await showCastle(); await until(() => castle.done === 5, 10); log.home = { flies: castle.him }; await until(() => castle.him === 'home', 60); await run(20); log.home.lands = castle.him; log.home.warm = Math.round(WARM[2]); log.home.thanks = $('chat').lastElementChild.textContent.replace(/^[\d:.\sAPM]*/, '');
+  log.awake = { over: castleOver(WORLD.castle), model: castle.done, pin: $('castlePin').hidden, open: !solid(0, -0.6), through: (() => { const end = findPath(...at(0, -4), ...at(0, 5))?.at(-1), p = at(0, 5); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1; })() };
+  // the first hint: a warm scale beside a shell, only before he is here
+  await stage(1); WORLD.nextShell = Array(10).fill('fan_rose'); WORLD.askShells(); const s = shells.all[0]; warmScale.told = false; put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => warmScale.told, 20); log.scale = [...$('chat').children].some(r => /green scale/.test(r.textContent));
+  await addPeer({ id: 'pal', name: 'Pal', look: 2, x: buildAt(0)[0], y: buildAt(0)[1] }); showBuilding(peers.get('pal'), 0, 'oilcan'); await run(0.5); log.friend = peers.get('pal').acting?.kind;
+  console.log('CASTLE ' + JSON.stringify(log));
 }
 // ?demo=quarry: stand in front of the quarry with full pockets and a level 3 home nearby, nothing is saved. ?demo=quarrytest: watch one round of the wagon,
 // break stone until tired, build level 4 with it; logs what happened.
@@ -6673,7 +7059,7 @@ async function shellsTest(test) {
   const lod = all[0].lod, eye = (d) => { const c = camera.clone(); c.position.copy(all[0].obj.position); c.position.x += d; c.updateMatrixWorld(); lod.updateWorldMatrix(true, false); lod.update(c); return lod.levels[0].object.visible ? 'fine' : 'light'; };
   log.detail = { close: eye(3), off: eye(15) };
   $('toast').classList.remove('on'); tideNews(); log.word = $('toast').textContent; log.pill = nextAction()?.text;
-  WORLD.nextShell = null; const kinds = WORLD.shells.kinds; log.kinds = kinds.every(k => SHELLS[k]);
+  WORLD.nextShell = null; const kinds = WORLD.shells.kinds; log.kinds = kinds.every(k => SHELLS[k]); log.hasDuplicates = new Set(kinds).size < kinds.length;
   const last = [player.x, player.y]; let way = 0, seconds = 0;
   while (all.length && seconds < 400) {                                    // from one to the next, like somebody who strolls along
     const n = all.length, s = nearShell(1e4); goShell(s);
@@ -6731,6 +7117,7 @@ async function findsTest(test) {
   WORLD.findSkew += RULES.finds.everyMs; WORLD.askFinds(); clearTimeout(WORLD.nextFind); const old = lying()[0]; old.until = Date.now() - 1; await run(0.2); log.gone = { seen: old.obj.visible, pill: nearFind(1e4)?.slot ?? null };
   WORLD.findSkew += RULES.finds.lastsMs + RULES.finds.everyMs; WORLD.askFinds(); clearTimeout(WORLD.nextFind); log.gone.kept = lying().some(o => o.slot === old.slot);
   // sell at the counter, only what you have
+  WORLD.taken = [...WORLD.taken, ...lying().map(o => o.slot)]; WORLD.askFinds(); clearTimeout(WORLD.nextFind);          // this minute's own find may lie right here
   me.finds = { cog: 3, star: 1, musicbox: 1 }; put(...workshopObj.userData.spot); log.sellPill = nextAction();
   delete log.sellPill.run; openFinds(); const before = me.coins; await press('Lost cog', 'Sell 3'); log.sold = { coins: me.coins - before, finds: { ...me.finds }, more: await WORLD.sellFind('cog').catch(e => e.message) };
   // show at home: the stand comes, blocks, friends can read it from the home

@@ -65,7 +65,7 @@ export function bushPlaces(camp, { SHOPS, PAVED }) {
   return { rand, places: all.filter(b => PAVED.every(p => off(b, p) > 0.3 + 0.95 * b.size) && SHOPS.every(p => off(b, p) > 0.5)) };
 }
 export const bushShade = (b) => [0.92 + 0.18 * b.tone, 0.96 + 0.06 * b.tone, 0.98 - 0.12 * b.tone];
-export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, quarry: 18, pasture: 18, home: 14 };        // metres around the middle where the ground may change
+export const LEVEL_REACH = { landing: 36, hut: 26, farm: 16, quarry: 18, castle: 26, pasture: 18, home: 14 };        // metres around the middle where the ground may change
 export const landingMiddle = (camp) => ({ x: camp.x + 3, y: camp.y });
 
 // The first dirt paths were painted in the Studio in the colour 'Path'. The roads of site/dirtroads.js took their place, so that old paint is not drawn.
@@ -83,8 +83,8 @@ const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2
 export const graded = (plots) => (x, y, ground) => {
   let out = ground;
   for (const s of plots) {
-    if (s.open?.(...islandToSite(s, x, y))) continue;                 // steps lead up to it here
-    const t = smooth01(1 - (outside(...islandToSite(s, x, y), s.fp) - 1.5) / 4);
+    const open = +(s.open?.(...islandToSite(s, x, y)) ?? 0);          // 1: steps lead up to it here, that ground is theirs
+    const t = smooth01(1 - (outside(...islandToSite(s, x, y), s.fp) - 1.5) / (s.soft ?? 4)) * (1 - open);
     if (t > 0) out += (s.level - out) * t;
   }
   return out;

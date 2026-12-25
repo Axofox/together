@@ -104,6 +104,25 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // The quarry: everyone breaks stone for the village, and the two finest homes need it. seconds: for one stone, coins: for you. You go on by yourself until you
   // walk away or get too tired. pile: from so many stones on, each part of the stacks beside the rails can be seen. Same numbers as break_stone in the database.
   quarry: { name: 'Mole & Mallet', seconds: 8, coins: 2, pile: [1, 10, 25, 45, 70, 100] },
+  // The castle, first part: the gate, built by everyone in five stages (Tina, 2026-12-23). Nobody knows what it will be or for whom until the last one is finished, so no text
+  // that players can read before says castle, gate or dragon's home (secret: what it is called until then). When a stage begins, `tasks` (from, to) of them are
+  // drawn at random and share what the stage needs; `open` of them at a time, for taskMs each. One that isn't done by then comes back later and keeps what was brought.
+  // needs: item: [how many, weight: how many of the tasks are about it]. tool: each player buys it once, it is for building (BUILT); everything else is brought.
+  // load: stones in one round of building, bag: stones you can carry for the castle, seconds: for a round. coin: instead of one of these, twice what the tavern pays
+  // (dishes: their price there). The same numbers as castle_needs(), castle_tools(), castle_prices() and the castle functions in the database.
+  castle: { name: 'Cog & Crown', secret: 'The mystery building', tasks: [10, 35], open: 3, taskMs: 8 * 60 * 60 * 1000, load: 5, bag: 10, seconds: 8, find: 5, point: 20, stages: [
+    { name: 'Foundations', tool: 'shovel', needs: { stone: [130, 10], egg: [40, 6], omelette: [10, 3] } },
+    { name: 'Something round, something wide', tool: 'trowel', needs: { stone: [170, 10], fish: [60, 6], coins: [2000, 4] } },
+    { name: 'Up and up', tool: 'pulley', needs: { stone: [100, 6], wood: [100, 6], veg: [80, 5], soup: [20, 3] } },
+    { name: 'A roof for whom?', tool: 'ladder', needs: { stone: [50, 3], wood: [100, 7], wool: [25, 4] } },
+    { name: 'The last pieces', tool: 'oilcan', needs: { oil: [100, 6], shell: [40, 5], coins: [3000, 4], milk: [20, 3], truffle: [12, 2] } },
+  ], tools: {
+    shovel: { name: 'Shovel', price: 15, what: 'For digging the foundations' },
+    trowel: { name: 'Trowel', price: 25, what: 'For the mortar between the stones' },
+    pulley: { name: 'Pulley', price: 45, what: 'Lifts stones and beams up high' },
+    ladder: { name: 'Ladder', price: 60, what: 'For working on the roof' },
+    oilcan: { name: 'Oil can', price: 80, what: 'For cogs that have not turned in a very long time' },
+  }, coin: { egg: 6, fish: 4, veg: 8, wool: 12, milk: 18, truffle: 32, omelette: 6, soup: 4, coins: 1 } },
   // the robots that follow you, from the robot store. Same prices as buy_robot in the database; logs: how many one delivery is worth, pace: how much faster you walk.
   robots: {
     glim: { name: 'Glim', price: 60, what: 'A clockwork firefly. Hovers beside you and lights your way in the evening' },
@@ -191,8 +210,23 @@ const kindOfShell = (id, tide, i, pick) => {                 // solo only, onlin
   let r = random() * 100; const rare = Object.entries(SHELL_BOOK.chances).find(([, w]) => (r -= w) < 0)?.[0], others = Object.keys(SHELL_BOOK.collections).filter(o => o !== pick), from = random() < 0.5 ? pick : others[Math.floor(random() * others.length)], of = kinds.filter(([, k]) => k.rare === rare && k.of === from);
   return of[Math.floor(random() * of.length)]?.[0];
 };
-const NO_SHELLS = () => /[?&]demo/.test(location.search) && !/[?&]demo=shells/.test(location.search);
+const NO_SHELLS = () => /[?&]demo/.test(location.search) && !/[?&]demo=(shells|castle)/.test(location.search);
 const NO_FINDS = () => /[?&]demo/.test(location.search) && !/[?&]demo=finds/.test(location.search);          // the other test modes stay as they are
+// ---- the castle. BUILT: with a tool and your hands, everything else is brought. DISHES: bought at the tavern for the builders
+export const BUILT = ['stone', 'wood', 'oil'], DISHES = ['omelette', 'soup'];
+// shells for the builders: only the ones you have twice, one of each kind stays in your collection
+export const castleOver = (c) => !!c && c.stage > RULES.castle.stages.length;
+// how many of an item you have with you, for a task of the castle
+export const castleHas = (me, item) => (item === 'stone' ? me.stones : item === 'wood' ? (me.carrying === 'wood' ? logsOf(me) : 0) : item === 'egg' ? me.eggs : item === 'fish' ? me.fish.length : item === 'veg' ? countOf(me.basket)
+  : item === 'shell' ? spareShells(me.shells).n : item === 'coins' ? me.coins : DISHES.includes(item) ? Math.floor(me.coins / RULES.castle.coin[item]) : item === 'oil' ? 1 : me.goods[item]) || 0;
+// the tasks of a stage, the same way as _castle_draw: every item gets one, then each further one goes to the item with the fewest for its weight
+export function drawTasks(stage, count, random = Math.random) {
+  const needs = Object.entries(RULES.castle.stages[stage - 1].needs).map(([item, [need, w]]) => ({ item, need, w, k: 1 })), out = [];
+  for (let n = needs.length; n < count; n++) needs.filter(o => o.k < o.need).sort((a, b) => b.w / (b.k + 1) - a.w / (a.k + 1) || (a.item < b.item ? -1 : 1))[0].k++;
+  for (const { item, need, k } of needs) for (let i = 1; i <= k; i++) out.push({ item, need: Math.floor(need * i / k) - Math.floor(need * (i - 1) / k), got: 0, endsAt: null });
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  return out.map((t, i) => ({ nr: stage * 100 + i, place: i, ...t }));
+}
 export const FORESTER = 'forester';                    // `by` of a tree the forester planted
 // whoever planted a tree cuts it first. Returns the planter while that lasts
 export const treeOwner = (c, now = Date.now()) => (c?.by && c.by !== FORESTER && c.at + RULES.trees.ownMs > now ? c.by : null);
@@ -333,6 +367,10 @@ class World extends Emitter {
   myHome() { return this.buildings.find(b => b.owner === this.id && b.kind === 'home') ?? null; }
   showStand(shown) { const b = this.myHome(); if (b) { b.shown = shown; this.emit('shown', b); } }
   setFinds(list) { this.finds = list; this.emit('finds', list); }
+  // ---- the castle: { stage, rev, count, done, tasks: [{ nr, item, need, got, endsAt }] (the open ones), items: { item: [got, need] } of the stage, helpers }, null on a database
+  // without it. me.stones: in your bag, undefined without a castle.
+  castle = null;
+  setCastle(next) { const old = this.castle; if (old && next && old.rev > next.rev) return; this.castle = next; this.emit('castle', next, old); }
   // ---- sea shells. shells: what this tide brought you, { tide, until, kinds: ten of them, taken: a bit for each one you have picked up }; null on a database without them. me.shells: { kind: how many } in your bag
   shells = null;
   // me.shellPick: the collection you want to find, me.shellSold: { collection: how often you sold it full }; both undefined on a database with one collection only
@@ -403,6 +441,7 @@ export async function loadWorld() {
     return new TrialWorld(id, secret, 'trying out the animal farms');
   }
   if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
+  if (/[?&]demo=castle(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the castle');
   if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
   if (/[?&]demo=finds(test)?\b/.test(location.search)) { RULES.finds.everyMs /= 12; RULES.finds.lastsMs /= 4; return new TrialWorld(id, secret, 'trying out special finds'); }      // one every half minute
   if (/[?&]demo=shells(test)?\b/.test(location.search)) { RULES.shells.everyMs /= 6; return new TrialWorld(id, secret, 'trying out sea shells'); }      // a tide every two minutes
@@ -534,6 +573,7 @@ class OnlineWorld extends World {
     await this.askOrders();
     const mine = (await this.sb.rpc('my_finds', { p_id: this.id, p_secret: this.secret })).data;                                    // nothing: this database has no finds yet
     this.me.finds = mine ?? {};
+    await this.sb.rpc('my_castle', { p_id: this.id, p_secret: this.secret }).then(({ data }) => { if (data) this.keepMine(data); });
     await this.askShells();
     if (this.me.shellPick) await this.askSwaps();
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
@@ -583,6 +623,7 @@ class OnlineWorld extends World {
         this.gardens = this.gardens.filter(g => g.id !== r.id); this.emit('ungarden', r.id);
       });
     if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
+    if (this.me.stones != null) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'castle' }, ({ new: r }) => { if (!(this.castle?.rev >= r.rev)) this.askCastle(); });
     if (mine) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'finds' }, ({ new: r }) => { if (r.taken) this.setFinds((this.finds ?? []).filter(f => f.slot !== Number(r.slot))); });
     if (this.pastures) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pasture' }, ({ new: r }) => this.keepPasture(r));
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
@@ -591,6 +632,7 @@ class OnlineWorld extends World {
     await this.countForest(0);
     await this.askForester();
     if (mine) await this.askFinds();
+    if (this.me.stones != null) await this.askCastle();
     return this.me;
   }
   // What lies on the island. Asking is also what makes the next thing turn up, nothing runs in the background.
@@ -600,6 +642,28 @@ class OnlineWorld extends World {
     if (data) this.setFinds(data.list.map(f => ({ slot: Number(f.slot), kind: f.kind, until: Date.now() + f.ms })));
     this.nextFind = setTimeout(() => this.askFinds(), data ? data.next + 200 + Math.random() * 1500 : 30000);        // not all friends in the same moment
   }
+  // ---- the castle. Asking is also what closes a task that is over and opens the next one, nothing runs in the background.
+  keepMine({ n, ...mine }) { Object.assign(this.me, mine); return n; }
+  async askCastle() {
+    const { data } = await this.sb.rpc('castle');
+    if (data) this.setCastle({ ...data, tasks: data.tasks.map(({ ms, ...t }) => ({ ...t, endsAt: Date.now() + ms })) });
+    clearTimeout(this.nextTask);
+    const next = Math.min(...(data?.tasks ?? []).map(t => t.ms), 2 * 60000);           // every two minutes, also in a tab in the background, or when the first one is over
+    this.nextTask = setTimeout(() => this.askCastle(), Math.max(1000, next + 200 + Math.random() * 1500));
+  }
+  async castleCall(name, args = {}) {            // returns how many were taken, null: too tired
+    if (this.me.stones == null) throw new Error('Building starts soon');
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) { if (/over/.test(error.message)) this.askCastle(); throw new Error(error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.'); }
+    if (!data) { await this.rest(null); return null; }
+    return this.keepMine(data) ?? 1;
+  }
+  async tiring(name, args) { const n = await this.castleCall(name, args); if (n && this.stamina != null) this.setStamina(this.stamina - this.costOf('stone'), null); return n; }
+  async breakCastleStone() { return this.tiring('break_castle_stone'); }
+  async castleBuild(nr) { const n = await this.tiring('castle_build', { p_task: nr }); await this.askCastle(); return n; }
+  async castleGive(nr, n, { coins = false, find = null } = {}) { const got = await this.castleCall('castle_give', { p_task: nr, p_n: n, p_coins: coins, p_find: find }); await this.askCastle(); return got; }
+  async buyCastleTool(tool) { return this.castleCall('buy_castle_tool', { p_tool: tool }); }
+  async castleStonesBack() { return this.castleCall('castle_stones_back'); }
   async findCall(name, args) {
     const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
     if (error) throw new Error(error.message);
@@ -1040,6 +1104,7 @@ class OfflineWorld extends World {
     this.forester = s.forester || { jar: 0, tree: null, due: null, planted: 0, givers: [] };
     this.farms = s.farms || freshFarms();
     this.pastures = s.pastures || freshPastures();
+    this.gate = s.gate || { stage: 1, tasks: [], points: 0 };                 // the castle: all tasks of this stage
     this.me = null;
     this.peers = new Map();
   }
@@ -1047,19 +1112,19 @@ class OfflineWorld extends World {
   savedLook() { return store.get('look',1); }
   async nameTaken() { return false; }
   persist() {
-    store.set('solo', { wood: this.village.wood, stone: this.village.stone, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, pastures: this.pastures, forester: this.forester, taken: this.taken, picked: this.picked, me: this.me });
+    store.set('solo', { wood: this.village.wood, stone: this.village.stone, cut: [...this.cut], seedsOpen: this.seedsOpen, buildings: this.buildings, gardens: this.gardens, farms: this.farms, pastures: this.pastures, forester: this.forester, taken: this.taken, picked: this.picked, gate: this.gate, me: this.me });
   }
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
     this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
-      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, shells: old?.shells ?? {}, shellPick: old?.shellPick, shellSold: old?.shellSold, shellBefore: old?.shellBefore, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
+      fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, stones: old?.stones ?? 0, shells: old?.shells ?? {}, shellPick: old?.shellPick, shellSold: old?.shellSold, shellBefore: old?.shellBefore, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
     await this.rest(null);
     if (!old) { this.me.x = x; this.me.y = y; }
     this.persist();
-    this.askFinds(); this.askShells();
+    this.askFinds(); this.askShells(); this.askCastle();
     this.emit('count', 1);
     return this.me;
   }
@@ -1177,6 +1242,76 @@ class OfflineWorld extends World {
     if (hat && !this.me.hats.includes(hat)) throw new Error('This hat is not yours');
     this.me.hat = hat; this.persist();
   }
+  // ---- the castle: the same rules as the database functions. castleSkew: the test's clock runs ahead
+  async askCastle() {
+    if (this.me.stones == null) return;
+    const R = RULES.castle, now = Date.now() + (this.castleSkew || 0), c = this.gate;
+    const undone = () => c.tasks.filter(t => t.got < t.need), open = () => undone().filter(t => t.endsAt);
+    while (!castleOver(c) && !undone().length) { if (c.tasks.length) c.stage++; if (!castleOver(c)) c.tasks = drawTasks(c.stage, R.tasks[0] + Math.floor(Math.random() * (R.tasks[1] - R.tasks[0] + 1))); else c.tasks = []; }
+    const last = Math.max(0, ...c.tasks.map(t => t.place));
+    for (const t of open()) if (t.endsAt <= now) { t.endsAt = null; t.place += last + 1; }
+    for (let next; open().length < R.open && (next = undone().filter(t => !t.endsAt).sort((a, b) => open().some(o => o.item === a.item) - open().some(o => o.item === b.item) || a.place - b.place)[0]);) next.endsAt = now + R.taskMs;
+    const items = {};
+    for (const t of c.tasks) { const i = items[t.item] ??= [0, 0]; i[0] += t.got; i[1] += t.need; }
+    this.gate = c; this.persist();
+    this.setCastle({ stage: c.stage, rev: (this.castle?.rev ?? 0) + 1, count: c.tasks.length, done: c.tasks.length - undone().length, items, helpers: c.points ? [{ name: this.me.name, points: c.points }] : [],
+      tasks: open().sort((a, b) => a.endsAt - b.endsAt || a.place - b.place).map(({ place, ...t }) => ({ ...t, endsAt: t.endsAt - (this.castleSkew || 0) })) });
+    clearTimeout(this.nextTask);
+    if (open().length) this.nextTask = setTimeout(() => this.askCastle(), Math.min(2 * 60000, Math.min(...open().map(t => t.endsAt)) - now + 50));
+  }
+  castleTask(nr) {
+    const t = this.gate.tasks.find(o => o.nr === nr && o.got < o.need && o.endsAt > Date.now() + (this.castleSkew || 0));
+    if (!t) { this.askCastle(); throw new Error('This task is over. Have a look at what comes next.'); }
+    return t;
+  }
+  async castleAdd(t, n, points = n) { t.got += n; this.gate.points = (this.gate.points || 0) + points; await this.askCastle(); return n; }
+  async breakCastleStone() {
+    if (this.me.stones >= RULES.castle.bag) throw new Error('Ten stones are all you can carry. Bring them to the building site.');
+    if (!this.canChop('stone')) return null;
+    this.setStamina(this.stamina - this.costOf('stone'), null); this.me.stones++; this.persist();
+    return 1;
+  }
+  async castleBuild(nr) {
+    const t = this.castleTask(nr), { me } = this, R = RULES.castle, { tool } = R.stages[this.gate.stage - 1];
+    if (!me.tools.includes(tool)) throw new Error('You need the tool of this stage. The tool shop sells it.');
+    if (!BUILT.includes(t.item)) throw new Error('This is something to bring, not to build');
+    const n = Math.min(t.item === 'stone' ? R.load : 2, castleHas(me, t.item), t.need - t.got);
+    if (!n) throw new Error(t.item === 'stone' ? 'You have no stones with you. Break some at the quarry.' : 'You have no log with you. Chop a tree first.');
+    if (!this.canChop('stone')) return null;
+    this.setStamina(this.stamina - this.costOf('stone'), null);
+    if (t.item === 'stone') me.stones -= n;
+    if (t.item === 'wood') me.carrying = me.log = null;
+    return this.castleAdd(t, n);
+  }
+  async castleGive(nr, most, { coins = false, find = null } = {}) {
+    const t = this.castleTask(nr), { me } = this, R = RULES.castle, { item } = t, missing = t.need - t.got;
+    let n = Math.min(most, missing);
+    if (BUILT.includes(item)) throw new Error('This is built, not brought');
+    if (find) {
+      if (item !== 'shell' || !me.finds[find]) throw new Error('Nobody asked for this');
+      me.finds = take(me.finds, find);
+      return this.castleAdd(t, Math.min(R.find, missing));
+    }
+    if (coins || item === 'coins' || DISHES.includes(item)) {
+      if (!R.coin[item]) throw new Error('Coins can\'t replace these');
+      this.pay({ coins: n * R.coin[item], wood: 0 });
+      return this.castleAdd(t, n, item === 'coins' ? Math.floor(n / R.point) : n);
+    }
+    n = Math.min(n, castleHas(me, item));
+    if (!n) throw new Error('You have none of these with you');
+    if (item === 'shell') { let left = n; for (const kind of Object.keys(me.shells).sort((a, b) => me.shells[b] - me.shells[a] || (a < b ? -1 : 1))) { const k = Math.min(left, me.shells[kind] - 1); if (k) me.shells = take(me.shells, kind, k); left -= k; } }
+    else if (item === 'egg') me.eggs -= n;
+    else if (item === 'fish') { const cheap = me.fish.map((f, i) => i).sort((a, b) => fishPay(me.fish[a].name) - fishPay(me.fish[b].name) || a - b).slice(0, n); me.fish = me.fish.filter((_, i) => !cheap.includes(i)); }
+    else if (item === 'veg') { let left = n; for (const crop of Object.keys(me.basket).sort((a, b) => RULES.garden.crops[a].pay - RULES.garden.crops[b].pay)) { const k = Math.min(left, me.basket[crop]); if (k) me.basket = take(me.basket, crop, k); left -= k; } }
+    else me.goods = take(me.goods, item, n);
+    return this.castleAdd(t, n);
+  }
+  async buyCastleTool(tool) {
+    if (RULES.castle.stages.findIndex(s => s.tool === tool) >= this.gate.stage) throw new Error('This tool comes with a later stage');
+    if (this.me.tools.includes(tool)) throw new Error('You have this tool already');
+    this.pay({ coins: RULES.castle.tools[tool].price, wood: 0 }); this.me.tools = [...this.me.tools, tool]; this.persist();
+  }
+  async castleStonesBack() { this.village.stone += this.me.stones; this.me.coins += this.me.stones * RULES.quarry.coins; this.me.stones = 0; this.persist(); this.emit('village', this.village); }
   // ---- special finds: the same rules as the database functions. findSkew: the test's clock runs ahead
   taken = store.get('solo', {}).taken ?? [];
   askFinds() {
@@ -1532,7 +1667,7 @@ class OfflineWorld extends World {
 // ?demo=home, ?demo=homes, ?demo=garden, ?demo=robots, ?demo=plant, ?demo=clover, ?demo=stamina, ?demo=fish, ?demo=farm and ?demo=orders: try things out with full pockets. Nothing is saved, your own game stays as it is.
 class TrialWorld extends OfflineWorld {
   constructor(...a) { super(...a); this.village = { wood: 400, stone: /demo=quarry/.test(location.search) ? 36 : 200 }; this.cut = new Map(); this.gardens = []; this.seedsOpen = false; this.forester = { jar: 0, tree: null, due: null, planted: 0, givers: [] };
-    this.farms = freshFarms(); this.pastures = freshPastures();
+    this.farms = freshFarms(); this.pastures = freshPastures(); this.gate = { stage: 1, tasks: [], points: 0 };
     // the robots and the farms ask for a home: one out at sea, never drawn
     this.buildings = /demo=(garden|robots|farm|animals)/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 4, x: -380, y: -310, yaw: 0, doneAt: 0 }]
       : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -60, y: 18, yaw: 0.6, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
@@ -1540,6 +1675,7 @@ class TrialWorld extends OfflineWorld {
   async join(name, look, x, y) {
     this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
     this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells(); this.trySwaps();
+    if (/demo=castle/.test(location.search)) { Object.assign(this.me, { stones: 0 }); this.askCastle(); }          // in the other test modes nobody builds
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
     this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);

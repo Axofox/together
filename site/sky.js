@@ -20,17 +20,28 @@ const CONTRAST = 1.16, SATURATION = 1.08;
 // CLOUD: drift x, drift z, strength, 1 / size in metres. Shared by all materials, so one change moves them all.
 const CLOUD = new Float32Array([0, 0, 0, 1 / 170]);
 const NOISE = cloudMap();
+// The shadow of something with wings, high above the island: x, z, direction it flies to, half its span in metres (0: nothing there). Set by site/castle.js.
+export const PASSING = new Float32Array([0, 0, 0, 0]);
 {
   const C = THREE.ShaderChunk, put = (chunk, from, to) => { if (!C[chunk].includes(from)) console.error('sky.js: Three.js changed, cloud shadows are off'); C[chunk] = C[chunk].replace(from, to); };
-  put('lights_pars_begin', 'uniform bool receiveShadow;', 'uniform bool receiveShadow;\nuniform sampler2D cloudMap; uniform vec4 cloudMove;');
+  put('lights_pars_begin', 'uniform bool receiveShadow;', 'uniform bool receiveShadow;\nuniform sampler2D cloudMap; uniform vec4 cloudMove, passing;');
   put('lights_fragment_begin', 'getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
     #if UNROLLED_LOOP_INDEX == 0
       if ( cloudMove.z > 0.0 ) {
         vec3 cloudAt = - vViewPosition * mat3( viewMatrix ) + cameraPosition;
         directLight.color *= 1.0 - cloudMove.z * smoothstep( 0.48, 0.60, texture2D( cloudMap, cloudAt.xz * cloudMove.w + cloudMove.xy ).r );
       }
+      if ( passing.w > 0.0 ) {                                                      // body, neck and tail in one, two wings with a scalloped rear edge
+        vec2 passAt = ( ( - vViewPosition * mat3( viewMatrix ) + cameraPosition ).xz - passing.xy ) / passing.w;
+        if ( dot( passAt, passAt ) < 1.7 ) {
+          float passS = sin( passing.z ), passC = cos( passing.z ), passX = abs( passAt.x * passC - passAt.y * passS ), passY = passAt.x * passS + passAt.y * passC;
+          float passBody = smoothstep( 0.03, -0.03, passX - 0.15 * sqrt( max( 0.0, 1.0 - passY * passY * ( passY > 0.0 ? 1.3 : 0.75 ) ) ) );
+          float passWing = smoothstep( 1.0, 0.92, passX ) * smoothstep( 0.04, -0.03, passY - 0.26 + 0.35 * abs( passX - 0.38 ) ) * smoothstep( -0.05, 0.03, passY + 0.42 - 0.40 * passX + 0.10 * abs( sin( passX * 9.4 ) ) );
+          directLight.color *= 1.0 - 0.95 * max( passBody, passWing );
+        }
+      }
     #endif`);
-  for (const lib of ['standard', 'physical', 'lambert', 'phong', 'toon']) Object.assign(THREE.ShaderLib[lib].uniforms, { cloudMap: { value: NOISE }, cloudMove: { value: CLOUD } });
+  for (const lib of ['standard', 'physical', 'lambert', 'phong', 'toon']) Object.assign(THREE.ShaderLib[lib].uniforms, { cloudMap: { value: NOISE }, cloudMove: { value: CLOUD }, passing: { value: PASSING } });
 }
 
 // sky: horizon, middle, top. key: sun or moon colour, strength, height, compass. glow: warmth of the sky around

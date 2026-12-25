@@ -4,12 +4,15 @@
 // How the ground lies under them, and the stone steps where they climb: site/steps.js. The game and the Studio both read this file (land.trail in site/land.js). No building, tree or home may stand on them.
 const WIDTH = 2.3, EDGE = 1.1;               // metres from the middle to the edge, and how softly it ends
 
+// The long steps up the mountain, from the road north of the lake (site/castle.js, site/steps.js): straight flights between these points.
+export const CLIMB = [[-86, 31.4], [-86.4, 46], [-80.4, 55.6], [-73.6, 62], [-70.9, 70.65]];
 // Points in island metres; the road runs through them in one smooth line. Each begins on a road that is already there.
 export const DIRT_ROADS = [
   { to: 'the farms, south of the lake', pts: [[-123.4, -11], [-118.6, -10], [-114.2, -14], [-111, -19.8], [-106.4, -23.4], [-100, -24.8], [-94, -24.4], [-87.3, -23.6], [-80.1, -23], [-73.4, -22.2], [-67, -23.5], [-61, -25.4], [-55.4, -25.6]] },
   { to: 'the quarry, up the river from the bridge', pts: [[39.2, -35.4], [37.9, -32.6], [34.6, -29.4], [30.4, -26], [25.6, -22.1], [21.6, -16.7], [14.8, -11.7], [12.3, -7.2], [8, -5.7], [4, -6.6], [-1, -6], [-7, -5.2], [-13.6, -6], [-20, -6.4], [-26, -3.6], [-30.6, 1.8], [-34.8, 8.2], [-39.9, 12.4], [-44.4, 13.4], [-48.5, 15.1]] },
   { to: 'the landing, north of the lake', pts: [[-48.5, 15.1], [-52.2, 17.6], [-55, 21.4], [-59, 25.2], [-64.6, 28.1], [-71.9, 28.8], [-79, 29], [-86, 28.8], [-93, 28.7], [-99.4, 27.8], [-105.4, 25.2], [-110.8, 21], [-113.6, 15], [-114.2, 8], [-114.2, 1], [-115, -6], [-117, -11.4]] },
   { to: 'the quarry, up the steps', stairs: true, pts: [[-48.5, 15.1], [-45.6, 22.0]] },
+  { to: 'the ledge on the mountain, up the long steps', stairs: true, pts: CLIMB },
   { to: 'the farms', pts: [[-55.4, -25.6], [-52.6, -31.4], [-50, -37], [-49.8, -44], [-50, -52], [-49.4, -60], [-49.1, -68], [-49.1, -76], [-49.6, -84]] },
   { to: 'the farmers\' fields', pts: [[-49.2, -70.6], [-43, -71], [-37, -71], [-32, -72.6], [-30.4, -77], [-30.4, -82]] },
   { to: 'the bridge, over the meadow', pts: [[-49.8, -44], [-43.6, -46], [-38, -47.2], [-32.9, -45.1], [-27.9, -41.9], [-23.2, -38.5], [-18, -35.7], [-12.6, -33], [-6.9, -31.5], [-1.1, -32.7], [4.5, -34.9], [9.4, -38.1], [13.2, -42], [15.4, -47], [18.4, -50.9], [23.9, -50.3]] },

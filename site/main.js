@@ -2663,7 +2663,7 @@ function showHelp() {
     ...(pastures.length ? ['Out in the countryside stand a cow farm, a pig farm and a goat farm. Find them under Places. Tap an animal to say hello.',
       ...(WORLD.pastures ? [`They are for sale once your home has level ${R.pastures.home}: ${listed(Object.values(R.pastures.kinds).map(k => `${k.name} ${k.coins} coins`))}, and ${R.pastures.kinds.cow.wood} village wood each. The cows give milk, the pigs dig up truffles, the goats give wool. Collect it and sell it at the tavern.`,
         'Everyone can have one farm only: hens, cows, pigs or goats.'] : [])] : []),
-    ...(bonfire ? ['Behind the wood workshop burns the bonfire. Tap it to roast a marshmallow, play the guitar, sing along, dance round the fire or just sit and rest. Friends see and hear you.'] : []),
+    ...(bonfire ? ['Under the lantern tree burns the bonfire. Tap it to roast a marshmallow, play the guitar, sing along, dance round the fire or just sit and rest. Friends see and hear you.'] : []),
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -4170,7 +4170,7 @@ function goFire(kind) {
   setFire(player, null);
   const stage = String(at) === String(stageAt());                    // the stage is solid: you walk up in front of it (the horn is behind) and hop on
   const to = stage ? siteToIsland(BONFIRE, STAGE.x * 0.77, STAGE.y * 0.77) : at;
-  task = { kind: 'bonfire', at: to, near: 0.6, then: () => { if (stage) { [player.x, player.y] = at; player.yS = null; player.place(); } start(); } };
+  task = { kind: 'bonfire', at: to, near: 0.6, then: () => { if (kind !== 'dance') { [player.x, player.y] = at; player.yS = null; player.place(); } start(); } };   // you end up on the very spot
   player.walkTo(...to);
   const end = player.path.at(-1) ?? player.target;                   // the way ends on a 1 m grid: the last step goes to the very spot
   if (Math.hypot(end[0] - to[0], end[1] - to[1]) > 0.1) player.path.push(to);

@@ -1,7 +1,8 @@
-// The bonfire, Toast & Toad: where everything stands. It lies on the lawn behind the wood workshop, where the ground starts to fall to the sea, so you
-// look over the fire at the sunset. A copper toad with bellows for a throat keeps it burning. Model: tools/bonfire.py, files site/assets/shops/bonfire*.
+// The bonfire, Toast & Toad: where everything stands. It lies under the giant lantern tree, on its north side (Tina, 2026-12-26: it covered a player's garden
+// behind the wood workshop). Homes and gardens keep off the tree, so nobody builds there. A copper toad with bellows for a throat keeps it burning.
+// Model: tools/bonfire.py, files site/assets/shops/bonfire*.
 // Its own metres, like every plot: the fire at 0, 0, front (where you come in, from the landing) at -y. To move it, change x, y and yaw (and its path in site/dirtroads.js).
-export const BONFIRE = { x: -158.5, y: -33.8, yaw: Math.PI / 2, fp: [-5.6, -5.6, 5.6, 5.6], margin: 0.5, soft: 5, model: 'bonfire', name: 'Toast & Toad' };
+export const BONFIRE = { x: -94, y: -36, yaw: Math.PI, fp: [-5.6, -5.6, 5.6, 5.6], margin: 0.5, soft: 5, model: 'bonfire', name: 'Toast & Toad' };
 
 const at = (deg, r) => [+(r * Math.cos(deg * Math.PI / 180)).toFixed(2), +(r * Math.sin(deg * Math.PI / 180)).toFixed(2)];      // 0: right, 90: back, 270: front
 // Four logs in a ring, two people on each (nodes log_1 to log_4). Everyone looks at the fire.

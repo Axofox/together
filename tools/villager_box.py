@@ -16,15 +16,15 @@ EDGE = 1.13                                                              # worn 
 
 
 class Sight:
-    """The camera of the picture; cx is the pixel of the villager's middle."""
-    def __init__(self, cx):
-        self.cx = cx; self.body = Matrix.Rotation(YAW, 3, 'Y'); x, y, z = POSE
+    """The camera of the picture; cx is the pixel of the villager's middle, (hx, hy) how far the head stands from its usual place there."""
+    def __init__(self, cx, hx=0, hy=0):
+        self.cx = cx; self.off = Vector((hx, hy)); self.body = Matrix.Rotation(YAW, 3, 'Y'); x, y, z = POSE
         self.turn = Matrix.Rotation(x, 3, 'X') @ Matrix.Rotation(y, 3, 'Y') @ Matrix.Rotation(z, 3, 'Z')
 
     def look(self, v, head):
         v = Vector(v)
         if head: v = HEAD * (self.turn @ (v - Vector((0, .89, 0)))) + Vector((0, .89 + LIFT, 0))
-        v = self.body @ v; return Vector((self.cx + SCALE * v.x, 504 - SCALE * ((v.y - .832) * cos(RISE) - v.z * sin(RISE))))
+        v = self.body @ v; return Vector((self.cx + SCALE * v.x, 504 - SCALE * ((v.y - .832) * cos(RISE) - v.z * sin(RISE)))) + (self.off if head else Vector((0, 0)))
 
     def at(self, x, y, z, head=False):
         """The point at this pixel with this depth z (in the villager's own metres, head at rest)."""
@@ -127,15 +127,15 @@ def lock(p, path, col, across=(1, 0, 0), k=1, rnd=None, edge=.008):
     cube(p, path, col, across, edge=edge, shade=k, pull=(rnd.uniform(.18, .34), rnd.uniform(-.25, .25), rnd.uniform(-.12, .12)) if rnd else (.24, 0, 0))
 
 
-def visage(p, S, SKIN, INK, BROW, LIPS, brows=(), top=1.36, dy=0, cheeks=(), ears=True, wide=.0095):
+def visage(p, S, SKIN, INK, BROW, LIPS, brows=(), top=1.36, dy=0, cheeks=(), ears=True, wide=.0095, bold=1):
     """The block of the head: a worn cube with ears, tall eyes, brows (pixels: three points each) and a smile."""
     hull(p, [(.930, .240, .205, 0, .125), (top, .243, .205, 0, .125)], SKIN, edge=.034, seg=3); up = -dy / 545
     for s in (-1, 1):
         if ears: hull(p, [(.975, .080, .046, s * .275, .010), (1.128, .084, .050, s * .278, .010)], SKIN, edge=.022, seg=3)
         o = [(.027 * math.copysign(abs(cos(t)) ** (2 / 3), cos(t)), .052 * math.copysign(abs(sin(t)) ** (2 / 3), sin(t))) for t in (2 * pi * i / 14 for i in range(14))]
         p.plate(o, .3365, INK, .003, lambda v, s=s: (v[0] + s * .139, v[1] + 1.133 + up, v[2]), 1, .32)
-        for r, c, z in zip((.044, .032, .019), cheeks, (.3308, .3318, .3328)): p.painted.add(c); p.dot((s * .188, 1.040 + up, z), r, r * .80, c)
-    for o in brows: cube(p, [(S.head(x, y, .334), w, .012) for (x, y), w in zip(o, (.014, .017, .014))], BROW, (0, 1, 0), edge=.006, shade=.95)
+        for r, c, z in zip((.044, .032, .019), cheeks, (.3308, .3318, .3328)): p.dot((s * .188, 1.040 + up, z), r, r * .80, c); p.soft |= {c}
+    for o in brows: cube(p, [(S.head(x, y, .334), w * bold, .012) for (x, y), w in zip(o, (.014, .017, .014))], BROW, (0, 1, 0), edge=.006, shade=.95)
     vs = []
     for i in range(11): a = -pi / 2 + (i / 10 - .5) * 2.2; w = wide if 0 < i < 10 else .004; vs += [(r * cos(a), 1.076 + up + r * .82 * sin(a), z) for r, z in ((.058 - w, .326), (.058, .335), (.058 + w, .326))]
     p.skin(vs, 3, LIPS)
@@ -166,11 +166,11 @@ def trousers(p, s, col, hem=.246, cuff=.0, deep=.0, wide=1, seam=.70):
 REST = Vector((-.287, .685, .0)), Vector((-.360, .500, .040))              # elbow and hand of a right arm that hangs
 
 
-def limb(p, part, s, SLEEVE, CUFF, SKIN, HAND=None, E=None, G=None, rolls=1, cuff=(.080, .120), long=False, fat=1, glove=None, ROLL=None):
+def limb(p, part, s, SLEEVE, CUFF, SKIN, HAND=None, E=None, G=None, rolls=1, cuff=(.080, .120), long=False, fat=1, glove=None, ROLL=None, top=True, big=1):
     """Sleeve, rolled cuff, forearm and a mitten, each one cube. cuff: how long and how wide; long: the sleeve goes down to the wrist; glove: colour of its rim."""
     HAND = HAND or SKIN; E = Vector(E) if E else Vector((-s * REST[0].x, *REST[0][1:])); G = Vector(G) if G else Vector((-s * REST[1].x, *REST[1][1:])); L, W = cuff
     A = Vector((s * .190, .835, 0)); d = (E - A).normalized(); f = (G - E).normalized(); u = (0, 0, 1) if abs(f.z) < .9 else (0, 1, 0); p.part(part, (s * .36, .816, 0)); k = fat
-    cube(p, [(A - d * .02, .078, .060), (A + d * .06, .086 * k, .076 * k), (E - d * .035, .096 * k, .090 * k)], SLEEVE, u, edge=.020)
+    if top: cube(p, [(A - d * .02, .078, .060), (A + d * .06, .086 * k, .076 * k), (E - d * .035, .096 * k, .090 * k)], SLEEVE, u, edge=.020)
     if long:
         cube(p, [(E - d * .06, .094 * k, .088 * k), (E + f * .02, .096 * k, .092 * k), (G - f * .085, .098 * k, .094 * k)], SLEEVE, u, edge=.018)
         if CUFF: cube(p, [(G - f * (.075 + L), W * .90, W * .88), (G - f * .070, W * .92, W * .90)], CUFF, u, edge=.012)
@@ -179,8 +179,8 @@ def limb(p, part, s, SLEEVE, CUFF, SKIN, HAND=None, E=None, G=None, rolls=1, cuf
         if CUFF: cube(p, [(E - d * L * .3, W, W * .97), (E + d * L * .7, W * .975, W * .94)], CUFF, u, edge=.014)
         cube(p, [(E, .066, .066), (G - f * .04, .068, .066)], SKIN, u, edge=.018)
     if glove: cube(p, [(G - f * .095, .080, .078), (G - f * .055, .082, .080)], glove, u, edge=.010)
-    cube(p, [(G - f * .072, .084, .078), (G + f * .010, .092, .086), (G + f * .088, .076, .072)], HAND, u, edge=.026, seg=3)
-    t = G + Vector((-s * .055, .012, .070)); cube(p, [(t - f * .035, .030, .032), (t + f * .035, .034, .034), (t + f * .066, .026, .026)], HAND, (1, 0, 0), edge=.012)
+    m = big; cube(p, [(G - f * .072 * m, .084 * m, .078 * m), (G + f * .010, .092 * m, .086 * m), (G + f * .088 * m, .076 * m, .072 * m)], HAND, u, edge=.026, seg=3)
+    t = G + Vector((-s * .055, .012, .070)) * m; cube(p, [(t - f * .035, .030 * m, .032 * m), (t + f * .035, .034 * m, .034 * m), (t + f * .066, .026 * m, .026 * m)], HAND, (1, 0, 0), edge=.012)
 
 
 def trunk(p, SHIRT, SKIN, SEAT=None, neck=True, wide=1):
@@ -223,7 +223,7 @@ def purse(p, S, corners, deep, col, rim=1.22, belly=.016, folds=True, flip=1):
 
 def ankles(p, s, SKIN, BOOT, TOE, SOLE, COLLAR=None, high=.40, STITCH='b98246', sock=None):
     """A bare leg (or a stocking) in a low boot with a collar."""
-    q = lambda x: s * x; hull(p, [(.12, .076, .078, q(.178), -.036), (high, .080, .084, q(.150), -.006)], SKIN, .018, edge=.014)
+    p.painted.add(SKIN); q = lambda x: s * x; hull(p, [(.12, .076, .078, q(.178), -.036), (high, .080, .084, q(.150), -.006)], SKIN, .018, edge=.014)
     boots(p, s, BOOT, TOE, SOLE, STITCH=STITCH, top=.175, straps=False, flap=False)
     if COLLAR: hull(p, [(.158, .100, .102, q(.182), -.034), (.215, .098, .100, q(.180), -.030)], COLLAR, .022, edge=.009)
 
@@ -245,3 +245,108 @@ def tufts(p, S, col, spots, rnd, z=(.27, .383, .355), e=(.050, .042, .032), a=0)
     for i, o in enumerate(spots):
         side = o[9] if len(o) > 9 else a; back = .10 * abs(side)
         lock(p, [(S.head(o[3 * j], o[3 * j + 1], z[j] - back), o[3 * j + 2], e[j]) for j in range(3)], col, (1, 0, side), rnd.uniform(.94, 1.05), rnd)
+
+
+def mop(p, S, C, R, spots, cols, rnd, n=22, size=.105, out=.085, low=-.55, front=-.05, scale=1):
+    """A head full of chunky curls: where the picture has them, and n more round the back of the same ball."""
+    curls(p, S, C, R, spots, cols, rnd, size=scale, out=out); k = 0
+    for i in range(n * 3):
+        y = 1 - 2 * (i + .5) / (n * 3); a = i * 2.39996; e = Vector((math.sqrt(1 - y * y) * cos(a), y, math.sqrt(1 - y * y) * sin(a)))
+        if e.z > front or y < low: continue
+        k += 1; o = Vector((C.x + e.x * R[0], C.y + e.y * R[1], C.z + e.z * R[2])); d = Vector((e.x / R[0], e.y / R[1], e.z / R[2])).normalized()
+        nugget(p, o - d * .045, d, size * rnd.uniform(.9, 1.15), size * rnd.uniform(.9, 1.15), out, cols[k % len(cols)], rnd.uniform(.93, 1.06), rnd)
+
+
+def coil(p, y, a, b, h, t, col, z=0, dip=0, n=12, rnd=None, shade=1):
+    """A roll of cloth round the neck: ellipse a by b, half height h, half thickness t, dip: lower at the front."""
+    R = []
+    for i in range(n + 1):
+        w = 2 * pi * i / n - pi / 2; j = rnd.uniform(.92, 1.08) if rnd and 0 < i < n else 1; R.append((Vector((a * cos(w), y - dip * sin(w), z + b * sin(w))), h * j, t * j))
+    cube(p, R, col, (0, 1, 0), edge=.010, pull=(.35, .1, 0), shade=shade)
+
+
+def goggle(p, c, d, brass, lens, pad, r=1, shine=('a9cdc6', '5f9d92'), n=16):
+    """One half of a pair of goggles, looking along d."""
+    from villager_kit import lying, oval, unit
+    t = lying(tuple(c), unit(d)); ring = lambda prof: [t((q * r * cos(2 * pi * i / n), q * r * sin(2 * pi * i / n), z)) for q, z in prof for i in range(n)]
+    if pad: p.skin(ring([(.118, -.105), (.136, -.052), (.132, -.030), (.112, -.022)]), n, pad)
+    vs = []
+    for i in range(n): vs += [t((q * r * cos(2 * pi * i / n), q * r * sin(2 * pi * i / n), z)) for q, z in ((.082, -.06), (.084, .024), (.108, .028), (.119, .016), (.116, -.06))]
+    p.skin(vs, 5, brass, closed=True); p.plate(oval(.086 * r, .086 * r, n), .004, lens, .010, t, 1, -.04)
+    for q, col in zip(([(.012, .030), (.050, .012), (.058, .036), (.026, .056)], [(-.045, -.052), (.012, -.060), (-.012, -.018)]), shine): p.plate([(x * r, y * r) for x, y in q], .0065, col, .001, t, 1, .002)
+
+
+def patch(p, S, x, y, head=False, up=(0, 1, 0), tree=None):
+    """What the picture shows at this pixel, found on the villager so far: a plane to draw on, (x, y) along the surface, z off it."""
+    from villager_kit import lying
+    a, b = S.at(x, y, 1.3, head), S.at(x, y, -1.3, head); d = (b - a).normalized(); hit, n, *_ = (tree or p.surface()).ray_cast(a, d)
+    if hit is None: raise ValueError(f'{p.name}: nothing at {x}, {y}')
+    return lying(tuple(hit), tuple(-n if n.dot(d) > 0 else n), up)
+
+
+def stitch(p, S, way, col, r=.0062, dash=15, gap=9, head=False, off=.003, shade=1):
+    """A dashed trim along these pixels, laid onto what is there."""
+    tree = p.surface(); run = 0
+    for (x0, y0), (x1, y1) in zip(way, way[1:]):
+        L = math.dist((x0, y0), (x1, y1)); n = max(1, round(L / (dash + gap)))
+        for i in range(n):
+            o = []
+            for k in ((i + .02) / n, (i + .02 + dash / (dash + gap)) / n):
+                try: o.append(patch(p, S, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, head, tree=tree)((0, 0, off)))
+                except ValueError: pass
+            if len(o) == 2: line(p, o, col, shade, r)
+
+
+def twine(p, pts, r, col):
+    """Rope through these points, laid from short turns."""
+    from villager_kit import rod
+    L = [Vector(v) for v in pts]; way = []
+    for i in range(len(L) - 1):
+        a, b, c, d = L[max(0, i - 1)], L[i], L[i + 1], L[min(i + 2, len(L) - 1)]; way += [.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for t in (k / 8 for k in range(8))]
+    way.append(L[-1]); run = [0]
+    for a, b in zip(way, way[1:]): run.append(run[-1] + (b - a).length)
+    n = round(run[-1] / (r * 1.55)); at = lambda u: next(way[k].lerp(way[k + 1], (u - run[k]) / max(1e-6, run[k + 1] - run[k])) for k in range(len(way) - 1) if u <= run[k + 1] + 1e-6)
+    for i in range(n):
+        a, b = at(run[-1] * i / n), at(run[-1] * (i + 1) / n); f = (b - a).normalized(); rod(p, tuple(a - f * r * .10), tuple(b + f * r * .10), ((0, r * .84), (.16, r * 1.0), (.80, r * 1.06), (1, r * .84)), col, 8, .97 + .05 * (i % 2))
+
+
+def strand(p, pts, r, cols, rnd, flat=.9, head=True, S=None):
+    """A thick strand of blocks from point to point (dreadlocks, plaits), each block a little out of true. pts: points, or pixels with a depth."""
+    L = [S.at(*q, head) if S else Vector(q) for q in pts]; cols = [cols] if isinstance(cols, str) else cols
+    for i, (a, b) in enumerate(zip(L, L[1:])):
+        d = (b - a).normalized(); u = Vector((0, 0, 1)) if abs(d.z) < .8 else Vector((1, 0, 0)); w = r * rnd.uniform(.94, 1.06)
+        cube(p, [(a - d * r * .12, w * .86, w * .86 * flat), (a.lerp(b, .5) + Vector((0, r * .06, 0)), w, w * flat), (b + d * r * .12, w * .88, w * .88 * flat)], cols[i % len(cols)], d.cross(u), edge=r * .26, shade=rnd.uniform(.95, 1.05))
+
+
+def flow(p, curves, n, col, thick=.016, shade=1, wave=.0, hem=0, rnd=None):
+    """Hanging cloth through curves of the same number of points, from one edge round to the other; wave: how deep it folds towards the hem."""
+    C = [[Vector(v) for v in c] for c in curves]; m = len(C[0]); wob = [rnd.uniform(-1, 1) if rnd else 0 for _ in range(n + 1)]
+    def at(k, t):
+        u = t * (len(C) - 1); i = min(int(u), len(C) - 2); f = u - i; a, b, c, d = (C[min(max(j, 0), len(C) - 1)][k] for j in (i - 1, i, i + 1, i + 2))
+        v = .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3); q = round(t * n); o = Vector((v.x, 0, v.z)).normalized()
+        if 0 < q < n: v += o * wave * k / (m - 1) * (1 if q % 2 else -1)
+        if k == m - 1: v.y += hem * wob[q]
+        return tuple(v)
+    p.drape((m, n), at, col, thick, shade)
+
+
+def brimmed(S, x, y, z, tilt, roll=0):
+    """Where a hat sits: (x, y) the pixel of the middle of its brim at depth z, tilted back and to the side. Gives t(v) for points of the hat."""
+    o = S.head(x, y, z); turn = Matrix.Rotation(roll, 3, 'Z') @ Matrix.Rotation(-tilt, 3, 'X'); return lambda v: turn @ Vector(v) + o
+
+
+def stripes(p, part, s, E, cols, k=1):
+    """A sleeve of bands from the shoulder to the elbow."""
+    p.part(part, (s * .36, .816, 0)); A = Vector((s * .190, .835, 0)); d = (E - A).normalized(); L = (E - A).length - .02; n = len(cols); R = lambda u: ((.080 + .018 * min(1, u * 2)) * k, (.066 + .026 * min(1, u * 2)) * k)
+    for i, c in enumerate(cols): cube(p, [(A + d * L * i / n, *R(i / n)), (A + d * L * (i + 1) / n, *R((i + 1) / n))], c, (0, 0, 1), edge=.006)
+
+
+def tuck(p, first, t, r0, low=-.014, slope=.075, high=.36, room=.27):
+    """Hair under a hat (t from brimmed): from point `first` on, whatever would come through the brim goes under it, whatever would come through the crown into it."""
+    o = Vector(t((0, 0, 0))); back = Matrix([Vector(t(e)) - o for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]); py = Vector(p.now['pivot'])
+    for i in range(first, len(p.now['v'])):
+        v = back @ (Vector(p.now['v'][i]) + py - o); r = math.hypot(v.x, v.z); top = low - slope * max(0, r - r0)
+        if v.y <= top: continue
+        if r > r0 + .03 or v.y < .02: v.y = top
+        else: k = min(1, room / max(r, 1e-6)); v = Vector((v.x * k, min(v.y, high), v.z * k))
+        p.now['v'][i] = tuple(Vector(t(v)) - py)

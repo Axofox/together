@@ -22,7 +22,7 @@ TURN = .38                                                          # how far th
 
 class Villager(Hat):
     def __init__(self, name, base, seed):
-        super().__init__(seed); self.parts = {}; self.name, self.base = name, base; self.buns = []; self.painted = set(); self.hair = None                     # painted: colours that lie flat on the skin and take no shade of their own
+        super().__init__(seed); self.parts = {}; self.name, self.base = name, base; self.buns = []; self.painted = set(); self.soft = set(); self.hair = None                     # painted: colours that lie flat on the skin and take no shade of their own
 
     # shapes
     def block(self, rings, col, r=.03, seg=2, lip=.012, turn=None, shade=1, foot=True):
@@ -144,8 +144,10 @@ class Villager(Hat):
             for f in p['f']:
                 a, b, c = (pos[i] for i in f[:3]); x = (b - a).cross(c - a)
                 for i in f[:3]: nor[i] += x
+            faint = {i for f in p['f'] if self.palette[f[3]] in self.soft for i in f[:3]}
             for i, (v, x) in enumerate(zip(pos, nor)):
-                if i in bare: continue
+                if i in faint: p['ao'][i] *= .955
+                if i in bare or i in faint: continue
                 x = x.normalized(); o = v + x * .006; free = total = 0
                 for d in dirs:
                     w = d.dot(x)

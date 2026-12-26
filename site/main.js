@@ -1554,6 +1554,7 @@ class Walker {
     this.place();
   }
   walkTo(x, y, usePath = true) {
+    if (this === player) hopOffStage();
     const path = usePath && NAV.walk ? findPath(this.x, this.y, x, y) : null;
     this.path = path && path.length ? path : [[x, y]];
     this.target = this.path.shift();
@@ -1568,6 +1569,7 @@ class Walker {
     if (this.blob) this.blob.visible = false;
   }
   update(dt, steer = null) {
+    if (steer && this === player) hopOffStage();
     if (this.ride && market) return this.ridePose();
     if (this.fire?.[0] === 'dance' && bonfire) {
       if (this.remote || (!steer && !this.target)) return this.danceRound(dt);
@@ -4134,6 +4136,12 @@ const stageAt = () => siteToIsland(BONFIRE, STAGE.x, STAGE.y);
 const onStage = (w) => { const [x, y] = stageAt(); return Math.hypot(w.x - x, w.y - y) < 0.5; };
 const fromFire = (w) => Math.hypot(w.x - BONFIRE.x, w.y - BONFIRE.y);
 const faceFire = (w) => Math.atan2(BONFIRE.x - w.x, -(BONFIRE.y - w.y));
+// The stage is solid, so from on top of it no way leads anywhere: before you walk or steer off, you hop down in front of it.
+function hopOffStage() {
+  const [x, y] = siteToIsland(BONFIRE, STAGE.x, STAGE.y);
+  if (Math.hypot(player.x - x, player.y - y) > 0.5) return;
+  [player.x, player.y] = siteToIsland(BONFIRE, STAGE.x * 0.77, STAGE.y * 0.77); player.yS = null; player.place();
+}
 function setFire(w, fire) {
   if (w === player && !fire) fireSpot = null;
   if (w.fire && w.fire[0] !== fire?.[0]) {                             // put everything down and stand up straight
@@ -4448,6 +4456,9 @@ async function bonfireTest(test) {
   WORLD.emit('peer', { id: '!ada', x: BONFIRE.x + 12, y: BONFIRE.y, yaw: 0, fire: null }); await run(5);
   goFire('play'); await until(() => player.fire?.[0] === 'play'); await run(0.3);
   log.stage = onStage(player) && Math.round((player.obj.position.y - groundY(player.x, player.y)) * 10) / 10;
+  goFire('dance'); log.danceDown = await until(() => player.fire?.[0] === 'dance' && !onStage(player));   // the stage is solid: you must get off it again
+  goFire('sing'); await until(() => player.fire?.[0] === 'sing'); await run(0.3);
+  player.walkTo(x, y); await run(6); log.walkOff = Math.hypot(player.x - x, player.y - y) < 0.7;
   console.log('BONFIRE ' + JSON.stringify(log));
 }
 // ?demo=market: stand at the market with full pockets and a made-up friend, nothing is saved. ?demo=markettest: buy, kiss, take the photo and ride; logs what happened.

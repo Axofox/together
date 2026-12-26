@@ -1738,11 +1738,22 @@ class TrialWorld extends OfflineWorld {
 // The island published from Island Studio (table island_edits, slot 'live'), or null: none yet, offline, or ?classic.
 export async function loadLiveIsland() {
   if (/[?&]classic\b/.test(location.search)) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+  // the island is big: a slow phone may take as long as it needs, we give up only when nothing arrives for 20 seconds
+  const ctl = new AbortController();
+  let timer;
+  const wait = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 20000); };
   try {
+    wait();
     const r = await fetch(`${SUPABASE_URL}/rest/v1/island_edits?slot=eq.live&select=state`, { headers: { apikey: SUPABASE_KEY }, signal: ctl.signal });
     if (!r.ok) return null;
-    const rows = await r.json();
+    const parts = [], reader = r.body.getReader();
+    for (;;) {
+      wait();
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    const rows = JSON.parse(await new Blob(parts).text());
     return rows[0]?.state ?? null;
   } catch { return null; } finally { clearTimeout(timer); }
 }

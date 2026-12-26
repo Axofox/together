@@ -110,7 +110,7 @@ for a in bpy.context.screen.areas:
   sp.region_3d.view_perspective='CAMERA'
 if not draft:
  # Keep the sheet on hand in the scene without covering the models.
- reference=bpy.data.images.load(str(path.parents[1]/'site'/'villagers.png'));reference.pack();reference.use_fake_user=True
+ reference=bpy.data.images.load(str(path.parents[1]/'site'/'villagers.webp'));reference.pack();reference.use_fake_user=True
 sc.render.filepath=str(path/('Draft.png' if draft else 'Atelier.png'))
 if not draft:bpy.ops.wm.save_as_mainfile(filepath=str(path/'Atelier.blend'),compress=True)
 bpy.ops.render.render(write_still=True)

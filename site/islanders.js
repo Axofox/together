@@ -140,7 +140,46 @@ function wear(head,model,hat,box,materials){
     head.add(mesh);
   }
 }
-function make(model,tint,preview=false,hat=null,box=null){
+// Shoes (tools/shoe_shop.py): the villager's own boots come off both legs, a left shoe goes on, mirrored for the right foot.
+export const SHOES=['clogs','bunnies','ducks','frogs','wings','steamers'];
+let shoeBox;
+const loadShoes=()=>shoeBox??=fetch('./shoes.json').then(r=>{if(!r.ok)throw Error('Shoes unavailable');return r.json()}).catch(e=>{shoeBox=null;throw e});
+const MOVES={                                    // parts of their own, on the clock
+  gear:m=>{m.rotation.x=performance.now()/900},
+  wing:m=>{const t=performance.now()/1000,beat=Math.max(0,Math.sin(t*1.1));m.rotation.z=-.10+(.10+.35*beat)*Math.sin(t*(beat>.4?13:2.2))},
+  ears:m=>{m.rotation.x=.10*Math.sin(performance.now()/420)},
+};
+function bareLeg(model,name,box){
+  const [pivot,points,faces,ao]=model.parts[name],verts=points.slice(),{off,lift,to}=box.feet[model.name][name],gone=new Set(),f=[],panels=model.textiles?.[name],kept=[];
+  for(const [a,b] of off)for(let i=a;i<=b;i++)gone.add(i);
+  for(const [a,b] of lift)for(let i=a;i<=b;i++)verts[3*i+1]=to;
+  for(let i=0,c=0;i<faces.length;i+=4){
+    const stays=!gone.has(faces[i]);
+    if(panels?.[c]===i/4){if(stays)kept.push(f.length/4,...panels.slice(c+1,c+10));c+=10}
+    if(stays)f.push(...faces.slice(i,i+4));
+  }
+  return geometry({palette:model.palette,parts:{[name]:[pivot,verts,f,ao]},textiles:panels&&{[name]:kept}})[0].geo;
+}
+function putOn(leg,name,model,shoe,box,materials){
+  const s=box.shoes[shoe],pair=new T.Group();
+  s.meshes??=geometry(s);
+  pair.name='shoe';pair.scale.x=name==='leg_R'?-1:1;
+  for(const {name:part,geo,pivot} of s.meshes){
+    const mesh=new T.Mesh(geo,materials);
+    mesh.name=part==='shoe'?'sole':part;mesh.position.fromArray(pivot).multiplyScalar(.0001);
+    mesh.castShadow=mesh.receiveShadow=true;
+    if(MOVES[part])mesh.onBeforeRender=()=>MOVES[part](mesh);
+    pair.add(mesh);
+  }
+  leg.userData.boots=leg.geometry;
+  leg.geometry=leg.userData.bare=(model.bare??={})[name]??=bareLeg(model,name,box);
+  leg.add(pair);
+}
+// Skates are strapped to the villager's own boots: while they are on, the shoes from the tailor wait.
+export function ownBoots(legs,on){
+  for(const leg of legs)if(leg?.userData.boots){leg.geometry=on?leg.userData.boots:leg.userData.bare;leg.getObjectByName('shoe').visible=!on}
+}
+function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
@@ -157,15 +196,17 @@ function make(model,tint,preview=false,hat=null,box=null){
     mesh.castShadow=mesh.receiveShadow=true;
     if(name==='head'){mesh.scale.setScalar(HEAD);mesh.position.y+=.03}   // a little smaller than built, on a neck that shows, like the pictures; a hat comes along
     if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
+    if(shoe&&name.startsWith('leg'))putOn(mesh,name,model,shoe,shop,materials);
     group.add(mesh);
   }
   return group;
 }
-export async function villager(look,hat=null){       // hat: one of HATS; anything else is no hat
+export async function villager(look,hat=null,shoe=null){       // hat: one of HATS, shoe: one of SHOES; anything else is none
   const id=indexOfLook(look);
   if(!HATS.includes(hat))hat=null;
-  const box=hat&&await loadHats().catch(e=>console.warn('Hat could not load',e));
-  return make((await load())[id%16],Math.floor(id/16),false,box?hat:null,box);
+  if(!SHOES.includes(shoe))shoe=null;
+  const [box,shop]=await Promise.all([hat&&loadHats().catch(e=>console.warn('Hat could not load',e)),shoe&&loadShoes().catch(e=>console.warn('Shoes could not load',e))]);
+  return make((await load())[id%16],Math.floor(id/16),false,box?hat:null,box,shop?shoe:null,shop);
 }
 export async function galleryModels(){
   return (await load()).map(model=>{
@@ -229,16 +270,16 @@ function preview(signal){
   }
   frame=requestAnimationFrame(render);
   signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);resize.disconnect();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss()});
-  return (model,tint,hat,box)=>{
+  return (model,tint,hat,box,shoe,shop)=>{
     if(actor)scene.remove(actor);
     if(actor?.name!==model.name){start=performance.now();angle=model.angle}
-    actor=make(model,tint,true,hat,box);actor.name=model.name;
+    actor=make(model,tint,true,hat,box,shoe,shop);actor.name=model.name;
     for(const m of actor.children)m.userData.rest=m.position.y;
     scene.add(actor);
   };
 }
-export async function profileForm({first,name='',look=1,hat=null,online,account=false,authenticate,notice,taken}){
-  const models=await load(),box=HATS.includes(hat)?await loadHats().catch(()=>null):null;
+export async function profileForm({first,name='',look=1,hat=null,shoe=null,online,account=false,authenticate,notice,taken}){
+  const models=await load(),[box,shop]=await Promise.all([HATS.includes(hat)?loadHats().catch(()=>null):null,SHOES.includes(shoe)?loadShoes().catch(()=>null):null]);
   const dialog=$('join'),input=$('nameIn'),form=$('joinForm');
   const controller=new AbortController(),signal=controller.signal;
   const id=indexOfLook(look);
@@ -261,7 +302,7 @@ export async function profileForm({first,name='',look=1,hat=null,online,account=
     for(const [parent,key] of [['faces',who],['dyes',tint]]){
       Array.from($(parent).children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===key)));
     }
-    draw(m,tint,box?hat:null,box);
+    draw(m,tint,box?hat:null,box,shop?shoe:null,shop);
   }
   function button(label,fn){
     const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);

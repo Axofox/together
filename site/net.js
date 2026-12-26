@@ -147,6 +147,15 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     inventor: { name: 'Inventor\'s top hat', price: 900, what: 'Goggles, a chimney and two gears that really turn' },
   },
   // Sold by the tailor, bought once, kept with the tools (buy_tool in the database). Without them you slip about on the frozen lake in your boots.
+  // For show only too: shoes from the tailor. Models: tools/shoe_shop.py. Same prices as buy_shoes in the database.
+  shoes: {
+    clogs: { name: 'Tulip clogs', price: 25, what: 'Carved from one piece of wood. Everybody hears you coming' },
+    bunnies: { name: 'Bunny slippers', price: 45, what: 'Soft and warm, with ears that flop. They are scared of foxes' },
+    ducks: { name: 'Duck feet', price: 80, what: 'Webbed, with a cuff of yellow down. Puddles are no problem' },
+    frogs: { name: 'Frog wellies', price: 140, what: 'Rubber boots that look back at you' },
+    wings: { name: 'Winged boots', price: 320, what: 'Golden toes, in the colour of your outfit. They flap, but nobody has taken off yet' },
+    steamers: { name: 'Steam boots', price: 850, what: 'A boiler on each heel, two chimneys and a gear that really turns' },
+  },
   // Any pair will do. The cheapest skates worst, the dearest best (skill, see skating below), the ones between alike. Models: site/skates.js.
   skates: {
     spoons: { name: 'Soup spoons', price: 10, skill: 'clumsy', what: 'Two spoons and some string. Slow and wobbly, and every trick ends on your bottom' },
@@ -578,7 +587,8 @@ class OnlineWorld extends World {
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
     this.me.parked = (await this.sb.rpc('my_parked', { p_id: this.id, p_secret: this.secret })).data ?? null;     // detached robots; null: this database can't detach yet
     const { hats = null, hat = null } = (await this.sb.rpc('my_hats', { p_id: this.id, p_secret: this.secret })).data || {};                         // null: this database has no hats yet
-    Object.assign(this.me, { hats, hat });
+    const { shoes = null, shoe = null } = (await this.sb.rpc('my_shoes', { p_id: this.id, p_secret: this.secret })).data || {};                     // null: this database has no shoes yet
+    Object.assign(this.me, { hats, hat, shoes, shoe });
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.shed = this.gardens ? (await this.sb.rpc('my_shed', { p_id: this.id, p_secret: this.secret })).data || {} : {};
     this.me.fish = (await this.sb.rpc('my_fish', { p_id: this.id, p_secret: this.secret })).data || [];
@@ -602,7 +612,7 @@ class OnlineWorld extends World {
           if (pid === this.id) continue;
           const m = metas[0];
           this.heard(pid, m.name);
-          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
+          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
         }
         this.here = Object.keys(here).length;
         this.emit('count', this.here);
@@ -643,7 +653,7 @@ class OnlineWorld extends World {
     if (this.pastures) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pasture' }, ({ new: r }) => this.keepPasture(r));
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
-    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y });
+    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y });
     await this.countForest(0);
     await this.askForester();
     if (mine) await this.askFinds();
@@ -765,12 +775,12 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
-    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x: this.me.x, y: this.me.y });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x: this.me.x, y: this.me.y });
     return this.me;
   }
-  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
+  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving
-    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, robots: this.me.robots, ...p } });
+    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).
   async sendChat(text) {
@@ -855,6 +865,17 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { coins: data, hats: [...(this.me.hats || []), hat], hat });
     this.retrack(this.me.x, this.me.y);
+  }
+  async buyShoes(shoe) {            // bought is worn
+    const { data, error } = await this.sb.rpc('buy_shoes', { p_id: this.id, p_secret: this.secret, p_shoe: shoe });
+    if (error) throw new Error(error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.');
+    Object.assign(this.me, { coins: data, shoes: [...(this.me.shoes || []), shoe], shoe });
+    this.retrack(this.me.x, this.me.y);
+  }
+  async wearShoes(shoe) {           // null: back into your own boots
+    const { error } = await this.sb.rpc('wear_shoes', { p_id: this.id, p_secret: this.secret, p_shoe: shoe });
+    if (error) throw new Error(error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.');
+    this.me.shoe = shoe; this.retrack(this.me.x, this.me.y);
   }
   async wearHat(hat) {              // null: take it off
     const { error } = await this.sb.rpc('wear_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
@@ -1145,7 +1166,7 @@ class OfflineWorld extends World {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], parked: old?.parked ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], parked: old?.parked ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, shoes: old?.shoes ?? [], shoe: old?.shoe ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
       fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, stones: old?.stones ?? 0, shells: old?.shells ?? {}, shellPick: old?.shellPick, shellSold: old?.shellSold, shellBefore: old?.shellBefore, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
@@ -1269,6 +1290,15 @@ class OfflineWorld extends World {
     if (this.me.hats.includes(hat)) throw new Error('This hat is yours already');
     this.pay({ coins: RULES.hats[hat].price, wood: 0 });
     this.me.hats = [...this.me.hats, hat]; this.me.hat = hat; this.persist();
+  }
+  async buyShoes(shoe) {
+    if (this.me.shoes.includes(shoe)) throw new Error('These shoes are yours already');
+    this.pay({ coins: RULES.shoes[shoe].price, wood: 0 });
+    this.me.shoes = [...this.me.shoes, shoe]; this.me.shoe = shoe; this.persist();
+  }
+  async wearShoes(shoe) {
+    if (shoe && !this.me.shoes.includes(shoe)) throw new Error('These shoes are not yours');
+    this.me.shoe = shoe; this.persist();
   }
   async wearHat(hat) {
     if (hat && !this.me.hats.includes(hat)) throw new Error('This hat is not yours');
@@ -1713,7 +1743,7 @@ class TrialWorld extends OfflineWorld {
       : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -60, y: 18, yaw: 0.6, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], parked: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], parked: [], hats: [], hat: null, shoes: [], shoe: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
     this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells(); this.trySwaps();
     if (/demo=castle/.test(location.search)) { Object.assign(this.me, { stones: 0 }); this.askCastle(); }          // in the other test modes nobody builds
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };

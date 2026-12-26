@@ -602,12 +602,14 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   expect(d.tailor, 'you walk to the tailor, its machine sews, it blocks, it is on the map').toEqual({ near: true, sews: true, blocks: true, place: true, home: 'Too close to a shop' });
   expect(d.home.list, 'your home is in Places').toEqual(['My home']);
   expect(d.home.off, 'and leads to its door').toBeLessThan(1.6);
-  expect(d.shelf).toEqual({ rows: 13, title: 'Bobbin & Brass   ·   3000 coins' });
+  expect(d.shelf).toEqual({ rows: 8, title: 'Bobbin & Brass   ·   3000 coins' });
   expect(d.tried, 'trying on is free, the hair lies flat under the hat').toEqual({ on: true, coins: 3000, hat: null, flat: 0.5 });
   expect(d.back, 'closing the sheet puts it back').toEqual({ on: false });
   expect(d.bought, 'bought is worn').toEqual({ on: true, coins: 2650, hats: ['teapot'], hat: 'teapot' });
   expect(d, 'and stays on; away from the shop you see only your own hats').toMatchObject({ kept: true, mine: 2, twice: 'This hat is yours already', notMine: 'This hat is not yours' });
   expect(d.off, 'off, but still yours').toEqual({ on: false, hat: null, hats: 1 });
+  expect(d.shoes, 'shoes: trying on is free and goes back, bought ones stay on with the hat, under skates you wear your own boots').toEqual({ rows: 8, tried: true, hat: true, shoe: null, back: true,
+    bought: { on: true, hat: true, coins: 2625, shoe: 'clogs', twice: 'These shoes are yours already', notMine: 'These shoes are not yours' }, skates: { on: false, boots: true }, after: true, off: { on: false, shoe: null, mine: 1 } });
   expect(d.hut, 'eight colours and the first one, no roof paint for a hut').toMatchObject({ pots: 9, noRoof: 'The roof needs a home of level 2' });
   expect(d.look, 'the house shows a colour before you pay').toEqual({ door: true, saved: null, coins: 2650 });
   expect(d.lookedOnly, 'and goes back when you only looked').toBe(false);
@@ -615,7 +617,7 @@ test('hats and paint: try on, buy, change and take off a hat, paint the home, fr
   expect(d.grown, 'the colour stays when the home grows').toEqual({ door: true, roof: false });
   expect(d.roof).toEqual({ roof: true, ridge: true, saved: 'sky', coins: 2550 });
   expect(d.plain, 'the first colour is free').toEqual({ door: false, roof: true, saved: null, coins: 2550 });
-  expect(d.friend, 'a friend\'s hat comes, survives a new look, goes; unknown hats are ignored').toEqual({ comes: true, stays: true, off: false, odd: false, straw: true });
+  expect(d.friend, 'a friend\'s hat comes, survives a new look, goes; unknown hats are ignored').toEqual({ comes: true, stays: true, off: false, odd: false, straw: true, shoes: true, odder: true });
   expect(errors).toEqual([]);
 });
 

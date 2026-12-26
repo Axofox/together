@@ -116,7 +116,7 @@ export const HATS=['beanie','straw','acorn','mushroom','teapot','inventor'];
 const LINE=.5;
 let hatBox;
 const loadHats=()=>hatBox??=fetch('./hats.json').then(r=>{if(!r.ok)throw Error('Hats unavailable');return r.json()}).catch(e=>{hatBox=null;throw e});
-function flatHead(model,{hide,drop}){
+function flatHead(model,{hide,drop},wideBrim){
   const [pivot,verts,faces,ao]=model.parts.head,v=verts.slice(),gone=new Set();
   for(const [a,b] of hide)for(let i=a;i<=b;i++)gone.add(i);
   for(const [a,b,by] of drop)for(let i=a;i<=b;i++)v[3*i+1]-=by;
@@ -124,13 +124,16 @@ function flatHead(model,{hide,drop}){
     v[i+1]=Math.min(v[i+1],LINE*10000);
     const wide=v[i+1]>4650?(Math.abs(v[i]/4000)**2.1+Math.abs(v[i+2]/3700)**2.1)**(1/2.1):0;   // corners that would stick out of the hat's opening
     if(wide>1){v[i]/=wide;v[i+2]/=wide}
+    const out=wideBrim?Math.hypot(v[i],v[i+2]/.94)-3900:0;       // a flat brim shows from above: all hair around the opening goes under it
+    if(out>0)v[i+1]=Math.min(v[i+1],4300-out*.22);
   }
   const f=[];
   for(let i=0;i<faces.length;i+=4)if(!gone.has(faces[i]))f.push(...faces.slice(i,i+4));
   return geometry({palette:model.palette,parts:{head:[pivot,v,f,ao]}})[0].geo;
 }
 function wear(head,model,hat,box,materials){
-  head.geometry=model.flat??=flatHead(model,box.heads[model.name]);
+  const brim=hat==='straw'||hat==='inventor';
+  head.geometry=(model.flat??={})[brim]??=flatHead(model,box.heads[model.name],brim);
   const h=box.hats[hat];h.meshes??=geometry(h);
   for(const {name,geo,pivot} of h.meshes){
     const mesh=new T.Mesh(geo,materials);

@@ -35,12 +35,17 @@ export const DECOR = [
   { model: 'market_knight', x: -4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
   { model: 'market_knight', x: 4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
 ];
+// Where lamps light the ground in the evening: the lanterns at the gate, the posts of the light strings, both booths. [x, y, height of the lamp]
+export const MARKET_LAMPS = [[0, -13, 2.6], [-5, -6, 2.8], [5, -6, 2.8], [-5, 0, 2.8], [5, 0, 2.8], [0, -6, 3.9], [10.4, 3, 2.9], [-11.6, 4.8, 2.9], [0, 7.6, 2.4]];
 export const THINGS = [...STALLS, KISS, PHOTO, WHEEL, ...DECOR];
 
 // Stone paths: tiles of 3 m, [east, north] of the middle, and the openings in their border (tile and side: 0 south, 1 east, 2 north, 3 west), as in LANDING.
 export const MARKET_CELLS = [[4, 0], [-2, 0], [-1, -2], [-1, 2]];
 for (let i = -1; i <= 3; i++) for (let j = -1; j <= 1; j++) MARKET_CELLS.push([i, j]);
 export const MARKET_GATES = [[4, 0, 1], [-2, 0, 3], [-1, -2, 0], [-1, 2, 2], [3, -1, 0], [3, 1, 2], [1, -1, 0], [1, 1, 2]];
+
+// Is this point of the island on the market's stones?
+export const onMarketStones = (x, y) => MARKET_CELLS.some(([i, j]) => Math.abs(x - MARKET.x - i * 3) < 1.5 && Math.abs(y - MARKET.y - j * 3) < 1.5);
 
 // A point in a thing's own metres on the island, and which way something looks there: yaw 0 looks to the thing's front.
 export const thingSite = (t) => { const [x, y] = siteToIsland(MARKET, t.x, t.y); return { x, y, yaw: MARKET.yaw + t.yaw }; };

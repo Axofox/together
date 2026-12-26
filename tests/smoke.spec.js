@@ -401,7 +401,7 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps and eight at the steps up the mountain; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8, lanterns: 4 + 9 + 2 + 8, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps, eight at the steps up the mountain and nine at the farmers market; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8 + 9, lanterns: 4 + 9 + 2 + 8 + 9, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);

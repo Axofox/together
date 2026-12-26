@@ -1,8 +1,8 @@
-// The farmers market in play: plain placeholder shapes until the models arrive, and the Ferris wheel's turning.
-// Where everything stands: site/marketplan.js (own metres of each thing, front at -y). A model that replaces a placeholder keeps the node names
-// `wheel` (turns on its axle) and `gondola_1` to `gondola_8` (hang upright).
+// The farmers market in play: its models (tools/market.py) where site/marketplan.js puts them, and the Ferris wheel's turning.
+// Nodes of the wheel: `wheel` (turns on its axle) and `gondola_1` to `gondola_8` (hang upright); of the photo booth: `camera`.
 import * as THREE from 'three';
-import { MARKET, STALLS, KISS, PHOTO, WHEEL, DECOR, thingSite } from './marketplan.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, thingSite } from './marketplan.js';
 
 // turnMs: one round. The same turn for everyone, it comes from the clock.
 export const TURN = { ms: 48 * 1000 };
@@ -14,56 +14,77 @@ export function gondolaAtStep(now = Date.now()) {
   return -1;
 }
 
-export function buildMarket({ level }) {
+const NEAR = 75;                  // metres: from further away only the big things are drawn
+const BIG = new Set(['market_wheel', 'market_arch', 'market_photo']);
+
+// What stands still is drawn together, one mesh for each material, or the phone has 300 more things to draw. The single parts stay for taps only (layer TAP).
+export const TAP = 1;
+const MOVES = /^(wheel|gondola_\d|camera|gear|gear_b|handwheel|spool|swing|vane|board)$/;
+function drawTogether(root, things) {
+  root.updateMatrixWorld(true);
+  const back = root.matrixWorld.clone().invert(), bins = new Map(), out = { near: [], big: [] };
+  const still = (o, top) => { for (; o && o !== top; o = o.parent) if (MOVES.test(o.name)) return false; return true; };
+  for (const { t, m } of things) m.obj.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || !still(o, m.obj)) return;
+    const size = BIG.has(t.model) ? 'big' : 'near', g = o.geometry.clone().applyMatrix4(back.clone().multiply(o.matrixWorld));
+    const key = size + o.material.uuid + Object.keys(g.attributes).sort() + !!g.index;
+    if (!bins.has(key)) bins.set(key, { size, material: o.material, shadow: o.castShadow, list: [] });
+    bins.get(key).list.push(g);
+    o.layers.set(TAP);
+  });
+  for (const { size, material, shadow, list } of bins.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(list), material);
+    list.forEach(g => g.dispose());
+    mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.raycast = () => {};
+    root.add(mesh); out[size].push(mesh);
+  }
+  return out;
+}
+
+// The eight gondolas are one shape: every part they share is drawn once for all of them. Returns set(), called after they moved.
+function gondolasTogether(wheelPart, gondolas) {
+  const partsOf = (g) => { const all = new Map(); g.traverse(o => { if (o.isMesh) all.set(o.material.uuid, o); }); return all; };
+  const each = gondolas.map(partsOf), sets = [];
+  for (const [id, first] of each[0]) {
+    if (!each.every(p => p.get(id)?.geometry.attributes.position.count === first.geometry.attributes.position.count)) continue;      // their dyes differ
+    const m = new THREE.InstancedMesh(first.geometry, first.material, gondolas.length);
+    m.castShadow = first.castShadow; m.receiveShadow = true; m.frustumCulled = false; m.raycast = () => {};
+    each.forEach(p => p.get(id).layers.set(TAP));
+    wheelPart.add(m); sets.push([m, each.map(p => p.get(id))]);
+  }
+  const back = new THREE.Matrix4(), M = new THREE.Matrix4();
+  return () => {
+    wheelPart.updateMatrixWorld(true); back.copy(wheelPart.matrixWorld).invert();
+    for (const [m, parts] of sets) { parts.forEach((o, i) => m.setMatrixAt(i, M.multiplyMatrices(back, o.matrixWorld))); m.instanceMatrix.needsUpdate = true; }
+  };
+}
+
+// load(model): a building of site/shops.js.
+export async function buildMarket({ level, load }) {
   const root = new THREE.Group();
   root.name = 'farmers market';
-  const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  const WOOD = mat('#8a6242'), WHITE = mat('#efe6d6'), RED = mat('#b9503f'), TEAL = mat('#2c8a86'), BRASS = mat('#c9973f');
-  const box = (parent, m, w, h, d, x = 0, y = 0, up = 0) => {          // y: own metres, up: its underside above the ground
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    o.position.set(x, up + h / 2, -y); o.castShadow = o.receiveShadow = true; parent.add(o);
-    return o;
-  };
-  const thing = (t, data = null) => {                                   // a group where the plan has it, in its own metres
-    const g = new THREE.Group(), st = thingSite(t);
-    g.name = t.model; g.position.set(st.x, level, -st.y); g.rotation.y = st.yaw;
-    if (data) g.userData = { what: 'market', part: data };
-    root.add(g);
-    return g;
-  };
-  STALLS.forEach((t, i) => {
-    const g = thing(t, { kind: 'stall', id: t.id });
-    box(g, WOOD, 2.6, 0.9, 0.9);
-    for (const side of [-1, 1]) box(g, WOOD, 0.1, 2.3, 0.1, side * 1.25, 0.4);
-    box(g, i % 2 ? TEAL : RED, 2.9, 0.16, 1.7, 0, 0, 2.3);
-    box(g, i === 2 ? WOOD : WHITE, 0.5, 0.35, 0.4, 0, 0, 0.9);
-  });
-  const kiss = thing(KISS, { kind: 'kiss' });
-  for (const side of [-1, 1]) box(kiss, WHITE, 0.14, 2.6, 0.14, side * 1.5, 0.2);
-  box(kiss, RED, 3.3, 0.3, 1.4, 0, 0, 2.6);
-  const photo = thing(PHOTO, { kind: 'photo' });
-  box(photo, TEAL, 5.6, 2.8, 0.2, 0, 0.4);
-  for (const side of [-1, 1]) box(photo, BRASS, 0.2, 3, 0.3, side * 2.8, 0.3);
-  for (const t of DECOR) {                                              // only what blocks walking, until the models arrive
-    const g = thing(t);
-    for (const [x0, y0, x1, y1] of t.solid) if (x1 - x0 || y1 - y0) box(g, WOOD, Math.max(0.2, x1 - x0), 0.8, Math.max(0.2, y1 - y0), (x0 + x1) / 2, (y0 + y1) / 2);
-  }
-
-  const wheelPart = thing(WHEEL, { kind: 'wheel' }), R = WHEEL.radius, A = WHEEL.axle;
-  for (const side of [-1, 1]) { const leg = box(wheelPart, WOOD, 0.3, A + 0.5, 0.3); leg.position.set(side * 1.4, (A + 0.5) / 2 - 0.2, -1.1); leg.rotation.z = side * 0.42; }
-  const wheel = new THREE.Group(); wheel.name = 'wheel'; wheel.position.set(0, A, -0.5); wheelPart.add(wheel);
-  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.12, 6, 40), BRASS));
-  for (let i = 0; i < WHEEL.gondolas; i++) { const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.09, R, 0.09), WOOD); const a = i / WHEEL.gondolas * Math.PI * 2; spoke.position.set(Math.sin(a) * R / 2, -Math.cos(a) * R / 2, 0); spoke.rotation.z = a; wheel.add(spoke); }
-  const gondolas = Array.from({ length: WHEEL.gondolas }, (_, i) => {
-    const g = new THREE.Group(); g.name = 'gondola_' + (i + 1);
-    const tub = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 0.8), i % 2 ? TEAL : RED); tub.position.y = -1.15; tub.castShadow = true;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 0.06), WOOD); arm.position.set(0, -0.5, -0.38);
-    g.add(tub, arm); wheelPart.add(g);
-    return g;
-  });
-  function update(now = Date.now()) {
+  const parts = new Map([...STALLS.map(t => [t, { kind: 'stall', id: t.id }]), [KISS, { kind: 'kiss' }], [PHOTO, { kind: 'photo' }], [WHEEL, { kind: 'wheel' }]]);   // what a tap does
+  const things = await Promise.all(THINGS.map(async (t) => {
+    const m = await load(t.model), st = thingSite(t);
+    m.obj.name = t.model; m.obj.position.set(st.x, level, -st.y); m.obj.rotation.y = st.yaw;
+    if (parts.has(t)) Object.assign(m.obj.userData, { what: 'market', part: parts.get(t) });
+    root.add(m.obj);
+    return { t, m };
+  }));
+  const together = drawTogether(root, things);
+  const of = (t) => things.find(h => h.t === t).m, wheelPart = of(WHEEL).obj, wheel = wheelPart.getObjectByName('wheel'), camera = of(PHOTO).obj.getObjectByName('camera');
+  const gondolas = Array.from({ length: WHEEL.gondolas }, (_, i) => wheelPart.getObjectByName('gondola_' + (i + 1)));
+  const R = WHEEL.radius, A = WHEEL.axle, setGondolas = gondolasTogether(wheelPart, gondolas);
+  function update(now = Date.now(), dt = 0, eye = null) {
     wheel.rotation.z = turnOf(0, now) * Math.PI * 2;
-    gondolas.forEach((g, i) => { const a = turnOf(i, now) * Math.PI * 2; g.position.set(Math.sin(a) * R, A - Math.cos(a) * R, wheel.position.z); });
+    gondolas.forEach((g, i) => { const a = turnOf(i, now) * Math.PI * 2; g.position.x = Math.sin(a) * R; g.position.y = A - Math.cos(a) * R; });
+    setGondolas();
+    const near = !eye || Math.hypot(eye.x - MARKET.x, eye.y - MARKET.y) < NEAR;
+    for (const mesh of together.near) mesh.visible = near;
+    for (const { t, m } of things) {
+      m.obj.visible = near || BIG.has(t.model);
+      if (dt && near) m.update(dt);
+    }
   }
   update();
   // where a villager's feet go when sitting in gondola i, in the world
@@ -73,5 +94,5 @@ export function buildMarket({ level }) {
     return gondolas[i].localToWorld(out.set(x, h - 0.4, -y));
   };
   const yaw = thingSite(WHEEL).yaw;
-  return { obj: root, gondolas, update, seatAt, yaw, centre: [MARKET.x, MARKET.y] };
+  return { obj: root, gondolas, camera, update, seatAt, yaw, kick: (t) => of(t).kick(), centre: [MARKET.x, MARKET.y] };
 }

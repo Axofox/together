@@ -2057,20 +2057,11 @@ async function buildOrderBoard() {
 
 // Cluck & Cog, the farmer's house: a mechanical hen on the farm lane south of the lake. The rules of the farm are further down (Farm).
 async function buildFarm() {
-  for (const st of [FARM, ...FIELDS]) {                    // one after the other, as in the Studio (level in site/scenery.js)
-    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
-    st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
-    if (STUDIO) levelPlot(st, LEVEL_REACH.farm);
-    clearTreesFor(st);
-  }
   farm = await placeShop(FARM.model, FARM.x, FARM.y, 'farm', FARM.solid, FARM.yaw);
 }
 // Mole & Mallet, the quarry in the mountain behind the lake. Breaking stone is further down (Quarry). The old island is not dug up: there no home needs stone.
 async function buildQuarry() {
   if (!STUDIO) { if (!WORLD.online) WORLD.village.stone = null; return; }
-  QUARRY.level = QUARRY.yard;
-  levelPlot(QUARRY, LEVEL_REACH.quarry);
-  clearTreesFor(QUARRY);
   quarry = await placeShop(QUARRY.model, QUARRY.x, QUARRY.y, 'quarry', QUARRY.solid, QUARRY.yaw);
   quarry.obj.position.y = QUARRY.level;
   wagon = runQuarry(quarry);
@@ -2079,9 +2070,6 @@ async function buildQuarry() {
 let castle = null;
 async function buildCastle() {
   if (!STUDIO) return;
-  CASTLE.level = CASTLE_LAWN.level = CASTLE.yard;
-  levelPlot(CASTLE, LEVEL_REACH.castle);
-  clearTreesFor(CASTLE); clearTreesFor(CASTLE_LAWN);
   castle = loadCastle({ tools: homeTools, warm: WARM, onLand: dragonLanded });
   castle.obj.position.set(CASTLE.x, CASTLE.level, -CASTLE.y); castle.obj.rotation.y = CASTLE.yaw; castle.obj.userData.spot = castleSpot();
   scene.add(castle.obj);
@@ -2105,13 +2093,7 @@ async function buildWays() {
 const pastures = [];                      // { st, shop, herd, sign, goods }
 async function buildPastures() {
   if (!STUDIO) return;                                                    // the old island has other hills there
-  for (const st of ANIMAL_FARMS) {                         // after the farm and its fields, as in the Studio
-    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
-    st.level = hs.reduce((a, h) => a + h, 0) / hs.length;
-    levelPlot(st, LEVEL_REACH.pasture);
-    clearTreesFor(st);
-  }
-  await Promise.all(ANIMAL_FARMS.map(async (st) => { pastures.push({ st, shop: await placeShop(st.model, st.x, st.y, 'pasture', st.solid, st.yaw, { light: false }), herd: null }); }));
+  pastures.push(...await Promise.all(ANIMAL_FARMS.map(async (st) => ({ st, shop: await placeShop(st.model, st.x, st.y, 'pasture', st.solid, st.yaw, { light: false }), herd: null }))));   // in this order in Places
 }
 async function buildHerds() {
   for (const p of pastures) {
@@ -2167,9 +2149,6 @@ let hutLake = null;
 async function buildFishHut() {
   if (!RIVER) return;                                                     // the old island has no lake
   const level = RIVER.level(HUT.x, HUT.y);
-  HUT_LANDING.level = level + DECK - 0.03;
-  levelPlot(HUT_LANDING, LEVEL_REACH.hut);
-  clearTreesFor(HUT_LANDING);
   const hut = await placeShop('fishhut', HUT.x, HUT.y, 'fishhut', [], HUT.yaw);
   hut.obj.position.y = level;
   const planks = walkingFloor(); hut.obj.add(planks); floors.push(planks); hut.obj.updateMatrixWorld(true);
@@ -2180,6 +2159,53 @@ async function buildFishHut() {
   });
   hutLake = hutWater({ lake: RIVER, scene, level, toIsland: (x, y) => siteToIsland(HUT, x, y) });
   hutLevel = level; fishHut = hut;
+}
+
+// The places far from the landing: the farms, the quarry, the building site and the fishing hut. Their ground is made with
+// the landing (the trees go, the land is level), their models load once you can play, so you don't wait for them.
+function levelFarPlaces() {
+  if (RIVER) {
+    HUT_LANDING.level = RIVER.level(HUT.x, HUT.y) + DECK - 0.03;
+    levelPlot(HUT_LANDING, LEVEL_REACH.hut);
+    clearTreesFor(HUT_LANDING);
+  }
+  for (const st of [FARM, ...FIELDS]) {                    // one after the other, as in the Studio (level in site/scenery.js)
+    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
+    st.level = STUDIO ? hs.reduce((a, h) => a + h, 0) / hs.length : Math.max(...hs) - 0.05;
+    if (STUDIO) levelPlot(st, LEVEL_REACH.farm);
+    clearTreesFor(st);
+  }
+  if (!STUDIO) return;                                                    // the old island has other hills there
+  for (const st of ANIMAL_FARMS) {                         // after the farm and its fields, as in the Studio
+    const hs = plotGrid(st.fp).map(p => terrainGroundAt(...siteToIsland(st, ...p)));
+    st.level = hs.reduce((a, h) => a + h, 0) / hs.length;
+    levelPlot(st, LEVEL_REACH.pasture);
+    clearTreesFor(st);
+  }
+  QUARRY.level = QUARRY.yard;
+  levelPlot(QUARRY, LEVEL_REACH.quarry);
+  clearTreesFor(QUARRY);
+  CASTLE.level = CASTLE_LAWN.level = CASTLE.yard;
+  levelPlot(CASTLE, LEVEL_REACH.castle);
+  clearTreesFor(CASTLE); clearTreesFor(CASTLE_LAWN);
+}
+async function buildFarPlaces() {
+  const failed = (name) => (error) => { console.error(`${name} could not load`, error); toast(`${name} unavailable. Reload to try again.`); };
+  await Promise.all([
+    buildFishHut().catch(failed('Fishing hut')),
+    buildFarm().catch(failed('Farm')).then(() => Promise.all([buildFields().catch(e => console.warn('No fields', e)), buildYard().catch(e => console.warn('No hens', e))])),
+    buildPastures().then(buildHerds).catch(e => console.warn('No animal farms', e)),
+    buildQuarry().catch(failed('Quarry')),
+    buildCastle().catch(e => console.warn('No castle', e)),
+  ]);
+}
+// What is solid out there, read into the walking map a few rows at a time, so the game doesn't stop.
+async function readFarNav() {
+  const [i0, j0] = cellOf(-135, -105), [i1, j1] = cellOf(0, 148);         // every far place, and the banks along the long steps
+  for (let j = Math.max(0, j0); j < Math.min(NAV.h, j1); j += 8) {
+    readNav(Math.max(0, i0), j, Math.min(NAV.w, i1), Math.min(NAV.h, j + 8));
+    await new Promise(r => setTimeout(r));
+  }
 }
 
 // The head of the nearest person in front of a building (you or a friend), up to 16 m away: the robot store's eyes follow it.
@@ -2275,6 +2301,7 @@ function updateDrop(dt) {
 async function buildCamp() {
   if (!VILLAGE) {
     await buildLanding().catch(e => console.error('The stone paths could not load', e));
+    levelFarPlaces();
     await Promise.all([buildWoodShop(), buildLanternTree().catch(e => console.warn('No lantern tree', e)), buildToolShop().catch(error => {
       console.error('Tool shop could not load', error);
       toast('Tool shop unavailable. Reload to try again.');
@@ -2290,18 +2317,8 @@ async function buildCamp() {
     }), buildTailor().catch(error => {
       console.error('Tailor could not load', error);
       toast('Tailor unavailable. Reload to try again.');
-    }), buildFishHut().catch(error => {
-      console.error('Fishing hut could not load', error);
-      toast('Fishing hut unavailable. Reload to try again.');
-    }), buildFarm().catch(error => {
-      console.error('Farm could not load', error);
-      toast('Farm unavailable. Reload to try again.');
-    }).then(buildPastures).catch(e => console.warn('No animal farms', e)).then(buildQuarry).catch(error => {                                     // after the farm, as in the Studio
-      console.error('Quarry could not load', error);
-      toast('Quarry unavailable. Reload to try again.');
-    }).then(buildCastle).catch(e => console.warn('No castle', e)).then(buildWays).catch(e => console.warn('No bridge or steps', e))]);
+    }), buildWays().catch(e => console.warn('No bridge or steps', e))]);
     buildBushes();
-    buildSpringFlowers();
     return;
   }
   const [tSite, hSite] = SITES;
@@ -5719,9 +5736,6 @@ async function spawnPeople() {
   if (ice && SNOW.lies > 0.5) freeze(true);                                     // before you arrive: you may have left on the ice
   buildNav();
   if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
-  await buildFields().catch(e => console.warn('No fields', e));
-  await buildYard().catch(e => console.warn('No hens', e));
-  await buildHerds().catch(e => console.warn('No animals', e));
   const T = tavernB?.obj;
   const near = (dx, dy) => { const [i, j] = nearestOk(...cellOf(CAMP.x + dx, CAMP.y + dy), 20) || cellOf(CAMP.x, CAMP.y); return centerOf(i, j); };
   for (const tree of WORLD.cut.keys()) showTree(tree, false);
@@ -5736,6 +5750,10 @@ async function spawnPeople() {
     if (!e.taken) throw e;
     ({ name, look } = await firstForm(sx, sy, { name, look }));      // someone else has this name: ask for another
   }
+  // you left far from the landing: the far places come first, or you might stand inside one. The test modes wait for all.
+  let farDone = false;
+  const far = async () => { if (farDone || VILLAGE) return; farDone = true; await buildFarPlaces(); await readFarNav(); };
+  if (/[?&]demo/.test(location.search) || (me.x && me.y && Math.hypot(me.x - CAMP.x, me.y - CAMP.y) > 40)) await far();
   const back = me.x && me.y && !blocked(me.x, me.y, heightAt(me.x, me.y).h);
   player = new Walker(await villager(look, me.hat), back ? me.x : sx, back ? me.y : sy, WALK);
   player.name = me.name;
@@ -5744,10 +5762,6 @@ async function spawnPeople() {
   setCarrying(player, me.carrying === 'wood');
   buddies.set(player, me.robots, true);
   hookNetwork();
-  await buildForester().catch(e => console.warn('Clover could not load', e));
-  buildPlaces();
-  await buildFinds().catch(e => console.warn('No special finds', e));
-  shellsReady = buildShells().catch(e => console.warn('No shells', e));       // nobody waits for it
   installHud({
     clearPanels,
     context: nextAction,
@@ -5755,11 +5769,23 @@ async function spawnPeople() {
   });
   chatHistory(me.chat ?? []);
   watchUpdates(announceUpdate);
-  await castleHello();
   refreshHud();
   playerView();
-  endLoading();
+  endLoading();                                                  // you can play: the rest of the island follows
   toast(back ? `Welcome back, ${me.name}` : `Welcome to the island, ${me.name}. Tap a tree to chop it.`);
+  await far();
+  if (!VILLAGE && blocked(player.x, player.y, heightAt(player.x, player.y).h)) {          // you teleported to a friend before the place stood there
+    const free = nearestOk(...cellOf(player.x, player.y), 20);
+    if (free) { [player.x, player.y] = centerOf(...free); player.target = null; player.path = []; player.yS = null; player.place(); }
+  }
+  buildSpringFlowers();
+  await buildForester().catch(e => console.warn('Clover could not load', e));
+  buildPlaces();
+  await buildFinds().catch(e => console.warn('No special finds', e));
+  shellsReady = buildShells().catch(e => console.warn('No shells', e));       // nobody waits for it
+  await castleHello();
+  refreshHud();
+  window.__islandReady = true;                                   // for the tests: everything stands
 }
 
 // ---------------------------------------------------------------- camera

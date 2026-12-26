@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import './pack.js';
 import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, shellsOf, spareShells, castleHas, castleOver } from './net.js';
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
@@ -282,6 +283,11 @@ const TERRAIN = L.terrain ? await (await fetch('./' + L.terrain)).json() : null;
 // Island Studio: once Tina publishes, the Studio's island is the island (site/STUDIO.md): its terrain with the
 // land edits, its trees and its objects. Without a published island the Blender export is drawn as before.
 const LIVE = await loadLiveIsland();
+// A warehouse standing on the landing is never drawn, so it and its model are left out from the start.
+if (LIVE && L.start) {
+  const { SHOPS, PAVED } = landingPlots({ x: L.start[0], y: L.start[1] });
+  LIVE.objects = LIVE.objects.filter(o => !(o.type === 'Warehouse' && plotUnder([...SHOPS, ...PAVED], o.x, o.y, 0.01)));
+}
 const STUDIO = LIVE ? await studioWorld(scene, renderer, L, async p => (await fetch('./' + p)).json(), new Set(LIVE.objects.map(o => o.type))).catch(e => { console.warn('Studio island failed', e); return null; }) : null;
 if (STUDIO) {
   STUDIO.land.bare(oldPath);                                      // the first painted paths make room for the roads
@@ -335,12 +341,14 @@ let DISTRICT = null;                      // extra flat land off the coast for t
 const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 function districtUV(x, y) { const D = DISTRICT, dx = x - D.x, dy = y - D.y; return [dx * D.ux + dy * D.uy, -dx * D.uy + dy * D.ux]; }
 function districtXY(u, v) { const D = DISTRICT; return [D.x + u * D.ux - v * D.uy, D.y + u * D.uy + v * D.ux]; }
+const coastDistance = (x, y) => (insidePoly(x, y, coast) ? 1 : -1) * edgeDist(x, y, coast);
 function landHeight(x, y) {
+  // The coast distance is slow to work out for every square of the walking map, and a Studio island never asks for it.
+  if (TERRAIN) return { h: meshHeight(x, y), sd: STUDIO ? Infinity : coastDistance(x, y), mh: 0 };
   const ins = insidePoly(x, y, coast);
   const d = edgeDist(x, y, coast);
   let sd = ins ? d : -d;
   let h;
-  if (TERRAIN) return { h: meshHeight(x, y), sd, mh: 0 };
   if (sd >= 0) h =1.0 + 1.6 * Math.min(sd / 45, 1) ** 0.8 + noise(x, y) * 0.9 * Math.min(1, sd / 12);
   else h = Math.max(-3, 1.0 + sd * 0.1);
   for (const [ix, iy, r] of L.islets) {

@@ -55,6 +55,14 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     pig: { name: 'pig farm', coins: 180, wood: 25, good: 'truffle', most: 3, everyMs: 5 * 60 * 1000, pay: 16 },
     goat: { name: 'goat farm', coins: 120, wood: 25, good: 'wool', most: 5, everyMs: 2 * 60 * 1000, pay: 6 },
   } },
+  // The farmers market: one of what the farms make, bought for coins. price: twice what the tavern pays, so buying and selling never earns anything.
+  // The half that the tavern would pay goes to whoever runs that farm (not when you buy from your own). The same numbers as buy_goods in the market migration.
+  market: { goods: {
+    egg: { name: 'Fresh egg', price: 6, what: 'Laid this morning at Cluck & Cog' },
+    milk: { name: 'Milk', price: 18, what: 'A full can from the cow farm' },
+    truffle: { name: 'Truffle', price: 32, what: 'Dug up by the pigs' },
+    wool: { name: 'Wool', price: 12, what: 'A soft bundle from the goat farm' },
+  } },
   // Daily orders on the board at the square: one from each slot every day, the same for everyone, new ones at midnight UTC. A slot's pool goes round in order;
   // 8, 7 and 9 orders long, so the same three come back together only after 504 days. pay: coins. needs: [item, how many], or [item, how many, other item, how many]
   // when either will do (eggs: only farmers have them). Items: a crop, egg, fish (any kind), fish_<kind>, log_<tree>. Same lists as order_pool() in the orders migration.
@@ -231,6 +239,11 @@ export const FORESTER = 'forester';                    // `by` of a tree the for
 // whoever planted a tree cuts it first. Returns the planter while that lasts
 export const treeOwner = (c, now = Date.now()) => (c?.by && c.by !== FORESTER && c.at + RULES.trees.ownMs > now ? c.by : null);
 export const payOf = (me) => (RULES.wood[me.log] ?? RULES.wood.pine) * logsOf(me);         // coins for the log in your hands
+// me.robots are the ones with you (only they do anything), me.parked the ones you detached
+function moveRobot(me, robot, on) {
+  const from = on ? 'parked' : 'robots', to = on ? 'robots' : 'parked';
+  me[from] = me[from].filter(r => r !== robot); me[to] = [...me[to], robot];
+}
 export const logsOf = (me) => (me.robots?.includes('lug') ? RULES.robots.lug.logs : 1);     // logs in one delivery
 // how fast someone walks, 1 is normal: Gust helps while you are fresh, tired people are slow with or without it
 export const paceOf = (robots, tired) => (tired ? RULES.stamina.slow : Array.isArray(robots) && robots.includes('gust') ? RULES.robots.gust.pace : 1);
@@ -445,6 +458,7 @@ export async function loadWorld() {
   if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
   if (/[?&]demo=finds(test)?\b/.test(location.search)) { RULES.finds.everyMs /= 12; RULES.finds.lastsMs /= 4; return new TrialWorld(id, secret, 'trying out special finds'); }      // one every half minute
   if (/[?&]demo=shells(test)?\b/.test(location.search)) { RULES.shells.everyMs /= 6; return new TrialWorld(id, secret, 'trying out sea shells'); }      // a tide every two minutes
+  if (/[?&]demo=market(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the farmers market');
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -562,6 +576,7 @@ class OnlineWorld extends World {
     this.me.tools = t.data || [];
     if (this.me.carrying) this.me.log = (await this.sb.rpc('my_log', { p_id: this.id, p_secret: this.secret })).data;
     this.me.robots = (await this.sb.rpc('my_robots', { p_id: this.id, p_secret: this.secret })).data ?? null;     // null: this database has no robots yet
+    this.me.parked = (await this.sb.rpc('my_parked', { p_id: this.id, p_secret: this.secret })).data ?? null;     // detached robots; null: this database can't detach yet
     const { hats = null, hat = null } = (await this.sb.rpc('my_hats', { p_id: this.id, p_secret: this.secret })).data || {};                         // null: this database has no hats yet
     Object.assign(this.me, { hats, hat });
     this.me.basket = this.gardens ? (await this.sb.rpc('my_basket', { p_id: this.id, p_secret: this.secret })).data || {} : {};
@@ -829,6 +844,12 @@ class OnlineWorld extends World {
     this.me.coins = data; this.me.robots = [...(this.me.robots || []), robot];
     this.retrack(this.me.x, this.me.y);
   }
+  async setRobot(robot, on) {       // detach a robot, or take it along again
+    const { error } = await this.sb.rpc('set_robot', { p_id: this.id, p_secret: this.secret, p_robot: robot, p_on: on });
+    if (error) throw new Error(error.message);
+    moveRobot(this.me, robot, on);
+    this.retrack(this.me.x, this.me.y);
+  }
   async buyHat(hat) {               // bought is worn
     const { data, error } = await this.sb.rpc('buy_hat', { p_id: this.id, p_secret: this.secret, p_hat: hat });
     if (error) throw new Error(error.message);
@@ -1064,6 +1085,13 @@ class OnlineWorld extends World {
     const { data } = await this.sb.from('pasture').select('*');
     data?.forEach(r => this.keepPasture(r));
   }
+  // one thing from the farmers market. Returns { owner, share }: who got how much of the price (owner null: nobody)
+  async buyGood(good) {
+    const { data, error } = await this.sb.rpc('buy_goods', { p_id: this.id, p_secret: this.secret, p_good: good });
+    if (error) throw new Error(error.code === 'PGRST202' ? 'The market opens soon' : error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.');
+    Object.assign(this.me, { coins: data.coins, eggs: data.eggs, goods: data.goods });
+    return { owner: data.owner, share: data.share };
+  }
   async sellPastureGoods() {
     const coins = await this.farmCall('sell_goods');
     if (coins == null) return null;
@@ -1117,7 +1145,7 @@ class OfflineWorld extends World {
   async join(name, look, x, y) {
     store.set('name', name); store.set('look', look);
     const old = store.get('solo', {}).me;
-    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
+    this.me = { id: this.id, name, look, x: old?.x ?? x, y: old?.y ?? y, coins: old?.coins ?? RULES.startCoins, carrying: old?.carrying ?? null, log: old?.log ?? null, tools: old?.tools ?? [], robots: old?.robots ?? [], parked: old?.parked ?? [], hats: old?.hats ?? [], hat: old?.hat ?? null, basket: old?.basket ?? {}, shed: old?.shed ?? {},
       fish: old?.fish ?? store.get('fish')?.bag ?? [], line: old?.line ?? null, eggs: old?.eggs ?? 0, goods: old?.goods ?? {}, finds: old?.finds ?? {}, stones: old?.stones ?? 0, shells: old?.shells ?? {}, shellPick: old?.shellPick, shellSold: old?.shellSold, shellBefore: old?.shellBefore, orders: old?.orders ?? { day: 0, done: [] } };                      // the bag in 'fish': caught before the tavern bought fish
     this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: Math.max(0, ((old?.happyUntil ?? 0) - Date.now()) / 1000) });
     this.me.seen = old?.seen; this.setStamina(old?.stamina ?? RULES.stamina.full, null);
@@ -1228,10 +1256,14 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   async buyBuddy(robot) {
-    if (this.me.robots.includes(robot)) throw new Error('This robot already lives with you');
+    if (this.me.robots.includes(robot) || this.me.parked.includes(robot)) throw new Error('This robot already lives with you');
     this.needHome(RULES.robots[robot]);
     this.pay({ coins: RULES.robots[robot].price, wood: 0 });
     this.me.robots = [...this.me.robots, robot]; this.persist();
+  }
+  async setRobot(robot, on) {
+    if (!(on ? this.me.parked : this.me.robots).includes(robot)) throw new Error('That robot does not live with you');
+    moveRobot(this.me, robot, on); this.persist();
   }
   async buyHat(hat) {
     if (this.me.hats.includes(hat)) throw new Error('This hat is yours already');
@@ -1620,6 +1652,14 @@ class OfflineWorld extends World {
     return got;
   }
   async leavePasture() { const p = this.myPasture(); this.me.coins += pastureRefund(p.id); this.setPasture(p, { owner: null }); }
+  async buyGood(good) {          // solo: nobody else gets a share
+    const { price } = RULES.market.goods[good];
+    if (this.me.coins < price) throw new Error(`You need ${price} coins`);
+    this.me.coins -= price;
+    if (good === 'egg') this.me.eggs += 1; else this.me.goods = put(this.me.goods, good, 1);
+    this.persist();
+    return { owner: null, share: 0 };
+  }
   async sellPastureGoods() {
     const worth = goodsPay(this.me.goods);
     if (!worth) return null;
@@ -1673,7 +1713,7 @@ class TrialWorld extends OfflineWorld {
       : /demo=quarry/.test(location.search) ? [{ id: 'trial', owner: this.id, kind: 'home', level: 3, x: -60, y: 18, yaw: 0.6, doneAt: 0 }] : [];      // a real one near the quarry, four stones short of the next level
   }
   async join(name, look, x, y) {
-    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
+    this.me = { id: this.id, name, look, x, y, coins: 3000, carrying: null, log: null, tools: ['hammer'], robots: [], parked: [], hats: [], hat: null, basket: {}, shed: {}, fish: [], line: null, eggs: 0, goods: {}, finds: {}, shells: {}, orders: null };      // no orders in the other test modes: the tavern buys everything there
     this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells(); this.trySwaps();
     if (/demo=castle/.test(location.search)) { Object.assign(this.me, { stones: 0 }); this.askCastle(); }          // in the other test modes nobody builds
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
@@ -1714,11 +1754,22 @@ class TrialWorld extends OfflineWorld {
 // The island published from Island Studio (table island_edits, slot 'live'), or null: none yet, offline, or ?classic.
 export async function loadLiveIsland() {
   if (/[?&]classic\b/.test(location.search)) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 5000);
+  // the island is big: a slow phone may take as long as it needs, we give up only when nothing arrives for 20 seconds
+  const ctl = new AbortController();
+  let timer;
+  const wait = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 20000); };
   try {
+    wait();
     const r = await fetch(`${SUPABASE_URL}/rest/v1/island_edits?slot=eq.live&select=state`, { headers: { apikey: SUPABASE_KEY }, signal: ctl.signal });
     if (!r.ok) return null;
-    const rows = await r.json();
+    const parts = [], reader = r.body.getReader();
+    for (;;) {
+      wait();
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+    }
+    const rows = JSON.parse(await new Blob(parts).text());
     return rows[0]?.state ?? null;
   } catch { return null; } finally { clearTimeout(timer); }
 }

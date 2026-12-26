@@ -171,6 +171,27 @@ Bought once, kept forever.
 
 - Eight colours: teal, sky, plum, rose, berry, honey, moss, slate. The house shows a colour before you pay. The first colour comes back for free. Paint stays when the home grows, and is gone when you take the home down (no coins back for it).
 
+## Farmers market
+
+- **Decided (Tina, 2026-12-26):** a farmers market where the farms are: players buy goods that are made at the farms, a kissing booth, a group photo booth, a Ferris wheel and decorations, steampunk and medieval.
+- **Proposal:** the cow and the pig farm stand next door now, a little further west, on a road of their own. The hen farm, the goat farm and the fields stayed. Whoever owned a farm still owns it.
+- **Proposal:** all numbers below, that the stalls never run out, and that the booths and the wheel are free.
+
+| Stall | Coins | Half goes to |
+|---|---|---|
+| Fresh egg | 6 | one of the hen farmers |
+| Milk | 18 | the owner of the cow farm |
+| Truffle | 32 | the owner of the pig farm |
+| Wool | 12 | the owner of the goat farm |
+
+- **Decided (Tina, 2026-12-26):** the pot and the table give soups and drinks.
+- **Proposal:** the pot over the fire serves the tavern's Garden soup, both barrel tables its Cider and Hot kettle brew, at the tavern's prices and with the same stamina and cravings. Nothing new in the database.
+- A stall asks twice what the tavern pays, so buying and selling again earns nothing. Nobody gets a share of what they buy from their own farm; without an owner the whole price is gone.
+- What you buy is in your basket like your own: for the tavern, the orders and the castle.
+- **Kissing booth:** when two stand in it, either can give the kiss. Both lean in and hearts float. Alone you can blow a kiss.
+- **Photo booth:** up to six. Anyone in it takes the photo, everyone in it gets it after three seconds and can save it. The game keeps no copy.
+- **Ferris wheel:** eight gondolas for two, so up to 16 ride at once and see each other. One round takes 48 seconds, the same turn for everyone. You can get off at any time.
+
 ## Special finds
 
 - **Decided (Tina, 2026-12-23):** special things turn up on the island from time to time, worth more or less, and disappear if nobody picks them up. You sell them, or show them off at home.
@@ -383,6 +404,8 @@ Bought once, kept forever.
 
 One of each per player. They don't get used up and can't be sold back at the store.
 
+You can detach Glim, Lug and Gust, in your bag or at the store: a detached robot stays behind and does nothing (no light, no second log, no faster walking) until you take it along again. Pip stays with the garden.
+
 | Robot | Coins | You need first | What it does |
 |---|---|---|---|
 | Glim | 60 | nothing | hovers beside you and lights your way in the evening |
@@ -393,6 +416,7 @@ One of each per player. They don't get used up and can't be sold back at the sto
 - **Decided (Tina, 2026-12-22):** the store, whose eyes follow whoever stands in front of it; the prices of Pip and Lug and the home levels they need.
 - **Decided (Tina, 2026-12-22):** Pip sows vegetables again from your own seeds. Without a seed the bed stays empty. Its crate has room for 12 vegetables and 6 fruits, so fruit never pushes vegetables out.
 - **Decided (Tina, 2026-12-22):** a robot that helps you walk faster.
+- **Decided (Tina, 2026-12-26):** you can detach robots. **Proposal:** how (a detached robot does nothing, nothing to pay).
 - **Proposal:** the names, the price of Glim, and everything about Gust: a quarter faster, 400 coins, a level 4 home. Below 20 stamina it rests as well, so tired people are equally slow with or without it.
 - Why 400: faster feet bring in up to about a fifth more from woodcutting, so on the way to the Manor (1,600 coins) Gust earns back roughly what it costs. It is a comfort, not a must.
 

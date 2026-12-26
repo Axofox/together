@@ -39,7 +39,7 @@ let assets;
 function load(){
   return assets??=fetch('./islanders.json').then(r=>{
     if(!r.ok)throw Error('Villagers unavailable');
-    return Promise.all([r.json(),new T.TextureLoader().loadAsync('./trail-linen.png').catch(()=>null)]).then(([models,texture])=>{
+    return Promise.all([r.json(),new T.TextureLoader().loadAsync('./trail-linen.webp').catch(()=>null)]).then(([models,texture])=>{
       trail=texture;
       return models;
     });

@@ -106,11 +106,12 @@ export function createCravings({ scene }) {
     update(people, dt) {
       for (const w of kept.keys()) if (!people.includes(w)) drop(w);
       for (const w of people) {
-        if (!w.craves && !w.happy && !kept.has(w)) continue;
+        const happy = w.happy || w.loved > performance.now();      // loved: just kissed at the farmers market
+        if (!w.craves && !happy && !kept.has(w)) continue;
         const v = kept.get(w) ?? add(w), at = w.obj.position, seen = w.obj.visible && w.obj.parent === scene;
         v.t += dt;
         v.up = ease(v.up, w.craves && !w.bubble ? 1 : 0, dt, 7);         // makes room while they speak
-        v.happy = ease(v.happy, w.happy ? 1 : 0, dt, 2.2);
+        v.happy = ease(v.happy, happy ? 1 : 0, dt, 2.2);
         if (w.craves && v.what !== w.craves) { v.what = w.craves; v.bubble.material.map = bubbleArt(w.craves); v.bubble.material.needsUpdate = true; }
         v.bubble.visible = seen && v.up > 0.02;
         v.bubble.material.opacity = v.up;
@@ -119,7 +120,7 @@ export function createCravings({ scene }) {
         if (v.joy && v.happy < 0.02) { v.joy.remove(); v.joy = null; }
         if (!v.joy && v.happy >= 0.02) v.joy = hearts(w, scene);
         v.joy?.update(v.happy, dt, seen, v.t);
-        if (!w.craves && !w.happy && v.up < 0.02 && v.happy < 0.02) drop(w);
+        if (!w.craves && !happy && v.up < 0.02 && v.happy < 0.02) drop(w);
       }
     },
   };

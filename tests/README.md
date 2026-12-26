@@ -12,7 +12,8 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | bridge | crossing the bridge keeps you up on the deck |
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
-| loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are |
+| loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are; you can play before the farms, quarry, building site and fishing hut have loaded, and they stand afterwards |
+| slow connection | the published island takes seven seconds to arrive: it is waited for, the old one is not drawn instead |
 | names | the form refuses a name that is in use, and asks again when someone else took it a moment earlier |
 | paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again, no bush on a path or taller than a villager |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |
@@ -35,13 +36,15 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
-| snow | it lies and falls in winter, you leave footprints, nothing of it is left in summer, it melts slowly, the Season button goes through spring, summer, winter and the calendar, the shaders compile |
+| snow | it lies and falls in winter, you leave footprints, nothing of it is left in summer, it melts slowly, the Season button goes through spring, summer, autumn, winter and the calendar, the shaders compile |
 | spring | petals fall and lie under the apple trees and go when a tree is cut, tulips, daffodils and crocuses come up where nothing stands and can be picked, nothing of it is left in summer, it comes slowly, the calendar |
+| autumn | oaks, birches and apple trees turn, pines stay green, leaves fall and lie in the grass near you and go when a tree is cut, nothing of it is left in summer, it comes slowly, the calendar |
 | skating | in winter the lake carries you, the hut's water and the river stay open, in boots you slither, the tailor sells five pairs, each once, you wear the one you choose and friends see it, you walk from the shore onto the ice, skate faster than you walk and glide on, three tricks, the cheapest pair is slow and falls over, the dearest is fastest and jumps highest, never into open water, special finds lie in the same places; in summer you stand on the shore and a skating friend swims |
 | street | street lights brighten at night and swing, fences, bench and crate block, the way leads through the gate |
 | bridge and steps | you teleport to the bridge, its planks end flush with the banks, you walk over it, the ropes block, you get from the landing to the quarry and climb the middle of its stone steps, all equally high with no ground showing through, no road is blocked, and the heaped rocks end up in groups on the shore |
 | quarry | the wagon goes one smooth round and tips, the ground is level, rock and rails block, all three places at the heap can be reached, four stones in a row after one tap, walking or tired arms end it, a friend keeps their place, level 4 of a home takes 40 stone |
 | castle | every stage draws 10 to 35 tasks that add up, its building spots can be reached, no home fits there; nothing gives the secret away before the end; tool, giving, coins, stones from the quarry, two rounds of building, a task that runs out keeps what was brought; the dragon arrives when stage 3 is finished, lies down, blocks and melts the snow, and at the end flies home and thanks everyone; the warm scale beside a shell |
+| farmers market | walk to all four stalls and buy one of each, kiss a friend in the booth, take a group photo, one round on the Ferris wheel |
 | mirror | the Studio draws the same objects and trees on the same ground as the game, with the shops, paths, lantern tree and a friend's home |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the tavern stands in the warehouse's place and blocks; its trees keep the numbers Publish gave them |
 

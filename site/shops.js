@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 
 const DIR = './assets/shops/';
-const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', tailorsign: 'tailorsign', quarrysign: 'quarrysign', castlesign: 'castlesign', nightcap: 'cloth', cliff: 'block', grit: 'block', mole: 'metal', cowsign: 'cowsign', pigsign: 'pigsign', goatsign: 'goatsign', rosy: 'plaster', linen: 'cloth', plum: 'cloth', tape: 'cloth', enamel: 'plaster', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
+const TEXTURE = { boards: 'wood', timber: 'wood', door: 'wood', stone: 'stone', block: 'block', clay: 'block', paving: 'block', kerb: 'block', brick: 'brick', plaster: 'plaster', roof: 'roof', paint: 'paint', copper: 'copper', softcopper: 'softcopper', iron: 'iron', brass: 'metal', steel: 'metal', gold: 'metal', sign: 'sign', tavernsign: 'tavernsign', greensign: 'greensign', robotsign: 'robotsign', fishsign: 'fishsign', farmsign: 'farmsign', tailorsign: 'tailorsign', quarrysign: 'quarrysign', castlesign: 'castlesign', marketsign: 'marketsign', toad: 'metal', sky: 'cloth', meadow: 'plaster', nightcap: 'cloth', cliff: 'block', grit: 'block', mole: 'metal', cowsign: 'cowsign', pigsign: 'pigsign', goatsign: 'goatsign', rosy: 'plaster', linen: 'cloth', plum: 'cloth', tape: 'cloth', enamel: 'plaster', straw: 'straw', comb: 'metal', clover: 'plaster', sprig: 'plaster', lit: 'plaster' };
 const PLANTS = new Set(['leaf', 'sprout', 'petal', 'frond']);
-const GLOWS = { clover: ['#58c22a', 0.12, 0.3], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
-const NO_SNOW = new Set(['glim', 'lug', 'gust', 'robot', 'clover', 'coin', 'crops', 'pickaxe', 'gold', 'glow', 'lit', 'glass']);   // models and materials snow does not settle on (site/snow.js): what moves about, is warm, or must be seen
+const GLOWS = { clover: ['#58c22a', 0.12, 0.3], sprig: ['#a4e03a', 0.2, 0.4], tomato: ['#ff3a10', 0.05, 0.95], grape: ['#7a3cff', 0.05, 1.0],
+  ember: ['#ff3a08', 0.75, 1.1], blaze: ['#ff7a10', 0.8, 1.15], flare: ['#ffc23a', 0.85, 1.2] };   // things that shine by themselves, garden crops in the evening: colour, by day, by night
+const NO_SNOW = new Set(['glim', 'lug', 'gust', 'robot', 'clover', 'coin', 'crops', 'pickaxe', 'gold', 'glow', 'lit', 'glass', 'ember', 'blaze', 'flare', 'bonfire_stick', 'bonfire_guitar']);   // models and materials snow does not settle on (site/snow.js): what moves about, is warm, or must be seen
 const METAL = new Set(['metal', 'copper', 'softcopper', 'iron']);
 const LIGHT = { morning: 0.3, day: 0.12, golden: 0.38, dusk: 0.8, night: 1 };   // how much the lamps matter in each light mood
 // what a coat of paint covers (homes): the part it belongs to and how bright its texture is on average, so every colour comes out as chosen
@@ -96,6 +97,10 @@ function weather(m, macro, coat = null) {
   };
   m.customProgramCacheKey = () => key + '-weather' + SNOW_OPEN(m);        // each amount of snow is a shader of its own
 }
+// Models that stand close together share one sheet of baked shade and dirt (tools/market.py --pack, 4 by 4 squares in this order), and so their materials:
+// what stands still can then be drawn together (site/market.js).
+const SHEETS = { market: ['market_eggs', 'market_milk', 'market_truffles', 'market_wool', 'market_kiss', 'market_photo', 'market_wheel', 'market_arch', 'market_lights', 'market_cart', 'market_harvest', 'market_table', 'market_knight', 'market_spit'] };
+const sheetOf = (name) => { for (const [sheet, names] of Object.entries(SHEETS)) { const i = names.indexOf(name); if (i >= 0) return { sheet, x: i % 4 / 4, y: Math.floor(i / 4) / 4 }; } return null; };
 function material(shop, src, renderer, prepare, coat = null) {
   const id = shop + ':' + src.name + (coat ? ':' + coat : '');
   if (!mats.has(id)) {
@@ -139,17 +144,18 @@ async function loadModel(name, tools) {
 }
 async function readModel(name, { loader, renderer, prepare }) {
   const { scene: obj } = await loader.loadAsync(`${DIR}${name}.glb`);
-  const meshes = [];
+  const meshes = [], on = sheetOf(name);
   obj.traverse(o => { if (o.isMesh) meshes.push(o); });
   await Promise.all(meshes.map(async o => {
     o.geometry.setAttribute('macroUv', o.geometry.attributes.uv1);
     o.geometry.deleteAttribute('uv1');
+    if (on) { const uv = o.geometry.attributes.macroUv, at = new Float32Array(uv.count * 2); for (let i = 0; i < uv.count; i++) { at[i * 2] = on.x + uv.getX(i) / 4; at[i * 2 + 1] = on.y + uv.getY(i) / 4; } o.geometry.setAttribute('macroUv', new THREE.BufferAttribute(at, 2)); }
     if (PLANTS.has(o.material.name)) {                    // how far each point sways: the plain uv, root 0 to tip 1 (glTF counts v downwards)
       const uv = o.geometry.attributes.uv, b = new Float32Array(uv.count);
       for (let i = 0; i < b.length; i++) b[i] = 1 - uv.getY(i);
       o.geometry.setAttribute('bend', new THREE.BufferAttribute(b, 1));
     }
-    o.material = await material(name, o.material, renderer, prepare);
+    o.material = await material(on?.sheet ?? name, o.material, renderer, prepare);
     o.castShadow = o.receiveShadow = o.material.name !== 'glass';
   }));
   setShopLight(mood);

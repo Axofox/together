@@ -40,5 +40,17 @@ begin
   assert deliver(me, k) = 25;
   assert (select wood from village where id = 1) = wood0 + 3;
   assert not has_column_privilege('anon', 'public.players', 'robots', 'SELECT');
+
+  -- a detached Lug carries nothing, and cannot be bought twice
+  begin perform set_robot(me, 'wrong-secret-wrong', 'lug', false); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'unknown player', said; end;
+  begin perform set_robot(me, k, 'gust', false); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'That robot does not live with you', said; end;
+  perform set_robot(me, k, 'lug', false);
+  assert my_robots(me, k) = '{}' and my_parked(me, k) = '{lug}' and my_parked(me, 'wrong-secret-wrong') is null;
+  begin perform buy_robot(me, k, 'lug'); assert false; exception when raise_exception then get stacked diagnostics said = message_text; assert said = 'This robot already lives with you', said; end;
+  update players set carrying = 'wood', coins = 0 where id = me;
+  assert deliver(me, k) = 5;
+  perform set_robot(me, k, 'lug', true);
+  assert my_robots(me, k) = '{lug}' and my_parked(me, k) = '{}';
+  assert not has_column_privilege('anon', 'public.players', 'parked', 'SELECT');
 end $$;
 rollback;

@@ -306,7 +306,7 @@ export function installHud({context,clearPanels,fitView}){
         const b=document.createElement('button');
         b.dataset.layoutId=id;
         b.setAttribute('aria-pressed',String(document.body.dataset.layout===id));
-        b.innerHTML=(id==='classic'?'<div class="original">Together</div>':`<div class="art"><img alt="" src="./hud-${id}.png"></div>`)+`<b>${name}</b><small>${desc}</small>`;
+        b.innerHTML=(id==='classic'?'<div class="original">Together</div>':`<div class="art"><img alt="" src="./hud-${id}.webp"></div>`)+`<b>${name}</b><small>${desc}</small>`;
         return b;
       }));
     }else{

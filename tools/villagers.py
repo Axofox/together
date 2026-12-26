@@ -1,4 +1,4 @@
-"""The villagers, rebuilt to match their picture in site/villagers.png: python3 tools/villagers.py [names] (needs bpy, for the shade only).
+"""The villagers, rebuilt to match their picture in site/villagers.webp: python3 tools/villagers.py [names] (needs bpy, for the shade only).
 
 Replaces them in site/islanders.json; saved looks keep working, because the order in the file stays. Run it after
 scenes/atelier/atelier.py (which writes the first versions of all 16) and run tools/hats.py afterwards.

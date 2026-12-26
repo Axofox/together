@@ -61,7 +61,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 - [ ] Fishing pier, fish basket, rowing boat
 - [ ] Smithy: anvil, forge, bellows
 - [ ] Carpenter's bench, mason's yard
-- [ ] Market stall with awning (3 colours)
+- [x] Market stall with awning (four: eggs, milk, truffles, wool; `tools/market.py`)
 - [ ] Weaver's loom, tailor's table
 - [ ] Bank counter and chest of coins, mayor's desk
 
@@ -97,7 +97,7 @@ Each level: exterior plus a one-room interior from the shared kit.
 - [x] Lantern on a post, glowing at night (`assets/props/lantern_post.glb`)
 - [ ] Fences, gates, signposts, banners, benches
 - [ ] Hay bales, carts, wheelbarrow, sacks, firewood stack
-- [ ] Festival stuff: bunting, bonfire, maypole
+- [ ] Festival stuff: [x] bunting, [x] bonfire (`tools/bonfire.py`), maypole
 
 ## 10. Effects (P3)
 

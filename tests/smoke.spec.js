@@ -177,6 +177,43 @@ test('loading: the picture and video show first, then makes room for the questio
   await expect(page.locator('#loading')).toHaveCount(0);
 });
 
+test('loading: you can play while the far places are still on their way, then they stand', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route(/supabase\.co/, (r) => (/island_edits/.test(r.request().url()) ? r.fulfill({ json: [{ state: require('./fixtures-live-island.json') }] }) : r.abort()));
+  await holdStill(page);
+  await page.setViewportSize({ width: 360, height: 240 });
+  await page.addInitScript(() => {                          // a player who has been here before, not a test mode
+    localStorage.setItem('together.name', JSON.stringify('Tester'));
+    new MutationObserver((_, o) => {
+      if (!document.getElementById('loading')?.classList.contains('done')) return;
+      window.__early = !window.__islandReady; window.__playable = performance.now(); o.disconnect();
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__islandReady, null, { timeout: 170_000, polling: 250 });
+  const seen = await page.evaluate(() => {
+    const far = performance.getEntriesByType('resource').filter((r) => /\/(fishhut|farm|cowfarm|pigfarm|goatfarm|quarry)\.glb$/.test(r.name));
+    return { early: window.__early, arrived: far.filter((r) => r.responseEnd < window.__playable).length, all: far.length };
+  });
+  expect(seen, 'you play before the far places have arrived, and they come').toEqual({ early: true, arrived: 0, all: 6 });
+  expect(errors).toEqual([]);
+});
+
+test('slow connection: the published island is waited for, not swapped for the old one', async ({ page }) => {
+  await page.route(/supabase\.co/, async (r) => {
+    if (!/island_edits/.test(r.request().url())) return r.abort();
+    await new Promise((done) => setTimeout(done, 7000));
+    return r.fulfill({ json: [{ state: require('./fixtures-live-island.json') }] });
+  });
+  await holdStill(page);
+  await page.setViewportSize({ width: 360, height: 240 });
+  await page.addInitScript(() => localStorage.setItem('together.name', JSON.stringify('Tester')));
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__islandReady, null, { timeout: 170_000, polling: 250 });
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /quarry\.glb$/.test(r.name))), 'the quarry only stands on the published island').toBe(true);
+});
+
 test('names: a taken name is refused in the form, also when someone else was faster', async ({ page }) => {
   const joined = [];
   await page.route(/supabase\.co/, (r) => {                // a made-up database: Axo is taken, Moss is snatched away at the last moment
@@ -363,8 +400,10 @@ test('street: lights follow the night, fences and boxes block, you walk through 
   const { text, errors } = await openGame(page, 'street', 'STREET ', live);
   const s = JSON.parse(text.slice('STREET '.length));
   expect(s.drawn).toBe(10);
+  expect(s.together, 'parts of the same material are drawn together').toBeGreaterThan(0);
+  expect(s.tapped, 'a tap still meets the single part').toBe(true);
   expect(Object.values(s.solid), text).toEqual([true, true, true, true, true, true, true, true]);
-  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps and eight at the steps up the mountain; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8, lanterns: 4 + 9 + 2 + 8, swinging: 3 + 6 });
+  expect(s, 'three posts with four lanterns, the nine on the landing, two at the quarry steps, eight at the steps up the mountain and nine at the farmers market; the hanging ones swing').toMatchObject({ posts: 3 + 9 + 2 + 8 + 9, lanterns: 4 + 9 + 2 + 8 + 9, swinging: 3 + 6 });
   expect(s.lamps[1], 'brighter at night than by day').toBeGreaterThan(s.lamps[0] + 0.5);
   expect(Math.abs(s.through ?? 9), 'the way leads through the gate').toBeLessThan(0.75);
   expect(s.left, 'and arrives').toBeLessThan(1);
@@ -525,7 +564,7 @@ test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs
   expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   3000 coins', rows: 4, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
   expect(r.eyes, 'the eyes of the house follow you').toEqual({ left: true, right: true });
   expect(r.locked, 'without a home no Lug').toEqual({ button: false, says: 'Lug needs a home of level 3' });
-  expect(r.bought, 'Glim 60, Lug 300, Gust 400, nothing left to buy').toEqual({ coins: 2240, robots: ['glim', 'lug', 'gust'], buttons: 1 });
+  expect(r.bought, 'Glim 60, Lug 300, Gust 400, nothing left to buy, each can be detached').toEqual({ coins: 2240, robots: ['glim', 'lug', 'gust'], buttons: 4 });
   expect(r.pace, 'Gust: a quarter faster, no help while you are tired').toEqual({ gust: 1.25, tired: 1 });
   expect(r.blows, 'Gust blows while you walk').toBe(true);
   expect(r.twice).toBe('This robot already lives with you');
@@ -535,6 +574,8 @@ test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs
   expect(r.friend, 'a friend brings Glim and Gust, unknown robots are ignored').toEqual(['glim', 'gust']);
   expect(r.friendPace, 'and walks faster on your screen too').toBe(1.25);
   expect(r.left, 'and takes it along').toBe(true);
+  expect(r.detached, 'a detached Lug is gone and carries nothing').toEqual({ with: ['glim', 'gust'], drawn: false, logs: 1 });
+  expect(r.attached, 'and comes back from the bag').toEqual({ with: ['glim', 'gust', 'lug'], drawn: true, logs: 2 });
   expect(errors).toEqual([]);
 });
 
@@ -806,8 +847,8 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   const s = JSON.parse(text.slice('SNOW '.length));
   expect(s, text).toMatchObject({ lies: 1, falling: true, summer: [0, false, false] });
   expect(s.prints, 'footprints').toBeGreaterThan(8);
-  expect(s.seasons.slice(0, 3), 'each player can choose the season').toEqual([['spring', 0], ['summer', 0], ['winter', 1]]);
-  expect(s.seasons[3][0]).toBe('auto');
+  expect(s.seasons.slice(0, 4), 'each player can choose the season').toEqual([['spring', 0], ['summer', 0], ['autumn', 0], ['winter', 1]]);
+  expect(s.seasons[4][0]).toBe('auto');
   expect(s.year).toMatchObject({ nov: 0, dec: 1, jan: 1, feb: 1, apr: 0, jul: 0 });
   expect(s.year.mar, 'it melts slowly').toBeGreaterThan(0.1);
   expect(s.year.mar).toBeLessThan(0.9);
@@ -822,7 +863,7 @@ test('spring: apple trees drop petals, tulips, daffodils and crocuses come up an
   expect(s, text).toMatchObject({
     spring: { up: true, kinds: ['crocus', 'daffodil', 'grass', 'tulip'], stuck: 0 }, tap: true, picked: [true, true, false],
     cut: true, early: true, summer: { air: 0, lying: 0, up: false, tap: false },
-    seasons: [['spring', 1, 0], ['summer', 0, 0], ['winter', 0, 1], ['auto', null, null]],
+    seasons: [['spring', 1, 0], ['summer', 0, 0], ['autumn', 0, 0], ['winter', 0, 1], ['auto', null, null]],
     year: { feb: 0, mar: 1, may: 1, jul: 0, dec: 0 },
   });
   expect(s.spring.air, 'petals in the air').toBeGreaterThan(100);
@@ -831,6 +872,21 @@ test('spring: apple trees drop petals, tulips, daffodils and crocuses come up an
   expect(s.year.early, 'it comes slowly').toBeGreaterThan(0.1);
   expect(s.year.early).toBeLessThan(0.9);
   expect(errors, 'the blossom shaders compile').toEqual([]);
+});
+
+test('autumn: oaks, birches and apple trees turn, pines stay green, leaves fall and lie in the grass, nothing of it is left in summer', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'autumn', 'AUTUMN ');
+  const s = JSON.parse(text.slice('AUTUMN '.length));
+  expect(s, text).toMatchObject({
+    turns: { oak: true, birch: true, apple: true, pine: false }, cut: true, early: true, summer: { air: 0, lying: 0 },
+    seasons: [['spring', 0, 1, 0], ['summer', 0, 0, 0], ['autumn', 1, 0, 0], ['winter', 0, 0, 1], ['auto', null, null, null]],
+    year: { aug: 0, oct: 1, nov: 1, dec: 0, apr: 0 },
+  });
+  expect(s.autumn.air, 'leaves in the air').toBeGreaterThan(20);
+  expect(s.autumn.lying, 'leaves in the grass').toBeGreaterThan(100);
+  expect(s.year.early, 'it comes slowly').toBeGreaterThan(0.1);
+  expect(s.year.early).toBeLessThan(0.9);
+  expect(errors, 'the leaf shaders compile').toEqual([]);
 });
 
 test('skating: the lake freezes in winter, the tailor sells five kinds of skates, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {
@@ -915,5 +971,37 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(Math.abs(s.pick.half - 0.5), 'half of three hundred shells').toBeLessThan(0.1);
   expect(s.swap, 'take a friend\'s swap, offer one, take it back').toEqual({ offers: 3, none: 'You have no spare one of these', got: 1, whelks: 2, left: 2, offer: ['clam', 'deepblue'], clams: 2, back: 3 });
   expect(s.sell, 'spares, then the collection in two taps').toEqual({ spares: 18, once: 18, full: 318, bag: { windup: 1 }, sold: { storybook: 1 } });
+  expect(errors).toEqual([]);
+});
+
+test('the small copy of the Blender collection matches the big one', () => {
+  require('child_process').execFileSync('node', ['../tools/collection_lite.mjs', '--check'], { cwd: __dirname });
+});
+
+test('farmers market: buy from all four stalls, kiss a friend in the booth, take a photo, one round on the Ferris wheel', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'markettest', 'MARKET ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice(7));
+  expect(r.reach, 'you can walk to every stall').toEqual([true, true, true, true]);
+  expect(r.bought, 'one of each, for twice what the tavern pays').toEqual({ coins: 32, eggs: 1, goods: { milk: 1, truffle: 1, wool: 1 } });
+  expect(r.food, 'soup at the pot, drinks at both tables, for the tavern\'s prices').toEqual([
+    { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'pot', near: true, rows: 1, paid: 4 }]);
+  expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
+  expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
+  expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);
+  expect(r.together, 'a friend sits beside you, both where you see them').toEqual({ moved: true, seen: true, apart: 0.7 });
+  expect([r.full, r.next], 'two to a gondola, the third takes another one').toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('bonfire: friends play and dance, you roast a marshmallow, play, sing, dance and walk away', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'bonfiretest', 'BONFIRE ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice(8));
+  expect(r.pill).toBe('Join the bonfire');
+  expect(r.friends, 'you see what your friends do').toEqual({ guitar: true, moved: true, ring: true, notes: true });
+  expect([r.roasting, r.eatPill, r.ate]).toEqual([true, 'Eat it', 'Golden and gooey. Perfect!']);
+  expect(r.tip, 'the marshmallow reaches the flames').toBeLessThan(0.8);
+  expect([r.playing, r.guitar, r.singing, r.dancing, r.ring, r.left]).toEqual([true, true, true, true, true, true]);
+  expect(r.stage, 'the free stage lifts you up').toBeGreaterThan(0.1);
+  expect([r.danceDown, r.walkOff], 'you can dance and walk away from the stage').toEqual([true, true]);
   expect(errors).toEqual([]);
 });

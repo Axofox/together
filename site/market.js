@@ -63,7 +63,8 @@ function gondolasTogether(wheelPart, gondolas) {
 export async function buildMarket({ level, load }) {
   const root = new THREE.Group();
   root.name = 'farmers market';
-  const parts = new Map([...STALLS.map(t => [t, { kind: 'stall', id: t.id }]), [KISS, { kind: 'kiss' }], [PHOTO, { kind: 'photo' }], [WHEEL, { kind: 'wheel' }]]);   // what a tap does
+  const parts = new Map([...STALLS.map(t => [t, { kind: 'stall', id: t.id }]), [KISS, { kind: 'kiss' }], [PHOTO, { kind: 'photo' }], [WHEEL, { kind: 'wheel' }],
+    ...THINGS.filter(t => t.model === 'market_spit' || t.model === 'market_table').map(t => [t, { kind: t.model === 'market_spit' ? 'pot' : 'table', thing: t }])]);   // what a tap does
   const things = await Promise.all(THINGS.map(async (t) => {
     const m = await load(t.model), st = thingSite(t);
     m.obj.name = t.model; m.obj.position.set(st.x, level, -st.y); m.obj.rotation.y = st.yaw;

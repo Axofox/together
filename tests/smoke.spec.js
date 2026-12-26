@@ -941,5 +941,7 @@ test('farmers market: buy from all four stalls, kiss a friend in the booth, take
   expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
   expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
   expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);
+  expect(r.together, 'a friend sits beside you, both where you see them').toEqual({ moved: true, seen: true, apart: 0.7 });
+  expect([r.full, r.next], 'two to a gondola, the third takes another one').toEqual([true, true]);
   expect(errors).toEqual([]);
 });

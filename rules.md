@@ -187,7 +187,7 @@ Bought once, kept forever.
 - What you buy is in your basket like your own: for the tavern, the orders and the castle.
 - **Kissing booth:** when two stand in it, either can give the kiss. Both lean in and hearts float. Alone you can blow a kiss.
 - **Photo booth:** up to six. Anyone in it takes the photo, everyone in it gets it after three seconds and can save it. The game keeps no copy.
-- **Ferris wheel:** eight gondolas for two, one round takes 48 seconds, the same turn for everyone. You can get off at any time.
+- **Ferris wheel:** eight gondolas for two, so up to 16 ride at once and see each other. One round takes 48 seconds, the same turn for everyone. You can get off at any time.
 
 ## Special finds
 

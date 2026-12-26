@@ -4042,8 +4042,8 @@ const friendsHere = () => [...peers.values()].filter(Boolean);
 const freeOf = (t) => t.stands.findIndex(s => !friendsHere().some(w => standsAt(w, t, s)));
 const inBooth = (w) => PHOTO.stands.some(s => standsAt(w, PHOTO, s));
 const kissSide = (w) => KISS.stands.findIndex(s => standsAt(w, KISS, s));
-function walkOnMarket(t, spot, look, then) {
-  task = { kind: 'market', at: thingToIsland(t, ...spot), near: 0.4, look: thingToIsland(t, ...look), then };
+function walkOnMarket(t, spot, look, then, shared = false) {      // shared: others may stand on that spot, close by is enough
+  task = { kind: 'market', at: thingToIsland(t, ...spot), near: 0.4, shared, look: thingToIsland(t, ...look), then };
   player.walkTo(...task.at);
   const end = player.path.at(-1) ?? player.target;                    // the way ends on a 1 m grid: the last step goes to the very spot
   if (Math.hypot(end[0] - task.at[0], end[1] - task.at[1]) > 0.1) player.path.push(task.at);
@@ -4051,7 +4051,7 @@ function walkOnMarket(t, spot, look, then) {
 const GOOD_OF = { hen: 'egg', cow: 'milk', pig: 'truffle', goat: 'wool' };
 function goMarket(part) {
   if (ride) return;
-  if (part.kind === 'stall') { const t = STALLS.find(o => o.id === part.id); walkOnMarket(t, t.stand, [0, 0], () => openStall(GOOD_OF[t.id])); }
+  if (part.kind === 'stall') { const t = STALLS.find(o => o.id === part.id); walkOnMarket(t, t.stand, [0, 0], () => openStall(GOOD_OF[t.id]), true); }
   if (part.kind === 'kiss') {
     const i = freeOf(KISS);
     if (i < 0) return toast('Two are in the kissing booth already.');
@@ -4062,7 +4062,7 @@ function goMarket(part) {
     if (i < 0) return toast('The photo booth is full.');
     walkOnMarket(PHOTO, PHOTO.stands[i], PHOTO.lens, () => toast('Stand still and smile. When everyone is in, take the photo with the button beside your coins.', 5000));
   }
-  if (part.kind === 'wheel') walkOnMarket(WHEEL, WHEEL.board, [0, 0], () => { ride = { waiting: true }; toast('Here comes a gondola.'); });
+  if (part.kind === 'wheel') walkOnMarket(WHEEL, WHEEL.board, [0, 0], () => { ride = { waiting: true }; toast('Here comes a gondola.'); }, true);
 }
 function atMarket(tk) { return tk.then(); }
 // the next thing to do, for the pill beside the coins
@@ -4150,6 +4150,8 @@ function endRide() {
 }
 function marketTick() {
   market.update();
+  // somebody stands where you are going: you stop beside them
+  if (task?.shared && Math.hypot(player.x - task.at[0], player.y - task.at[1]) < 1.3 && friendsHere().some(w => !w.ride && Math.hypot(w.x - task.at[0], w.y - task.at[1]) < 0.7)) { player.target = null; player.path = []; }
   if (ride?.waiting) {
     if (task || player.target) ride = null;                       // you walked off
     else {
@@ -4164,6 +4166,13 @@ function marketTick() {
     }
   } else if (ride && player.target) endRide();                    // a tap somewhere else: you get off
   else if (ride) {
+    // two who boarded in the same moment took the same seat: whoever has the higher id moves over, or waits for the next gondola
+    const [g, seat] = player.ride, there = friendsHere().filter(w => w.ride?.[0] === g);
+    if (there.some(w => w.ride[1] === seat && w.netId < WORLD.id)) {
+      const free = [0, 1].find(k => !there.some(w => w.ride[1] === k));
+      if (free == null) { setRide(player, null); ride = { waiting: true }; playerView(); return; }
+      player.ride = [g, free];
+    }
     const t = turnOf(ride.gondola), round = performance.now() - ride.since > TURN.ms / 2 && (t < ride.last || t > 0.99);       // back at the step
     ride.last = t;
     if (round) { endRide(); toast('What a view! Tap the wheel to go again.'); }
@@ -4205,6 +4214,19 @@ async function marketTest(test) {
   const floor = player.obj.position.y;
   for (let i = 0; i < 8; i++) { await wait(TURN.ms / 10); await run(0.1); log.high = Math.max(log.high, Math.round(player.obj.position.y - floor)); }
   await wait(TURN.ms / 4); await run(0.3); log.off = !player.ride && Math.abs(player.obj.position.y - floor) < 1.5;
+  // friends on the wheel: they sit where they say, and two who took the same seat sort it out
+  const sits = (w) => w.obj.position.distanceTo(market.seatAt(...w.ride)) < 0.05;
+  const board = () => thingToIsland(WHEEL, ...WHEEL.board);
+  await friend('!ada', 'Ada', 3, ...board()); await friend('!bo', 'Bo', 4, ...board());
+  const says = (id, ride) => { const [x, y] = board(); WORLD.emit('peer', { id, x, y, yaw: 0, ride }); };
+  stand([0, -12]); goMarket({ kind: 'wheel' }); await until(() => !!player.ride);
+  const [g, mine] = player.ride;
+  says('!ada', [g, mine]); await run(0.1);
+  const ada = peers.get('!ada');
+  log.together = { moved: player.ride?.[1] !== mine, seen: !!player.ride && sits(ada) && sits(player), apart: +ada.obj.position.distanceTo(player.obj.position).toFixed(1) };
+  says('!bo', [g, player.ride[1]]); await run(0.1);
+  log.full = !player.ride && ride?.waiting === true;
+  log.next = await until(() => !!player.ride) && player.ride[0] !== g;
   console.log('MARKET ' + JSON.stringify(log));
 }
 const homeDoor = (h) => siteToIsland(h.st, -1, -2.9);

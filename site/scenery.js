@@ -15,6 +15,7 @@ import { BRIDGE } from './bridge.js';
 import { LAMPS, drawStones } from './steps.js';
 import { loadStand, STAND } from './finds.js';
 import { ANIMAL_FARMS, letGraze } from './livestock.js';
+import { MARKET, MARKET_CELLS, MARKET_GATES, THINGS, thingSite } from './marketplan.js';
 import { solidParts, designOf, scaffold, paintOf, HOME_SIGN } from './homes.js';
 import { loadNameSign } from './namesign.js';
 import { GARDEN, GARDEN_SIGN, loadGarden } from './garden.js';
@@ -28,7 +29,8 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
   const tools = { loader: new GLTFLoader(), renderer, prepare: () => {} }, homeTools = { ...tools, light: false }, homes = [], alive = [];
   const all = new THREE.Group(), arrival = new THREE.Group();       // the landing is one flat piece: it moves up and down as a whole
   const [farm, ...fields] = [FARM, ...FIELDS].map(st => ({ st, reach: LEVEL_REACH.farm, objects: [] })), pastures = ANIMAL_FARMS.map(st => ({ st, reach: LEVEL_REACH.pasture, objects: [] }));
-  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, fire = { st: BONFIRE, reach: LEVEL_REACH.bonfire, objects: [] }, gate = { st: CASTLE, reach: LEVEL_REACH.castle, level: () => CASTLE.yard, more: [CASTLE_LAWN], objects: [] }, standing = () => [farm, ...fields, ...pastures, fire, quarry, gate, ...homes];   // each on level ground of its own
+  const market = { st: MARKET, reach: LEVEL_REACH.market, objects: [] }, fire = { st: BONFIRE, reach: LEVEL_REACH.bonfire, objects: [] };
+  const quarry = { st: QUARRY, reach: LEVEL_REACH.quarry, level: () => QUARRY.yard, objects: [] }, gate = { st: CASTLE, reach: LEVEL_REACH.castle, level: () => CASTLE.yard, more: [CASTLE_LAWN], objects: [] }, standing = () => [farm, ...fields, ...pastures, quarry, gate, market, fire, ...homes];   // each on level ground of its own
   let base = null, hut = null, lake = null, tree = null, glow = null, slabs = null;
   scene.add(all); all.add(arrival);
   const pose = new THREE.Object3D(), bushes = !trees?.bush1 ? [] : [1, 2, 3].map(kind => {
@@ -120,12 +122,21 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
       alive.push({ update: (dt) => herd.update(dt, [], lampLevel()) });
     }
   }
+  async function drawMarket() {
+    const paving = await layPaving({ cells: MARKET_CELLS, gates: MARKET_GATES, at: MARKET, ground: () => 0, tools });
+    paving.obj.position.y = MARKET.level;
+    all.add(named(paving.obj, 'The market place')); market.objects.push(paving.obj);
+    await Promise.all(THINGS.map(async (t) => {
+      const m = await loadShop(t.model, homeTools);
+      all.add(put(m.obj, thingSite(t), MARKET.level, MARKET.name)); market.objects.push(m.obj); alive.push(m);
+    }));
+  }
   async function drawTree() {
     tree = await growLanternTree({ model: giant, tools, groundAt: height, groundUnder: () => treeFoot() + 0.05 });
     all.add(named(tree.obj, 'The lantern tree'));
   }
   function draw() {
-    return Promise.all([part('the stone paths', drawLanding), part('the fishing hut', drawHut), part('the farm', drawFarm), part('the animal farms', drawAnimals), part('the bonfire', drawBonfire), part('the quarry', drawQuarry), part('the castle', drawCastle), part('the bridge and the steps', drawWays), ...(giant ? [part('the lantern tree', drawTree)] : []),
+    return Promise.all([part('the stone paths', drawLanding), part('the fishing hut', drawHut), part('the farm', drawFarm), part('the animal farms', drawAnimals), part('the quarry', drawQuarry), part('the castle', drawCastle), part('the farmers market', drawMarket), part('the bonfire', drawBonfire), part('the bridge and the steps', drawWays), ...(giant ? [part('the lantern tree', drawTree)] : []),
       ...SHOPS.map(s => part(s.name, async () => { const shop = await loadShop(s.model, tools); arrival.add(put(shop.obj, s, base, s.name)); alive.push(shop); }))]);
   }
   // rows: buildings and gardens as the game reads them (toBuilding, toGarden in site/net.js)
@@ -170,7 +181,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     covers(o, model) {
       if (!model) return Math.hypot(o.x - TREE.x, o.y - TREE.y) <= TREE.clear ? 'The lantern tree'
         : [...landing, SHORE, ...standing().map(h => h.st)].some(s => clearsTree(s, o.x, o.y)) ? 'A building' : null;
-      const plots = [...landing, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, BONFIRE, BRIDGE];
+      const plots = [...landing, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, MARKET, BONFIRE, BRIDGE];
       if (!plotUnder(plots, o.x, o.y, 40)) return null;                // far away: no need to measure it
       box.setFromObject(model);
       return plotUnder(plots, o.x, o.y, Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2)?.name ?? null;
@@ -192,7 +203,7 @@ export function createScenery({ scene, renderer, land, camp, trees, changed }) {
     // what you can't walk through when you test the ground
     blocks(x, y) {
       const inside = (st, solid) => { const [u, v] = islandToSite(st, x, y); return solid.some(([x0, y0, x1, y1]) => u > x0 - 0.45 && u < x1 + 0.45 && v > y0 - 0.45 && v < y1 + 0.45); };
-      return [...SHOPS, FARM, QUARRY, { ...BONFIRE, solid: FIRE_SOLID }, { ...CASTLE, solid: castleSolid(5) }, ...ANIMAL_FARMS].some(s => inside(s, s.solid)) || (!!tree && tree.solid.some(([a, b, r]) => Math.hypot(x - a, y - b) < r))
+      return [...SHOPS, FARM, QUARRY, { ...BONFIRE, solid: FIRE_SOLID }, { ...CASTLE, solid: castleSolid(5) }, ...ANIMAL_FARMS].some(s => inside(s, s.solid)) || THINGS.some(t => inside(thingSite(t), t.solid)) || (!!tree && tree.solid.some(([a, b, r]) => Math.hypot(x - a, y - b) < r))
         || homes.some(h => h.solid?.some(([a, b, r]) => { const [u, v] = islandToSite(h.st, x, y); return Math.hypot(u - a, v - b) < r + 0.1; }));
     },
     // the name of a building under the pointer, if it is nearer than `far`

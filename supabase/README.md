@@ -42,7 +42,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261224000000_shells.sql` | Sea shells: `shells`, `shell_tide` and `shell_taken` on players, `shell_kinds`, `my_shells` (what this tide brought you), `pick_shell`. Applied 2026-12-24. Test: `tests/shells.sql` |
 | `20261224010000_shell_trade.sql` | Sea shells, part two: `shell_kinds` with four collections, `shell_pick`, `shell_pick_before`, `shell_pick_from` and `shell_sold` on players, `choose_shells`, `sell_shells`, swaps (`island_private.shell_swaps`, `my_swaps`, `offer_swap`, `cancel_swap`, `take_swap`). Goes live together with its pull request. Test: `tests/shells.sql` |
 | `20261224090000_castle.sql` | The castle's gate: tables `castle` (stage), `castle_tasks`, `castle_helpers`; `stones`, `built_at` on players; `castle_needs`, `castle_tools`, `castle_prices`, `castle` (what is open, and does what fell due), `my_castle`, `buy_castle_tool`, `break_castle_stone`, `castle_stones_back`, `castle_build`, `castle_give` (shells: only spare ones, from `players.shells`). Goes live together with pull request 83, 2026-12-24. Test: `tests/castle.sql` |
-| `20261226100000_market.sql` | The farmers market: `buy_goods` (egg, milk, truffle or wool for twice what the tavern pays, half to the farm's owner) and the market's plot in `_shop_plots`. **Not applied yet**: goes live together with the market. Test: `tests/market.sql` |
+| `20261226100000_market.sql` | The farmers market: `buy_goods` (egg, milk, truffle or wool for twice what the tavern pays, half to the farm's owner) and the market's plot in `_shop_plots`. Applied 2026-12-26. Test: `tests/market.sql` |
 
 ## Island accounts
 

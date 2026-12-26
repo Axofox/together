@@ -61,7 +61,7 @@ Already in `tools/lowpoly.py`: ground tile, pine, round tree, bush, rock, cliff,
 - [ ] Fishing pier, fish basket, rowing boat
 - [ ] Smithy: anvil, forge, bellows
 - [ ] Carpenter's bench, mason's yard
-- [ ] Market stall with awning (3 colours)
+- [x] Market stall with awning (four: eggs, milk, truffles, wool; `tools/market.py`)
 - [ ] Weaver's loom, tailor's table
 - [ ] Bank counter and chest of coins, mayor's desk
 

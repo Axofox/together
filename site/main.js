@@ -22,8 +22,8 @@ import { layFinds, placeOfFind, loadStand, STAND } from './finds.js';
 import { layShells } from './shells.js';
 import { SHELL_BOOK } from './shellbook.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
-import { buildMarket, TURN, turnOf, gondolaAtStep } from './market.js';
-import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
+import { buildMarket, TAP, TURN, turnOf, gondolaAtStep } from './market.js';
+import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, MARKET_LAMPS, onMarketStones, thingSite, thingToIsland } from './marketplan.js';
 import { BONFIRE, SEATS, SEAT_UP, ROAST as ROAST_SPOTS, DANCE, STAGE, SOLID as FIRE_SOLID } from './bonfireplan.js';
 import { loadBonfire, loadHeld, holdProp, roastOf, roastLook, ROAST, BURNS, createNotes, createSong, strumAt } from './bonfire.js';
 import { lightStreet } from './street.js';
@@ -2234,6 +2234,11 @@ function levelFarPlaces() {
   MARKET.level = hs.reduce((a, h) => a + h, 0) / hs.length;
   levelPlot(MARKET, LEVEL_REACH.market);
   clearTreesFor(MARKET);
+  for (const [x, y, up] of MARKET_LAMPS) {                 // its lamps join the street lights: a pool of light each, the one real light goes to the nearest
+    const lamp = new THREE.Object3D(), [ix, iy] = siteToIsland(MARKET, x, y);
+    lamp.name = 'hook_light'; lamp.position.set(ix, MARKET.level + up, -iy);
+    streetLights.push(lamp);
+  }
   buildCampfire();
   QUARRY.level = QUARRY.yard;
   levelPlot(QUARRY, LEVEL_REACH.quarry);
@@ -4216,7 +4221,7 @@ function bonfireTick(dt) {
 }
 
 // ---------------------------------------------------------------- farmers market: stalls with what the farms make, the kissing booth, the photo booth, the Ferris wheel
-// Places, placeholder shapes and the wheel's turning: site/market.js. Prices: RULES.market in site/net.js. Friends get `ride` with every position, acts `kiss`, `photo` and `sold`.
+// Places: site/marketplan.js, models and the wheel's turning: site/market.js. Prices: RULES.market in site/net.js. Friends get `ride` with every position, acts `kiss`, `photo` and `sold`.
 let market = null, ride = null, shot = null, lastKiss = 0;     // ride: your round on the wheel, shot: the photo countdown
 async function buildFarmersMarket() {
   if (!STUDIO) return;                                                    // levelled in levelFarPlaces
@@ -4224,7 +4229,8 @@ async function buildFarmersMarket() {
   scene.add(paving.obj);
   pavedTiles.push(...paving.tiles);
   stonesAt = pavingHeights(pavedTiles);
-  market = buildMarket({ level: MARKET.level });
+  clearFlowers((x, y) => { const [u, v] = islandToSite(MARKET, x, y), [x0, y0, x1, y1] = MARKET.fp; return u > x0 && u < x1 && v > y0 && v < y1; });
+  market = await buildMarket({ level: MARKET.level, load: (model) => loadShop(model, homeTools) });
   scene.add(market.obj);
   for (const t of THINGS) {
     const st = thingSite(t);
@@ -4287,6 +4293,7 @@ function openStall(good) {
       buyButton('Buy', k.price, me.coins, (e) => gardenDo(e, async () => {
         const { owner, share } = await WORLD.buyGood(good);
         if (owner && share) WORLD.sendAct('sold', { to: owner, good });
+        market.kick(STALLS.find(t => GOOD_OF[t.id] === good));               // the machine on its roof gets going
       }, () => { act(player, 'cheer', 0.8); WORLD.sendAct('cheer'); openStall(good); }))),
   ]);
 }
@@ -4310,12 +4317,15 @@ function countDown(who = null) {
 function takePhoto() {
   const view = new THREE.PerspectiveCamera(40, camera.aspect, 0.3, 900);
   const at = ([x, y, up]) => { const [ix, iy] = thingToIsland(PHOTO, x, y); return new THREE.Vector3(ix, MARKET.level + up, -iy); };
-  const eye = at(PHOTO.lens), look = at(PHOTO.aim), across = 5.4;
+  const eye = at(PHOTO.lens), look = at(PHOTO.aim), across = 6.5;
   view.fov = THREE.MathUtils.radToDeg(2 * Math.atan(across / 2 / eye.distanceTo(look) / Math.min(camera.aspect, 4 / 3)));     // the whole booth fits across
   view.position.copy(eye); view.lookAt(look); view.updateProjectionMatrix();
   const see = [SEE_U.uRadius.value, SEE_U.uNear.value];
-  SEE_U.uRadius.value = SEE_U.uNear.value = 0;
+  const tags = [player, ...friendsHere()].map(w => w.tag).filter(t => t?.visible);
+  SEE_U.uRadius.value = SEE_U.uNear.value = 0; market.camera.visible = false;       // the picture is taken from where the camera stands, without names over the faces
+  tags.forEach(t => { t.visible = false; });
   renderer.render(scene, view);
+  market.camera.visible = true; tags.forEach(t => { t.visible = true; });
   const src = renderer.domElement, w = Math.min(src.width, src.height * 4 / 3), h = w * 3 / 4;       // the middle of it, 4 to 3
   const c = document.createElement('canvas'), g = c.getContext('2d'), edge = 24;
   c.width = 960; c.height = 720 + 72;
@@ -4346,8 +4356,8 @@ function endRide() {
   ride = null; setRide(player, null);
   playerView();
 }
-function marketTick() {
-  market.update();
+function marketTick(dt) {
+  market.update(Date.now(), dt, player);
   // somebody stands where you are going: you stop beside them
   if (task?.shared && Math.hypot(player.x - task.at[0], player.y - task.at[1]) < 1.3 && friendsHere().some(w => !w.ride && Math.hypot(w.x - task.at[0], w.y - task.at[1]) < 0.7)) { player.target = null; player.path = []; }
   if (ride?.waiting) {
@@ -6186,7 +6196,7 @@ async function spawnPeople() {
   }
   // the sheets of light on the ground have a point every metre: over paving they lie just above the border, or the stones would hide them
   const paved = (x, y) => [-1, 0, 1].some(i => [-1, 0, 1].some(j => stonesAt?.(x + i, y + j) > 0));
-  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
+  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) || STUDIO && onMarketStones(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
   if (ice && SNOW.lies > 0.5) freeze(true);                                     // before you arrive: you may have left on the ice
   buildNav();
   if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
@@ -6385,6 +6395,7 @@ function seeThroughUpdate() {
   SEE_U.uDepth.value = -head.clone().applyMatrix4(camera.matrixWorldInverse).z;
   const dist = camera.position.distanceTo(head);
   SEE_U.uRadius.value = size.y * 0.13 * THREE.MathUtils.clamp(13 / dist, 0.55, 1.6);
+  if (player.ride) SEE_U.uRadius.value = 0;                                        // on the Ferris wheel your gondola stays whole around you
   SEE_U.uNear.value = Math.min(dist * 0.55, 7);
 }
 
@@ -6423,6 +6434,7 @@ document.getElementById('island').addEventListener('click', islandView);
 // tap the ground to walk (a tap is a short press that barely moves; drags still turn the camera)
 const hint = document.getElementById('hint');
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+ray.layers.enable(TAP);
 let press = null;
 const fingers = new Set();          // pointers that are down right now (by id), so a lost event can't jam taps
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math.PI / 2),
@@ -6604,8 +6616,8 @@ function tick(dt) {
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   updatePastures(dt);
-  if (market) marketTick();
   if (bonfire) bonfireTick(dt);
+  if (market) marketTick(dt);
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -7524,7 +7536,7 @@ async function castleTest(test) {
   const oil = WORLD.castle.tasks[0]; await WORLD.castleBuild(oil.nr); await showCastle(); await until(() => castle.done === 5, 10); log.home = { flies: castle.him }; await until(() => castle.him === 'home', 60); await run(20); log.home.lands = castle.him; log.home.warm = Math.round(WARM[2]); log.home.thanks = $('chat').lastElementChild.textContent.replace(/^[\d:.\sAPM]*/, '');
   log.awake = { over: castleOver(WORLD.castle), model: castle.done, pin: $('castlePin').hidden, open: !solid(0, -0.6), through: (() => { const end = findPath(...at(0, -4), ...at(0, 5))?.at(-1), p = at(0, 5); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1; })() };
   // the first hint: a warm scale beside a shell, only before he is here
-  await stage(1); WORLD.nextShell = Array(10).fill('fan_rose'); WORLD.askShells(); const s = shells.all[0]; warmScale.told = false; put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => warmScale.told, 20); log.scale = [...$('chat').children].some(r => /green scale/.test(r.textContent));
+  await stage(1); WORLD.nextShell = Array(10).fill('fan_rose'); WORLD.askShells(); shells.set(null); shells.set(WORLD.shells); const s = shells.all[0]; /* laid out again: what lay there may be a rare one, and those hide no scale */ warmScale.told = false; put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => warmScale.told, 20); log.scale = [...$('chat').children].some(r => /green scale/.test(r.textContent));
   await addPeer({ id: 'pal', name: 'Pal', look: 2, x: buildAt(0)[0], y: buildAt(0)[1] }); showBuilding(peers.get('pal'), 0, 'oilcan'); await run(0.5); log.friend = peers.get('pal').acting?.kind;
   console.log('CASTLE ' + JSON.stringify(log));
 }

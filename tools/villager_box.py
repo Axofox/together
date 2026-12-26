@@ -4,6 +4,7 @@ every edge worn round by the same small amount (Blender's bevel). Few big planes
 Sight gives places: it is the camera of the picture, matched to it, so a pixel and a depth are a point on the villager.
 """
 import math
+import random
 from math import cos, pi, sin
 
 import bpy  # noqa: F401 (first: the others come with it)
@@ -341,13 +342,21 @@ def stripes(p, part, s, E, cols, k=1):
     for i, c in enumerate(cols): cube(p, [(A + d * L * i / n, *R(i / n)), (A + d * L * (i + 1) / n, *R((i + 1) / n))], c, (0, 0, 1), edge=.006)
 
 
-def tuck(p, first, t, r0, low=-.014, slope=.075, high=.36, room=.27):
-    """Hair under a hat (t from brimmed): from point `first` on, whatever would come through the brim goes under it, whatever would come through the crown into it."""
+def temples(p, col, F, sides=(1,), seed=7, low=1.17, z=.0, k=1, x=0, n=2):
+    """Hair on the side of the head the picture does not show: from the hairline F down to the ear, between the locks at the face and the hair at the back."""
+    rnd = random.Random(seed)
+    for s in sides:
+        for c, d, w in ((-.055, 0, .100), (.115, .035, .095), (.225, .060, .078))[:n]: lock(p, [((s * (.245 + x), F - .02, c + z), w * .96, .055), ((s * (.285 + x), low + .11 + d, c + z), w, .046), ((s * (.272 + x), low + d, c + z), w * .74, .034)], col, (0, 0, 1), k * rnd.uniform(.93, 1.02), rnd)
+
+
+def tuck(p, first, t, r0, low=-.014, slope=.075, high=.36, room=.27, into=True):
+    """Hair under a hat (t from brimmed): from point `first` on, whatever would come through the brim goes under it, whatever would come through the crown into it.
+    Call it before the hat is made, or the hat is tucked as well. into=False: all of it stays under the brim, for a flat wide brim that can be seen from above (an edge from the crown to the brim would come through)."""
     o = Vector(t((0, 0, 0))); back = Matrix([Vector(t(e)) - o for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]); py = Vector(p.now['pivot'])
     for i in range(first, len(p.now['v'])):
         v = back @ (Vector(p.now['v'][i]) + py - o); r = math.hypot(v.x, v.z); top = low - slope * max(0, r - r0)
         if v.y <= top: continue
-        if r > room - .02 or v.y < .02: v.y = top
+        if not into or r > room - .02 or v.y < .02: v.y = top
         else: k = min(1, room / max(r, 1e-6)); v = Vector((v.x * k, min(v.y, high), v.z * k))
         p.now['v'][i] = tuple(Vector(t(v)) - py)
 

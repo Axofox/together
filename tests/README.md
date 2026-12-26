@@ -13,6 +13,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
 | loading | the loading picture and video show before the game code arrives, covers the buttons, and leaves when the game asks who you are; you can play before the farms, quarry, building site and fishing hut have loaded, and they stand afterwards |
+| slow connection | the published island takes seven seconds to arrive: it is waited for, the old one is not drawn instead |
 | names | the form refuses a name that is in use, and asks again when someone else took it a moment earlier |
 | paths | from the square to every counter over the stone paths: you arrive, the border opens in front of the counter, feet stand on the stones, no home fits on them; a path tile placed in the Studio is walkable; the street lights stand beside the paths, pigeons fly off when you come close and land on the stones again, no bush on a path or taller than a villager |
 | shops | a log is sold at the wood workshop, axe and hammer are bought at the tool shop, both buildings block walking |

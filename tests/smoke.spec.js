@@ -200,6 +200,20 @@ test('loading: you can play while the far places are still on their way, then th
   expect(errors).toEqual([]);
 });
 
+test('slow connection: the published island is waited for, not swapped for the old one', async ({ page }) => {
+  await page.route(/supabase\.co/, async (r) => {
+    if (!/island_edits/.test(r.request().url())) return r.abort();
+    await new Promise((done) => setTimeout(done, 7000));
+    return r.fulfill({ json: [{ state: require('./fixtures-live-island.json') }] });
+  });
+  await holdStill(page);
+  await page.setViewportSize({ width: 360, height: 240 });
+  await page.addInitScript(() => localStorage.setItem('together.name', JSON.stringify('Tester')));
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__islandReady, null, { timeout: 170_000, polling: 250 });
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /quarry\.glb$/.test(r.name))), 'the quarry only stands on the published island').toBe(true);
+});
+
 test('names: a taken name is refused in the form, also when someone else was faster', async ({ page }) => {
   const joined = [];
   await page.route(/supabase\.co/, (r) => {                // a made-up database: Axo is taken, Moss is snatched away at the last moment

@@ -7314,7 +7314,7 @@ async function castleTest(test) {
   const oil = WORLD.castle.tasks[0]; await WORLD.castleBuild(oil.nr); await showCastle(); await until(() => castle.done === 5, 10); log.home = { flies: castle.him }; await until(() => castle.him === 'home', 60); await run(20); log.home.lands = castle.him; log.home.warm = Math.round(WARM[2]); log.home.thanks = $('chat').lastElementChild.textContent.replace(/^[\d:.\sAPM]*/, '');
   log.awake = { over: castleOver(WORLD.castle), model: castle.done, pin: $('castlePin').hidden, open: !solid(0, -0.6), through: (() => { const end = findPath(...at(0, -4), ...at(0, 5))?.at(-1), p = at(0, 5); return !!end && Math.hypot(end[0] - p[0], end[1] - p[1]) < 1; })() };
   // the first hint: a warm scale beside a shell, only before he is here
-  await stage(1); WORLD.nextShell = Array(10).fill('fan_rose'); WORLD.askShells(); const s = shells.all[0]; warmScale.told = false; put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => warmScale.told, 20); log.scale = [...$('chat').children].some(r => /green scale/.test(r.textContent));
+  await stage(1); WORLD.nextShell = Array(10).fill('fan_rose'); WORLD.askShells(); shells.set(null); shells.set(WORLD.shells); const s = shells.all[0]; /* laid out again: what lay there may be a rare one, and those hide no scale */ warmScale.told = false; put(freeSpot(s.x + 2, s.y)); goShell(s); await until(() => warmScale.told, 20); log.scale = [...$('chat').children].some(r => /green scale/.test(r.textContent));
   await addPeer({ id: 'pal', name: 'Pal', look: 2, x: buildAt(0)[0], y: buildAt(0)[1] }); showBuilding(peers.get('pal'), 0, 'oilcan'); await run(0.5); log.friend = peers.get('pal').acting?.kind;
   console.log('CASTLE ' + JSON.stringify(log));
 }

@@ -1,4 +1,5 @@
-"""Hats for the 16 villagers: python3 tools/hats.py writes site/hats.json (plain Python, no Blender).
+"""Hats for the 16 villagers: python3 tools/hats.py writes site/hats.json. The six models are in tools/hat_shop.py (needs bpy);
+this file holds the simplest shapes and what a hat does to each villager's hair.
 
 Same format and faceted look as the villagers in site/islanders.json (metres times 10000, y up, z to the front, in the
 space of the head), so site/islanders.js draws them with the same material. 'cloth' is the colour of the player's outfit.
@@ -127,93 +128,6 @@ def runs(ids):
     return out
 
 
-BRASS, DARK = 'ffb538', '4a2922'
-
-
-def beanie():
-    h = Hat(1)
-    rib = lambda k, t, i: (0, 1.05 if i % 2 else .985)
-    h.loft([(.62, RX + .005, RZ + .005), (.72, RX - .03, RZ - .03), (.81, .31, .29), (.865, .18, .17), (.885, .05, .05)], 'cloth', 24, 2.4, wave=lambda k, t, i: (0, 1.02 if i % 2 else .985), cap=(False, True), shade=[.8, 1, 1, 1, .85])
-    h.loft([(BASE, RX + .015, RZ + .015), (BASE + .02, RX + .04, RZ + .04), (.60, RX + .045, RZ + .045), (.63, RX + .005, RZ + .005)], 'ffe3b0', 24, 2.5, wave=rib, shade=[.75, .95, 1, .8])
-    h.ball((0, .955, 0), .115, 'ffe3b0', .10)
-    return h
-
-
-def straw():
-    h = Hat(2)
-    droop = lambda k, t, i: ((-.035 * sin(t) ** 2 + .025 * sin(3 * t + .6) + h.rnd.uniform(-.006, .006)) if k in (1, 2) else 0, 1)
-    h.loft([(BASE + .02, RX, RZ), (BASE + .01, .66, .62), (BASE + .045, .67, .63), (BASE + .065, RX, RZ)], 'e6ae56', 18, 2.1, wave=droop, shade=[.6, .8, 1, .85])
-    h.loft([(BASE, RX, RZ), (.60, RX - .02, RZ - .02), (.70, RX - .06, RZ - .06), (.745, .27, .25)], 'ecb95c', 18, 2.4, shade=[.8, 1, 1, 1])
-    h.loft([(BASE + .05, RX + .014, RZ + .014), (BASE + .145, RX + .006, RZ + .006)], 'cloth', 18, 2.4)
-    for x, y, r in ((.10, .535, .068), (.255, .515, .056)):          # two daisies stuck in the band
-        z = .405 * (1 - (abs(x) / .44) ** 2.4) ** (1 / 2.4) + .03
-        for i in range(6): a = 2 * pi * i / 6; h.ball((x + r * cos(a), y + r * sin(a), z), r * .56, 'fff4dc', 0, (1, 1, .5))
-        h.ball((x, y, z + .016), r * .5, BRASS)
-    h.leaf((.03, .50, .43), (-.12, .57, .44), .05, '679241'); h.leaf((.31, .50, .37), (.42, .58, .33), .05, '679241')
-    return h
-
-
-def acorn():
-    h = Hat(3); tip = lean(5)
-    h.loft([(BASE, RX, RZ), (BASE + .03, RX + .05, RZ + .05), (.56, RX + .05, RZ + .05), (.70, .40, .375), (.81, .26, .245), (.865, .10, .10)], '7a4a26', 16, 2.2, tip, shade=[.6, .8, .8, .8, .8, 1])
-    for row, (y, a, n) in enumerate(((.475, RX + .045, 15), (.56, RX + .050, 15), (.645, .435, 13), (.725, .36, 11), (.795, .26, 8), (.845, .15, 5))):      # scales, each row between those below
-        for i in range(n):
-            t = 2 * pi * (i + row % 2 / 2) / n; c, s = cos(t), sin(t)
-            h.ball(tip((a * c, y, a * .94 * s)), .098, ('b0733a', 'bd8246', 'a5682f')[h.rnd.randrange(3)], .05, (.55 + .45 * abs(s), .62, .55 + .45 * abs(c)), fine=False)
-    h.tube([tip(p) for p in ((0, .85, 0), (.01, .94, 0), (.06, 1.02, .01))], .042, '663821', 7, (1.2, .9))
-    h.leaf(tip((.02, .92, .02)), (.34, 1.04, .10), .085, '98bd27'); h.leaf(tip((.0, .91, .02)), (-.20, 1.0, .12), .06, '679241')
-    return h
-
-
-def mushroom():
-    h = Hat(4); tip = lean(4)
-    h.loft([(BASE, RX, RZ), (.50, RX + .01, RZ + .01), (.505, .60, .57)], 'ffe3b0', 20, 2.2, tip, lambda k, t, i: (0, 1.0 if i % 2 else .965), cap=(True, False), shade=[.8, .55, .85])
-    dome = [(.50, .60, .57), (.535, .655, .62), (.60, .64, .605), (.70, .55, .52), (.79, .40, .38), (.85, .22, .21), (.87, .06, .06)]
-    h.loft(dome, 'd8402f', 20, 2.1, tip, cap=(False, True), shade=[.7, .95, 1, 1, 1, 1, 1])
-    def skin(y):
-        for (y0, a0, b0), (y1, a1, b1) in zip(dome, dome[1:]):
-            if y0 <= y <= y1: u = (y - y0) / (y1 - y0); return a0 + (a1 - a0) * u, b0 + (b1 - b0) * u
-    for t, y, r in ((1.25, .62, .085), (.35, .70, .07), (2.25, .69, .075), (1.7, .79, .055), (3.1, .61, .08), (4.0, .70, .075), (4.9, .62, .085), (5.7, .61, .07), (5.2, .78, .06), (.75, .60, .05), (3.6, .80, .05)):
-        a, b = skin(y); h.ball(tip((.985 * a * cos(t), y, .985 * b * sin(t))), r, 'fff4dc', .05, (1 - .5 * abs(cos(t)), .75, 1 - .5 * abs(sin(t))))
-    return h
-
-
-def teapot():
-    h = Hat(5); tip = lean(5); pot, trim = 'cf7a45', BRASS
-    h.loft([(BASE, RX + .01, RZ + .01), (BASE + .015, RX + .05, RZ + .05), (.50, RX + .05, RZ + .05), (.515, RX, RZ)], trim, 18, 2.4, shade=[.75, .95, 1, .7])
-    h.loft([(.505, RX - .01, RZ - .01), (.58, .475, .445), (.70, .485, .455), (.80, .42, .395), (.875, .27, .255)], pot, 18, 2.15, tip, cap=(False, False), shade=[.65, .95, 1, 1, .9])
-    h.loft([(.862, .30, .285), (.885, .31, .295), (.90, .285, .27), (.94, .17, .16), (.955, .05, .05)], trim, 18, 2.1, tip, shade=[.7, 1, 1, 1, .8])
-    h.ball(tip((0, .995, 0)), .055, 'fff4dc')
-    h.tube([tip(p) for p in ((.40, .60, .06), (.56, .64, .08), (.63, .75, .09), (.72, .84, .10))], .085, pot, 8, (1.15, .55)); h.tube([tip(p) for p in ((.705, .825, .098), (.735, .858, .102))], .062, trim, 8)
-    a = [(-.42, .78, 0), (-.58, .83, 0), (-.68, .74, 0), (-.64, .61, 0), (-.44, .56, 0)]
-    h.tube([tip(p) for p in a], .045, DARK, 7)
-    for t in (.9, 1.57, 2.24): h.ball(tip((.47 * cos(t), .66, .455 * sin(t) + .005)), .045, 'fff4dc', 0, (1, 1, .5)); h.ball(tip((.47 * cos(t), .66, .455 * sin(t) + .028)), .02, trim)
-    return h
-
-
-def inventor():
-    h = Hat(6); tip = lean(6); felt = '4b3150'
-    curl = lambda k, t, i: ((.06 * cos(t) ** 2) if k in (1, 2) else 0, 1)
-    h.loft([(BASE + .01, RX, RZ), (BASE, .60, .55), (BASE + .045, .615, .565), (BASE + .06, RX, RZ)], felt, 20, 2.15, wave=curl, shade=[.55, .8, 1, .75])
-    h.loft([(BASE, RX, RZ), (.60, RX - .025, RZ - .025), (.82, RX - .03, RZ - .03), (.98, RX + .03, RZ + .03), (1.0, RX + .01, RZ + .01), (.985, RX - .06, RZ - .06)], felt, 20, 2.4, tip, shade=[.7, 1, 1, 1, 1, .7])
-    h.loft([(BASE + .045, RX + .015, RZ + .015), (.575, RX - .002, RZ - .002)], '8c4825', 20, 2.4, tip)
-    for y in (BASE + .055, .565): h.loft([(y - .012, RX + .018 - (y - .47) * .12, RZ + .018 - (y - .47) * .12), (y + .012, RX + .016 - (y - .47) * .12, RZ + .016 - (y - .47) * .12)], BRASS, 20, 2.4, tip)
-    for s in (-1, 1):                                                     # goggles on the band
-        c = (s * .135 + .02, .545, .425); d = (s * .16, .12, 1)
-        h.disc(c, d, .128, .09, '8c4825', 12); h.disc([p + q * .05 for p, q in zip(c, unit(d))], d, .118, .05, BRASS, 12, hole=.08); h.disc([p + q * .05 for p, q in zip(c, unit(d))], d, .085, .03, '59c9c4', 12)
-        h.ball((c[0] - .03, c[1] + .032, c[2] + .072), .018, 'e9fffb', 0, (1, 1, .4))
-    h.tube([(-.01, .55, .47), (.05, .55, .47)], .022, BRASS, 6)
-    pipe = [(-.40, .56, .02), (-.50, .60, .02), (-.50, .80, .02), (-.50, 1.10, .02)]    # a little chimney at the side
-    h.tube([tip(p) for p in pipe], .042, 'cf7a45', 8); h.tube([tip(p) for p in ((-.50, 1.07, .02), (-.50, 1.13, .02), (-.50, 1.15, .02))], .062, BRASS, 8)
-    h.disc(tip((.21, .72, .355)), (.33, 0, 1), .03, .16, DARK, 8)
-    h.part('gear', tip((.225, .72, .40))); h.disc(tip((.225, .72, .40)), (0, 0, 1), .135, .045, BRASS, 9, teeth=1, hole=.045)
-    h.part('gear2', tip((.045, .82, .41))); h.disc(tip((.045, .82, .41)), (0, 0, 1), .088, .04, 'cf7a45', 6, teeth=1, hole=.03)
-    return h
-
-
-HATS = {f.__name__: f().out() for f in (beanie, straw, acorn, mushroom, teapot, inventor)}
-
-
 def heads():
     """For every villager the vertices of the head that vanish under a hat, and the buns that slide down."""
     out = {}
@@ -251,5 +165,6 @@ def heads():
 
 
 if __name__ == '__main__':
+    from hat_shop import HATS
     for n, h in HATS.items(): print(n, sum(len(p[2]) // 4 for p in h['parts'].values()), 'triangles')
     (SITE / 'hats.json').write_text(json.dumps(dict(hats=HATS, heads=heads()), separators=(',', ':')))

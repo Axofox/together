@@ -4293,11 +4293,11 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (Math.hypot(CAMP.x - x, CAMP.y - y) < 9) return 'Keep the landing free';
   if (pavedTiles.some(t => outside(...islandToSite(st, t.x, t.y), fp) < 2.4)) return 'Keep the paths free';
   if ([FARM, ...FIELDS].some(s => tooClose(st, s))) return 'Too close to the farm';
-  if (market && tooClose(st, MARKET)) return 'Too close to the market';
   if (quarry && tooClose(st, QUARRY)) return 'Too close to the quarry';
   if (castle && [CASTLE, CASTLE_LAWN].some(s => tooClose(st, s))) return 'Too close to the building site';
   if (bridge && tooClose(st, BR.BRIDGE)) return 'Too close to the bridge';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
+  if (market && tooClose(st, MARKET)) return 'Too close to the market';
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';

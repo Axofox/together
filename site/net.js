@@ -453,7 +453,7 @@ export async function loadWorld() {
   if (/[?&]demo=robots(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out robots');
   if (/[?&]demo=orders(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the daily orders');
   if (/[?&]demo=skate(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the ice');
-  if (/[?&]demo=dress(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out hats and paint');
+  if (/[?&]demo=(dress|manners)(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out hats and paint');
   if (/[?&]demo=farm(test)?\b/.test(location.search)) {
     for (const c of Object.values(RULES.garden.crops)) c.minutes /= 20;       // like the garden
     return new TrialWorld(id, secret, 'trying out the farm');

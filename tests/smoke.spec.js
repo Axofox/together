@@ -596,6 +596,12 @@ test('daily orders: read the board, the tavern keeps what the orders need, hand 
   expect(errors).toEqual([]);
 });
 
+test('manners: every villager plays a scene of their trade with their own tool, walks in their own way, and puts the tool away for anything else', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'mannerstest', 'MANNERS ', require('./fixtures-live-island.json'));
+  expect(JSON.parse(text.slice('MANNERS '.length)), text).toEqual({ scenes: 16, tools: ['Pip', 'Finn', 'Jun', 'Bea', 'Sol', 'Wren', 'Kit', 'Zuri', 'Ash', 'Mina', 'Rio', 'Oak', 'Lumi'], oneArm: true, stops: [true, true, true], cheer: true, log: -2.5,
+    faster: true, leans: true, over: true, you: true, dressed: { scene: false, arms: true } });
+  expect(errors).toEqual([]);
+});
 test('hats and paint: try on, buy, change and take off a hat, paint the home, friends see it', async ({ page }) => {
   const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
   const d = JSON.parse(text.slice('DRESS '.length));

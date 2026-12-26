@@ -1,4 +1,5 @@
 import {profileForm,villager} from './islanders.js';
+import { carryYourself, playScene, paceOf as stepsOf, SCENE_NAMES } from './manners.js';
 import {installHud,hudClear,icon as hudIcon} from './hud.js';
 import { menuTitle, sheetRow, sheetButton, buyButton } from './menu.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
@@ -1524,7 +1525,7 @@ class Walker {
     // feet follow the ground; a step up onto a floor or deck is smoothed instead of popping
     this.yS = this.yS == null || Math.abs(want - this.yS) > 1.5 ? want : this.yS + (want - this.yS) * (want > this.yS ? 0.35 : 0.5);
     this.obj.position.set(this.x, this.yS, -this.y);
-    this.obj.rotation.set(this.pitch || 0, this.yaw + (this.twirl || 0), this.bank || 0, 'YXZ');
+    this.obj.rotation.set(this.pitch || 0, this.yaw + (this.twirl || 0) + (this.spin || 0), this.bank || 0, 'YXZ');
     if (!this.blob) {                            // soft contact shadow, so feet always sit on the ground
       this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
       this.blob.renderOrder = 1;
@@ -1615,7 +1616,7 @@ class Walker {
     }
     if (moving && this.acting?.loop) this.stopActing();          // walking ends sitting and dancing
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
-    this.phase += dt * (this.onIce ? this.stride() : moving ? this.speed * 3.1 : 1.6);
+    this.phase += dt * (this.onIce ? this.stride() : moving ? this.speed * 3.1 * stepsOf(this) : 1.6);
     this.animate(dt);
     this.place();
   }
@@ -1717,7 +1718,7 @@ class Walker {
       this.bank = (this.bank || 0) + (THREE.MathUtils.clamp(-turn * this.pace * 0.15, -0.28, 0.28) - (this.bank || 0)) * Math.min(1, dt * 5);
     }
     this.yawWas = this.yaw;
-    this.phase += dt * (this.onIce ? this.stride() : walking ? this.speed * 3.1 : 1.6);
+    this.phase += dt * (this.onIce ? this.stride() : walking ? this.speed * 3.1 * stepsOf(this) : 1.6);
     this.animate(dt);
     this.place();
   }
@@ -1735,7 +1736,9 @@ class Walker {
     if (this.fire && !this.acting && this.move < 0.3) this.firePose();
     const P = this.parts;
     if (!this.acting && P.body) P.body.rotation.x = this.lean * this.move;   // lean into the slope
-    if (this.carrying && P.arm_R) P.arm_R.rotation.x = -2.5;          // steadying the log on the shoulder
+    const free = !this.acting && !this.onIce && !this.swims && !this.fire && !this.skated;
+    carryYourself(this, dt, free, free && !this.carrying && !this.asleep && !this.mug?.visible && !Object.values(this.held ?? {}).some(o => o.visible) && !P.arm_R?.children.some(o => o.visible));      // a walk of their own, and a small scene when they stand still
+    if (this.carrying && P.arm_R) P.arm_R.rotation.set(-2.5, 0, 0);          // steadying the log on the shoulder
     const a = this.acting;
     if (a) {
       a.t += dt;
@@ -6774,6 +6777,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=skate(test)?\b/.test(location.search)) return skateTest(/demo=skatetest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
+  if (/demo=manners(test)?\b/.test(location.search)) return mannersTest(/demo=mannerstest/.test(location.search));
   if (/demo=dress(test)?\b/.test(location.search)) return dressTest(/demo=dresstest/.test(location.search));
   if (/demo=crave(test)?\b/.test(location.search)) return craveDemo(/demo=cravetest/.test(location.search));
   if (/demo=homes?\b/.test(location.search)) return homesTest(/demo=homes\b/.test(location.search));
@@ -7930,6 +7934,21 @@ async function dressTest(test) {
   log.friend = { comes: !!hatOn(pal), stays: await news({ look: 5 }), off: await news({ hat: null }), odd: await news({ hat: 'crown' }), straw: await news({ hat: 'straw' }), shoes: (await news({ shoe: 'wings' }), shoeOn(pal)), odder: (await news({ shoe: 'crown' }), !shoeOn(pal)) };
   removePeer('pal');
   console.log('DRESS ' + JSON.stringify(log));
+}
+// ?demo=manners: all 16 villagers around you, each at the work of their trade. ?demo=mannerstest: a scene, walking off in the middle of it, other gestures; logs what happened.
+async function mannersTest(test) {
+  const log = {}, start = [player.x, player.y], face = Math.PI;
+  const all = await Promise.all(SCENE_NAMES.map((name, i) => { const x = start[0] + (i % 4 - 1.5) * 2.2, y = start[1] + 3 + Math.floor(i / 4) * 2.2; return addPeer({ id: 'm' + i, name, look: i + 1, x, y, yaw: 0 }); }));
+  if (!test) { await run(0.05); all.forEach((w, i) => { w.wait = 0.5 + i * 0.6; }); window.__manners = { all, playScene, run, player, camera, controls, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); }, free: () => { camMode = 'free'; } }; return toast('All 16 villagers with their own scene. Walk around and watch. Nothing is saved.', 9000); }
+  const tool = (w) => !!w.obj.userData.own?.prop?.visible, empty = (w) => w.parts.arm_L.visible && w.parts.arm_R.visible, home = (w) => ['body', 'head', 'arm_L', 'arm_R'].every(n => Math.abs(w.parts[n].position.x - w.parts[n].userData.home.x) + Math.abs(w.parts[n].position.z - w.parts[n].userData.home.z) < 1e-6 && w.parts[n].rotation.y === 0);
+  all.forEach(w => playScene(w)); await run(1.5);
+  log.scenes = all.filter(w => w.scene).length; log.tools = all.filter(tool).map(w => w.name); log.oneArm = all.filter(tool).every(w => !empty(w));
+  act(all[0], 'cheer', 1); setCarrying(all[1], true); all[2].net.x += 4; await run(0.6);
+  log.stops = [0, 1, 2].map(i => !all[i].scene && !tool(all[i]) && empty(all[i])); log.cheer = home(all[0]) && all[0].parts.arm_L.rotation.x < -2; log.log = +all[1].parts.arm_R.rotation.x.toFixed(1);
+  const steps = [2, 9].map(i => { const w = all[i], p = w.phase; w.net.x += 9; return [w, p]; }); await run(1); log.faster = steps[0][0].phase - steps[0][1] > steps[1][0].phase - steps[1][1] + 1; log.leans = all[2].parts.body.rotation.x > 0.1;
+  await run(8); log.over = all.slice(3).every(w => w.scene ? w.scene.t < 6.5 : !tool(w) && empty(w));
+  playScene(player); await run(0.8); log.you = !!player.scene; await dress(player, 6, 'teapot', 'ducks'); await run(0.1); log.dressed = { scene: !!player.scene, arms: empty(player) };
+  console.log('MANNERS ' + JSON.stringify(log));
 }
 // ?demo=stamina: a tired villager with a cottage and coins, yours to play with. ?demo=staminatest: chop, get tired, sit, drink, sleep; logs what happened.
 async function staminaDemo(test) {

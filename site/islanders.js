@@ -179,12 +179,37 @@ function putOn(leg,name,model,shoe,box,materials){
 export function ownBoots(legs,on){
   for(const leg of legs)if(leg?.userData.boots){leg.geometry=on?leg.userData.boots:leg.userData.bare;leg.getObjectByName('shoe').visible=!on}
 }
+// The tool from the picture, for the small scenes in site/manners.js: built the first time a villager takes it out. k: 0 put away, up to 1 in the hand.
+export function takeOut(group,k){
+  const {model,materials}=group.userData.kit??{};
+  if(!model)return null;
+  let own=group.userData.own;
+  if(!own){
+    if(!k)return null;
+    const both=['L','R'].filter(n=>model.parts['hold_'+n]&&model.parts.prop),at=n=>new T.Vector3().fromArray(model.parts[n][0]).multiplyScalar(.0001);
+    own=group.userData.own={arms:{},hand:both[0],prop:null};
+    const part=name=>{
+      const {geo}=model.meshes.find(p=>p.name===name),mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
+      mesh.castShadow=mesh.receiveShadow=true;return mesh;
+    };
+    for(const n of both){const arm=own.arms[n]=part('hold_'+n);arm.position.copy(at('hold_'+n));group.add(arm)}
+    if(both.length){
+      const mesh=part('prop'),middle=(mesh.geometry.computeBoundingBox(),mesh.geometry.boundingBox.getCenter(new T.Vector3())),holder=both.length>1?group.getObjectByName('body'):own.arms[both[0]];     // what takes two hands hangs on the body
+      own.prop=new T.Group();own.prop.add(mesh);mesh.position.copy(middle).negate();
+      own.prop.position.copy(middle).add(at('prop')).sub(at(both.length>1?'body':'hold_'+both[0]));holder.add(own.prop);
+    }
+  }
+  for(const [n,arm] of Object.entries(own.arms)){arm.visible=k>0;group.getObjectByName('arm_'+n).visible=!(k>0)}
+  if(own.prop)own.prop.visible=k>0;
+  return own;
+}
 function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
   if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
+  group.userData.who=model.name;group.userData.kit={model,materials:[material,fabrics.get(color)]};
   for(let {name,geo,pivot} of model.meshes){
     // With the prop comes the arm that carries it (hold_L for arm_L); in the game both hands hang free.
     if(!preview&&(name==='prop'||name.startsWith('hold')))continue;
@@ -197,6 +222,7 @@ function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
     if(name==='head'){mesh.scale.setScalar(HEAD);mesh.position.y+=.03}   // a little smaller than built, on a neck that shows, like the pictures; a hat comes along
     if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
     if(shoe&&name.startsWith('leg'))putOn(mesh,name,model,shoe,shop,materials);
+    mesh.userData.home=mesh.position.clone();
     group.add(mesh);
   }
   return group;

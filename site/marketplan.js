@@ -29,9 +29,10 @@ export const DECOR = [
   { model: 'market_lights', x: 0, y: -6, yaw: 0, solid: [[0, 0, 0, 0], ...[-1, 1].flatMap(s => [-6, 0, 6].map(y => [s * 5, y, s * 5, y]))] },
   { model: 'market_cart', x: 9.2, y: -12.0, yaw: 0.35, solid: [[-1.2, -0.5, 1.2, 0.5]] },
   { model: 'market_harvest', x: -9.0, y: -12.0, yaw: -0.2, solid: [[-1.3, -0.4, 1.3, 0.6]] },
-  { model: 'market_table', x: 11.2, y: 9.4, yaw: 0.3, solid: [[-0.1, -0.1, 0.1, 0.1]] },
-  { model: 'market_table', x: -7.6, y: 10.2, yaw: 1.2, solid: [[-0.1, -0.1, 0.1, 0.1]] },
-  { model: 'market_spit', x: 7.8, y: 9.4, yaw: 0, solid: [[-0.3, -0.3, 0.3, 0.3], [1.1, -0.2, 1.1, -0.2], [-1.1, 0.1, -1.1, 0.1]] },
+  // soup from the pot, drinks at the barrel tables. stand: where you stand for it (own metres)
+  { model: 'market_table', stand: [0, -0.95], x: 11.2, y: 9.4, yaw: 0.3, solid: [[-0.1, -0.1, 0.1, 0.1]] },
+  { model: 'market_table', stand: [0, -0.95], x: -7.6, y: 10.2, yaw: 1.2, solid: [[-0.1, -0.1, 0.1, 0.1]] },
+  { model: 'market_spit', stand: [0, -1.3], x: 7.8, y: 9.4, yaw: 0, solid: [[-0.3, -0.3, 0.3, 0.3], [1.1, -0.2, 1.1, -0.2], [-1.1, 0.1, -1.1, 0.1]] },
   { model: 'market_knight', x: -4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
   { model: 'market_knight', x: 4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
 ];

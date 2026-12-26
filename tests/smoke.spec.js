@@ -975,6 +975,8 @@ test('farmers market: buy from all four stalls, kiss a friend in the booth, take
   const r = JSON.parse(text.slice(7));
   expect(r.reach, 'you can walk to every stall').toEqual([true, true, true, true]);
   expect(r.bought, 'one of each, for twice what the tavern pays').toEqual({ coins: 32, eggs: 1, goods: { milk: 1, truffle: 1, wool: 1 } });
+  expect(r.food, 'soup at the pot, drinks at both tables, for the tavern\'s prices').toEqual([
+    { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'pot', near: true, rows: 1, paid: 4 }]);
   expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
   expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
   expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);

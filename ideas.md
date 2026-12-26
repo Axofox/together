@@ -82,7 +82,7 @@ From start to finish one player needs about 10 trees for level 1, 35 for level 2
 ## Nature
 - [x] If trees get scarce, plant trees to bring nature back (seeds come from the greenhouse)
 - [ ] Weather: rain, wind (snow in winter is in the game since 2026-12-23, `site/snow.js`)
-- [ ] Seasons (winter since 2026-12-23, spring since 2026-12-24, autumn is still open), and with each change of season a giant passes by: so big you only see its legs, the rest hidden in the clouds. Each step shakes the ground (camera shake, rumble), and it walks off into the sea
+- [ ] Seasons (winter since 2026-12-23, spring since 2026-12-24, autumn since 2026-12-26), and with each change of season a giant passes by: so big you only see its legs, the rest hidden in the clouds. Each step shakes the ground (camera shake, rumble), and it walks off into the sea
   - A distant rumble a few seconds before it appears, so people look up
   - Footprints that stay on the beach until the next season
   - Everyone online sees it at the same moment, so friends can watch it together

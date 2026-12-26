@@ -806,8 +806,8 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   const s = JSON.parse(text.slice('SNOW '.length));
   expect(s, text).toMatchObject({ lies: 1, falling: true, summer: [0, false, false] });
   expect(s.prints, 'footprints').toBeGreaterThan(8);
-  expect(s.seasons.slice(0, 3), 'each player can choose the season').toEqual([['spring', 0], ['summer', 0], ['winter', 1]]);
-  expect(s.seasons[3][0]).toBe('auto');
+  expect(s.seasons.slice(0, 4), 'each player can choose the season').toEqual([['spring', 0], ['summer', 0], ['autumn', 0], ['winter', 1]]);
+  expect(s.seasons[4][0]).toBe('auto');
   expect(s.year).toMatchObject({ nov: 0, dec: 1, jan: 1, feb: 1, apr: 0, jul: 0 });
   expect(s.year.mar, 'it melts slowly').toBeGreaterThan(0.1);
   expect(s.year.mar).toBeLessThan(0.9);
@@ -822,7 +822,7 @@ test('spring: apple trees drop petals, tulips, daffodils and crocuses come up an
   expect(s, text).toMatchObject({
     spring: { up: true, kinds: ['crocus', 'daffodil', 'grass', 'tulip'], stuck: 0 }, tap: true, picked: [true, true, false],
     cut: true, early: true, summer: { air: 0, lying: 0, up: false, tap: false },
-    seasons: [['spring', 1, 0], ['summer', 0, 0], ['winter', 0, 1], ['auto', null, null]],
+    seasons: [['spring', 1, 0], ['summer', 0, 0], ['autumn', 0, 0], ['winter', 0, 1], ['auto', null, null]],
     year: { feb: 0, mar: 1, may: 1, jul: 0, dec: 0 },
   });
   expect(s.spring.air, 'petals in the air').toBeGreaterThan(100);
@@ -831,6 +831,21 @@ test('spring: apple trees drop petals, tulips, daffodils and crocuses come up an
   expect(s.year.early, 'it comes slowly').toBeGreaterThan(0.1);
   expect(s.year.early).toBeLessThan(0.9);
   expect(errors, 'the blossom shaders compile').toEqual([]);
+});
+
+test('autumn: oaks, birches and apple trees turn, pines stay green, leaves fall and lie in the grass, nothing of it is left in summer', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'autumn', 'AUTUMN ');
+  const s = JSON.parse(text.slice('AUTUMN '.length));
+  expect(s, text).toMatchObject({
+    turns: { oak: true, birch: true, apple: true, pine: false }, cut: true, early: true, summer: { air: 0, lying: 0 },
+    seasons: [['spring', 0, 1, 0], ['summer', 0, 0, 0], ['autumn', 1, 0, 0], ['winter', 0, 0, 1], ['auto', null, null, null]],
+    year: { aug: 0, oct: 1, nov: 1, dec: 0, apr: 0 },
+  });
+  expect(s.autumn.air, 'leaves in the air').toBeGreaterThan(20);
+  expect(s.autumn.lying, 'leaves in the grass').toBeGreaterThan(100);
+  expect(s.year.early, 'it comes slowly').toBeGreaterThan(0.1);
+  expect(s.year.early).toBeLessThan(0.9);
+  expect(errors, 'the leaf shaders compile').toEqual([]);
 });
 
 test('skating: the lake freezes in winter, the tailor sells five kinds of skates, you glide over it, open water stays out of reach, a friend swims where you see summer', async ({ page }) => {

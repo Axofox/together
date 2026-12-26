@@ -970,6 +970,10 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(errors).toEqual([]);
 });
 
+test('the small copy of the Blender collection matches the big one', () => {
+  require('child_process').execFileSync('node', ['../tools/collection_lite.mjs', '--check'], { cwd: __dirname });
+});
+
 test('farmers market: buy from all four stalls, kiss a friend in the booth, take a photo, one round on the Ferris wheel', async ({ page }) => {
   const { text, errors } = await openGame(page, 'markettest', 'MARKET ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice(7));

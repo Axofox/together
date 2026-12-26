@@ -16,11 +16,11 @@ export const street={'Street light':'streetlight','Street light double':'streetl
  'Bench':'bench','Park bench':'parkbench','Log bench':'logbench','Crate':'crate','Apple crate':'applecrate','Crate stack':'cratestack','Chest':'chest'}
 // used: the types on the island, so the game loads only those; the Studio loads all
 export async function studioWorld(scene,renderer,L,get,used=null){
- const library=await collection(),catalog=library.categories,treeNames=catalog.Trees
+ const library=await collection(used),catalog=library.categories,treeNames=catalog.Trees
  const land=terrain(await get(L.terrain),scene),height=land.height
  const water=new T.Mesh(new T.PlaneGeometry(2300,2300),new T.MeshStandardMaterial({color:'#3ba7af',roughness:.65}))
  water.rotation.x=-Math.PI/2;water.position.y=-.3;scene.add(water)
- const depot=(await new GLTFLoader().loadAsync(window.studioAssets?.['depot.glb']||'depot.glb')).scene
+ const depot=used&&!used.has('Warehouse')?new T.Group():(await new GLTFLoader().loadAsync(window.studioAssets?.['depot.glb']||'depot.glb')).scene
  // without its file a fence, bench or crate falls back to the plain shape below
  // the sunny side throws the shadow, so it starts at the foot of a box and not half a metre behind it
  const kit=new Map(),kitTools={loader:new GLTFLoader(),renderer,prepare:m=>{m.shadowSide=T.FrontSide}}
@@ -72,7 +72,7 @@ function template(type){
  else if(type!=='Warehouse')g.traverse(m=>{if(m.isMesh&&!m.userData.bulb)painted.detail(m,rocks.includes(type)?'stone':props.includes(type)?'wood':'plaster')})
  templates.set(type,g);return g
 }
-for(const name of treeNames)instances.set(name,library.tree(name))
+for(const name of treeNames){const tree=library.tree(name);if(tree)instances.set(name,tree)}
 let outlines=[]
 // boxes and benches have flat feet: on a slope they stand on the lowest corner, so none hangs in the air
 const feet=new Map()

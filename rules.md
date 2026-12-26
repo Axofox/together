@@ -98,7 +98,8 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | Sit down, anywhere | from empty to full in 6 minutes | free |
 | Away from the game | the same as sitting down | free |
 
-- **Decided (Tina, 2026-12-26):** more drinks: tequila, vodka, beer, pălincă. **Proposal:** their prices and stamina above. A coin buys about as much stamina as with the old drinks, the strong ones save you a second round, and the omelette stays the best deal. Nobody gets drunk.
+- **Decided (Tina, 2026-12-26):** more drinks: tequila, vodka, beer, pălincă. **Proposal:** their prices and stamina above. A coin buys about as much stamina as with the old drinks, the strong ones save you a second round, and the omelette stays the best deal.
+- **Decided (Tina, 2026-12-26):** the strong ones (vodka, tequila, pălincă) make you walk tipsy for a short while. **Proposal:** 40 seconds a glass, 90 at most, with a hiccup now and then. For show only: you walk as fast as ever and arrive where you tapped.
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.

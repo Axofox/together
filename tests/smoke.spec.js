@@ -489,6 +489,7 @@ test('cravings: a wish over the head, the right dish or company makes you happy,
   expect(c.right).toEqual({ craves: null, happy: true, coins: 54 });
   expect(c.cost, 'happy, a pine costs 2 and an oak 3').toEqual([2, 3]);
   expect([c.strong, c.drawn], 'a pălincă in its own flask, every drink has its wish').toEqual([{ paid: 8, stamina: 88, glass: true }, []]);
+  expect(c.tipsy, 'after it you walk as far as ever, but sway, and it passes').toEqual({ walked: true, sways: true, over: true });
   expect(c.missed, 'nothing bad happens, the next one comes in 20 minutes').toEqual({ craves: null, happy: false, coins: 54, next: 20 });
   expect(c.alone, 'a friend far away is no company').toMatchObject({ craves: 'company', happy: false });
   expect(c.together).toMatchObject({ craves: null, happy: true });

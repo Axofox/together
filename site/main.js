@@ -1,5 +1,5 @@
 import {profileForm,villager} from './islanders.js';
-import { carryYourself, playScene, paceOf as stepsOf, SCENE_NAMES } from './manners.js';
+import { carryYourself, playScene, endScene, paceOf as stepsOf, SCENE_NAMES } from './manners.js';
 import {installHud,hudClear,icon as hudIcon} from './hud.js';
 import { menuTitle, sheetRow, sheetButton, buyButton } from './menu.js';
 // Together: 3D island preview, built in the browser from island_layout.json.
@@ -1526,14 +1526,15 @@ class Walker {
     const want = this.swims ? swims - 0.78 + 0.03 * Math.sin(this.phase * 0.8) : groundY(this.x, this.y) - (this.drop || 0) + (this.bounce || 0) + (this.onIce && this.hasSkates ? BLADE : 0);
     // feet follow the ground; a step up onto a floor or deck is smoothed instead of popping
     this.yS = this.yS == null || Math.abs(want - this.yS) > 1.5 ? want : this.yS + (want - this.yS) * (want > this.yS ? 0.35 : 0.5);
-    this.obj.position.set(this.x, this.yS, -this.y);
-    this.obj.rotation.set(this.pitch || 0, this.yaw + (this.twirl || 0) + (this.spin || 0), this.bank || 0, 'YXZ');
+    const [side, roll, turn] = this.reel ?? [0, 0, 0];                             // tipsy feet
+    this.obj.position.set(this.x + Math.cos(this.yaw) * side, this.yS, -this.y - Math.sin(this.yaw) * side);
+    this.obj.rotation.set(this.pitch || 0, this.yaw + (this.twirl || 0) + (this.spin || 0) + turn, (this.bank || 0) + roll, 'YXZ');
     if (!this.blob) {                            // soft contact shadow, so feet always sit on the ground
       this.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT);
       this.blob.renderOrder = 1;
       scene.add(this.blob);
     }
-    this.blob.position.set(this.x, groundY(this.x, this.y) + 0.04, -this.y);
+    this.blob.position.set(this.obj.position.x, groundY(this.x, this.y) + 0.04, this.obj.position.z);
     this.blob.visible = this.obj.parent === scene && !this.asleep && !this.swims;
     if (this.asleep) this.obj.visible = false;                                 // in bed, behind the door
   }
@@ -1725,6 +1726,20 @@ class Walker {
     this.animate(dt);
     this.place();
   }
+  // after a strong drink: the way weaves a little to both sides, the head rolls, arms out for balance, now and then a hiccup.
+  // Only the picture weaves, the villager really walks the straight way, so nobody ends up in a wall or the lake.
+  stagger(dt, free) {
+    this.tipsy = this.asleep ? 0 : Math.max(0, this.tipsy - dt); this.tipT = (this.tipT || 0) + dt;
+    const want = free ? Math.min(1, this.tipsy / 8) : 0, k = this.tip = (this.tip || 0) + (want - (this.tip || 0)) * Math.min(1, dt * 2.5), t = this.tipT, m = this.move, P = this.parts;
+    if (!this.tipsy && k < 0.01) { this.reel = null; this.tip = 0; return; }
+    const weave = Math.sin(t * 1.9) + 0.45 * Math.sin(t * 3.1 + 1);
+    this.reel = [weave * 0.2 * m * k, (Math.cos(t * 1.9 + 0.5) * (0.05 + 0.13 * m) + Math.sin(t * 3.1) * 0.03) * k, Math.cos(t * 1.9) * 0.3 * m * k];
+    if (!free) return;
+    const hic = t % 5.5, jump = hic < 0.3 ? Math.sin(hic / 0.3 * Math.PI) * k : 0;
+    this.bounce += jump * 0.07;
+    if (P.head) { P.head.rotation.z += Math.sin(t * 1.9 - 0.8) * 0.16 * k; P.head.rotation.x -= jump * 0.3; }
+    if (P.arm_L && P.arm_R) { const out = (0.25 + 0.2 * Math.sin(t * 2.7)) * (0.3 + 0.7 * m) * k; P.arm_L.rotation.z += out; P.arm_R.rotation.z -= out; }
+  }
   animate(dt = 0) {
     this.animateBase();
     if (this.onIce && this.hasSkates) this.skatePose();
@@ -1741,6 +1756,7 @@ class Walker {
     if (!this.acting && P.body) P.body.rotation.x = this.lean * this.move;   // lean into the slope
     const free = !this.acting && !this.onIce && !this.swims && !this.fire && !this.skated;
     carryYourself(this, dt, free, free && !this.carrying && !this.asleep && !this.mug?.visible && !Object.values(this.held ?? {}).some(o => o.visible) && !P.arm_R?.children.some(o => o.visible));      // a walk of their own, and a small scene when they stand still
+    if (this.tipsy > 0 || this.reel) this.stagger(dt, free);
     if (this.carrying && P.arm_R) P.arm_R.rotation.set(-2.5, 0, 0);          // steadying the log on the shoulder
     const a = this.acting;
     if (a) {
@@ -4068,10 +4084,15 @@ function omeletteRow() {                    // only while the kitchen has eggs f
       toast(`Delicious! -${d.price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(e.want)}`, e.want ? 6000 : 3200);
     })))];
 }
+function getTipsy(w, id) {                  // w: whoever drank it, you or a friend
+  const T = RULES.tipsy;
+  if (w && Object.hasOwn(RULES.drinks, id) && RULES.drinks[id].strong) w.tipsy = Math.min(T.most, (w.tipsy || 0) + T.lasts);
+}
 function cheers(id, want) {
+  getTipsy(player, id);
   act(player, 'drink', 3.2, null, id);
   WORLD.sendAct('drink', { what: id });
-  toast(`${RULES.drinks[id].food ? 'Mmh!' : 'Cheers!'} -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(want)}`, want ? 6000 : 3200);
+  toast(`${RULES.drinks[id].food ? 'Mmh!' : 'Cheers!'} -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${RULES.drinks[id].strong ? ' Oh, the ground sways a little.' : ''}${afterMeal(want)}`, want ? 6000 : 3200);
 }
 
 // ---------------------------------------------------------------- cravings: a wish over the head, hearts once it is met (drawn by site/cravings.js)
@@ -4089,7 +4110,7 @@ function treatRows(sold = () => true, kick = () => tavern?.kick()) {     // frie
       buyButton('Treat', price, WORLD.me.coins, (e) => gardenDo(e, async () => {
         if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
       }, () => {
-        closeShop(); kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what }); WORLD.deed(w.netId, 'treat');
+        closeShop(); kick(); delight(); getTipsy(w, what); WORLD.sendAct('treat', { to: w.netId, what }); WORLD.deed(w.netId, 'treat');
         toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
       })));
   });
@@ -5269,10 +5290,12 @@ function hookNetwork() {
     const w = peers.get(p.id);
     if (!w) return;
     if (p.act === 'chop') { act(w, 'chop', p.axe ? 1.2 : 2.4); if (p.axe) holdTool(w, 'axe', 1.2); }
-    if (p.act === 'drink') act(w, 'drink', 3.2, null, p.what);
+    if (p.act === 'drink') { act(w, 'drink', 3.2, null, p.what); getTipsy(w, p.what); }
+    if (p.act === 'treat' && p.to !== WORLD.id) getTipsy(peers.get(p.to), p.what);
     if (p.act === 'feast' || (p.act === 'treat' && p.to === WORLD.id)) askCraving().then(cheered => {
       if (!cheered) return;
       delight();
+      if (p.act === 'treat') getTipsy(player, p.what);
       toast(p.act === 'treat' && Object.hasOwn(WISHES, p.what) ? `${w.name || 'A friend'} treats you to ${WISHES[p.what]}! You are both happy.` : `You eat with ${w.name || 'a friend'}. You are both happy!`, 6000);
       if (p.act === 'treat') WORLD.askFriends();
       if (p.act === 'treat') WORLD.rest(WORLD.me.rest ?? null);               // the meal gave you stamina: ask how much
@@ -8052,7 +8075,7 @@ async function mannersTest(test) {
   log.stops = [0, 1, 2].map(i => !all[i].scene && !tool(all[i]) && empty(all[i])); log.cheer = home(all[0]) && all[0].parts.arm_L.rotation.x < -2; log.log = +all[1].parts.arm_R.rotation.x.toFixed(1);
   const steps = [2, 9].map(i => { const w = all[i], p = w.phase; w.net.x += 9; return [w, p]; }); await run(1); log.faster = steps[0][0].phase - steps[0][1] > steps[1][0].phase - steps[1][1] + 1; log.leans = all[2].parts.body.rotation.x > 0.1;
   await run(8); log.over = all.slice(3).every(w => w.scene ? w.scene.t < 6.5 : !tool(w) && empty(w));
-  playScene(player); await run(0.8); log.you = !!player.scene; await dress(player, 6, 'teapot', 'ducks'); await run(0.1); log.dressed = { scene: !!player.scene, arms: empty(player) };
+  endScene(player); playScene(player); await run(0.8); log.you = !!player.scene; await dress(player, 6, 'teapot', 'ducks'); await run(0.1); log.dressed = { scene: !!player.scene, arms: empty(player) };
   console.log('MANNERS ' + JSON.stringify(log));
 }
 // ?demo=stamina: a tired villager with a cottage and coins, yours to play with. ?demo=staminatest: chop, get tired, sit, drink, sleep; logs what happened.
@@ -8143,7 +8166,11 @@ async function craveDemo(test) {
   await press('Cider'); log.wrong = how();
   openBar(); await press('Garden soup'); log.right = how(); log.hearts = !!wishes.of(player)?.joy;
   log.cost = [WORLD.costOf('pine'), WORLD.costOf('oak')];
-  { const { coins } = WORLD.me; WORLD.setStamina(0); openBar(); await press('Pălincă'); log.strong = { paid: coins - WORLD.me.coins, stamina: Math.floor(WORLD.stamina), glass: player.mug?.geometry === GLASSES.palinca.geometry }; WORLD.me.coins = coins; }
+  { const { coins } = WORLD.me; WORLD.setStamina(0); openBar(); await press('Pălincă'); log.strong = { paid: coins - WORLD.me.coins, stamina: Math.floor(WORLD.stamina), glass: player.mug?.geometry === GLASSES.palinca.geometry }; WORLD.me.coins = coins;
+    player.stopActing(); const from = [player.x, player.y], off = () => Math.hypot(player.obj.position.x - player.x, player.obj.position.z + player.y); let far = 0;
+    player.walkTo(...freeSpot(player.x, player.y - 9)); for (let t = 0; t < 12; t++) { await run(0.25); far = Math.max(far, off()); }
+    const walked = Math.hypot(player.x - from[0], player.y - from[1]);
+    player.target = null; player.path = []; player.tipsy = Math.min(player.tipsy, 0.1); await run(4); log.tipsy = { walked: walked > 3, sways: far > 0.08 && far < 0.35, over: !player.reel && off() === 0 }; stand(...from); }
   log.drawn = Object.keys(RULES.drinks).filter(id => !WISHES[id] || !SHORT[id]);
   WORLD.me.happyUntil = Date.now() - 1; await run(0.1); log.after = WORLD.costOf('pine');
   await wish('cider'); WORLD.me.craving.until = Date.now() - 1; await run(0.1); await wait(20); log.missed = { ...how(), next: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };

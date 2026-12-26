@@ -4154,8 +4154,8 @@ function goFire(kind) {
   };
   if (stays) return start();
   setFire(player, null);
-  const stage = String(at) === String(stageAt());                    // the stage is solid: you walk up beside it and hop on
-  const to = stage ? siteToIsland(BONFIRE, STAGE.x * 1.33, STAGE.y * 1.33) : at;
+  const stage = String(at) === String(stageAt());                    // the stage is solid: you walk up in front of it (the horn is behind) and hop on
+  const to = stage ? siteToIsland(BONFIRE, STAGE.x * 0.77, STAGE.y * 0.77) : at;
   task = { kind: 'bonfire', at: to, near: 0.6, then: () => { if (stage) { [player.x, player.y] = at; player.yS = null; player.place(); } start(); } };
   player.walkTo(...to);
   const end = player.path.at(-1) ?? player.target;                   // the way ends on a 1 m grid: the last step goes to the very spot

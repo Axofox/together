@@ -2649,7 +2649,7 @@ function showHelp() {
     'Phone getting hot? Island menu, Preferences, Season: choose Summer, the lightest one to draw. It changes your screen only.',
     ...(ice ? [`In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; the cheapest pair skates worst, the dearest best. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.`] : []),
     'A sign in front of every home and garden shows whose it is.',
-    `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired.`,
+    `The robot store sells ${PIP} and robots that come with you: ${Object.values(R.robots).map(r => `${r.name} (${r.price} coins)`).join(', ')}. Glim lights your way in the evening, Lug carries a second log, so a delivery pays double, and Gust blows you along: you walk a quarter faster unless you are tired. You can detach a robot in your bag or at the store: it stays behind and does nothing until you take it along again.`,
     `${R.forester.name}, the hovering gardener beside the robot store, is for all of us: everyone puts coins into one jar, ${R.forester.price} in all. Then it gathers seeds and plants a tree on every stump, one a minute, day and night. Everyone may cut its trees.`,
     'Keyboard: ↑ and ↓ walk forward and back, ← and → turn. The camera stays behind you (W A S D work too).',
     `Tap flowers in a meadow to pick a bouquet (up to ${R.bouquetMax}). Tap a friend to give it to them. Flowers grow back after ${R.flowerRegrowMs / 60000} minutes.`,
@@ -5066,11 +5066,21 @@ function openRobots() {
     : sheetRow('robot', PIP, about, buy(R.robot.price, () => WORLD.buyRobot(), `${PIP} flies ahead to your garden and gets to work.`))];
   rows.unshift(foresterRow());
   for (const [id, r] of Object.entries(RULES.robots)) {
-    const mine = me.robots?.includes(id);
-    rows.push(sheetRow(id, r.name + (mine ? ' · yours' : locked(r) ? ` · ${r.price} coins` : ''), `${r.what}.${!me.robots ? ' On sale soon.' : mine ? '' : locked(r)}`, ...(mine || !me.robots || locked(r) ? []
+    const mine = me.robots?.includes(id) || me.parked?.includes(id);
+    rows.push(sheetRow(id, r.name + (mine ? ' · yours' : locked(r) ? ` · ${r.price} coins` : ''), `${r.what}.${!me.robots ? ' On sale soon.' : mine ? (me.parked?.includes(id) ? ' Detached.' : '') : locked(r)}`, ...(mine ? (me.parked ? [detachButton(id, openRobots)] : []) : !me.robots || locked(r) ? []
       : [buy(r.price, async () => { await WORLD.buyBuddy(id); buddies.set(player, me.robots, true); }, `${r.name} is yours and comes along.`)])));
   }
   showSheet(`Bolt & Buddy   ·   ${me.coins} coins`, rows);
+}
+// detaches one of your robots, or takes it along again; `after` draws the sheet or bag anew
+function detachButton(id, after) {
+  const on = !!WORLD.me.parked?.includes(id), name = RULES.robots[id].name;
+  return sheetButton(on ? 'Take along' : 'Detach', async (e) => {
+    e.disabled = true;
+    try { await WORLD.setRobot(id, on); } catch (error) { e.disabled = false; return toast(error.message); }
+    buddies.set(player, WORLD.me.robots, true); refreshHud();
+    toast(on ? `${name} comes along again.` : `${name} stays behind until you take it along.`); after();
+  });
 }
 function openBed(h, i) {                    // still growing: how long, or make room
   const bed = tend(h.g).beds[i], c = CROPS[bed.crop], waits = c.fruit && Object.keys(CROPS).find(crop => crop !== bed.crop && fruitWaits(crop));
@@ -5610,6 +5620,13 @@ function openBag() {
     if(!on)rows[rows.length-1].append(sheetButton('Wear',()=>{pickSkates(id);openBag()}));
     const img=document.createElement('img');img.src=`./assets/shops/skates_${id}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
+  if(me.parked)for(const [id,r] of Object.entries(RULES.robots)){
+    const off=me.parked.includes(id);
+    if(!off&&!me.robots?.includes(id))continue;
+    slot('flower',r.name,off?'Detached':'With you',off?'Waits until you take it along':r.what);
+    const img=document.createElement('img');img.src=`./assets/shops/${id}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
+    rows[rows.length-1].querySelector('svg').replaceWith(img); rows[rows.length-1].append(detachButton(id,openBag));
   }
   for(const n of netsOf(me))slot('fish',n.name,'Owned',n===myNet()?'You fish with this one':'Choose it at the fishing hut');
   if(WORLD.orders){
@@ -7817,7 +7834,14 @@ async function robotTest(test) {
   addPeer({ id: 'pal', name: 'Pal', look: 2, x: player.x + 2, y: player.y, robots: ['glim', 'gust', 'rogue'] });
   for (let t = 0; t < 200 && !buddies.of(peers.get('pal'))?.get('glim'); t++) await wait(50);
   log.friendPace = +(peers.get('pal').speed / WALK).toFixed(2); log.friend = [...buddies.of(peers.get('pal'))?.keys() ?? []];
-  const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal'); log.left = !his.parent;
+  const his = buddies.of(peers.get('pal')).get('glim').obj; removePeer('pal');   log.left = !his.parent;
+  // detach Lug at the store, take it along again from the bag
+  const tap = async (list, start, text) => { [...list.children].find(li => li.textContent.startsWith(start)).querySelectorAll('button').forEach(e => { if (e.textContent === text) e.click(); }); await wait(60); };
+  openRobots(); await tap($('shopList'), 'Lug', 'Detach'); closeShop();
+  log.detached = { with: [...WORLD.me.robots], drawn: buddies.of(player).has('lug'), logs: logsOf(WORLD.me) };
+  openBag(); await tap($('bagList'), 'Lug', 'Take along'); closeBag();
+  for (let t = 0; t < 200 && !buddies.of(player).get('lug'); t++) await wait(50);
+  log.attached = { with: [...WORLD.me.robots].sort(), drawn: !!buddies.of(player).get('lug'), logs: logsOf(WORLD.me) };
   await run(0.3); renderer.render(scene, camera);
   console.log('ROBOTS ' + JSON.stringify(log));
 }

@@ -982,3 +982,14 @@ test('farmers market: buy from all four stalls, kiss a friend in the booth, take
   expect([r.full, r.next], 'two to a gondola, the third takes another one').toEqual([true, true]);
   expect(errors).toEqual([]);
 });
+
+test('bonfire: friends play and dance, you roast a marshmallow, play, sing, dance and walk away', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'bonfiretest', 'BONFIRE ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice(8));
+  expect(r.pill).toBe('Join the bonfire');
+  expect(r.friends, 'you see what your friends do').toEqual({ guitar: true, moved: true, ring: true, notes: true });
+  expect([r.roasting, r.eatPill, r.ate]).toEqual([true, 'Eat it', 'Golden and gooey. Perfect!']);
+  expect(r.tip, 'the marshmallow reaches the flames').toBeLessThan(0.8);
+  expect([r.playing, r.guitar, r.singing, r.dancing, r.ring, r.left]).toEqual([true, true, true, true, true, true]);
+  expect(errors).toEqual([]);
+});

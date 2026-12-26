@@ -55,6 +55,14 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     pig: { name: 'pig farm', coins: 180, wood: 25, good: 'truffle', most: 3, everyMs: 5 * 60 * 1000, pay: 16 },
     goat: { name: 'goat farm', coins: 120, wood: 25, good: 'wool', most: 5, everyMs: 2 * 60 * 1000, pay: 6 },
   } },
+  // The farmers market: one of what the farms make, bought for coins. price: twice what the tavern pays, so buying and selling never earns anything.
+  // The half that the tavern would pay goes to whoever runs that farm (not when you buy from your own). The same numbers as buy_goods in the market migration.
+  market: { goods: {
+    egg: { name: 'Fresh egg', price: 6, what: 'Laid this morning at Cluck & Cog' },
+    milk: { name: 'Milk', price: 18, what: 'A full can from the cow farm' },
+    truffle: { name: 'Truffle', price: 32, what: 'Dug up by the pigs' },
+    wool: { name: 'Wool', price: 12, what: 'A soft bundle from the goat farm' },
+  } },
   // Daily orders on the board at the square: one from each slot every day, the same for everyone, new ones at midnight UTC. A slot's pool goes round in order;
   // 8, 7 and 9 orders long, so the same three come back together only after 504 days. pay: coins. needs: [item, how many], or [item, how many, other item, how many]
   // when either will do (eggs: only farmers have them). Items: a crop, egg, fish (any kind), fish_<kind>, log_<tree>. Same lists as order_pool() in the orders migration.
@@ -445,6 +453,7 @@ export async function loadWorld() {
   if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
   if (/[?&]demo=finds(test)?\b/.test(location.search)) { RULES.finds.everyMs /= 12; RULES.finds.lastsMs /= 4; return new TrialWorld(id, secret, 'trying out special finds'); }      // one every half minute
   if (/[?&]demo=shells(test)?\b/.test(location.search)) { RULES.shells.everyMs /= 6; return new TrialWorld(id, secret, 'trying out sea shells'); }      // a tide every two minutes
+  if (/[?&]demo=market(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the farmers market');
   if (/[?&]demo=stamina(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out stamina');
   try {
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -1064,6 +1073,13 @@ class OnlineWorld extends World {
     const { data } = await this.sb.from('pasture').select('*');
     data?.forEach(r => this.keepPasture(r));
   }
+  // one thing from the farmers market. Returns { owner, share }: who got how much of the price (owner null: nobody)
+  async buyGood(good) {
+    const { data, error } = await this.sb.rpc('buy_goods', { p_id: this.id, p_secret: this.secret, p_good: good });
+    if (error) throw new Error(error.code === 'PGRST202' ? 'The market opens soon' : error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.');
+    Object.assign(this.me, { coins: data.coins, eggs: data.eggs, goods: data.goods });
+    return { owner: data.owner, share: data.share };
+  }
   async sellPastureGoods() {
     const coins = await this.farmCall('sell_goods');
     if (coins == null) return null;
@@ -1620,6 +1636,14 @@ class OfflineWorld extends World {
     return got;
   }
   async leavePasture() { const p = this.myPasture(); this.me.coins += pastureRefund(p.id); this.setPasture(p, { owner: null }); }
+  async buyGood(good) {          // solo: nobody else gets a share
+    const { price } = RULES.market.goods[good];
+    if (this.me.coins < price) throw new Error(`You need ${price} coins`);
+    this.me.coins -= price;
+    if (good === 'egg') this.me.eggs += 1; else this.me.goods = put(this.me.goods, good, 1);
+    this.persist();
+    return { owner: null, share: 0 };
+  }
   async sellPastureGoods() {
     const worth = goodsPay(this.me.goods);
     if (!worth) return null;

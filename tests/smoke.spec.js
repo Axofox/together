@@ -932,3 +932,14 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(s.sell, 'spares, then the collection in two taps').toEqual({ spares: 18, once: 18, full: 318, bag: { windup: 1 }, sold: { storybook: 1 } });
   expect(errors).toEqual([]);
 });
+
+test('farmers market: buy from all four stalls, kiss a friend in the booth, take a photo, one round on the Ferris wheel', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'markettest', 'MARKET ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice(7));
+  expect(r.reach, 'you can walk to every stall').toEqual([true, true, true, true]);
+  expect(r.bought, 'one of each, for twice what the tavern pays').toEqual({ coins: 32, eggs: 1, goods: { milk: 1, truffle: 1, wool: 1 } });
+  expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
+  expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
+  expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);
+  expect(errors).toEqual([]);
+});

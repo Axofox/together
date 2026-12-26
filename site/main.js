@@ -4319,10 +4319,10 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (castle && [CASTLE, CASTLE_LAWN].some(s => tooClose(st, s))) return 'Too close to the building site';
   if (bridge && tooClose(st, BR.BRIDGE)) return 'Too close to the bridge';
   const pasture = pastures.find(p => tooClose(st, p.st)); if (pasture) return `Too close to the ${pasture.st.place.toLowerCase()}`;
-  if (market && tooClose(st, MARKET)) return 'Too close to the market';
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
+  if (market && tooClose(st, MARKET)) return 'Too close to the market';
   if (STUDIO && onDirtRoad(st)) return 'Keep the road free';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {

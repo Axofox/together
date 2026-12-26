@@ -42,6 +42,7 @@ import { letPigeons } from './pigeons.js';
 import { createSky, MOODS, PASSING } from './sky.js';
 import { createSnow, createPrints, winterAt, snowfallAt, WARM } from './snow.js';
 import { createSpring, springAt } from './spring.js';
+import { createAutumn, autumnAt, turns } from './autumn.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
 import { wearSkates, turnCogs, BLADE } from './skates.js';
 import { watchUpdates } from './updates.js';
@@ -214,25 +215,31 @@ scene.add(sun, sun.target, hemi, fill, fill.target);
 // light moods, sky and haze: site/sky.js
 const SKY = createSky({ scene, renderer, camera, sun, fill, hemi });
 // winter: site/snow.js. The other test modes stay without snow; ?snow lets it snow at any time of the year, ?snow=1 is a clear winter day, ?snow=0 has no snow
-const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February, blossoms from March to May.' }, spring: { label: 'Spring', says: 'Always spring, on your screen only.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
+const SEASONS = { auto: { says: 'The season follows the calendar: snow from December to February, blossoms from March to May, coloured leaves from September to November.' }, spring: { label: 'Spring', says: 'Always spring, on your screen only.' }, summer: { label: 'Summer', says: 'Always summer, on your screen only. Best if your phone gets hot.' }, autumn: { label: 'Autumn', says: 'Always autumn, on your screen only.' }, winter: { label: 'Winter', says: 'Always winter, on your screen only.' } };
 let season = 'auto';
 const SNOW = createSnow({ scene, renderer, camera, sun, hemi, few: TOUCH });
 // spring: site/spring.js. ?spring shows it at any time of the year (?spring=0.4 is an early one); like the snow it stays out of the other test modes
-const SPRING = createSpring({ scene, renderer, camera, groundAt, trees: () => [...treeById.values()].filter(t => !t.sl.hidden && !t.cleared && (t.sl.grow ?? 1) >= 1 && blossoms(t.sl.item[2])).map(t => t.sl) });
+const grownTrees = (which) => [...treeById.values()].filter(t => !t.sl.hidden && !t.cleared && (t.sl.grow ?? 1) >= 1 && which(t.sl.item[2])).map(({ sl }) => ({ x: sl.x, y: sl.y, scale: sl.scale, kind: sl.item[2] }));
+const restsOn = (x, y) => STUDIO?.land.river.depth(x, y) > 0 ? -1 : groundAt(x, y);      // petals and leaves don't lie on the bottom of the lake
+const SPRING = createSpring({ scene, renderer, camera, groundAt: restsOn, trees: () => grownTrees(blossoms) });
+// autumn: site/autumn.js. ?autumn shows it at any time of the year (?autumn=0.4 is an early one), and it stays out of the other test modes too
+const AUTUMN = createAutumn({ scene, renderer, camera, groundAt: restsOn, trees: () => NEW ? [...(lanternTree ? [{ x: TREE.x, y: TREE.y, scale: [1], kind: 'giant' }] : []), ...grownTrees(turns)] : [] });
 {
   const ask = new URLSearchParams(location.search), want = ask.get('snow');
   if (want !== null) SNOW.hold = want === '0' ? { lies: 0, falls: 0 } : { lies: 1, falls: want === '1' ? 0 : 0.8 };
   else if (ask.has('demo')) SNOW.hold = { lies: 0, falls: 0 };
   else try { setSeason(localStorage.getItem('together.season')); } catch { /* fine */ }
-  if (ask.has('spring')) { SPRING.hold = Math.min(1, Math.max(0, Number(ask.get('spring') || 1) || 0)); if (want === null) SNOW.hold = { lies: 0, falls: 0 }; }
-  else if (want !== null || ask.has('demo')) SPRING.hold = 0;
+  const asked = ['spring', 'autumn'].filter(s => ask.has(s)), far = (s) => Math.min(1, Math.max(0, Number(ask.get(s) || 1) || 0));
+  if (asked.length || want !== null || ask.has('demo')) { SPRING.hold = asked[0] === 'spring' ? far('spring') : 0; AUTUMN.hold = asked[0] === 'autumn' ? far('autumn') : 0; }
+  if (asked.length && want === null) SNOW.hold = { lies: 0, falls: 0 };
 }
-// The season on your own screen only: by the calendar, always summer (nothing extra to draw, for phones that get hot), always spring or always winter. Remembered in this browser.
+// The season on your own screen only: by the calendar, always summer (nothing extra to draw, for phones that get hot), or always spring, autumn or winter. Remembered in this browser.
 function setSeason(name) {
   season = SEASONS[name] ? name : 'auto';
-  SNOW.hold = { spring: { lies: 0, falls: 0 }, summer: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
-  SPRING.hold = { spring: 1, summer: 0, winter: 0 }[season] ?? null;
-  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0.5 ? 'winter' : springAt(Date.now()) > 0 ? 'spring' : 'summer'})` : SEASONS[season].label;
+  SNOW.hold = { spring: { lies: 0, falls: 0 }, summer: { lies: 0, falls: 0 }, autumn: { lies: 0, falls: 0 }, winter: { lies: 1 } }[season] ?? null;
+  SPRING.hold = season === 'auto' ? null : season === 'spring' ? 1 : 0;
+  AUTUMN.hold = season === 'auto' ? null : season === 'autumn' ? 1 : 0;
+  document.getElementById('season').textContent = season === 'auto' ? `Auto (${winterAt(Date.now()) > 0.5 ? 'winter' : springAt(Date.now()) > 0 ? 'spring' : autumnAt(Date.now()) > 0 ? 'autumn' : 'summer'})` : SEASONS[season].label;
 }
 document.getElementById('season').addEventListener('click', () => {
   const names = Object.keys(SEASONS);
@@ -2544,6 +2551,7 @@ function showHelp() {
     `Fruit beds are planted once and grow again. ${PIP}, the garden robot (${R.garden.robot.price} coins), picks for you until the crate holds ${R.garden.crateVeg} vegetables and ${R.garden.crateFruit} fruits. ${PIP} sows vegetables again as long as you have seeds.`,
     `Ripe things in a friend's garden can be picked too, but only part of them: ${R.garden.leave.at(-1)[1]} to ${R.garden.leave[0][1]} ripe beds of a kind stay with your friend, more for what sells for more. Tap the bed. Your friend is told who it was, right away or the next time they come to the island. What ${PIP} has put in the crate is safe.`,
     'In spring, from March to May, the apple trees blossom, and tulips, daffodils and crocuses come up. You can pick them too.',
+    'In autumn, from September to November, birches turn yellow, oaks orange and red, and the leaves come down. Pines stay green.',
     'Phone getting hot? Island menu, Preferences, Season: choose Summer, the lightest one to draw. It changes your screen only.',
     ...(ice ? [`In winter the lake is frozen. The tailor sells ice skates, from ${skatesFrom()} to ${Math.max(...Object.values(R.skates).map(s => s.price))} coins; the cheapest pair skates worst, the dearest best. Tap far ahead and you glide on by yourself, and the button beside your coins does a trick. In boots you just slither about. The fishing hut keeps its water open.`] : []),
     'A sign in front of every home and garden shows whose it is.',
@@ -6088,11 +6096,12 @@ function makeAir() {
   return createAir({ scene, renderer, camera, places: { trees: L.trees, water, groundAt } });
 }
 const petalLight = new THREE.Color(), WHITE = new THREE.Color('#ffffff');
-function springTick(dt) {
-  const now = SPRING.now, sky = scene.fog.color;
-  SNOW.spring = now; openBlossoms(now);
+function seasonTick(dt) {
+  const now = SPRING.now, fall = AUTUMN.now, sky = scene.fog.color;
+  SNOW.season = now || -fall; openBlossoms(now);
   if (FLOWERS?.spring) FLOWERS.spring.out = now;
-  SPRING.update(dt, petalLight.copy(sky).lerp(WHITE, 0.7 * Math.min(1, sky.r + sky.g + sky.b)));      // petals are as bright as the day
+  petalLight.copy(sky).lerp(WHITE, 0.7 * Math.min(1, sky.r + sky.g + sky.b));      // petals and leaves are as bright as the day
+  SPRING.update(dt, petalLight); AUTUMN.update(dt, petalLight, controls.target);
 }
 function tick(dt) {
   const t = (tick.t = (tick.t || 0) + dt);
@@ -6102,7 +6111,7 @@ function tick(dt) {
   if (WATER) WATER.update(dt, t, player);
   playTick(dt);
   updateDrop(dt);
-  dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, shedding, groundAt);
+  dropLeaves?.(dt, player?.x ?? 0, player?.y ?? 0, AUTUMN.now > 0.15 ? [] : shedding, groundAt);
   woodShop?.update(dt); toolShop?.update(dt); tavern?.update(dt); greenhouse?.update(dt); robotStore?.update(dt, whoStandsAt(ROBOTS)); tailor?.update(dt); fishHut?.update(dt); bridge?.update(dt); farm?.update(dt); if (quarry && Math.hypot(camera.position.x - QUARRY.x, camera.position.z + QUARRY.y) < 140) { quarry.update(dt); wagon.update(WORLD?.village.stone); } orderBoard?.update(dt); if ((orderTick += dt) > 5) { orderTick = 0; orderNews(); } lanternTree?.update(dt, camera.position); streetGlow?.update(dt, camera.position, player?.obj.position);
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
@@ -6140,7 +6149,7 @@ function tick(dt) {
   sun.target.position.copy(focus);
   sun.position.copy(focus).add(SKY.offset);
   SKY.update(dt, dist);
-  springTick(dt);
+  seasonTick(dt);
   SNOW.update(dt, controls.target, SKY.state);
   if (player) PRINTS.update(dt, [player, ...peers.values()], SNOW.lies);
   skateTick(dt);
@@ -6221,11 +6230,34 @@ spawnPeople().finally(endLoading).then(async () => {
     const pick = $('season');
     log.seasons = [];
     setSeason('auto');
-    for (let i = 0; i < 4; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
+    for (let i = 0; i < 5; i++) { pick.click(); await run(0.1); log.seasons.push([season, SNOW.lies]); }
     const day = (m, d) => +winterAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2), hours = Array.from({ length: 3000 }, (_, i) => snowfallAt(i));
     log.year = { nov: day(11, 15), dec: day(12, 24), jan: day(1, 15), feb: day(2, 27), mar: day(3, 3), apr: day(4, 1), jul: day(7, 1) };
     log.showers = +(hours.filter(v => v > 0.05).length / hours.length).toFixed(2);
     console.log('SNOW ' + JSON.stringify(log));
+    return;
+  }
+  if (/demo=autumn/.test(location.search)) {               // test: which trees turn, leaves in the air and in the grass, cut a tree, summer, the calendar
+    const log = window.__log = {}, near = (t) => Math.hypot(t.sl.x - player.x, t.sl.y - player.y), pick = $('season');
+    const [id, t] = [...treeById].filter(([, t]) => !t.sl.hidden && !t.cleared && turns(t.sl.item[2])).sort((a, b) => near(a[1]) - near(b[1]))[0];
+    player.x = t.sl.x; player.y = t.sl.y - 5; player.yS = null;
+    camMode = 'free'; controls.target.set(player.x, groundAt(player.x, player.y), -player.y); camera.position.copy(controls.target).add(new THREE.Vector3(6, 8, 12)); controls.update();      // the camera stands still, so the trees around it stay the same
+    AUTUMN.hold = 1; await run(8);
+    log.turns = Object.fromEntries(Object.entries(PLANTED).map(([wood, kind]) => [wood, turns(kind)]));
+    log.autumn = AUTUMN.leaves;
+    cutTree(id, false); await run(2);                     // soon: the game puts a tree back that nobody chopped
+    log.cut = AUTUMN.leaves.lying < log.autumn.lying;
+    const full = AUTUMN.leaves.lying;
+    AUTUMN.hold = 0.4; await run(0.5);
+    log.early = AUTUMN.leaves.lying > 0 && AUTUMN.leaves.lying < full / 2;
+    AUTUMN.hold = 0; await run(0.5);
+    log.summer = AUTUMN.leaves;
+    setSeason('auto'); log.seasons = [];
+    for (let k = 0; k < 5; k++) { pick.click(); await run(0.1); log.seasons.push([season, AUTUMN.hold, SPRING.hold, SNOW.hold?.lies ?? null]); }
+    const day = (m, d) => +autumnAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2);
+    log.year = { aug: day(8, 31), early: day(9, 20), oct: day(10, 10), nov: day(11, 29), dec: day(12, 24), apr: day(4, 10) };
+    setSeason('autumn'); await run(2);                     // the picture at the end: the shaders have to compile
+    console.log('AUTUMN ' + JSON.stringify(log));
     return;
   }
   if (/demo=spring/.test(location.search)) {               // test: blossoms, petals and flowers, pick one, cut a tree, summer, the calendar
@@ -6247,7 +6279,7 @@ spawnPeople().finally(endLoading).then(async () => {
     log.summer = { ...SPRING.petals, up: up(), tap: hit() };
     const pick = $('season');
     setSeason('auto'); log.seasons = [];
-    for (let k = 0; k < 4; k++) { pick.click(); await run(0.1); log.seasons.push([season, SPRING.hold, SNOW.hold?.lies ?? null]); }
+    for (let k = 0; k < 5; k++) { pick.click(); await run(0.1); log.seasons.push([season, SPRING.hold, SNOW.hold?.lies ?? null]); }
     const day = (m, d) => +springAt(Date.UTC(2027, m - 1, d, 12)).toFixed(2);
     log.year = { feb: day(2, 20), early: day(3, 7), mar: day(3, 20), may: day(5, 25), jul: day(7, 1), dec: day(12, 24) };
     SPRING.hold = 1; await run(0.2);                       // the picture at the end: the shaders have to compile
@@ -6442,7 +6474,7 @@ spawnPeople().finally(endLoading).then(async () => {
       renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/jpeg', 0.92);
     };
-    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__snow = SNOW; window.__spring = SPRING; window.__bed = FLOWERS.spring; window.__bushes = bushes.find(m => m.material.some(o => o.customProgramCacheKey().includes('blossom')))?.userData.slots; window.__info = renderer.info.render;
+    window.__patches = FLOWERS.centres; window.__flowers = FLOWERS.mesh; window.__stand = (x, y) => { player.x = x; player.y = y; player.yS = null; player.path = []; player.target = null; }; window.__mood = setMood; window.__snow = SNOW; window.__spring = SPRING; window.__autumn = AUTUMN; window.__trees = treeById; window.__bed = FLOWERS.spring; window.__bushes = bushes.find(m => m.material.some(o => o.customProgramCacheKey().includes('blossom')))?.userData.slots; window.__info = renderer.info.render;
     const aim = up.find(sl => sl.kind !== 'grass' && Math.hypot(sl.x - player.x, sl.y - player.y) < 12), eye = camera.position;
     const hit = FLOWERS.tapped(new THREE.Ray(eye.clone(), new THREE.Vector3(aim.x + 0.1, aim.top + 0.36, -aim.y).sub(eye).normalize()));
     console.log('FLOWERS ' + JSON.stringify({ tap: hit && slots[hit.batchId].kind, bouquet, hud: $('carry').textContent, patches: FLOWERS.centres.length, clumps: slots.length, kinds: [...new Set(slots.map(sl => sl.kind))].length,

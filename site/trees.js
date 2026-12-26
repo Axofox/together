@@ -6,10 +6,11 @@ import { lampLevel } from './shops.js';
 
 const DIR = './assets/';
 // Each species: its leaf atlas and bark, how strongly the bark is tinted, how mossy it gets, and the leaf tint low and high in the crown.
-const SPECIES = {
-  oak: { leaves: 'oak', bark: 'bark', wood: [1.72, 1.60, 1.36], moss: 1, deep: [0.72, 1.02, 0.80], sunny: [1.50, 1.48, 0.85] },
-  birch: { leaves: 'birch', bark: 'birch', wood: [1.26, 1.18, 1.05], moss: 0.35, deep: [0.80, 1.00, 0.80], sunny: [1.30, 1.26, 0.80] },
-  apple: { leaves: 'apple', bark: 'bark', wood: [1.60, 1.56, 1.45], moss: 1, deep: [0.85, 1.02, 0.85], sunny: [1.45, 1.50, 1.05], petals: [1.46, 0.98, 1.02] },
+// fall: three colours its leaves turn to in autumn (linear), from the first to the last; a kind without it stays green, like in real life.
+export const SPECIES = {
+  oak: { leaves: 'oak', bark: 'bark', wood: [1.72, 1.60, 1.36], moss: 1, deep: [0.72, 1.02, 0.80], sunny: [1.50, 1.48, 0.85], fall: [[0.80, 0.40, 0.035], [0.72, 0.19, 0.022], [0.46, 0.075, 0.025]] },
+  birch: { leaves: 'birch', bark: 'birch', wood: [1.26, 1.18, 1.05], moss: 0.35, deep: [0.80, 1.00, 0.80], sunny: [1.30, 1.26, 0.80], fall: [[1.08, 0.80, 0.03], [1.22, 0.70, 0.015], [1.20, 0.50, 0.012]] },
+  apple: { leaves: 'apple', bark: 'bark', wood: [1.60, 1.56, 1.45], moss: 1, deep: [0.85, 1.02, 0.85], sunny: [1.45, 1.50, 1.05], petals: [1.46, 0.98, 1.02], fall: [[0.92, 0.74, 0.03], [1.10, 0.60, 0.02], [1.00, 0.34, 0.02]] },
   pine: { leaves: 'pine', bark: 'bark', wood: [1.75, 1.42, 1.14], moss: 0.6, deep: [1.20, 1.25, 1.10], sunny: [2.10, 1.85, 1.15] },
 };
 SPECIES.oak2 = SPECIES.oak;
@@ -68,18 +69,21 @@ function hook(m, key, change) {
 // The numbers in the vertex colours must not multiply the paint: read them, then tint by hand. Instance colour still tints each tree.
 const NUMBERS = (sh) => {
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp;')
-    .replace('#include <color_vertex>', `vNum = color.rgb; vTree = vec3(1.0); vLamp = 0.0;
+    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp; varying float vOwn;')
+    .replace('#include <color_vertex>', `vNum = color.rgb; vOwn = 0.4; vTree = vec3(1.0); vLamp = 0.0;
       #ifdef USE_COLOR_ALPHA
         vLamp = color.a;                                          // only the giant: light of its own lanterns
       #endif
       #ifdef USE_INSTANCING_COLOR
         vTree = instanceColor.rgb;
       #endif
+      #ifdef USE_INSTANCING
+        vOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 4375.85);      // one number for each tree
+      #endif
       vColor = vec4(1.0);`);
   sh.uniforms.uLamp = lamp;
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp; uniform float uLamp;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vNum; varying vec3 vTree; varying float vLamp; varying float vOwn; uniform float uLamp;')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.56, 0.24) * vLamp * uLamp * 2.0;');
 };
 
@@ -150,12 +154,13 @@ function barkMaterial(look, maps, prepare) {
 function leafMaterial(look, map, prepare) {
   const m = new THREE.MeshStandardMaterial({ name: 'leaf', map, vertexColors: true, roughness: 0.8, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   prepare(m);
-  hook(m, m.customProgramCacheKey() + '-tree-leaf' + (look.petals ? '-blossom' : ''), (sh) => {
+  hook(m, m.customProgramCacheKey() + '-tree-leaf' + (look.petals ? '-blossom' : '') + (look.fall ? '-fall' : ''), (sh) => {
     NUMBERS(sh); moving(sh, true, look.bend);
     Object.assign(sh.uniforms, { uDeep: vec(look.deep), uSunny: vec(look.sunny) });
     if (look.petals) Object.assign(sh.uniforms, { uBlossom: blossom, uBloom: bloom, uPetals: vec(look.petals) });
+    if (look.fall) sh.uniforms.uFall = { value: look.fall.map(c => new THREE.Vector3(...c)) };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#define SNOW_OPEN (0.35 + 0.65 * vNum.g * vNum.r)\n#define SNOW_FROST 0.42\n#include <common>\nuniform vec3 uDeep, uSunny;' + (look.petals ? '\nuniform sampler2D uBlossom; uniform float uBloom; uniform vec3 uPetals;' : ''))
+      .replace('#include <common>', '#define SNOW_OPEN (0.35 + 0.65 * vNum.g * vNum.r)\n#define SNOW_FROST 0.42\n#include <common>\nuniform vec3 uDeep, uSunny;' + (look.petals ? '\nuniform sampler2D uBlossom; uniform float uBloom; uniform vec3 uPetals;' : '') + (look.fall ? '\nuniform vec3 uFall[3];' : ''))
       .replace('#include <map_fragment>', `#include <map_fragment>
         float open = 0.0;
         ${look.petals ? `if (uBloom > 0.0) {                                                  // twig by twig, a few stay green
@@ -169,7 +174,16 @@ function leafMaterial(look, map, prepare) {
         diffuseColor.a *= 1.0 + 0.28 * max(0.0, log2(max(px.x, px.y)));                       // far away the small gaps would eat the crown
         vec3 tone = mix(uDeep, uSunny, smoothstep(0.10, 0.95, vNum.g));
         #ifdef SEASONS_HERE
-          tone *= mix(vec3(1.0), vec3(1.14, 1.12, 0.78), snowLies.w);                               // spring: young leaves; the Studio has no seasons
+          tone *= mix(vec3(1.0), vec3(1.14, 1.12, 0.78), max(0.0, snowLies.w));                     // spring: young leaves; the Studio has no seasons
+          ${look.fall ? `if (snowLies.w < 0.0) {                                               // autumn: tree by tree, from the top down, twig by twig
+            float late = vOwn * 0.45 + (1.0 - vNum.g) * 0.25 + vNum.b * 0.30, turned = smoothstep(0.0, 0.16, -snowLies.w * 1.10 - late);
+            float apple = smoothstep(1.1, 1.5, diffuseColor.r / max(diffuseColor.g, 0.001));      // the apples stay red
+            float ripe = clamp(vOwn * 1.1 - 0.05 + (fract(vNum.b * 7.0) - 0.5) * 0.7 + (vNum.g - 0.5) * 0.25, 0.0, 1.0) * 2.0;
+            vec3 leafy = ripe < 1.0 ? mix(uFall[0], uFall[1], ripe) : mix(uFall[1], uFall[2], ripe - 1.0);
+            turned *= 1.0 - apple;
+            diffuseColor.rgb = mix(diffuseColor.rgb, leafy * dot(diffuseColor.rgb, vec3(0.30, 0.62, 0.08)) * 3.0, turned);
+            tone = mix(tone, vec3(mix(0.80, 1.20, smoothstep(0.10, 0.95, vNum.g))), turned);
+          }` : ''}
         #endif
         ${look.petals ? 'tone = mix(tone, uPetals * (0.86 + 0.16 * vNum.g), open);' : ''}
         diffuseColor.rgb *= tone * (0.90 + 0.20 * vNum.b) * vTree;

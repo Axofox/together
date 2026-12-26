@@ -139,7 +139,9 @@ Rules:
 
 **Snow (2026-12-23, approved by Tina):** soft white with cool shade, never plain white paint. It lies on what faces the sky, leaves eaves, walls and the beach free, lets tiles and stones show at their edges, and lies thin here and there. Stone paths, roads and garden beds are swept. Leaves turn paler, with rime. Flakes are few and slow. Rules in `site/snow.js`.
 
-**Spring (2026-12-24, Proposal, waiting for Tina):** warm pale pink blossom with green showing through, never a solid pink ball. Petals are few and slow. Tulips red, yellow and pink, daffodils yellow and white, crocuses violet, white and yellow. Grass and young leaves a little fresher, not neon. Rules in `site/spring.js`.
+**Spring (2026-12-24, approved by Tina):** warm pale pink blossom with green showing through, never a solid pink ball. Petals are few and slow. Tulips red, yellow and pink, daffodils yellow and white, crocuses violet, white and yellow. Grass and young leaves a little fresher, not neon. Rules in `site/spring.js`.
+
+**Autumn (2026-12-26, Proposal, waiting for Tina):** warm and mixed, no two trees alike: birches golden yellow, oaks from amber over orange to deep red, apple trees golden with red apples. Pines stay green. Leaves come down few and slow and lie loosely, never a closed carpet. Grass only a little golden. Rules in `site/autumn.js`.
 
 - Defined in `MOODS` in `site/sky.js` (2026-12-22; `tools/lowpoly.py` holds the old values). Light button and `#golden` / `#day` / `#dusk` / `#night`.
 - Hemisphere light in the sky colours, weak lavender fill, fog in the horizon colour. The sea mirrors the sky toward the horizon and melts into it.

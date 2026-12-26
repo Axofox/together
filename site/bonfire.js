@@ -1,7 +1,7 @@
 // The bonfire: what it looks like (placeholder shapes until the models arrive), the things in your hands and the song.
 // Where it stands: site/bonfireplan.js. Play: the Bonfire part of site/main.js. Nothing is saved and it costs nothing.
 import * as THREE from 'three';
-import { FIRE } from './bonfireplan.js';
+import { FIRE, LOGS, SEAT_UP, STAGE, TREATS } from './bonfireplan.js';
 
 const mat = (color, more = {}) => {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...more });
@@ -21,10 +21,13 @@ export function buildBonfire(st, level) {
   const stone = mat('#8d877c'), wood = mat('#6f4a2f'), log = mat('#8a6242');
   for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2; root.add(mesh(new THREE.DodecahedronGeometry(0.2), stone, Math.sin(a) * 0.72, 0.1, Math.cos(a) * 0.72)); }
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, stick = mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 6), wood, Math.sin(a) * 0.26, 0.42, Math.cos(a) * 0.26); stick.rotation.set(-Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55); root.add(stick); }
-  FIRE.seats.forEach(([x, y], i) => {
-    const seat = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 8).rotateZ(Math.PI / 2), log, x * 1.04, 0.18, -y * 1.04);
+  LOGS.forEach(({ deg, r, length }, i) => {
+    const x = r * Math.cos(deg * Math.PI / 180), y = r * Math.sin(deg * Math.PI / 180);
+    const seat = mesh(new THREE.CylinderGeometry(SEAT_UP / 2, SEAT_UP / 2, length, 8).rotateZ(Math.PI / 2), log, x, SEAT_UP / 2, -y);
     seat.name = 'log_' + (i + 1); seat.rotation.y = Math.atan2(x, -y); root.add(seat);
   });
+  root.add(mesh(new THREE.CylinderGeometry(STAGE.r, STAGE.r, STAGE.up, 14), log, STAGE.x, STAGE.up / 2, -STAGE.y),
+    mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.8, 10), wood, TREATS.x, 0.4, -TREATS.y));
   const flames = new THREE.Group(); flames.name = 'flames'; root.add(flames);
   const tongues = [['#ff7a1f', 0.34, 0.62, 0, 0], ['#ffb02e', 0.24, 0.52, 0.12, 0.08], ['#ffb02e', 0.2, 0.42, -0.16, -0.06], ['#ffe27a', 0.14, 0.34, 0, -0.02]]
     .map(([color, r, h, x, z]) => { const f = new THREE.Mesh(FLAME, flameMat(color)); f.position.set(x, 0.15, z); f.scale.set(r, h, r); flames.add(f); return { f, r, h }; });

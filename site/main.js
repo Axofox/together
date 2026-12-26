@@ -24,7 +24,7 @@ import { SHELL_BOOK } from './shellbook.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
 import { buildMarket, TURN, turnOf, gondolaAtStep } from './market.js';
 import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
-import { bonfirePlot, FIRE } from './bonfireplan.js';
+import { BONFIRE, SEATS, SEAT_UP, ROAST as ROAST_SPOTS, DANCE, STAGE, SOLID as FIRE_SOLID } from './bonfireplan.js';
 import { buildBonfire, holdProp, roastOf, roastLook, ROAST, BURNS, createNotes, createSong, strumAt } from './bonfire.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
@@ -1610,7 +1610,7 @@ class Walker {
   }
   // dancing round the bonfire: your place in the ring comes from the clock, so everyone sees the same circle
   danceRound(dt) {
-    const a = this.fire[1] + danceTurn(), tx = BONFIRE.x + Math.cos(a) * FIRE.dance, ty = BONFIRE.y + Math.sin(a) * FIRE.dance;
+    const a = this.fire[1] + danceTurn(), tx = BONFIRE.x + Math.cos(a) * DANCE.r, ty = BONFIRE.y + Math.sin(a) * DANCE.r;
     const k = Math.min(1, dt * 6);
     this.x += (tx - this.x) * k; this.y += (ty - this.y) * k;
     const along = Math.atan2(-Math.sin(a), -Math.cos(a)), beat = DANCE_BEAT(), twirl = Math.floor(beat / (Math.PI * 8)) % 2 ? (beat / (Math.PI * 8) % 1) * Math.PI * 2 : 0;
@@ -1630,8 +1630,14 @@ class Walker {
       this.bounce = Math.abs(b) * 0.14;
       return;
     }
-    this.drop = kind === 'roast' ? 0.36 : 0.14;                        // on the ground, or on a log
-    set('leg_L', -1.45); set('leg_R', -1.45);
+    if (onStage(this)) {                                               // on the little stage you stand
+      this.drop = -STAGE.up;
+      if (kind === 'sit') return;
+      set('leg_L', 0); set('leg_R', 0);
+    } else {
+      this.drop = 0.36 - (kind === 'roast' ? 0 : SEAT_UP);              // on the ground, or on a log
+      set('leg_L', -1.45); set('leg_R', -1.45);
+    }
     if (kind === 'roast') { set('arm_R', -1.05 + Math.sin(t * 1.7) * 0.05); set('arm_L', -0.5); }
     else if (kind === 'play') { const s = strumAt(); set('arm_R', -0.75 - s * 0.35, 0.25); set('arm_L', -1.05, 0.35); set('head', 0.08, Math.sin(t * 2.4) * 0.1); }
     else if (kind === 'sing') { const s = Math.sin(t * Math.PI * (92 / 60)); set('arm_R', -0.6 - 0.15 * s, -0.2); set('arm_L', -0.6 + 0.15 * s, 0.2); set('head', -0.22 + Math.sin(t * 7) * 0.05, s * 0.14); set('body', 0, s * 0.08); }
@@ -2642,6 +2648,7 @@ function showHelp() {
     ...(pastures.length ? ['Out in the countryside stand a cow farm, a pig farm and a goat farm. Find them under Places. Tap an animal to say hello.',
       ...(WORLD.pastures ? [`They are for sale once your home has level ${R.pastures.home}: ${listed(Object.values(R.pastures.kinds).map(k => `${k.name} ${k.coins} coins`))}, and ${R.pastures.kinds.cow.wood} village wood each. The cows give milk, the pigs dig up truffles, the goats give wool. Collect it and sell it at the tavern.`,
         'Everyone can have one farm only: hens, cows, pigs or goats.'] : [])] : []),
+    ...(bonfire ? ['Behind the wood workshop burns the bonfire. Tap it to roast a marshmallow, play the guitar, sing along, dance round the fire or just sit and rest. Friends see and hear you.'] : []),
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -4082,20 +4089,24 @@ function cravingTick(dt) {
 // ---------------------------------------------------------------- bonfire: roast marshmallows, play the guitar, sing, dance round the fire
 // Looks, hand things and the song: site/bonfire.js, place: site/bonfireplan.js. Nothing is saved: friends get `fire` = [what, number] with every position
 // (roast: when you started, dance: your place in the ring) and the act `marshmallow` when somebody eats one.
-let bonfire = null, BONFIRE = null, fireSpot = null, noteT = 0, burnTold = false;       // fireSpot: where you sat down
+let bonfire = null, fireSpot = null, noteT = 0, burnTold = false;       // fireSpot: where you sat down
 const FIRE_KINDS = ['roast', 'play', 'sing', 'dance', 'sit'], MMH = ['Brrr, cold!', 'Nice!', 'Perfect!', 'Mmh!', 'Crunchy!'];
 const fireNotes = createNotes(scene), song = createSong();
 let musicOn = localStorage.getItem('together.music') !== 'off';
 addEventListener('pointerdown', () => { if (bonfire && musicOn) song.wake(); }, { capture: true });
 function buildCampfire() {
-  BONFIRE = bonfirePlot(CAMP);
   BONFIRE.level = meanLevel(BONFIRE, terrainGroundAt);
   levelPlot(BONFIRE, LEVEL_REACH.bonfire);
   clearTreesFor(BONFIRE);
   bonfire = buildBonfire(BONFIRE, BONFIRE.level);
   scene.add(bonfire.obj);
-  addObstacle(BONFIRE.x, BONFIRE.y, FIRE.solid, 'bonfire');
+  for (const [x0, y0, x1, y1] of FIRE_SOLID) {
+    const nx = Math.max(1, Math.round((x1 - x0) / 0.5)), ny = Math.max(1, Math.round((y1 - y0) / 0.5));
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland(BONFIRE, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.2, 'bonfire');
+  }
 }
+const stageAt = () => siteToIsland(BONFIRE, STAGE.x, STAGE.y);
+const onStage = (w) => { const [x, y] = stageAt(); return Math.hypot(w.x - x, w.y - y) < 0.5; };
 const fromFire = (w) => Math.hypot(w.x - BONFIRE.x, w.y - BONFIRE.y);
 const faceFire = (w) => Math.atan2(BONFIRE.x - w.x, -(BONFIRE.y - w.y));
 function setFire(w, fire) {
@@ -4107,10 +4118,11 @@ function setFire(w, fire) {
   }
   w.fire = fire;
 }
-// a place to go to: a log, or close to the flames for roasting. The nearest one nobody has.
+// a place to go to: the little stage for the first who plays or sings, a log, or close to the flames for roasting. The nearest one nobody has.
 function fireSeat(kind) {
-  const spots = FIRE.seats.map(([x, y]) => { const k = kind === 'roast' ? FIRE.roast / Math.hypot(x, y) : 1; return siteToIsland(BONFIRE, x * k, y * k); });
-  const free = spots.filter(([x, y]) => !friendsHere().some(w => Math.hypot(w.x - x, w.y - y) < 0.7));
+  const taken = ([x, y]) => friendsHere().some(w => Math.hypot(w.x - x, w.y - y) < 0.55);
+  if ((kind === 'play' || kind === 'sing') && !taken(stageAt())) return stageAt();
+  const free = (kind === 'roast' ? ROAST_SPOTS : SEATS).map(p => siteToIsland(BONFIRE, ...p)).filter(p => !taken(p));
   return free.sort((a, b) => Math.hypot(a[0] - player.x, a[1] - player.y) - Math.hypot(b[0] - player.x, b[1] - player.y))[0];
 }
 function goFire(kind) {
@@ -4119,7 +4131,7 @@ function goFire(kind) {
   if (WORLD.me.carrying) return toast('Your hands are full. Take the wood to the wood workshop first.');
   if (musicOn) song.wake();
   const stays = fireSpot && player.fire && kind !== 'dance' && (kind === 'roast') === (player.fire[0] === 'roast');
-  const at = stays ? fireSpot : kind === 'dance' ? siteToIsland(BONFIRE, 0, -FIRE.dance) : fireSeat(kind);
+  const at = stays ? fireSpot : kind === 'dance' ? siteToIsland(BONFIRE, 0, -DANCE.r) : fireSeat(kind);
   if (!at) return toast('Every seat by the fire is taken. Come dance!');
   const start = () => {
     player.stopActing(); setCarrying(player, false);
@@ -4131,10 +4143,12 @@ function goFire(kind) {
   };
   if (stays) return start();
   setFire(player, null);
-  task = { kind: 'bonfire', at, near: 0.6, then: start };
-  player.walkTo(...at);
+  const stage = String(at) === String(stageAt());                    // the stage is solid: you walk up beside it and hop on
+  const to = stage ? siteToIsland(BONFIRE, STAGE.x * 1.33, STAGE.y * 1.33) : at;
+  task = { kind: 'bonfire', at: to, near: 0.6, then: () => { if (stage) { [player.x, player.y] = at; player.yS = null; player.place(); } start(); } };
+  player.walkTo(...to);
   const end = player.path.at(-1) ?? player.target;                   // the way ends on a 1 m grid: the last step goes to the very spot
-  if (Math.hypot(end[0] - at[0], end[1] - at[1]) > 0.1) player.path.push(at);
+  if (Math.hypot(end[0] - to[0], end[1] - to[1]) > 0.1) player.path.push(to);
 }
 function eatMarshmallow() {
   const done = ROAST.indexOf(roastOf((Date.now() - player.fire[1]) / 1000));
@@ -4165,7 +4179,7 @@ function bonfireAction() {
     if (player.fire[0] === 'sit') return { text: 'Join in', run: openBonfire };
     return { text: 'Stop', run: () => { setFire(player, ['sit', 0]); fireSpot = [player.x, player.y]; } };
   }
-  if (task || player.target || WORLD.me.carrying || fromFire(player) > 5.5) return null;
+  if (task || player.target || WORLD.me.carrying || fromFire(player) > 7) return null;
   return { text: 'Join the bonfire', run: openBonfire };
 }
 // ---- the dance: the ring turns with the clock, the same for everyone
@@ -4370,16 +4384,16 @@ async function bonfireTest(test) {
     addPeer({ id, name, look, x, y }); for (let t = 0; t < 200 && !peers.get(id); t++) await wait(50);
     const w = peers.get(id); WORLD.emit('peer', { id, x, y, yaw: faceFire(w), fire }); return w;
   };
-  stand([0, -5]); player.yaw = faceFire(player); playerView();
-  const ada = await friend('!ada', 'Ada', 3, FIRE.seats[2], ['play', 0]);
-  const bo = await friend('!bo', 'Bo', 4, [FIRE.dance, 0], ['dance', 0]);
+  stand([0, -6]); player.yaw = faceFire(player); playerView();
+  const ada = await friend('!ada', 'Ada', 3, [STAGE.x, STAGE.y], ['play', 0]);
+  const bo = await friend('!bo', 'Bo', 4, [DANCE.r, 0], ['dance', 0]);
   if (!test) return toast('The bonfire. Tap the fire to join in. Nothing is saved.', 8000);
   const until = async (ok) => { for (let i = 0; i < 1200 && !ok(); i++) await run(0.1); return ok(); };
   await run(0.5);
   log.pill = nextAction()?.text;
   const where = [bo.x, bo.y];
-  await run(3);
-  log.friends = { guitar: !!ada.fireProps?.guitar?.visible, moved: Math.hypot(bo.x - where[0], bo.y - where[1]) > 1, ring: Math.abs(fromFire(bo) - FIRE.dance) < 0.2, notes: fireNotes.count() > 0 };
+  await wait(1500); await run(1);                              // the ring turns with the clock
+  log.friends = { guitar: !!ada.fireProps?.guitar?.visible, moved: Math.hypot(bo.x - where[0], bo.y - where[1]) > 1, ring: Math.abs(fromFire(bo) - DANCE.r) < 0.2, notes: fireNotes.count() > 0 };
   goFire('roast'); log.roasting = await until(() => player.fire?.[0] === 'roast');
   await run(0.3);
   const stick = player.fireProps.stick, tip = stick.userData.puff.getWorldPosition(new THREE.Vector3());
@@ -4390,9 +4404,12 @@ async function bonfireTest(test) {
   log.guitar = !!player.fireProps.guitar?.visible && !stick.visible;
   goFire('sing'); log.singing = await until(() => player.fire?.[0] === 'sing');
   goFire('dance'); log.dancing = await until(() => player.fire?.[0] === 'dance'); await run(3);
-  log.ring = Math.abs(fromFire(player) - FIRE.dance) < 0.2;
+  log.ring = Math.abs(fromFire(player) - DANCE.r) < 0.2;
   const [x, y] = siteToIsland(BONFIRE, 0, -6); player.walkTo(x, y); await run(4);
   log.left = !player.fire && !player.drop;
+  WORLD.emit('peer', { id: '!ada', x: BONFIRE.x + 12, y: BONFIRE.y, yaw: 0, fire: null }); await run(5);
+  goFire('play'); await until(() => player.fire?.[0] === 'play'); await run(0.3);
+  log.stage = onStage(player) && Math.round((player.obj.position.y - groundY(player.x, player.y)) * 10) / 10;
   console.log('BONFIRE ' + JSON.stringify(log));
 }
 // ?demo=market: stand at the market with full pockets and a made-up friend, nothing is saved. ?demo=markettest: buy, kiss, take the photo and ride; logs what happened.
@@ -4658,7 +4675,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, MARKET]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, MARKET, BONFIRE]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -5850,7 +5867,7 @@ function buildPlaces() {
     for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false, group: 'Farms' });
     if (ice?.frozen && !PLACES.some(p => p.name === SKATING)) addPlace(SKATING, ...RINK, { stone: false });
     if (market) addPlace('Farmers market', ...siteToIsland(MARKET, 0, -11), { stone: false, group: 'Farms' });
-    if (bonfire) addPlace('Bonfire', ...siteToIsland(BONFIRE, 0, -4), { stone: false });
+    if (bonfire) addPlace(BONFIRE.name, ...siteToIsland(BONFIRE, 0, -5), { stone: false });
     if (bridge) addPlace('Bridge', ...siteToIsland(BR.BRIDGE, 0, -11), { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;

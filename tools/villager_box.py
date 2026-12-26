@@ -350,3 +350,23 @@ def tuck(p, first, t, r0, low=-.014, slope=.075, high=.36, room=.27):
         if r > room - .02 or v.y < .02: v.y = top
         else: k = min(1, room / max(r, 1e-6)); v = Vector((v.x * k, min(v.y, high), v.z * k))
         p.now['v'][i] = tuple(Vector(t(v)) - py)
+
+
+def flatcap(p, S, x, y, col, rnd, first, tilt=.50, roll=.13, big=1, slouch=-.045, peak=.600, z=-.05):
+    """A flat cap that sits at this pixel: soft panels that slouch to one side, a stiff peak. first: where the hair starts that goes under it."""
+    t = brimmed(S, x, y, z, tilt, roll); tuck(p, first, t, .37, -.016, 0, .26, .33); m = 12
+    w = lambda r, y, dx=0, dz=0, j=0: [t(((r + rnd.uniform(-j, j)) * cos(a) + dx, y + rnd.uniform(-j, j), (r + rnd.uniform(-j, j)) * sin(a) + dz)) for a in (2 * pi * (i + .5) / m for i in range(m))]
+    P = [w(.35, -.012), w(.395, -.018), w(.440 * big, .055, slouch * .4, -.02, .008), w(.475 * big, .140, slouch, -.05, .014), w(.415 * big, .225, slouch * 1.1, -.05, .014), w(.27 * big, .282, slouch, -.03, .010), w(.08, .300, slouch * .9, -.02)]; rows(p, P, col, edge=.012, sharp=9)
+    for i in range(m): line(p, [r[i] + (r[i] - Vector(t((0, .1, 0)))).normalized() * -.003 for r in P[2:6]], col, .72, .003)
+    k = [(a, 1 - .10 * abs(cos(a)) ** 3) for a in (.10 + (pi - .20) * i / 10 for i in range(11))]; o = [Vector(t((.455 * cos(a) * q, .040 - .055 * sin(a), peak * sin(a) * q))) for a, q in k]; inner = [Vector(t((.38 * cos(a), .055, .36 * sin(a)))) for a, _ in k]; U = Vector(t((0, 1, 0))) - Vector(t((0, 0, 0)))
+    rows(p, [[a + (e - a) * u + U * h for u, h in ((0, -.028), (.55, -.018), (1, -.016), (1, .016), (.55, .022), (0, .018))] for a, e in zip(inner, o)], col, edge=.008, sharp=25); line(p, [e.lerp(a, .10) + U * .018 for a, e in zip(inner, o)], col, .7, .003)
+
+
+def bun(p, C, f, r, col, rnd, n=6):
+    """A bun wound in fat strands round the direction f, like the slices of a melon, with grooves between them."""
+    C, f = Vector(C), Vector(f).normalized(); u = Vector((0, 1, 0)).cross(f).normalized(); v = f.cross(u)
+    for i in range(n):
+        a = 2 * pi * (i + .5) / n; e = u * cos(a) + v * sin(a); q = f.cross(e); k = rnd.uniform(.95, 1.07); w = math.tan(pi / n) * .90
+        way = [(C + f * r * g + e * r * (h * k - .26), r * w * h, r * .26) for g, h in ((-.95, .50), (-.55, .92), (.05, 1.05), (.60, .86), (.98, .42))]
+        cube(p, way, col, q, edge=.012, pull=(.42, rnd.uniform(-.3, .3), 0), sharp=8, shade=rnd.uniform(.90, 1.08))
+    p.ball(tuple(C + f * r * .15), r * .66, col, 0)

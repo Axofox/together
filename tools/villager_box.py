@@ -342,6 +342,11 @@ def stripes(p, part, s, E, cols, k=1):
     for i, c in enumerate(cols): cube(p, [(A + d * L * i / n, *R(i / n)), (A + d * L * (i + 1) / n, *R((i + 1) / n))], c, (0, 0, 1), edge=.006)
 
 
+def sheet(p, way, C, thick, col, k=1, edge=.010):
+    """A broad sheet of hair bent over the head: outlines from the crown to the hairline, one after the other along its fall; its inside lies towards C."""
+    rows(p, [[*r, *(v + (C - v).normalized() * thick for v in reversed(r))] for r in way], col, edge=edge, sharp=50, shade=k)
+
+
 def temples(p, col, F, sides=(1,), seed=7, low=1.17, z=.0, k=1, x=0, n=2):
     """Hair on the side of the head the picture does not show: from the hairline F down to the ear, between the locks at the face and the hair at the back."""
     rnd = random.Random(seed)
@@ -377,5 +382,5 @@ def bun(p, C, f, r, col, rnd, n=6):
     for i in range(n):
         a = 2 * pi * (i + .5) / n; e = u * cos(a) + v * sin(a); q = f.cross(e); k = rnd.uniform(.95, 1.07); w = math.tan(pi / n) * .90
         way = [(C + f * r * g + e * r * (h * k - .26), r * w * h, r * .26) for g, h in ((-.95, .50), (-.55, .92), (.05, 1.05), (.60, .86), (.98, .42))]
-        cube(p, way, col, q, edge=.012, pull=(.42, rnd.uniform(-.3, .3), 0), sharp=8, shade=rnd.uniform(.90, 1.08))
+        cube(p, way, col, q, edge=.012, pull=(.42, rnd.uniform(-.3, .3), 0), sharp=26, glint=1.03, shade=rnd.uniform(.90, 1.08))
     p.ball(tuple(C + f * r * .15), r * .66, col, 0)

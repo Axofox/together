@@ -596,6 +596,29 @@ test('daily orders: read the board, the tavern keeps what the orders need, hand 
   expect(errors).toEqual([]);
 });
 
+test('manners: every villager plays a scene of their trade with their own tool, walks in their own way, and puts the tool away for anything else', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'mannerstest', 'MANNERS ', require('./fixtures-live-island.json'));
+  expect(JSON.parse(text.slice('MANNERS '.length)), text).toEqual({ scenes: 16, tools: ['Pip', 'Finn', 'Jun', 'Bea', 'Sol', 'Wren', 'Kit', 'Zuri', 'Ash', 'Mina', 'Rio', 'Oak', 'Lumi'], oneArm: true, stops: [true, true, true], cheer: true, log: -2.5,
+    faster: true, leans: true, over: true, you: true, dressed: { scene: false, arms: true } });
+  expect(errors).toEqual([]);
+});
+test('hats: seen from above, no head and no hair comes up through a brim', async ({ page }) => {
+  await page.goto('/gallery.html');
+  const through = await page.evaluate(async () => {
+    const T = await import('three'), I = await import('./islanders.js'), models = await (await fetch('./islanders.json')).json(), down = new T.Raycaster(), found = {};
+    for (let v = 0; v < 16; v++) for (const hat of [...(models[v].name === 'Wren' ? [null] : []), 'straw', 'inventor']) {          // Wren's own hat has a wide brim too
+      const { name, palette, parts, hair } = models[v], head = (await I.villager(v + 1, hat)).getObjectByName('head'), own = [palette[parts.head[2][3]], hair].map(c => new T.Color('#' + c));
+      head.updateMatrixWorld(true);
+      for (let x = -.45; x <= .45; x += .03) for (let z = -.45; z <= .45; z += .03) if (Math.hypot(x, z) < .5) {
+        down.set(new T.Vector3(x, 3, z), new T.Vector3(0, -1, 0));
+        const hit = down.intersectObject(head, true)[0], c = hit?.object.geometry.attributes.color, k = hit?.face.a;
+        if (hit && (hat ? hit.object === head : own.some(o => Math.abs(c.getX(k) / c.getY(k) - o.r / o.g) < .03 && Math.abs(c.getY(k) / c.getZ(k) - o.g / o.b) < .05))) found[name + ' ' + (hat ?? 'own')] = (found[name + ' ' + (hat ?? 'own')] ?? 0) + 1;
+      }
+    }
+    return found;
+  });
+  expect(through).toEqual({});
+});
 test('hats and paint: try on, buy, change and take off a hat, paint the home, friends see it', async ({ page }) => {
   const { text, errors } = await openGame(page, 'dresstest', 'DRESS ', require('./fixtures-live-island.json'));
   const d = JSON.parse(text.slice('DRESS '.length));

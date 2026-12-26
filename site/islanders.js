@@ -116,7 +116,7 @@ export const HATS=['beanie','straw','acorn','mushroom','teapot','inventor'];
 const LINE=.5;
 let hatBox;
 const loadHats=()=>hatBox??=fetch('./hats.json').then(r=>{if(!r.ok)throw Error('Hats unavailable');return r.json()}).catch(e=>{hatBox=null;throw e});
-function flatHead(model,{hide,drop}){
+function flatHead(model,{hide,drop},wideBrim){
   const [pivot,verts,faces,ao]=model.parts.head,v=verts.slice(),gone=new Set();
   for(const [a,b] of hide)for(let i=a;i<=b;i++)gone.add(i);
   for(const [a,b,by] of drop)for(let i=a;i<=b;i++)v[3*i+1]-=by;
@@ -124,13 +124,16 @@ function flatHead(model,{hide,drop}){
     v[i+1]=Math.min(v[i+1],LINE*10000);
     const wide=v[i+1]>4650?(Math.abs(v[i]/4000)**2.1+Math.abs(v[i+2]/3700)**2.1)**(1/2.1):0;   // corners that would stick out of the hat's opening
     if(wide>1){v[i]/=wide;v[i+2]/=wide}
+    const out=wideBrim?Math.hypot(v[i],v[i+2]/.94)-3900:0;       // a flat brim shows from above: all hair around the opening goes under it
+    if(out>0)v[i+1]=Math.min(v[i+1],4300-out*.22);
   }
   const f=[];
   for(let i=0;i<faces.length;i+=4)if(!gone.has(faces[i]))f.push(...faces.slice(i,i+4));
   return geometry({palette:model.palette,parts:{head:[pivot,v,f,ao]}})[0].geo;
 }
 function wear(head,model,hat,box,materials){
-  head.geometry=model.flat??=flatHead(model,box.heads[model.name]);
+  const brim=hat==='straw'||hat==='inventor';
+  head.geometry=(model.flat??={})[brim]??=flatHead(model,box.heads[model.name],brim);
   const h=box.hats[hat];h.meshes??=geometry(h);
   for(const {name,geo,pivot} of h.meshes){
     const mesh=new T.Mesh(geo,materials);
@@ -179,12 +182,37 @@ function putOn(leg,name,model,shoe,box,materials){
 export function ownBoots(legs,on){
   for(const leg of legs)if(leg?.userData.boots){leg.geometry=on?leg.userData.boots:leg.userData.bare;leg.getObjectByName('shoe').visible=!on}
 }
+// The tool from the picture, for the small scenes in site/manners.js: built the first time a villager takes it out. k: 0 put away, up to 1 in the hand.
+export function takeOut(group,k){
+  const {model,materials}=group.userData.kit??{};
+  if(!model)return null;
+  let own=group.userData.own;
+  if(!own){
+    if(!k)return null;
+    const both=['L','R'].filter(n=>model.parts['hold_'+n]&&model.parts.prop),at=n=>new T.Vector3().fromArray(model.parts[n][0]).multiplyScalar(.0001);
+    own=group.userData.own={arms:{},hand:both[0],prop:null};
+    const part=name=>{
+      const {geo}=model.meshes.find(p=>p.name===name),mesh=new T.Mesh(geo,geo.attributes.uv?materials.map(weathered):materials);
+      mesh.castShadow=mesh.receiveShadow=true;return mesh;
+    };
+    for(const n of both){const arm=own.arms[n]=part('hold_'+n);arm.position.copy(at('hold_'+n));group.add(arm)}
+    if(both.length){
+      const mesh=part('prop'),middle=(mesh.geometry.computeBoundingBox(),mesh.geometry.boundingBox.getCenter(new T.Vector3())),holder=both.length>1?group.getObjectByName('body'):own.arms[both[0]];     // what takes two hands hangs on the body
+      own.prop=new T.Group();own.prop.add(mesh);mesh.position.copy(middle).negate();
+      own.prop.position.copy(middle).add(at('prop')).sub(at(both.length>1?'body':'hold_'+both[0]));holder.add(own.prop);
+    }
+  }
+  for(const [n,arm] of Object.entries(own.arms)){arm.visible=k>0;group.getObjectByName('arm_'+n).visible=!(k>0)}
+  if(own.prop)own.prop.visible=k>0;
+  return own;
+}
 function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
   const group=new T.Group();
   group.userData.hat=!!hat;
   const color=dyes[tint-1]||model.base;
   if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);
+  group.userData.who=model.name;group.userData.kit={model,materials:[material,fabrics.get(color)]};
   for(let {name,geo,pivot} of model.meshes){
     // With the prop comes the arm that carries it (hold_L for arm_L); in the game both hands hang free.
     if(!preview&&(name==='prop'||name.startsWith('hold')))continue;
@@ -197,6 +225,7 @@ function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
     if(name==='head'){mesh.scale.setScalar(HEAD);mesh.position.y+=.03}   // a little smaller than built, on a neck that shows, like the pictures; a hat comes along
     if(name==='head'&&hat)wear(mesh,model,hat,box,materials);
     if(shoe&&name.startsWith('leg'))putOn(mesh,name,model,shoe,shop,materials);
+    mesh.userData.home=mesh.position.clone();
     group.add(mesh);
   }
   return group;

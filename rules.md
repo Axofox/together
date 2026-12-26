@@ -184,6 +184,8 @@ Bought once, kept forever.
 | Truffle | 32 | the owner of the pig farm |
 | Wool | 12 | the owner of the goat farm |
 
+- **Decided (Tina, 2026-12-26):** the pot and the table give soups and drinks.
+- **Proposal:** the pot over the fire serves the tavern's Garden soup, both barrel tables its Cider and Hot kettle brew, at the tavern's prices and with the same stamina and cravings. Nothing new in the database.
 - A stall asks twice what the tavern pays, so buying and selling again earns nothing. Nobody gets a share of what they buy from their own farm; without an owner the whole price is gone.
 - What you buy is in your basket like your own: for the tavern, the orders and the castle.
 - **Kissing booth:** when two stand in it, either can give the kiss. Both lean in and hearts float. Alone you can blow a kiss.

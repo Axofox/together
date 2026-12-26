@@ -562,7 +562,7 @@ test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs
   expect(r.shop, 'the counter opens, Pip needs a garden first').toEqual({ open: true, title: 'Bolt & Buddy   ·   3000 coins', rows: 4, noGarden: 'Go to the greenhouse', blocks: true, gap: 0 });
   expect(r.eyes, 'the eyes of the house follow you').toEqual({ left: true, right: true });
   expect(r.locked, 'without a home no Lug').toEqual({ button: false, says: 'Lug needs a home of level 3' });
-  expect(r.bought, 'Glim 60, Lug 300, Gust 400, nothing left to buy').toEqual({ coins: 2240, robots: ['glim', 'lug', 'gust'], buttons: 1 });
+  expect(r.bought, 'Glim 60, Lug 300, Gust 400, nothing left to buy, each can be detached').toEqual({ coins: 2240, robots: ['glim', 'lug', 'gust'], buttons: 4 });
   expect(r.pace, 'Gust: a quarter faster, no help while you are tired').toEqual({ gust: 1.25, tired: 1 });
   expect(r.blows, 'Gust blows while you walk').toBe(true);
   expect(r.twice).toBe('This robot already lives with you');
@@ -572,6 +572,8 @@ test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs
   expect(r.friend, 'a friend brings Glim and Gust, unknown robots are ignored').toEqual(['glim', 'gust']);
   expect(r.friendPace, 'and walks faster on your screen too').toBe(1.25);
   expect(r.left, 'and takes it along').toBe(true);
+  expect(r.detached, 'a detached Lug is gone and carries nothing').toEqual({ with: ['glim', 'gust'], drawn: false, logs: 1 });
+  expect(r.attached, 'and comes back from the bag').toEqual({ with: ['glim', 'gust', 'lug'], drawn: true, logs: 2 });
   expect(errors).toEqual([]);
 });
 

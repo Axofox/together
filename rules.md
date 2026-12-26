@@ -147,6 +147,19 @@ Bought once, kept forever.
 
 - A hat is bought once and stays yours. Every hat fits every villager: their own hat comes off, hair on top is tucked in, braids and buns stay. Trying on is free. Change hats in your bag.
 - **Decided (Tina, 2026-12-23):** a tailor of its own, Bobbin & Brass, sells the hats. Home paint stays at your own home. **Open:** what else the tailor sells.
+- **Decided (Tina, 2026-12-26):** the tailor sells shoes too: funny pairs with different prices, like the hats, for show only.
+- **Proposal:** these six pairs and their prices:
+
+| Shoes (the tailor, Bobbin & Brass) | Coins |
+|---|---|
+| Tulip clogs | 25 |
+| Bunny slippers, with ears that flop | 45 |
+| Duck feet | 80 |
+| Frog wellies | 140 |
+| Winged boots, in the colour of your outfit, the wings flap | 320 |
+| Steam boots, with a gear that turns | 850 |
+
+- A pair is bought once and stays yours. Every pair fits every villager, trying on is free, change in your bag. On skates you wear your own boots, the shoes come back on land.
 
 ## Ice skating (winter)
 

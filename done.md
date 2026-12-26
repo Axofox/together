@@ -22,6 +22,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] All 16 villagers rebuilt to match their pictures, with the thing each one carries in the gallery and when choosing a character (`tools/villagers.py`, `tools/villager_kit.py`, 2026-12-24)
 - [x] All 16 villagers modelled again, much closer to their pictures: hair, hats, clothes and tools shaped from single cubes and laid over the picture (`tools/villager_box.py`, 2026-12-26)
 - [x] The tailor's six hats modelled again in the same way: knitted ribs, woven straw, acorn scales, gills, rivets, gears that turn (`tools/hat_shop.py`, 2026-12-26)
+- [x] Six pairs of shoes at the tailor, for all 16 villagers: clogs, bunnies, duck feet, frogs, wings, steam boots (`tools/shoe_shop.py`, `RULES.shoes`, 2026-12-26)
 - [x] The farm can be claimed: hens in the yard, eggs to collect, fresh omelettes at the tavern (`tools/chicken.py`, `RULES.farm`, 2026-12-22)
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
 - [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)

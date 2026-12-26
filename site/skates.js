@@ -1,6 +1,7 @@
 // The five pairs of ice skates from the tailor (RULES.skates in site/net.js), from soup spoons to a steam engine for each foot. They all skate alike.
 // Same foot for every villager (site/islanders.json): x is to the side, y up, z forward, in metres from the hip. One mesh per skate, coloured by its corners.
 import * as THREE from 'three';
+import { ownBoots } from './islanders.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BLADE = 0.075;                                 // so much taller you are on them
@@ -81,5 +82,6 @@ export function wearSkates(w, kind) {
     w.skates = { leg: w.parts.leg_L, kind, pair: ['leg_L', 'leg_R'].map(n => { const s = skate(kind, Math.sign(w.parts[n]?.position.x) || 1); w.parts[n]?.add(s); return s; }) };
   }
   for (const s of w.skates?.pair ?? []) s.visible = !!kind;
+  ownBoots([w.parts.leg_L, w.parts.leg_R], !!kind);                      // the straps go round your own boots, shoes from the tailor wait
 }
 export function turnCogs(w, dt) { for (const s of w.skates?.pair ?? []) for (const c of s.children) c.rotation.x += dt * (0.6 + 2.2 * Math.hypot(...(w.v ?? [0, 0]))); }

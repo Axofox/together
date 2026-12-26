@@ -20,6 +20,7 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Special finds: six things that turn up on the island and go again, to sell or to show on a stand in front of your home (`tools/treasures.py`, `site/finds.js`, `RULES.finds`, 2026-12-23)
 - [x] Six hats that fit all 16 villagers, and paint for doors, shutters and roofs (`tools/hats.py`, `RULES.hats`, `RULES.paint`, 2026-12-23)
 - [x] All 16 villagers rebuilt to match their pictures, with the thing each one carries in the gallery and when choosing a character (`tools/villagers.py`, `tools/villager_kit.py`, 2026-12-24)
+- [x] All 16 villagers modelled again, much closer to their pictures: hair, hats, clothes and tools shaped from single cubes and laid over the picture (`tools/villager_box.py`, 2026-12-26)
 - [x] The farm can be claimed: hens in the yard, eggs to collect, fresh omelettes at the tavern (`tools/chicken.py`, `RULES.farm`, 2026-12-22)
 - [x] Buy the farm: two farmers at most, a level 2 home first, a field with nine more beds each (`site/farm.js`, `RULES.farm`, 2026-12-22)
 - [x] Farmer's house Cluck & Cog: a mechanical hen in a straw hat, with her own egg machine (`tools/farm.py`, `site/farm.js`, 2026-12-22)

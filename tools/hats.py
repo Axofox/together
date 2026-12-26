@@ -234,14 +234,16 @@ def heads():
         skin = G[0]['c']
         for a, b in m.get('buns', []):                                    # tools/villagers.py says which points are a bun: it slides down in one piece
             own = [g for g in G if a <= g['v'][0] <= b]; G = [g for g in G if g not in own]
-            G.append(dict(v=sorted(i for g in own for i in g['v']), c=hair, lo=[min(g['lo'][j] for g in own) for j in range(3)], hi=[max(g['hi'][j] for g in own) for j in range(3)]))
+            G.append(dict(bun=True, v=sorted(i for g in own for i in g['v']), c=hair, lo=[min(g['lo'][j] for g in own) for j in range(3)], hi=[max(g['hi'][j] for g in own) for j in range(3)]))
         buns = [g for g in G if g['c'] == hair and g['hi'][1] > .55 and (g['hi'][0] > .55 or g['lo'][0] < -.55 or g['lo'][2] < -.5)]
+        if 'hair' in m: buns = [g for g in buns if g.get('bun')]              # these say themselves what is a bun; only that slides
         hide, drop = [], []
         for g in G:
-            inside = next((b for b in buns if all(g['lo'][j] > b['lo'][j] - .02 and g['hi'][j] < b['hi'][j] + .02 for j in range(3))), None)
+            inside = next((b for b in buns if b is g or 'hair' not in m and all(g['lo'][j] > b['lo'][j] - .02 and g['hi'][j] < b['hi'][j] + .02 for j in range(3))), None)
             if inside and g['c'] == hair: drop += [[*r, round((inside['hi'][1] - .46) * 10000)] for r in runs(g['v'])]
             elif m['name'] == 'Moss': hide += [g] if g['lo'][1] > .6 else []                         # the hood stays, the hat goes over it
             elif m['name'] == 'Bea' and g['c'] != hair and g['c'] != skin and g['lo'][1] > -.1 and max(abs(g['lo'][0]), abs(g['hi'][0])) > .33: hide.append(g)     # the flaps go with the cap
+            elif m['name'] == 'Wren' and g['c'] != hair and g['c'] != skin and g['lo'][1] > -.1 and max(abs(v) for v in (g['lo'][0], g['hi'][0], g['lo'][2], g['hi'][2])) > .34: hide.append(g)     # the straw lines of the brim, which hangs low
             elif (g['c'] != hair and g['c'] != skin and g['hi'][1] > .465) or g['lo'][1] > .46: hide.append(g)
         out[m['name']] = dict(hide=runs([i for g in hide for i in g['v']]), drop=drop)
         print(m['name'], len(G), 'pieces,', len(hide), 'off,', len(buns), 'lower')

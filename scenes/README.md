@@ -6,7 +6,7 @@ Blender scripts. Run from the repo root (`pip install --break-system-packages bp
 |---|---|
 | `export_game_assets.py` | Copies non-character models in `assets/` into `site/assets/` (glTF JSON). |
 | `atelier/atelier.py` | Run in Blender 5.3 to generate the 16 villagers, fabric, game data and lineup render. |
-| `../tools/villagers.py` | After `atelier.py`: puts the villagers rebuilt after their pictures (all 16) into the game data; shared parts in `../tools/villager_kit.py`. Then run `../tools/hats.py`. |
+| `../tools/villagers.py` | After `atelier.py`: puts the villagers rebuilt after their pictures (all 16) into the game data; shared parts in `../tools/villager_kit.py` and `../tools/villager_box.py`. Then run `../tools/hats.py`. |
 | `../tools/blender_export_island.py` | Run inside Tina's Blender: exports the island mesh and grown trees as JSON. |
 | `../tools/island_from_blender.py` | Island layout (coast, start spot, scattered trees) from that export. |
 

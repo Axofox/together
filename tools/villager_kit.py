@@ -166,10 +166,10 @@ class Villager(Hat):
                 return a
             for i, v in enumerate(p['v']): up[root(i)] = root(seen.setdefault(tuple(round(a, 4) for a in v), i))
             for f in fs: up[root(f[0])] = root(f[1]); up[root(f[1])] = root(f[2])
-            high = {}
-            for i, v in enumerate(pos): high[root(i)] = max(high.get(root(i), -9), v.y)
+            high, low = {}, {}
+            for i, v in enumerate(pos): high[root(i)] = max(high.get(root(i), -9), v.y); low[root(i)] = min(low.get(root(i), 9), v.y)
             skin = self.palette[fs[0][3]] if fs else None
-            off = lambda f: name == 'head' and high[root(f[0])] > .465 and self.palette[f[3]] not in (self.hair, skin)     # comes off under a hat (tools/hats.py)
+            off = lambda f: name == 'head' and (low[root(f[0])] > .46 or any(a <= f[0] <= b for a, b in self.buns) or high[root(f[0])] > .465 and self.palette[f[3]] not in (self.hair, skin))     # comes off or slides down under a hat (tools/hats.py)
             stays = [f for f in fs if not off(f)]; trees = [BVHTree.FromPolygons(pos, [f[:3] for f in o]) if o else None for o in (stays, fs)]; keep = []
             for f in fs:
                 a, b, c = (pos[i] for i in f[:3]); n = (b - a).cross(c - a)

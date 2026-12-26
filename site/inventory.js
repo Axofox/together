@@ -125,10 +125,16 @@ export function furnish(type,put,block){
  }
 }
 // Exported from Untitled.blend. Keep mesh buffers compact until the first placement.
-export async function collection(){
- const file=await fetch(window.studioAssets?.['collection.bin']||'./collection.bin')
- if(!file.ok)throw Error('Missing Blender collection')
- const data=await new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json()
+// used: the types on the island (the game); it then takes the small copy unless one of them needs the whole file.
+export async function collection(used=null){
+ const read=async name=>{
+  const file=await fetch(window.studioAssets?.[name]||'./'+name)
+  if(!file.ok)throw Error('Missing Blender collection')
+  return new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json()
+ }
+ let data=used&&!window.studioAssets?await read('collection-lite.bin').catch(()=>null):null
+ // trees are left out of that test: the game draws its own (site/trees.js)
+ if(!data||[...used].some(type=>data.items[type]&&!data.items[type][1]&&data.items[type][0]!=='Trees'))data=await read('collection.bin')
  const textures={},materials={},categories={}
  const decoder=new T.TextureLoader()
  await Promise.all(Object.entries(data.images).map(async([name,bytes])=>{
@@ -171,6 +177,6 @@ export async function collection(){
   }
   return group
  }
- return {categories,model,tree:name=>geo(data.items[name][1].tree),has:name=>Object.hasOwn(data.items,name)}
+ return {categories,model,tree:name=>data.items[name][1]&&geo(data.items[name][1].tree),has:name=>Object.hasOwn(data.items,name)}
 }
 

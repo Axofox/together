@@ -186,3 +186,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] The castle, first part: a gate on the mountain that everybody builds together in five stages, and the dragon it is for (`tools/castle.py`, `site/castle.js`, `RULES.castle`, 2026-12-24)
 - [x] Autumn (2026-12-26): from September to November birches turn yellow, oaks orange and red, apple trees golden, pines stay green; leaves drift down and lie in the grass; a choice on the Season button too (`site/autumn.js`)
 - [x] Farmers market, Pumpkin & Piston (2026-12-26): four stalls with what the farms make, a kissing booth, a group photo booth, a pumpkin Ferris wheel, a gate with towers, steam knights, a cauldron, lights and pennants (`tools/market.py`, `site/marketplan.js`, `site/market.js`)
+- [x] Beer, vodka, tequila and pălincă at the tavern and the market tables, each with its own glass in the hand and its own craving (`RULES.drinks`, `GLASSES` in `site/main.js`, 2026-12-26)

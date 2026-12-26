@@ -126,6 +126,9 @@ body[data-layout]:not([data-layout=classic]) .hint{display:none}
 .dock .sayform input {padding-inline:16px;box-sizing:border-box;height:36px}
 @font-face{font-family:Bitter;src:url("./bitter.woff2") format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Nunito Sans";src:url("./nunito-sans.woff2") format("woff2");font-weight:200 1000;font-display:swap}
+/* the Romanian letters, fetched only when one is on the screen (pălincă) */
+@font-face{font-family:Bitter;src:url("./bitter-ro.woff2") format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+102-103,U+15E-15F,U+162-163,U+218-21B}
+@font-face{font-family:"Nunito Sans";src:url("./nunito-sans-ro.woff2") format("woff2");font-weight:200 1000;font-display:swap;unicode-range:U+102-103,U+15E-15F,U+162-163,U+218-21B}
 body[data-layout]{
  --ui:"Nunito Sans",system-ui,sans-serif;
  --panel-top:calc(var(--top) + 54px);

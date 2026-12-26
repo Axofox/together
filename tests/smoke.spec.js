@@ -488,6 +488,7 @@ test('cravings: a wish over the head, the right dish or company makes you happy,
   expect(c.wrong, 'a cider is no soup').toEqual({ craves: 'soup', happy: false, coins: 58 });
   expect(c.right).toEqual({ craves: null, happy: true, coins: 54 });
   expect(c.cost, 'happy, a pine costs 2 and an oak 3').toEqual([2, 3]);
+  expect([c.strong, c.drawn], 'a pălincă in its own flask, every drink has its wish').toEqual([{ paid: 8, stamina: 88, glass: true }, []]);
   expect(c.missed, 'nothing bad happens, the next one comes in 20 minutes').toEqual({ craves: null, happy: false, coins: 54, next: 20 });
   expect(c.alone, 'a friend far away is no company').toMatchObject({ craves: 'company', happy: false });
   expect(c.together).toMatchObject({ craves: null, happy: true });
@@ -1009,7 +1010,7 @@ test('farmers market: buy from all four stalls, kiss a friend in the booth, take
   expect(r.reach, 'you can walk to every stall').toEqual([true, true, true, true]);
   expect(r.bought, 'one of each, for twice what the tavern pays').toEqual({ coins: 32, eggs: 1, goods: { milk: 1, truffle: 1, wool: 1 } });
   expect(r.food, 'soup at the pot, drinks at both tables, for the tavern\'s prices').toEqual([
-    { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'table', near: true, rows: 2, paid: 2 }, { kind: 'pot', near: true, rows: 1, paid: 4 }]);
+    { kind: 'table', near: true, rows: 6, paid: 2 }, { kind: 'table', near: true, rows: 6, paid: 2 }, { kind: 'pot', near: true, rows: 1, paid: 4 }]);
   expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
   expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
   expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);

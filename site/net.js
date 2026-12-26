@@ -18,6 +18,11 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     cider: { name: 'Cider', price: 2, gives: 20, what: 'Cold and fizzy, from the island apples' },
     kettle: { name: 'Hot kettle brew', price: 5, gives: 60, what: 'Spiced and steaming, wakes up tired arms' },
     soup: { name: 'Garden soup', price: 4, gives: 45, food: true, what: 'Whatever the gardens gave today, slowly cooked' },
+    // menu: on sale once the database knows this menu (World.menu)
+    beer: { name: 'Beer', price: 3, gives: 32, menu: 2, what: 'Golden, under a good hat of foam' },
+    vodka: { name: 'Vodka', price: 6, gives: 68, menu: 2, what: 'Clear as lake ice, in a small glass' },
+    tequila: { name: 'Tequila', price: 7, gives: 78, menu: 2, what: 'Sunny gold, with a slice of lime' },
+    palinca: { name: 'Pălincă', price: 8, gives: 88, menu: 2, what: 'Plum brandy from Transylvania, warms you to the toes' },
   },
   // Cravings: now and then your villager fancies one of the dishes or company. first, every: until the first and the next one, lasts: then the bubble fades,
   // happy: so long you are happy when you got it, and chopping costs `less`. near: metres, so close counts as eating together. Same numbers as crave() and _glow in the database.
@@ -412,14 +417,17 @@ class World extends Emitter {
   get craving() { return this.me?.craving && this.me.craving.until > Date.now() ? this.me.craving.what : null; }
   get happy() { return (this.me?.happyUntil ?? 0) > Date.now(); }
   company = () => [];                 // who else is here: [{ id, name, d: metres }], set by site/main.js
+  // which menu the tavern has: 1 cider, brew, soup and omelettes, 2 also beer, vodka, tequila and pălincă. The database says it in crave()
+  get menu() { return this.me?.menu ?? 1; }
   // is it time to ask crave() again? A craving begins or ends, or the omelettes ran out
   get craveDue() {
     const { me } = this;
     if (me?.craveNext == null) return false;
     return me.craving ? me.craving.until <= Date.now() || (me.craving.what === 'omelette' && !this.kitchen) : me.craveNext <= Date.now() && !this.happy;
   }
-  keepCraving({ what, left, next, happy }) {        // seconds from now
+  keepCraving({ what, left, next, happy, menu }) {        // seconds from now
     const now = Date.now();
+    if (menu) this.me.menu = menu;
     Object.assign(this.me, { craving: what ? { what, until: now + left * 1000 } : null, craveNext: now + next * 1000, happyUntil: now + happy * 1000 });
   }
   // ---- daily orders. me.orders: the day you last handed something in and which slots are done; null on a database without orders, then there are none
@@ -581,6 +589,7 @@ class OnlineWorld extends World {
     if (!this.account) store.set('name', this.me.name);      // you may have kept another name: no two players share one
     this.setStamina(rested.error ? null : rested.data ?? RULES.stamina.full, null);     // an error: this database has no stamina yet. No answer: you are new here
     if (!crave.error) this.keepCraving(crave.data ?? { what: null, left: 0, next: RULES.craving.first, happy: 0 });
+    if (!crave.error && !crave.data) await this.crave();       // new here: it had no answer before you joined, and it says what is on the menu
     const t = await this.sb.rpc('my_tools', { p_id: this.id, p_secret: this.secret });
     this.me.tools = t.data || [];
     if (this.me.carrying) this.me.log = (await this.sb.rpc('my_log', { p_id: this.id, p_secret: this.secret })).data;
@@ -905,7 +914,7 @@ class OnlineWorld extends World {
   }
   async crave() {                     // how your villager feels: the database decides
     if (this.me.craveNext == null) return;
-    const { data } = await this.sb.rpc('crave', { p_id: this.id, p_secret: this.secret });
+    const { data } = await this.sb.rpc('crave', { p_id: this.id, p_secret: this.secret, ...(this.menu > 1 ? { p_menu: 2 } : {}) });     // p_menu: this game can draw the wishes of menu 2
     if (data) this.keepCraving(data); else this.me.craveNext = Date.now() + 60000;                   // no answer: ask again in a minute
   }
   // buy a friend the dish they crave: both of you are happy
@@ -1477,6 +1486,7 @@ class OfflineWorld extends World {
     return this.me.coins;
   }
   // ---- cravings: the same rules as the database functions
+  get menu() { return 2; }
   async crave() {
     const { me } = this, now = Date.now(), { every, lasts } = RULES.craving;
     if (me.craving?.until <= now) Object.assign(me, { craving: null, craveNext: now + every * 1000 });
@@ -1485,7 +1495,7 @@ class OfflineWorld extends World {
     this.persist();
   }
   pickCraving() {
-    const all = [...Object.keys(RULES.drinks), ...(this.kitchen ? ['omelette', 'omelette'] : []), ...(this.company().length ? ['company', 'company'] : [])];
+    const all = [...Object.keys(RULES.drinks), ...(this.kitchen ? Array(4).fill('omelette') : []), ...(this.company().length ? Array(4).fill('company') : [])];
     return all[Math.floor(Math.random() * all.length)];
   }
   ate(what) {

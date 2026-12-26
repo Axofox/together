@@ -153,6 +153,33 @@ class Villager(Hat):
                     hit = tree.ray_cast(o, d, reach)[3]; total += w; free += w * (1 if hit is None else (hit / reach) ** .7)
                 p['ao'][i] *= 1 - dark * (1 - free / total) ** 1.1 if total else 1
 
+    def thin(self, rays=72):
+        """Leaves out what nobody can ever see: triangles that other pieces of the same part cover from every side. Parts move against
+        each other and hats come off, so only pieces that always stay together count."""
+        gold = pi * (3 - math.sqrt(5)); dirs = [Vector((math.sqrt(1 - y * y) * cos(gold * i), y, math.sqrt(1 - y * y) * sin(gold * i))) for i in range(rays) for y in (1 - 2 * (i + .5) / rays,)]; gone = 0
+        for name, p in self.parts.items():
+            pos = [Vector(v) for v in p['v']]; fs = p['f']; up = list(range(len(pos))); seen = {}
+            def root(a):
+                while up[a] != a: up[a] = up[up[a]]; a = up[a]
+                return a
+            for i, v in enumerate(p['v']): up[root(i)] = root(seen.setdefault(tuple(round(a, 4) for a in v), i))
+            for f in fs: up[root(f[0])] = root(f[1]); up[root(f[1])] = root(f[2])
+            high = {}
+            for i, v in enumerate(pos): high[root(i)] = max(high.get(root(i), -9), v.y)
+            skin = self.palette[fs[0][3]] if fs else None
+            off = lambda f: name == 'head' and high[root(f[0])] > .465 and self.palette[f[3]] not in (self.hair, skin)     # comes off under a hat (tools/hats.py)
+            stays = [f for f in fs if not off(f)]; trees = [BVHTree.FromPolygons(pos, [f[:3] for f in o]) if o else None for o in (stays, fs)]; keep = []
+            for f in fs:
+                a, b, c = (pos[i] for i in f[:3]); n = (b - a).cross(c - a)
+                if n.length < 1e-9: gone += 1; continue
+                n.normalize(); m = max(2, min(9, math.ceil(max((b - a).length, (c - b).length, (a - c).length) / .016))); tree = trees[1 if off(f) else 0]
+                spots = [a.lerp(b, u).lerp(c, w) for u, w in (((i + .5) / m, (j + .5) / m) for i in range(m) for j in range(m))] + [a.lerp(b.lerp(c, .5), .06), b.lerp(c.lerp(a, .5), .06), c.lerp(a.lerp(b, .5), .06)]
+                if any(d.dot(n) > .03 and tree.ray_cast(o + n * .0006, d)[0] is None for o in spots for d in dirs): keep.append(f)
+            gone += len(fs) - len(keep); used = sorted({i for f in keep for i in f[:3]}); to = {i: k for k, i in enumerate(used)}
+            p['f'] = [(to[f[0]], to[f[1]], to[f[2]], f[3]) for f in keep]; p['v'] = [p['v'][i] for i in used]; p['ao'] = [p['ao'][i] for i in used]
+            if name == 'head': self.buns = [[next((to[i] for i in range(a, b + 1) if i in to), 0), next((to[i] for i in range(b, a - 1, -1) if i in to), 0)] for a, b in self.buns]
+        print(self.name, gone, 'covered triangles left out')
+
     # what the game reads
     def tailor(self, part, plain):
         """Weave and dust on cloth, laid out like scenes/atelier/fabric.py: [triangle, 3 x (u, v, wear)]."""
@@ -170,7 +197,7 @@ class Villager(Hat):
 
     def model(self, cloth):
         """hold_R, hold_L: arms that carry something, shown instead of arm_R, arm_L where the prop is shown too."""
-        self.bake(); d = self.out(); order = [n for n in ('leg_R', 'arm_R', 'leg_L', 'arm_L', 'body', 'head', 'hold_R', 'hold_L', 'prop') if n in d['parts']]
+        self.bake(); self.thin(); d = self.out(); order = [n for n in ('leg_R', 'arm_R', 'leg_L', 'arm_L', 'body', 'head', 'hold_R', 'hold_L', 'prop') if n in d['parts']]
         return dict(name=self.name, base=self.base, palette=d['palette'], angle=TURN, parts={n: d['parts'][n] for n in order},
                     textiles={n: self.tailor(n, cloth) for n in order if n not in ('head', 'prop')}, buns=self.buns, **({'hair': self.hair} if self.hair else {}))
 

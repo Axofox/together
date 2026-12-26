@@ -33,6 +33,13 @@ class Sight:
 
     def head(self, x, y, z): return self.at(x, y, z, True)
 
+    def side(self, x, y, X, head=False):
+        """The point at this pixel on the plane x = X: for what lies on the side of the body or the head."""
+        o = self.look((X, 0, 0), head); a = self.look((X, 1, 0), head) - o; b = self.look((X, 0, 1), head) - o; d = Vector((x, y)) - o; k = a.x * b.y - a.y * b.x
+        return Vector((X, (d.x * b.y - d.y * b.x) / k, (a.x * d.y - a.y * d.x) / k))
+
+    def ear(self, x, y, X): return self.side(x, y, X, True)
+
 
 def solid(p, vs, fs, col, edge=.012, seg=1, sharp=22, shade=1, glint=EDGE):
     """A closed shape with its edges worn round. shade: a number, or a function of the point."""
@@ -94,3 +101,147 @@ def slab(p, pts, thick, col, **k):
 def line(p, pts, col='cloth', shade=.62, r=.0035, n=4):
     """A sewn line along these points."""
     p.tube([tuple(v) for v in pts], r, col, n); p.now['ao'][-(n * len(pts) + 2):] = [shade] * (n * len(pts) + 2)
+
+
+# parts the villagers share; each one is a cube or a few, places in metres at rest
+def nugget(p, c, d, w, h, out, col, shade=1, rnd=None, tip=.62, edge=.007):
+    """A chunky curl: a cut cube that grows from c along d, big flat faces, its corners pulled a little out of true."""
+    c, d = Vector(c), Vector(d).normalized(); u = Vector((0, 1, 0)).cross(d) if abs(d.y) < .9 else Vector((1, 0, 0)); u.normalize(); v = d.cross(u); R = []
+    j = (lambda: rnd.uniform(-.12, .12)) if rnd else (lambda: 0); turn = rnd.uniform(-.4, .4) if rnd else 0; u, v = u * cos(turn) + v * sin(turn), v * cos(turn) - u * sin(turn)
+    o = [(1.04, .10), (.62, .95), (-.55, .98), (-1.04, -.08), (-.62, -.95), (.55, -.98)]; pull = [(j(), j()) for _ in o]; lean = (j(), j())
+    for z, k in ((-.6, .78), (.12, 1), (1, tip)): R.append([c + d * out * z + u * w * (k * (x + a) + lean[0] * z) + v * h * (k * (y + b) + lean[1] * z) for (x, y), (a, b) in zip(o, pull)])
+    rows(p, R, col, edge=edge, sharp=14, shade=shade)
+
+
+def curls(p, S, C, R, spots, cols, rnd, shift=0, size=1, out=.075):
+    """Curls where the picture has them, (x, y, half width, half height) in pixels, set on a ball round C (a point) with radii R."""
+    for i, (x, y, rx, ry) in enumerate(spots):
+        z = C.z
+        for _ in range(3): q = S.head(x, y, z); e = Vector(((q.x - C.x) / R[0], (q.y - C.y) / R[1])); z = C.z + R[2] * math.sqrt(max(.0, 1 - e.length_squared))
+        q = S.head(x, y, z); n = Vector(((q.x - C.x) / R[0] ** 2, (q.y - C.y) / R[1] ** 2, (q.z - C.z) / R[2] ** 2)).normalized(); d = (n + Vector((-.15, .06, .40))).normalized()
+        nugget(p, q - n * .035, d, rx / 480 * size, ry / 480 * size, out, cols[(i + shift) % len(cols)], rnd.uniform(.95, 1.06), rnd)
+
+
+def lock(p, path, col, across=(1, 0, 0), k=1, rnd=None, edge=.008):
+    """A lock of hair: one cube along (point, half width, half thickness), split down its middle, the middle pulled out."""
+    cube(p, path, col, across, edge=edge, shade=k, pull=(rnd.uniform(.18, .34), rnd.uniform(-.25, .25), rnd.uniform(-.12, .12)) if rnd else (.24, 0, 0))
+
+
+def visage(p, S, SKIN, INK, BROW, LIPS, brows=(), top=1.36, dy=0, cheeks=(), ears=True, wide=.0095):
+    """The block of the head: a worn cube with ears, tall eyes, brows (pixels: three points each) and a smile."""
+    hull(p, [(.930, .240, .205, 0, .125), (top, .243, .205, 0, .125)], SKIN, edge=.034, seg=3); up = -dy / 545
+    for s in (-1, 1):
+        if ears: hull(p, [(.975, .080, .046, s * .275, .010), (1.128, .084, .050, s * .278, .010)], SKIN, edge=.022, seg=3)
+        o = [(.027 * math.copysign(abs(cos(t)) ** (2 / 3), cos(t)), .052 * math.copysign(abs(sin(t)) ** (2 / 3), sin(t))) for t in (2 * pi * i / 14 for i in range(14))]
+        p.plate(o, .3365, INK, .003, lambda v, s=s: (v[0] + s * .139, v[1] + 1.133 + up, v[2]), 1, .32)
+        for r, c, z in zip((.044, .032, .019), cheeks, (.3308, .3318, .3328)): p.painted.add(c); p.dot((s * .188, 1.040 + up, z), r, r * .80, c)
+    for o in brows: cube(p, [(S.head(x, y, .334), w, .012) for (x, y), w in zip(o, (.014, .017, .014))], BROW, (0, 1, 0), edge=.006, shade=.95)
+    vs = []
+    for i in range(11): a = -pi / 2 + (i / 10 - .5) * 2.2; w = wide if 0 < i < 10 else .004; vs += [(r * cos(a), 1.076 + up + r * .82 * sin(a), z) for r, z in ((.058 - w, .326), (.058, .335), (.058 + w, .326))]
+    p.skin(vs, 3, LIPS)
+
+
+def boots(p, s, BOOT, TOE, SOLE, SEAM='5f3d2e', STITCH='b98246', top=.300, straps=True, turn=.31, flap=True):
+    """A long boot, low at the toe, turned out from the ankle. s: -1 right, 1 left; the leg's part is open already."""
+    q = lambda x: s * x; ankle = len(p.now['v']); X = q(.182); hull(p, [(.05, .108, .108, X, -.050), (.16, .102, .102, X, -.044), (top, .090, .100, q(.176), -.020)], BOOT, .018, edge=.012)
+    hull(p, [(.0, .129, .204, X, .038), (.050, .129, .204, X, .038)], SOLE, .055, edge=.009)
+    cap = [(.046, .122, .130, X, .102), (.092, .122, .129, X, .101), (.126, .112, .115, X, .094), (.150, .088, .090, X, .084), (.160, .050, .060, X, .080)]; hull(p, cap, TOE, .050, edge=.012, seg=2, sharp=15)
+    hull(p, [(.046, .110, .050, X, -.112), (.112, .105, .046, X, -.108)], BOOT, .02, edge=.010)
+    x = X + q(.040); line(p, [(x, y, z + b + .0015) for y, a, b, _, z in cap[:4]] + [(x, .1625, .100), (x, .160, .030)], SEAM, .9, .0035)
+    if flap: slab(p, [(X + x, y, .080 - .10 * (y - .17)) for x, y in ((-.062, .140), (.062, .140), (.056, .262), (-.056, .262))], .026, BOOT, edge=.008); line(p, [(X + x, y, .100 - .10 * (y - .17)) for x, y in ((-.056, .15), (-.050, .254), (.050, .254), (.056, .15))], STITCH, .8, .0035)
+    if straps:
+        for y in (.182, .208): slab(p, [(X + x, y + dy, .098 - .10 * (y - .17)) for x, dy in ((-.044, -.008), (.044, -.008), (.044, .008), (-.044, .008))], .014, TOE, edge=.004)
+    t = Matrix.Rotation(q(turn), 3, 'Y'); o = Vector((X - q(.122), 0, -.040))
+    for i in range(ankle, len(p.now['v'])): p.now['v'][i] = tuple(t @ (Vector(p.now['v'][i]) - o) + o)
+
+
+def trousers(p, s, col, hem=.246, cuff=.0, deep=.0, wide=1, seam=.70):
+    """One leg of the shorts, wider at the hem; cuff: how high it is turned up."""
+    q = lambda x: s * x; p.part('leg_R' if s < 0 else 'leg_L', (q(.122), .42, 0)); w = wide
+    hull(p, [(hem, .148 * w, .168 * w, q(.158), .004), (.300 if hem < .28 else hem + .05, .142 * w, .162 * w, q(.153), .002), (.400, .128, .152, q(.134), 0), (.470, .112, .140, q(.114), 0)], col, .030, edge=.012)
+    if cuff: hull(p, [(hem - .004, .158 * w, .178 * w, q(.159), .004), (hem + cuff, .150 * w, .171 * w, q(.154), .003)], col, .032, edge=.010)
+    elif seam: line(p, [(q(.1535) + x, hem + .054, z) for x, z in ((-.1445, .1345), (-.1145, .1645), (.1145, .1645), (.1445, .1345), (.1445, -.1345), (.1145, -.1645), (-.1145, -.1645), (-.1445, -.1345), (-.1445, .1345))], col, seam); line(p, [(q(.155), hem + .054, .1665), (q(.158), hem + .004, .1725)], col, seam)
+
+
+REST = Vector((-.287, .685, .0)), Vector((-.360, .500, .040))              # elbow and hand of a right arm that hangs
+
+
+def limb(p, part, s, SLEEVE, CUFF, SKIN, HAND=None, E=None, G=None, rolls=1, cuff=(.080, .120), long=False, fat=1, glove=None, ROLL=None):
+    """Sleeve, rolled cuff, forearm and a mitten, each one cube. cuff: how long and how wide; long: the sleeve goes down to the wrist; glove: colour of its rim."""
+    HAND = HAND or SKIN; E = Vector(E) if E else Vector((-s * REST[0].x, *REST[0][1:])); G = Vector(G) if G else Vector((-s * REST[1].x, *REST[1][1:])); L, W = cuff
+    A = Vector((s * .190, .835, 0)); d = (E - A).normalized(); f = (G - E).normalized(); u = (0, 0, 1) if abs(f.z) < .9 else (0, 1, 0); p.part(part, (s * .36, .816, 0)); k = fat
+    cube(p, [(A - d * .02, .078, .060), (A + d * .06, .086 * k, .076 * k), (E - d * .035, .096 * k, .090 * k)], SLEEVE, u, edge=.020)
+    if long:
+        cube(p, [(E - d * .06, .094 * k, .088 * k), (E + f * .02, .096 * k, .092 * k), (G - f * .085, .098 * k, .094 * k)], SLEEVE, u, edge=.018)
+        if CUFF: cube(p, [(G - f * (.075 + L), W * .90, W * .88), (G - f * .070, W * .92, W * .90)], CUFF, u, edge=.012)
+    else:
+        if rolls > 1: cube(p, [(E - d * .070, W * .90, W * .87), (E - d * .010, W * .92, W * .88)], ROLL or SLEEVE, u, edge=.012)
+        if CUFF: cube(p, [(E - d * L * .3, W, W * .97), (E + d * L * .7, W * .975, W * .94)], CUFF, u, edge=.014)
+        cube(p, [(E, .066, .066), (G - f * .04, .068, .066)], SKIN, u, edge=.018)
+    if glove: cube(p, [(G - f * .095, .080, .078), (G - f * .055, .082, .080)], glove, u, edge=.010)
+    cube(p, [(G - f * .072, .084, .078), (G + f * .010, .092, .086), (G + f * .088, .076, .072)], HAND, u, edge=.026, seg=3)
+    t = G + Vector((-s * .055, .012, .070)); cube(p, [(t - f * .035, .030, .032), (t + f * .035, .034, .034), (t + f * .066, .026, .026)], HAND, (1, 0, 0), edge=.012)
+
+
+def trunk(p, SHIRT, SKIN, SEAT=None, neck=True, wide=1):
+    """Chest, neck and the seat of the shorts."""
+    p.part('body', (0, .42, 0)); w = wide
+    hull(p, [(.500, .205 * w, .140), (.640, .198 * w, .138), (.780, .192 * w, .128), (.850, .150, .105), (.878, .090, .078)], SHIRT, .045, edge=.016)
+    if SEAT: hull(p, [(.400, .228, .146), (.470, .226, .150), (.570, .206, .143)], SEAT, .035, edge=.012)
+    if neck: hull(p, [(.840, .066, .062, 0, .004), (.985, .066, .062, 0, .004)], SKIN, .022, edge=.010)
+
+
+def girdle(p, col, low=.542, high=.614, out=0): hull(p, [(low, .218 + out, .154 + out), (high, .214 + out, .151 + out)], col, .040, edge=.009)
+
+
+def cut(p, S, outline, z, thick, col, head=False, tilt=0, edge=.005, **k):
+    """A flat piece cut out along these pixels of the picture, at depth z (tilt: deeper by so much a metre to the side)."""
+    P = [S.at(x, y, z, head) for x, y in outline]; m = sum(P, Vector()) / len(P)
+    if tilt: P = [S.at(x, y, z + tilt * (v.x - m.x), head) for (x, y), v in zip(outline, P)]
+    n = sum((a.cross(b) for a, b in zip(P, P[1:] + P[:1])), Vector())
+    slab(p, P if n.z > 0 else P[::-1], thick, col, edge=edge, **k)
+
+
+def purse(p, S, corners, deep, col, rim=1.22, belly=.016, folds=True, flip=1):
+    """A soft bag seen from the front: corners TL, TR, BR, BL as (x, y, z). Gives back t(u, v, z), the points on its bulging front."""
+    TL, TR, BR, BL = (S.at(*c) for c in corners); out = (TR - TL).cross(TL - BL).normalized(); out = out if out.z > 0 else -out
+    def t(u, v, z=0):
+        k, m = (u + 1) / 2, (v + 1) / 2; full = max(0, 1 - u * u) * max(0, 1 - abs(v) ** 3)
+        o = BL.lerp(BR, k).lerp(TL.lerp(TR, k), m); o += (TR - TL) * .045 * u * (1 - v * v) - Vector((0, .013 * (1 - u * u) * (1 if v < 0 else -.55) * abs(v) ** 3, 0))
+        return o + out * (belly * full * (1 - .35 * v) + z)
+    way = [(-1, -.93), (-.92, -1), (-.45, -1), (0, -1), (.45, -1), (.92, -1), (1, -.93), (1, -.45), (1, 0), (1, .45), (1, .95), (.94, 1), (.4, 1), (0, 1), (-.4, 1), (-.94, 1), (-1, .95), (-1, .45), (-1, 0), (-1, -.45)]
+    side = [[t(u * k, v * k, z) for u, v in way] for k, z in ((.93, -deep), (1.0, -deep + .010), (1.03, -deep * .5), (1.0, -.010), (.95, 0))]
+    n = len(way); vs = [v for q in side for v in q]; quad = lambda j: [[j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i] for i in range(n)]; fs = [f for j in range(4) for f in quad(j)]
+    for k in (.62, .30): vs += [t(u * k, v * k) for u, v in way]
+    fs += quad(4) + quad(5); vs.append(t(0, 0)); fs += [[6 * n + i, 6 * n + (i + 1) % n, 7 * n] for i in range(n)] + [list(range(n))[::-1]]
+    solid(p, vs, fs, col, edge=0, shade=lambda v: .90 + .10 * min(1, max(0, (v - TL).dot(out) / .03 + 1)))
+    line(p, [t(u * .985, v * .985, -.004) for u, v in way + way[:1]], col, rim, .0042, 5)
+    if folds:
+        for u0, v0, u1, v1 in ((-.10, .93, -.42, .62), (.22, .93, .50, .66)): line(p, [t(u0, v0, .0005), t((u0 + u1) / 2 + .03, (v0 + v1) / 2, .0008), t(u1, v1, .0002)], col, .72, .0026)
+    return t
+
+
+def ankles(p, s, SKIN, BOOT, TOE, SOLE, COLLAR=None, high=.40, STITCH='b98246', sock=None):
+    """A bare leg (or a stocking) in a low boot with a collar."""
+    q = lambda x: s * x; hull(p, [(.12, .076, .078, q(.178), -.036), (high, .080, .084, q(.150), -.006)], SKIN, .018, edge=.014)
+    boots(p, s, BOOT, TOE, SOLE, STITCH=STITCH, top=.175, straps=False, flap=False)
+    if COLLAR: hull(p, [(.158, .100, .102, q(.182), -.034), (.215, .098, .100, q(.180), -.030)], COLLAR, .022, edge=.009)
+
+
+def dome(p, S, col, F, T, w=.33, deep=.31, z=.02, low=.95, corner=.12, back=True, nape=.86, shade=1):
+    """Hair that fits the head like a cap: from the hairline F up to T, and down to the neck behind the ears."""
+    Q = lambda k: F + (T - F) * k
+    if back: hull(p, [(low, w * nape * .92, .150, 0, -.130), (low + .13, w * nape, .195, 0, -.125), (1.26, w * .97, .235, 0, -.100), (F - .02, w, .275, 0, -.060)], col, corner * .8, edge=.022, seg=2, shade=shade)
+    hull(p, [(F - .03, w, deep, 0, z), (Q(.35), w * .985, deep * .98, 0, z - .005), (Q(.72), w * .85, deep * .84, 0, z - .015), (T, w * .5, deep * .5, 0, z - .03)], col, corner, edge=.024, seg=2, shade=shade)
+
+
+def drop(p, col, spots, rnd, edge=.008):
+    """Locks from pixels: ((points as (vector, half width, half thickness)), slant of the width towards the front, shade)."""
+    for o, a, k in spots: lock(p, o, col, (1, 0, a), k, rnd, edge)
+
+
+def tufts(p, S, col, spots, rnd, z=(.27, .383, .355), e=(.050, .042, .032), a=0):
+    """Chunky locks of a fringe, each (x, y, half width) three times: under the cap, at the crease, at the tip, in pixels and metres."""
+    for i, o in enumerate(spots):
+        side = o[9] if len(o) > 9 else a; back = .10 * abs(side)
+        lock(p, [(S.head(o[3 * j], o[3 * j + 1], z[j] - back), o[3 * j + 2], e[j]) for j in range(3)], col, (1, 0, side), rnd.uniform(.94, 1.05), rnd)

@@ -10,151 +10,78 @@ from math import cos, pi, sin
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from villager_box import Matrix, Sight, cube, hull, line, rows, slab, solid
+from villager_box import *
 from villager_kit import *
 from hats import SITE
 
 
 def pip():
     """The tinkerer: two big hair puffs, goggles on a red bandana, rolled sleeves, short dungarees, a gear on the belt."""
-    p = Villager('Pip', '56868f', 11)
-    SKIN, BLUSH, HAIR, HAIR2, GLOVE = 'bd7145', 'bd683f', '55393a', '4c3134', '8a4c36'
-    SHIRT, BELT, BOOT, TOE, SOLE, PIPING = 'f2d2a6', '74412f', '7d4c32', '8c5640', '6d402e', 'b5793f'
+    p = Villager('Pip', '5b8088', 11); S = Sight(501); g, b, rnd = S.head, S.at, random.Random(5)
+    SKIN, HAIR, HAIR2, GLOVE = 'bd6f45', '55393a', '4c3134', '8a4c36'
+    SHIRT, CUFF, BIB, BELT = 'f0cda2', 'f3d3a9', '3d6460', '74412f'
     STEEL, RED, STRAP, PAD, INK = '9c9a9f', 'a54c37', '80492f', 'd0805c', '2a1a1c'
-    CUFF = 'f7dbb2'; BIB = .54                                                        # the bib and straps: the same cloth, darker
+    for s in (-1, 1): trousers(p, s, 'cloth', cuff=.075); boots(p, s, '7d4c32', '8c5640', '6d402e', STITCH='c08a3c')
+    limb(p, 'arm_R', -1, SHIRT, CUFF, SKIN, GLOVE, cuff=(.105, .124)); limb(p, 'arm_L', 1, SHIRT, CUFF, SKIN, GLOVE, cuff=(.105, .124))
+    limb(p, 'hold_R', -1, SHIRT, CUFF, SKIN, GLOVE, E=b(352, 600, .03), G=b(262, 695, .10), cuff=(.105, .124))
 
-    for s, side in ((-1, 'R'), (1, 'L')):
-        # legs: a wide short leg with a turned-up hem over a round boot
-        p.part('leg_' + side, (s * .122, .42, 0)); q = lambda x: s * x
-        p.block([(.265, .134, .142, q(.166), 0), (.40, .128, .158, q(.143), 0), (.455, .100, .130, q(.136), 0)], 'cloth', .05)
-        p.block([(.243, .142, .152, q(.170), 0), (.318, .139, .153, q(.165), 0)], 'cloth', .05, lip=.010)
-        p.block([(.10, .098, .108, q(.194), -.026), (.28, .098, .106, q(.182), -.020)], BOOT, .045)
-        boot(p, q, SOLE, TOE, BOOT)
-        t = lying((q(.189), .200, .084), (0, .06, 1)); p.plate([(-.066, -.042), (.066, -.042), (.066, .040), (-.066, .040)], .009, PIPING, .003, t, .95); p.plate([(-.061, -.037), (.061, -.037), (.061, .035), (-.061, .035)], .013, BOOT, .004, t)      # tongue and its strap
-        p.plate([(-.060, -.016), (.060, -.016), (.060, .004), (-.060, .004)], .019, TOE, .005, t)
-        for x in (-.048, .048): p.seam([(q(.200) + x, .128), (q(.200) + x, .066)], PIPING, .85, .004)
-        p.seam([(q(.172), .312), (q(.175), .25)]); p.seam([(q(.235), .40), (q(.255), .325)])
+    trunk(p, SHIRT, SKIN, 'cloth'); hull(p, [(.850, .098, .082, 0, .002), (.884, .088, .076, 0, .002)], SHIRT, .03, edge=.008, shade=.94)
+    line(p, [(0, .860, .092), (.002, .80, .134)], 'c99a68', .8); line(p, [(-.05, .850, .100), (0, .842, .108), (.05, .850, .100)], 'c99a68', .8)
+    hull(p, [(.570, .215, .152), (.690, .204, .150)], BIB, .045, edge=.012); cut(p, S, [(452, 532), (640, 528), (642, 620), (440, 632)], .150, .026, BIB, edge=.010); cut(p, S, [(515, 560), (605, 557), (608, 606), (596, 616), (528, 620), (516, 608)], .170, .012, BIB, edge=.004, shade=1.06); line(p, [b(515, 572, .182), b(605, 568, .182)], BIB, .7, .003)
+    for q in (((420, 470, .07), (450, 480, .125), (478, 505, .148), (494, 545, .166)), ((557, 462, .07), (585, 472, .125), (605, 500, .148), (617, 540, .166))): cube(p, [(b(*v), .026, .012) for v in q], BIB, edge=.005)
+    for x in (-.115, .115): cube(p, [((x, .885, .06), .026, .012), ((x, .895, -.04), .026, .012), ((x * .8, .800, -.135), .026, .012), ((x * .35, .680, -.150), .026, .012)], BIB, edge=.005)
+    for x, y in ((492, 540), (617, 535)): cut(p, S, [(x - 19, y - 17), (x + 19, y - 18), (x + 19, y + 16), (x - 19, y + 17)], .176, .020, BRASS, edge=.007); p.ball(tuple(b(x, y, .192)), .012, 'ffd36b', 0, (1, 1, .6), fine=False)
+    # fly, pockets, belt
+    line(p, [b(548, 680, .1525), b(548, 730, .154), b(565, 745, .154)], shade=.66); line(p, [b(578, 680, .1525), b(576, 728, .154), b(548, 752, .152)], shade=.66); line(p, [b(500, 690, .152), b(492, 712, .154), b(468, 722, .154)], shade=.66)
+    cut(p, S, [(630, 690), (668, 690), (672, 748), (640, 752), (630, 735)], .150, .016, 'cloth', edge=.005)
+    girdle(p, BELT, .538, .618); cube(p, [(b(495, 625, .160), .017, .011), (b(494, 678, .163), .017, .011)], 'cloth', edge=.004); cut(p, S, [(416, 628), (446, 628), (440, 682), (408, 682)], .160, .016, '5f3325', edge=.005)
+    for x in (-.11, .11): cube(p, [((x, .515, -.158), .015, .010), ((x, .645, -.158), .015, .010)], 'cloth', edge=.004)
+    p.frame(b(562, 650, .166), (0, .02, 1), .036, .028, .018, .015, BRASS, r=.18); cube(p, [(b(540, 650, .168), .005, .006), (b(556, 650, .172), .005, .006)], BRASS, (0, 1, 0), edge=.002)
+    c = b(632, 648, .172); hull(p, [(c.y - .045, .034, .010, c.x, c.z), (c.y + .045, .034, .010, c.x, c.z)], '4a2922', .012, edge=.004); p.frame(c, (.12, .02, 1), .030, .042, .026, .020, BRASS, r=.35)
+    for w, h in ((.030, .006), (.006, .042)): hull(p, [(c.y - h, w, .008, c.x, c.z + .010), (c.y + h, w, .008, c.x, c.z + .010)], BRASS, edge=.003)
+    d = Vector((-.45, 0, 1)); c = b(417, 745, .215); t = lying(c, d); p.disc(c, d, .112, .050, BRASS, 9, teeth=1, hole=.056); p.disc(tuple(c + Vector((0, .105, 0))), d, .036, .036, BRASS, 10, hole=.012)
+    for i in range(3): a = 2 * pi * i / 3 + pi / 2; e, f = cos(a), sin(a); slab(p, [t(v) for v in ((-.012 * f, .012 * e, 0), (.012 * f, -.012 * e, 0), (.066 * e + .012 * f, .066 * f - .012 * e, 0), (.066 * e - .012 * f, .066 * f + .012 * e, 0))], .024, BRASS, edge=.004)
+    p.plate(oval(.026, .026, 8), .036, 'ffd36b', .007, t, 1, -.012)
 
-        # arms: they hang a little outwards; the sleeve is rolled up over the elbow
-        S, H = (q(.235), .822, 0), (q(.428), .505, .045); p.part('arm_' + side, (q(.36), .816, 0)); t = along(S, H)
-        p.block([(-.050, .038, .058), (.0, .070, .086), (.10, .086, .096), (.175, .092, .096)], SHIRT, .045, turn=t)
-        p.block([(.142, .116, .118), (.226, .112, .114)], CUFF, .045, turn=t, lip=.013)
-        p.block([(.19, .062, .062), (.30, .058, .060)], SKIN, .03, turn=t)
-        p.block([(.268, .066, .070), (.300, .084, .088), (.375, .086, .090), (.418, .066, .072)], GLOVE, .042, turn=t, lip=.016)
-        th = along((q(.375), .565, .085), (q(.372), .478, .118)); p.block([(0, .030, .030), (.045, .034, .034), (.09, .026, .026)], GLOVE, .02, turn=th, lip=.012)
-
-    # body
-    p.part('body', (0, .42, 0))
-    p.block([(.52, .225, .150), (.70, .222, .150), (.80, .222, .142), (.862, .165, .112), (.885, .100, .085)], SHIRT, .08, lip=.014)
-    p.block([(.855, .092, .082), (.893, .084, .076)], SHIRT, .05, lip=.008, shade=.93)                                          # collar
-    p.block([(.84, .066, .062, 0, .004), (.97, .066, .062, 0, .004)], SKIN, .045)
-    p.block([(.398, .275, .1615), (.47, .259, .164), (.56, .240, .160)], 'cloth', .055, lip=.003)                                  # seat of the shorts
-    bib(p, 'cloth', BIB)
-    p.plate([(-.082, .655), (.082, .655), (.082, .742), (-.082, .742)], .190, 'cloth', .003, None, BIB * 1.05, .18)                 # pocket on the bib
-    p.seam([(-.080, .742), (-.082, .672), (-.068, .655), (.068, .655), (.082, .672), (.080, .742), (-.080, .742)], shade=.34); p.seam([(0, .742), (0, .655)], shade=.42, w=.003)
-    p.seam([(-.084, .784), (.084, .784)], shade=.42, w=.003)
-    p.seam([(0, .868), (0, .80)], 'c99a68', .8, .003); p.seam([(-.05, .862), (0, .852), (.05, .862)], 'c99a68', .8, .003)
-    # shorts: fly, pockets
-    p.seam([(-.035, .54), (-.035, .452), (-.012, .43), (0, .402)]); p.seam([(.035, .54), (.035, .455), (0, .43)], shade=.6); p.seam([(.02, .43), (.10, .448)], shade=.7)
-    for s in (-1, 1): p.seam([(s * .125, .54), (s * .150, .482), (s * .215, .462)])
-    p.plate([(.150, .405), (.236, .405), (.236, .485), (.150, .485)], .172, 'cloth', .004, None, .94, .14); p.seam([(.152, .480), (.154, .410), (.232, .410)], shade=.5)
-    for s in (-1, 1): p.seam([(s * .07, .515), (s * .07, .42), (s * .12, .405), (s * .17, .42), (s * .17, .515), (s * .07, .515)], side=(0, 0, -1))
-    p.seam([(0, .54), (0, .402)], side=(0, 0, -1))
-    # belt with two buckles, loops, and a gear on a leather tab
-    p.block([(.533, .258, .184), (.611, .254, .182)], BELT, .085, 3, lip=.008)
-    for x, z in ((-.130, 1), (-.105, -1), (.105, -1)): p.plate([(-.018, -.052), (.018, -.052), (.018, .052), (-.018, .052)], .016, 'cloth', .006, lying((x, .572, .182 * z), (0, 0, z)), .96, -.03)
-    p.frame((.0, .572, .190), (0, 0, 1), .032, .028, .016, .012, BRASS); p.plate([(-.030, -.005), (.012, -.005), (.012, .005), (-.030, .005)], .014, BRASS, .003, lying((0, .572, .186), (0, 0, 1)))
-    d = (.22, 0, 1); c = (.122, .572, .200); b = lying((.120, .572, .186), d); p.plate(oval(.034, .038, 8, 4), .016, '4a2922', .004, b)
-    p.frame(c, d, .030, .036, .024, .018, BRASS, r=.45); p.plate([(-.006, -.036), (.006, -.036), (.006, .036), (-.006, .036)], .026, BRASS, .003, b); p.plate([(-.032, -.006), (.032, -.006), (.032, .006), (-.032, .006)], .023, BRASS, .003, b)
-    d = (-.5, 0, 1); p.plate([(-.030, -.075), (.030, -.075), (.036, .045), (-.036, .045)], .016, '5f3325', .006, lying((-.222, .572, .168), d), 1, -.02)
-    c = Vector((-.248, .425, .212)); n = Vector(unit(d)); b = lying(c, d)
-    p.disc(c, d, .112, .054, BRASS, 9, teeth=1, hole=.058)
-    for i in range(3):
-        a = 2 * pi * i / 3 + pi / 2; e, f = cos(a), sin(a); p.plate([(-.012 * f, .012 * e), (.012 * f, -.012 * e), (.066 * e + .012 * f, .066 * f - .012 * e), (.066 * e - .012 * f, .066 * f + .012 * e)], .018, BRASS, .006, b, .95, -.016)
-    p.plate(oval(.026, .026, 8), .038, 'ffd36b', .007, b, 1, -.012)
-    p.plate(oval(.013, .013, 6), .022, '5f3325', .004, lying(c + Vector((0, .088, 0)), d))
-
-    head(p, SKIN, BLUSH, HAIR, HAIR2, RED, STRAP, PAD, INK)
-
-    # the wrench: a cast jaw on a flat handle, one piece
-    p.part('prop'); t = lying((-.445, .505, .052), (-.30, 0, 1), unit((-.36, 1, 0)))
-    p.plate([(-.040, -.215), (.040, -.215), (.052, -.195), (.050, -.12), (.042, -.08), (.042, .20), (-.042, .20), (-.042, -.08), (-.050, -.12), (-.052, -.195)], .040, STEEL, .014, t, .95, -.040)
-    p.plate([(-.017, .06), (.017, .06), (.017, .17), (-.017, .17)], .043, STEEL, .003, t, .72, .02); p.plate(oval(.018, .026, 8, 4), .043, STEEL, .003, lambda v: t((v[0], v[1] - .165, v[2])), .68, .02)
-    vs = []; turn = -.10; put = lambda x, y, z: t((x * cos(turn) - y * sin(turn), .285 + x * sin(turn) + y * cos(turn), z))
-    inner = [(-.046, .125), (-.056, .035), (-.032, -.034), (.032, -.034), (.056, .035), (.046, .125)]; outer = [(-.092, .140), (-.142, .045), (-.098, -.092), (.098, -.092), (.142, .045), (.092, .140)]
-    for (a, b), (c, d) in zip(inner, outer):                                # from one tip of the jaw round to the other
-        for k, z in ((0, -.050), (0, .040), (.16, .056), (.80, .056), (1, .034), (1, -.050)): vs.append(put(a + (c - a) * k, b + (d - b) * k, z))
-    p.skin(vs, 6, STEEL)
-    return p.model({'cloth', SHIRT, CUFF})
-
-
-def head(p, SKIN, BLUSH, HAIR, HAIR2, RED, STRAP, PAD, INK):
-    p.part('head', (0, .89, 0))
-    face(p, SKIN, ('bd6e43', 'bd6b41', BLUSH), INK, INK, HAIR)
-
-    # hair pressed to the head: open for the face at the front
-    CAP = [(.925, .285, .175, -.115), (.955, .335, .215, -.115), (1.05, .366, .235, -.105), (1.25, .372, .245, -.095), (1.33, .368, .290, -.045), (1.40, .356, .328, -.004), (1.475, .325, .300, -.010), (1.535, .235, .215, -.02), (1.56, .10, .09, -.02)]
-    p.loft([(y, a, b, 0, z) for y, a, b, z in CAP], HAIR, 18, 3.4)
-    def cap(y):
-        y = min(y, CAP[-1][0])
-        for a, b in zip(CAP, CAP[1:]):
-            if a[0] <= y <= b[0]: u = (y - a[0]) / (b[0] - a[0]); return [i + (j - i) * u for i, j in zip(a[1:], b[1:])]
-    def loop(t, y, off, square=3.4):
-        a, b, z = cap(y); c, s = cos(t), sin(t); e = 2 / square; return ((a + off) * math.copysign(abs(c) ** e, c), y, z + (b + off) * math.copysign(abs(s) ** e, s))
-    def band(low, high, off, col, square=3.4, n=18):
-        vs = []
-        for i in range(n):
-            t = 2 * pi * (i + .5) / n
-            for h, o in ((low(t), -.03), (low(t) + .004, off), (high(t) - .004, off), (high(t), -.03)): vs.append(loop(t, h, o, square))
-        p.skin(vs, 4, col, closed=True)
-    mid = lambda t: 1.262 + .150 * sin(t)
-    band(lambda t: mid(t) - .035, lambda t: mid(t) + .058 + .092 * max(0, sin(t) + .25), .016, RED)
-    band(lambda t: mid(t) - .050, lambda t: mid(t) + .044, .030, STRAP)
-    for s in (-1, 1):                                                       # strap buckles
-        t0 = pi / 2 - s * 1.06; a, b = (Vector(loop(t0 + k * .12, mid(t0 + k * .12), .032)) for k in (-1, 1)); c = (a + b) / 2; run = (b - a).normalized() * (1 if a.y < b.y else -1); out = Vector((c.x, 0, c.z * .55)); out = (out - run * out.dot(run)).normalized()
-        p.frame(c, out, .036, .036, .019, .014, BRASS, up=run, r=.25); p.plate([(-.005, -.034), (.005, -.034), (.005, .012), (-.005, .012)], .012, BRASS, .003, lying(c, out, run))
-
-    # parted fringe and the locks that frame the face
+    p.part('head', (0, .89, 0)); p.hair = HAIR; F = g(550, 200, .33).y
+    visage(p, S, SKIN, INK, HAIR, INK, (((455, 278), (478, 266), (502, 268)), ((607, 254), (626, 252), (645, 264))), F + .01, 7, ('bd6e43', 'bd6b41', 'bd683f'))
+    T = g(520, 88, -.02).y; Q = lambda k: F + (T - F) * k
+    hull(p, [(.950, .265, .150, 0, -.130), (1.08, .308, .190, 0, -.125), (1.26, .328, .235, 0, -.100), (F - .02, .332, .275, 0, -.060)], HAIR, .10, edge=.022, seg=2)
+    hull(p, [(F - .03, .330, .312, 0, .030), (Q(.35), .326, .306, 0, .025), (Q(.72), .280, .262, 0, .010), (T, .165, .155, 0, -.01)], HAIR, .12, edge=.024, seg=2)
+    hull(p, [(F + .015, .334, .318, 0, .030), (Q(.36), .331, .312, 0, .025), (Q(.62), .300, .284, 0, .014)], RED, .12, edge=.012)
+    # fringe, parted; locks that frame the face
+    for o, a, k in ((((520, 180, .310, .070, .036), (478, 222, .350, .062, .034), (420, 266, .330, .046, .028)), .0, 1), (((385, 232, .285, .060, .044), (386, 285, .318, .058, .044), (398, 350, .312, .042, .040)), .5, .95), (((397, 340, .300, .036, .036), (400, 400, .310, .036, .036), (402, 452, .306, .026, .028)), .4, 1.03),
+                    (((590, 182, .310, .060, .036), (628, 220, .350, .052, .034), (668, 262, .335, .026, .026)), .0, 1), (((680, 215, .270, .048, .042), (694, 275, .300, .044, .040), (693, 350, .292, .032, .034)), -.5, .97), (((693, 340, .280, .032, .032), (692, 400, .290, .032, .032), (690, 438, .286, .024, .026)), -.4, 1.03)):
+        lock(p, [(g(x, y, z), w, e) for x, y, z, w, e in o], HAIR, (1, 0, a), k, rnd)
     for s in (-1, 1):
-        f = lambda *pts: [(s * x, y) for x, y in pts][::s]
-        p.plate(f((.0, 1.405), (.10, 1.44), (.20, 1.44), (.175, 1.268), (.095, 1.315), (.040, 1.352)), .372, HAIR, .016, None, .96, .28)
-        p.plate(f((.125, 1.42), (.27, 1.41), (.305, 1.31), (.270, 1.232), (.205, 1.240), (.150, 1.285)), .390, HAIR, .020, None, 1, .27)
-        p.block([(1.115, .043, .062, s * .296, .305), (1.25, .056, .078, s * .302, .285), (1.335, .046, .066, s * .300, .270)], HAIR, .026, 1, lip=.014)
-        p.block([(.915, .030, .040, s * .300, .305), (.99, .042, .056, s * .298, .305), (1.125, .040, .054, s * .296, .303)], HAIR, .024, 1, lip=.014, shade=.95)
-        p.block([(1.09, .026, .07, s * .335, .160), (1.18, .030, .10, s * .338, .13), (1.25, .024, .08, s * .334, .14)], HAIR2, .024, 1, lip=.014)                # over the ear
-        p.block([(.915, .05, .075, s * .305, -.10), (1.0, .062, .095, s * .318, -.11), (1.10, .055, .09, s * .325, -.12)], HAIR2, .03, 1, lip=.018)              # behind the ear
-    for x in (-.2, 0, .2): p.block([(.905 + abs(x) * .06, .075, .05, x, -.275), (.98, .098, .075, x, -.275), (1.10, .085, .06, x, -.275)], HAIR2 if x else HAIR, .03, 1, lip=.018)
-
-    p.seam([(0, 1.54), (0, 1.40), (0, 1.17)], HAIR2, .8, .006, (0, 0, -1), .001)                                                         # the parting
-    # goggles, pushed up on the bandana
-    p.block([(1.440, .07, .035, 0, .338), (1.495, .07, .035, 0, .322)], '5f3325', .015)
-    for s in (-1, 1):
-        d = Vector((s * .14, .42, 1)).normalized(); c = Vector((s * .150, 1.470, .330)); a = tuple(d)
-        n = 16; t = lying(c, a)
-        def ring(prof, col, shade=1):
-            vs = []
-            for r, z in prof: vs += [t((r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z)) for i in range(n)]
-            return vs
-        p.skin(ring([(.122, -.07), (.136, -.012), (.132, .010), (.112, .016)], PAD), n, PAD)
-        m = [(.080, .0), (.082, .066), (.106, .068), (.115, .058), (.114, .0)]; vs = []
-        for i in range(n): vs += [t((r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z)) for r, z in m]
-        p.skin(vs, 5, BRASS, closed=True)
-        p.plate(oval(.084, .084, n), .046, '3f7f7b', .012, t, 1, .0)
-        for pts, c2 in (([(.012, .030), (.050, .012), (.058, .036), (.026, .056)], 'a9cdc6'), ([(-.045, -.052), (.012, -.060), (-.012, -.018)], '5f9d92')): p.plate(pts, .0485, c2, .001, t, 1, .045)
-
-    # the two puffs: chunky curls packed round a ball
-    rnd = random.Random(5)
-    for s in (-1, 1):
-        first = len(p.now['v']); C = Vector((s * .497, 1.335, -.13)); R = Vector((.142, .205, .148))
-        p.ball(tuple(C), .195, HAIR2, 0, (1.0, 1.28, 1.0))
-        for row, (high, n, turned) in enumerate(((66, 4, .2), (24, 6, .0), (-20, 6, .5), (-64, 3, .1))):
-            for i in range(n):
-                a = 2 * pi * (i + turned) / n + rnd.uniform(-.09, .09); e = math.radians(high + rnd.uniform(-6, 6)); d = Vector((s * cos(e) * cos(a), sin(e), cos(e) * sin(a)))
-                if d.x * s < -.75: continue                                 # that one would sit inside the head
-                o = C + Vector((d.x * R.x, d.y * R.y, d.z * R.z)); spin = rnd.uniform(-.25, .25); k = rnd.uniform(.92, 1.12)
-                t = lying(o, d, (sin(spin), cos(spin), 0) if row in (1, 2) else (.2, 0, 1)); w, h = .096 * k, .094 * k
-                p.block([(-.055, w * .72, h * .72), (.010, w, h), (.112 * k, w * .60, h * .58)], HAIR if (i + row) % 3 else HAIR2, w * .28, 1, lip=.008, foot=False, turn=lambda v, t=t: t((v[0], v[2], v[1])))
+        lock(p, [((s * .285, 1.24, .13), .10, .035), ((s * .315, 1.17, .12), .10, .036), ((s * .305, 1.14, .11), .08, .030)], HAIR2, (0, 0, 1), 1, rnd); lock(p, [((s * .27, 1.12, -.10), .09, .045), ((s * .30, 1.02, -.09), .085, .045), ((s * .285, .93, -.08), .06, .035)], HAIR2, (0, 0, 1), 1, rnd)
+    for x in (-.19, 0, .19): lock(p, [((x, 1.12, -.29), .09, .04), ((x, 1.00, -.31), .088, .045), ((x * .95, .915 + abs(x) * .1, -.285), .065, .035)], HAIR2 if x else HAIR, k=1, rnd=rnd)
+    # strap round the head, buckles, goggles
+    way = [(.235, F + .055, .338), (.312, F + .030, .260), (.342, F - .025, .10), (.345, F - .105, -.09), (.305, F - .150, -.270), (.13, F - .165, -.345), (0, F - .165, -.347)]; way = [(-x, y, z) for x, y, z in way] + way[-2::-1]
+    p.strap([(v, (v[0] * 1.0, .12, v[2] + .02)) for v in way], .042, .012, STRAP)
+    for s in (-1, 1): c = Vector((s * .342, F + .010, .195)); o = Vector((s * .95, .20, .45)); p.frame(c, tuple(o), .036, .038, .018, .016, BRASS, up=(0, .55, .85), r=.2); p.plate([(-.005, -.034), (.005, -.034), (.005, .012), (-.005, .012)], .016, BRASS, .003, lying(c, tuple(o), (0, .55, .85)))
+    M = [g(462, 113, .375), g(635, 113, .375)]; hull(p, [(M[0].y - .030, .06, .030, 0, .335), (M[0].y + .030, .06, .030, 0, .325)], '5f3325', edge=.008)
+    for s, c in zip((-1, 1), M):
+        n = 16; t = lying(tuple(c), unit((s * .14, .40, 1))); ring = lambda prof: [t((r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z)) for r, z in prof for i in range(n)]
+        p.skin(ring([(.118, -.105), (.136, -.052), (.132, -.030), (.112, -.022)]), n, PAD); vs = []
+        for i in range(n): vs += [t((r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z)) for r, z in ((.082, -.04), (.084, .024), (.108, .028), (.119, .016), (.116, -.04))]
+        p.skin(vs, 5, BRASS, closed=True); p.plate(oval(.086, .086, n), .004, '3f7f7b', .010, t, 1, -.04)
+        for q, col in (([(.012, .030), (.050, .012), (.058, .036), (.026, .056)], 'a9cdc6'), ([(-.045, -.052), (.012, -.060), (-.012, -.018)], '5f9d92')): p.plate(q, .0065, col, .001, t, 1, .002)
+    # the two puffs: chunky curls packed round a ball, where the picture has them, then the same behind
+    for s, C, own in ((-1, (208, 215), ((325, 88, 44, 52), (240, 66, 66, 50), (122, 147, 50, 58), (88, 250, 36, 48), (128, 338, 42, 44), (198, 382, 42, 28), (285, 130, 46, 56), (226, 342, 50, 46), (213, 160, 66, 60), (203, 262, 72, 60))),
+                      (1, (722, 190), ((612, 76, 46, 42), (682, 48, 52, 34), (758, 92, 44, 48), (800, 182, 40, 50), (795, 268, 34, 42), (738, 335, 44, 36), (690, 215, 34, 46), (708, 112, 48, 50), (738, 268, 40, 42), (740, 178, 48, 50)))):
+        first = len(p.now['v']); c = g(*C, -.13); p.ball(tuple(c), .140, HAIR2, 0, (1.0, 1.28, 1.0))
+        curls(p, S, c, (.165, .235, .165), own, (HAIR, HAIR, HAIR2), rnd)
+        for i in range(9):
+            a = i * 2.4; e = Vector((cos(a) * .85, 1 - 2 * (i + .5) / 9, -.55 - .25 * abs(sin(a)))).normalized()
+            if e.x * s < -.6: continue
+            nugget(p, c + Vector((e.x * .125, e.y * .185, e.z * .125)), e, .112, .112, .085, HAIR if i % 3 else HAIR2, rnd.uniform(.94, 1.06), rnd)
         p.buns.append([first, len(p.now['v']) - 1])
+
+    # the wrench: one flat piece with a jaw
+    p.part('prop'); cut(p, S, [(208, 598), (268, 578), (345, 760), (322, 782), (288, 790), (268, 770)], .115, .046, STEEL, edge=.010); cut(p, S, [(228, 612), (262, 600), (284, 655), (250, 668)], .148, .012, STEEL, edge=.004, shade=.84); cut(p, S, [(280, 735), (310, 722), (326, 762), (300, 772)], .148, .012, STEEL, edge=.004, shade=.84)
+    cut(p, S, [(163, 493), (186, 493), (196, 535), (212, 552), (234, 548), (253, 530), (244, 510), (213, 478), (222, 470), (240, 471), (276, 490), (290, 535), (276, 572), (240, 594), (200, 600), (160, 588), (139, 550), (144, 515)], .110, .075, STEEL, edge=.012)
+    return p.model({'cloth', SHIRT, CUFF, BIB})
 
 
 def finn():
@@ -318,85 +245,86 @@ def finn():
 
 def jun():
     """The courier: a black bob with a red ribbon and an envelope pin, a short red cape over a long one, a satchel, a letter."""
-    p = Villager('Jun', 'd0605a', 23); cx = 448
+    p = Villager('Jun', 'd0605a', 23); S = Sight(447); g, b, rnd = S.head, S.at, random.Random(3)
     SKIN, HAIR, INK = 'f5b88c', '43363b', '241a1c'
     SHIRT, SHORTS, SLEEVE, BELT = 'ecd2ab', '62463b', '6d4b3d', '7a4a30'
     BAG, FLAP, STRAP, WAX = '74483a', '8d6358', '7c5236', 'c43f31'
-    for s in (-1, 1): leg(p, s, SHORTS, SKIN, .335)
-    H = spot(cx, 672, 602, .06)
-    for part, s, h in (('arm_R', -1, None), ('arm_L', 1, None), ('hold_L', 1, H)):
-        arm(p, part, s, SLEEVE, None, SKIN, SKIN, H=h); S = Vector((s * .235, .822, 0)); E = S.lerp(Vector(h or (s * .412, .533, .041)), .62); t = along(S, E)      # the shoulder of the cape goes with the arm
-        a = (E - S).length; p.block([(-.055, .040, .062), (.0, .084, .096), (a * .5, .108, .116), (a, .122, .130)], 'cloth', .06, 3, turn=t, lip=.008); p.block([(a + .02, .080, .082), (a + .055, .078, .080)], SLEEVE, .036, turn=t, lip=.010)
+    for s in (-1, 1): trousers(p, s, SHORTS, hem=.335, cuff=.055, wide=.94); ankles(p, s, 'ffcda4', '6a4335', '80543f', '5d3a2e', '5a392f')
+    E1, G1 = b(655, 690, .02), b(690, 640, .14)
+    for part, s, E, G in (('arm_R', -1, None, None), ('arm_L', 1, None, None), ('hold_L', 1, E1, G1)):
+        limb(p, part, s, SLEEVE, None, SKIN, E=E, G=G, long=True, fat=.86); A = Vector((s * .215, .850, 0)); E = E or Vector((s * .287, .685, 0)); d = E - A      # the shoulder of the cape goes with the arm
+        cube(p, [(A - d * .10, .060, .085), (A + d * .45, .102, .118), (A + d * 1.12, .128, .140)], 'cloth', (0, 0, 1), edge=.012, pull=(.10, .15, .1))
 
-    # body: long shirt over dark shorts
-    p.part('body', (0, .42, 0)); torso(p, SHIRT, SKIN); seat(p, SHORTS, False); belt(p, BELT, .586, .026, -.014); buckle(p, .060, .586, .022, .018, .010, .172)
-    p.plate([(-.125, .425), (.012, .418), (.018, .60), (.012, .74), (-.125, .74)], .190, SHIRT, .008, None, 1, .13)
-    p.plate([(.122, .450), (.176, .436), (.180, .60), (.172, .70), (.110, .70)], .186, SHIRT, .008, None, 1, .13)
-    p.seam([(-.030, .735), (-.030, .428)], 'b08a5f', .8, .003); p.plate(oval(.007, .007, 6), .194, '8a6a48', .002, lambda v: (v[0] - .010, v[1] + .52, v[2]), 1, .18)
-
-    # the long cape at the back, the short one over it, a rolled collar
+    trunk(p, SHIRT, SKIN, SHORTS); girdle(p, BELT); p.frame(b(519, 648, .160), (0, 0, 1), .018, .020, .012, .012, BRASS)
+    cut(p, S, [(440, 560), (500, 560), (508, 660), (507, 748), (468, 750), (428, 748), (432, 660)], .165, .018, SHIRT, edge=.007); cut(p, S, [(555, 640), (580, 640), (603, 728), (572, 738)], .160, .018, SHIRT, edge=.007)
+    line(p, [b(478, 600, .180), b(474, 745, .180)], 'b08a5f', .8, .003); p.ball(tuple(b(490, 678, .180)), .007, '8a6a48', 0, fine=False)
+    # the long cape at the back, the short one over it in broad panels, hems cut uneven
+    wob = [rnd.uniform(-1, 1) for _ in range(40)]
     def long(k, t):
-        a = pi * (1.0 + t) + .34 * (1 - 2 * t); u = k / 4; n = round(t * 14); f = 1 + .045 * u * (1 if n % 2 else -1)
-        w, d = .20 + .300 * u ** .85, .15 + .235 * u ** .9; y = .84 - .435 * u - (.016 * (n % 2) if k == 4 else 0)
-        return (w * f * cos(a), y, d * f * sin(a) - .035 * u)
-    p.drape((5, 14), long, 'cloth', .014, .80)
-    cape(p, (.905, .130, .120), (.625, .372, .262), .10, 1.15, 'cloth', dip=.085)
-    p.block([(.862, .176, .152, 0, .004), (.900, .182, .156, 0, .0), (.935, .130, .114, 0, -.006)], 'cloth', .09, 3, lip=.012, shade=.94)
-    b = brooch(p, (.012, .800, .222), (0, .16, 1)); p.plate(oval(.056, .056, 14), .021, '8a5a22', .001, b, 1, .01)
-    for x, y in ((.011, .042), (.040, .011)): p.plate([(-x, -y), (x, -y), (x, y), (-x, y)], .030, LIGHT, .004, b, 1, .01)
-    # the satchel on its strap
-    d = Vector((-.62, 0, .78)).normalized(); c = Vector((-.335, .400, .235)); side = Vector((d.z, 0, -d.x))
-    p.strap([(tuple(c + side * .170 + Vector((0, .110, 0))), (.5, .1, .9)), ((-.120, .610, .250), (.1, .1, 1)), ((-.050, .710, .245), (0, .1, 1)), ((.0, .790, .215), (0, .3, 1))], .032, .010, STRAP)
-    p.strap([(tuple(c - side * .160 + Vector((0, .110, 0))), (-1, 0, .1)), ((-.44, .60, .03), (-1, .3, 0)), ((-.30, .74, -.04), (-.6, .8, 0))], .028, .010, STRAP)
-    pouch(p, c, d, .172, .145, .068, BAG, FLAP, None, .55); p.letter(lying(c + d * .088 + Vector((0, -.030, 0)), d, (.05, 1, 0)), .092, .060, .010, BRASS, 'e6a94e', '8a5a22', 'd8683c', .019)
-    t = lying(c + side * .170 + Vector((0, .060, 0)) + d * .012, (side + d * .35), (0, 1, 0)); p.plate([(-.032, -.042), (.032, -.042), (.032, .042), (-.032, .042)], .016, BRASS, .006, t, 1, -.02); p.plate(oval(.013, .015, 8), .026, LIGHT, .005, t)
+        a = pi * (1.0 + t) + .34 * (1 - 2 * t); u = k / 4; n = round(t * 10); f = 1 + .075 * u * (1 if n % 2 else -1)
+        w, d = .20 + .310 * u ** .85, .15 + .245 * u ** .9; y = .84 - .435 * u - (.022 * wob[n] if k == 4 else 0); return (w * f * cos(a), y, d * f * sin(a) - .035 * u)
+    p.drape((5, 10), long, 'cloth', .016, .80)
+    def short(k, t):
+        u = k / 3; a = pi / 2 + .16 + .16 * u + (2 * pi - .56 - .70 * u) * t; n = round(t * 12); f = 1 + .055 * u * (1 if n % 2 else -1); q = max(0, sin(a))
+        return ((.150 + .235 * u ** .8) * f * cos(a), .895 - .300 * u - .050 * u * q - (.018 * wob[n + 12] if k == 3 else 0), (.125 + .155 * u ** .8) * f * sin(a))
+    p.drape((4, 12), short, 'cloth', .020)
+    for q in (((548, 475, .130), (556, 560, .185), (588, 640, .215), (586, 694, .205)),): cube(p, [(b(*v), w, .012) for v, w in zip(q, (.030, .055, .060, .035))], 'cloth', edge=.006)
+    # rolled collar
+    for q in (((318, 478, .02), (352, 462, .100), (410, 476, .135), (462, 508, .160)), ((562, 478, .02), (540, 470, .085), (520, 482, .125), (512, 505, .155))): cube(p, [(b(*v), w, .024) for v, w in zip(q, (.036, .044, .042, .026))], 'cloth', (0, 1, 0), edge=.010, shade=1.04)
+    cube(p, [((-.150, .895, -.02), .040, .026), ((-.09, .905, -.115), .044, .026), ((.09, .905, -.115), .044, .026), ((.150, .895, -.02), .040, .026)], 'cloth', (0, 1, 0), edge=.010)
+    B = b(505, 525, .200); t = lying(tuple(B), (0, .16, 1)); p.disc(tuple(B), (0, .16, 1), .073, .040, BRASS, 16); p.plate(oval(.054, .054, 14), .023, '8a5a22', .001, t, 1, .01)
+    for x, y in ((.011, .042), (.040, .011)): p.plate([(-x, -y), (x, -y), (x, y), (-x, y)], .031, LIGHT, .004, t, 1, .01)
+    # the satchel: soft, heavy at the bottom, its flap over the front
+    cube(p, [(b(492, 572, .225), .026, .009), (b(448, 640, .262), .027, .009), (b(388, 715, .300), .027, .009)], STRAP, edge=.004); cube(p, [(b(200, 672, .10), .026, .009), ((-.40, .62, .02), .026, .009), ((-.30, .80, -.06), .026, .009)], STRAP, (0, 0, 1), edge=.004)
+    t = purse(p, S, ((198, 668, .170), (352, 698, .330), (328, 852, .345), (162, 812, .180)), .105, BAG, belly=.022, folds=False)
+    f = [t(u, v, .008) for u, v in ((-1.03, -.02), (-.4, -.16), (.5, -.16), (.93, -.04), (1.02, .4), (1.02, 1.05), (-1.02, 1.05))]; slab(p, f, .024, FLAP, edge=.008); slab(p, [t(-1.02, 1.06, .02), t(1.02, 1.06, .02), t(1.02, 1.06, -.105), t(-1.02, 1.06, -.105)], .020, FLAP, edge=.008)
+    p.letter(lambda v: t(v[0] / .135 - .05, v[1] / .135 - .02, v[2] + .046), .096, .064, .012, BRASS, 'e6a94e', '8a5a22', 'd8683c', .019)
+    cut(p, S, [(374, 720), (396, 711), (412, 726), (404, 766), (364, 750)], .315, .022, BRASS, edge=.006); p.ball(tuple(b(392, 735, .340)), .014, LIGHT, 0, (1, 1, .5), fine=False)
 
-    p.part('head', (0, .89, 0)); face(p, SKIN, ('f3ac82', 'f2a67c', 'f19f75'), INK, '7a3328', INK, .012, .050)
-    on = scalp(p, [(.875, .360, .205, -.145), (1.0, .374, .225, -.120), (1.15, .374, .240, -.100), (1.27, .374, .262, -.078), (1.345, .372, .330, -.010), (1.445, .350, .328, -.006), (1.530, .275, .262, -.01), (1.590, .170, .160, -.01), (1.615, .05, .045, -.01)], HAIR, 18, 2.9, [.7, .8, .9, 1, 1, 1, 1, 1, 1])
-    # strands from the crown down, longer at the back, tips turned out
-    rnd = random.Random(3); n = 11
-    for i in range(n):
-        t = pi + .16 + (pi - .32) * i / (n - 1); o = Vector((cos(t), 0, sin(t))); w = .064 + rnd.uniform(0, .010); low = .885 + .05 * abs(cos(t)) ** 2 + rnd.uniform(-.012, .030); out = rnd.uniform(.085, .135); up = o + Vector((0, .5, 0))
-        p.lock([(tuple(on(t, 1.50, -.006)), up, w * .60, .014), (tuple(on(t, 1.36, .008)), o, w * .92, .020), (tuple(on(t, 1.16, .024)), o, w, .026), (tuple(on(t, low + .11, .050)), o, w * 1.04, .030), (tuple(on(t, low, out)), o, w * .84, .024)], HAIR, rnd.uniform(.88, 1.06))
-    for s in (-1, 1):
-        q = lambda x: s * x
-        p.lock([((q(.290), 1.470, .150), (s, .5, .6), .05, .016), ((q(.348), 1.340, .200), (s, .1, .7), .064, .026), ((q(.354), 1.130, .228), (s, 0, .7), .064, .030), ((q(.350), .935, .240), (s, 0, .7), .058, .028)], HAIR, .97)                  # frames the face
-        p.lock([((q(.270), 1.40, .318), (0, 0, 1), .054, .024), ((q(.290), 1.13, .326), (0, 0, 1), .044, .026), ((q(.294), .935, .322), (0, 0, 1), .040, .024)], HAIR, .92)
-        p.lock([((q(.330), 1.440, .040), (s, .5, 0), .05, .014), ((q(.380), 1.300, .060), (s, .1, 0), .062, .020), ((q(.392), 1.150, .075), (s, 0, 0), .054, .018)], HAIR, .9)                                                      # ends above the ear
-        p.lock([((q(.372), 1.330, -.030), (s, .2, -.1), .054, .020), ((q(.404), 1.150, -.095), (s, 0, -.2), .060, .028), ((q(.470), .940, -.120), (s, 0, -.3), .052, .026)], HAIR, 1.04)                                              # tucked behind it
-        p.lock([((q(.195), 1.520, .200), (s, .8, .8), .060, .020), ((q(.262), 1.430, .305), (s * .6, .4, .9), .078, .026), ((q(.292), 1.265, .335), (s * .5, 0, 1), .078, .026)], HAIR, 1.02)                                                   # corner of the fringe
-    for x0, x1, x2, w, low, k in ((-.120, -.205, -.212, .078, 1.262, 1), (-.045, -.068, -.070, .076, 1.276, 1.07), (.055, .122, .168, .088, 1.282, .96)):
-        p.lock([((x0 * .7, 1.590, .110), (0, 1, .5), w * .5, .014), ((x0, 1.525, .245), (x0, .8, 1), w * .8, .022), (((x0 + x1) / 2, 1.445, .325), (x0, .35, 1), w * .96, .026), ((x1, 1.360, .355), (0, .08, 1), w, .027), ((x2, low, .362), (0, 0, 1), w * .96, .024)], HAIR, k)
-    # ribbon: a glimpse on the crown, then from under the pin round the back
-    p.strap([((x, 1.619 - 1.05 * x * x, .035), (1.6 * x, 1, 0)) for x in (-.13, -.065, 0, .065, .13)], .036, .008, 'cloth')
-    p.strap([(tuple(on(t, 1.235 + .13 * sin(t), .074)), (cos(t), .1, sin(t))) for t in (pi - .42 + (pi + .84) * i / 16 for i in range(17))], .044, .010, 'cloth')
-    p.letter(lying((-.372, 1.400, .195), (-.62, .22, .80), (-.22, 1, 0)), .108, .078, .018, BRASS, 'e0a05c', '6d3c22', 'd8563c', .020)
+    p.part('head', (0, .89, 0)); p.hair = HAIR; F = g(500, 190, .33).y; T = g(380, 48, -.06).y
+    visage(p, S, SKIN, INK, INK, '7a3328', (((402, 253), (424, 246), (446, 248)), ((550, 236), (570, 234), (590, 242))), F + .01, -9, ('f4b387', 'f4ae81', 'f3a87b'))
+    rows(p, [[Vector((w * cos(a), y, z + d * sin(a))) for a in (2 * pi * (i + .5) / 14 for i in range(14))] for y, w, d, z in ((.93, .33, .30, -.145), (1.12, .372, .325, -.120), (F - .04, .385, .345, -.085), (F - .03, .385, .425, -.055), (F + .10, .365, .405, -.060), (F + .21, .270, .305, -.075), (T, .10, .12, -.10))], HAIR, edge=.012, sharp=9)
+    # panels from the crown down: the fringe
+    drop(p, HAIR, [([(g(438, 84, .16), .060, .020), (g(412, 118, .285), .076, .026), (g(398, 165, .355), .080, .030), (g(392, 243, .358), .076, .028)], -.12, 1), ([(g(470, 84, .17), .050, .020), (g(484, 112, .290), .068, .026), (g(485, 160, .365), .072, .030), (g(480, 233, .362), .064, .028)], 0, 1.06),
+                   ([(g(505, 84, .17), .046, .020), (g(548, 112, .270), .066, .026), (g(574, 160, .340), .070, .030), (g(596, 230, .342), .068, .028)], .1, .97), ([(g(560, 92, .10), .050, .020), (g(610, 140, .215), .060, .026), (g(640, 190, .270), .056, .030), (g(654, 246, .270), .044, .026)], -.8, 1.02)], rnd)
+    # the locks that frame the face, then all round to the neck, tips turned out
+    drop(p, HAIR, [([(g(338, 130, .20), .060, .030), (g(342, 200, .300), .076, .040), (g(350, 320, .308), .078, .044), (g(354, 446, .300), .074, .038)], .25, .98), ([(g(640, 190, .20), .050, .036), (g(648, 320, .255), .050, .042), (g(650, 440, .260), .046, .036)], -.4, .95), ([(g(290, 110, .10), .060, .026), (g(262, 190, .165), .070, .034), (g(268, 262, .17), .054, .032)], .8, .94)], rnd)
+    fall = [(-1.02, 8, .60, .885), (-.80, 9, 1.0, .905), (-.56, 9, .35, .870), (-.30, 9, .6, .860), (-.04, 9, .2, .872), (.22, 9, .5, .858), (.48, 9, .3, .875), (.74, 9, .8, .900), (.98, 8, .6, .925)]
+    for t, w, out, low in fall:                                                          # t: 0 straight back, +-1 beside the ear
+        a = -pi / 2 + t * 1.62; o = Vector((cos(a), 0, sin(a))); R = lambda y, k: Vector((o.x * (.370 + k), y, o.z * (.345 + k * 1.3) - .105)); w = w / 100
+        lock(p, [(R(F + .02, -.02), w * .8, .022), (R(1.24, .018), w, .032), (R(1.06, .030 + .02 * out), w, .036), (R(low, .050 + .075 * out), w * .82, .028)], HAIR, (-o.z, 0, o.x), rnd.uniform(.92, 1.06), rnd)
+    # the ribbon: a glimpse on the crown, then from under the pin round the back
+    cut(p, S, [(425, 66), (462, 62), (512, 84), (474, 86)], .10, .030, 'cloth', head=True, edge=.004); h = lambda y, t: Vector((.428 * cos(t), y, .425 * sin(t) - .105))
+    cube(p, [(h(1.330, 2.75), .040, .012), (h(1.255, 3.05), .042, .012), (h(1.185, 3.45), .046, .012), (h(1.160, 4.0), .046, .012), (h(1.150, 4.71), .046, .012), (h(1.160, 5.4), .046, .012), (h(1.185, 5.97), .046, .012), (h(1.255, 6.37), .042, .012)], 'cloth', (0, 1, 0), edge=.005)
+    p.letter(lying(tuple(g(276, 182, .235)), (-.55, .24, .80), (-.24, 1, 0)), .108, .078, .024, BRASS, 'e0a05c', '6d3c22', 'd8563c', .020)
 
-    p.part('prop'); x, y = px(cx, (695, 492))[0]; P = pic(.17); c, k = cos(.41), sin(.41); p.letter(lambda v: P((x + v[0] * c - v[1] * k, y + v[0] * k + v[1] * c, v[2])), .128, .096, .008, 'f3d6a6', 'f3d6a6', 'a87448', WAX, .038)
+    p.part('prop'); o = (b(601, 508, .19), b(746, 450, .17), b(790, 568, .17), b(650, 632, .19)); c = sum(o, Vector()) / 4; X = ((o[1] + o[2]) - (o[0] + o[3])) / 4; Y = ((o[0] + o[1]) - (o[2] + o[3])) / 4; N = X.cross(Y).normalized()
+    p.letter(lambda v: tuple(c + X * (v[0] / .128) + Y * (v[1] / .096) + N * v[2]), .128, .096, .010, 'f3d6a6', 'f3d6a6', 'a87448', WAX, .038)
     return p.model({'cloth', SHIRT, SHORTS, SLEEVE})
 
 
 def moss():
     """The forager: a green hood with a sprout, dark curls, a torn cape, and a basket of toadstools on the back."""
-    p = Villager('Moss', '7f8f45', 41); cx = 1358
-    SKIN, HAIR, INK, SHIRT, VEST, SHORTS, BELT, GLOVE = 'b06d42', '56403f', '2a1a1c', 'ead0a6', '87903f', '7c5e48', '74432f', '7f4a37'
-    for s in (-1, 1): leg(p, s, SHORTS, 'c98658', .262)
-    for s, side in ((-1, 'R'), (1, 'L')): arm(p, 'arm_' + side, s, SHIRT, 'e9d3b4', SKIN, GLOVE)
-    p.part('body', (0, .42, 0)); torso(p, VEST, SKIN); seat(p, SHORTS); belt(p, BELT); buckle(p, .085, .568, .040, .040, .018)
-    p.plate([(-.028, .61), (.050, .61), (.045, .82), (-.022, .82)], .165, SHIRT, .006, None, 1, .13)
-    for y in (.76, .70, .645): p.plate(oval(.008, .008, 6), .172, '9a6a3c', .002, lambda v, y=y: (v[0] + .014, v[1] + y, v[2]), 1, .15)
-    p.strap([((-.140, .86, .11), (0, .5, 1)), ((-.165, .74, .160), (0, 0, 1)), ((-.175, .60, .172), (0, 0, 1))], .026, .010, BELT); p.strap([((.06, .80, .168), (0, .2, 1)), ((.15, .70, .172), (0, 0, 1)), ((.215, .60, .160), (.4, 0, 1))], .026, .010, BELT)
-    for s in (-1, 1): p.plate([(s * .13, .40), (s * .245, .40), (s * .245, .50), (s * .13, .50)][::s], .178, SHORTS, .008, None, .94, .13)
-    pouch(p, (-.165, .445, .215), (-.2, 0, 1), .056, .080, .020, '7a4a38', '86543f', None, .4); t = lying((-.172, .440, .245), (-.2, 0, 1)); hoop(p, t((0, .028, 0)), (-.2, 0, 1), .017, .005, m=4); bar(p, t, (0, .014), (.004, -.036), .007, .006, BRASS, -.01); bar(p, t, (-.014, -.018), (.022, -.034), .006, .006, BRASS, -.01)
+    p = Villager('Moss', '7f8f45', 41); S = Sight(484); g, b, rnd = S.head, S.at, random.Random(6)
+    SKIN, HAIR, INK, SHIRT, VEST, SHORTS, BELT, GLOVE = 'bd7044', '56403f', '2a1a1c', 'ecd3ac', '87903f', '7c5e48', '74432f', '7f4a37'
+    for s in (-1, 1): trousers(p, s, SHORTS, hem=.296, wide=1.0); ankles(p, s, 'dc9464', '7a4a38', '8a5643', '6b4032', '5a392f'); p.tube([(s * .182 + x, y, z) for x, y, z in ((-.075, .165, .072), (-.05, .195, .078), (.05, .195, .078), (.075, .165, .072))], .007, 'e0a030', 6)
+    limb(p, 'arm_R', -1, SHIRT, 'f0dcbd', SKIN, GLOVE, cuff=(.115, .130)); limb(p, 'arm_L', 1, SHIRT, None, SKIN, GLOVE); A, E = Vector((.215, .860, 0)), Vector((.300, .680, .005)); d = E - A
+    cube(p, [(A - d * .12, .060, .090), (A + d * .45, .106, .120), (A + d * 1.15, .128, .138)], 'cloth', (0, 0, 1), edge=.010, pull=(.12, .2, .1))
+    trunk(p, VEST, SKIN, SHORTS); girdle(p, BELT, .528, .618); p.frame(b(567, 662, .166), (0, .02, 1), .040, .036, .020, .018, BRASS, r=.18); cube(p, [(b(548, 662, .168), .006, .006), (b(565, 662, .172), .006, .006)], BRASS, (0, 1, 0), edge=.002)
+    cut(p, S, [(530, 575), (562, 575), (562, 628), (530, 628)], .134, .016, SHIRT); p.ball(tuple(b(548, 605, .150)), .007, '9a6a3c', 0, fine=False); line(p, [b(495, 565, .137), b(495, 598, .140), b(508, 602, .140)], VEST, .6)
+    for q in (((445, 505, .100), (462, 550, .146), (442, 625, .158)), ((548, 560, .160), (590, 595, .158), (636, 640, .150)), ((585, 515, .100), (612, 560, .140), (628, 625, .150))): cube(p, [(b(*v), .026, .010) for v in q], BELT, edge=.004)
+    for q in ([(484, 694), (530, 690), (505, 803), (470, 797)], [(601, 692), (638, 690), (652, 788), (607, 793)]): cut(p, S, q, .152, .024, '7d6a3c', edge=.006)
+    cut(p, S, [(440, 635), (484, 633), (482, 700), (440, 705)], .160, .016, '6a3d2c', edge=.005); t = purse(p, S, ((420, 692, .190), (478, 700, .225), (468, 798, .235), (404, 786, .195)), .030, '86543f', belly=.008, folds=False)
+    p.tube([tuple(t(.25 * cos(a), .55 + .22 * sin(a), .008)) for a in (2 * pi * i / 10 for i in range(11))], .0055, BRASS, 5); p.tube([tuple(t(*v, .008)) for v in ((0, .33), (.10, -.25), (.02, -.55), (-.30, -.52), (-.36, -.30))], .007, BRASS, 5)
     # cape with a torn hem, basket behind it
-    rnd = random.Random(2); torn = [rnd.uniform(-.05, .05) for _ in range(17)]
+    torn = [rnd.uniform(-.055, .055) for _ in range(17)]
     def long(k, t):
-        a = pi * (1.0 + t) + .40 * (1 - 2 * t); u = k / 4; n = round(t * 16); f = 1 + .05 * u * (1 if n % 2 else -1); w, d = .20 + .240 * u ** .85, .15 + .165 * u ** .9
-        return (w * f * cos(a), .84 - .53 * u + (torn[n] if k == 4 else 0), d * f * sin(a) - .02 * u)
-    p.drape((5, 16), long, 'cloth', .014, .84)
-    cape(p, (.900, .150, .120), (.640, .430, .245), .30, 1.95, 'cloth', ragged=.035, z=.0)
-    for s in (-1, 1): p.strap([((s * .235, .945, .10), (s, .9, .5)), ((s * .160, .880, .185), (s * .4, .8, 1)), ((s * .04, .795, .205), (0, .5, 1))], .052, .016, 'cloth')
-    b = brooch(p, (.0, .800, .222), (0, .14, 1), .062); p.plate(oval(.047, .047, 12), .018, 'e8b04a', .004, b, 1, .01); p.plate(star(.030, .5), .026, LIGHT, .003, b, 1, .01)
+        a = pi * (1.0 + t) + .30 * (1 - 2 * t); u = k / 4; n = round(t * 14); f = 1 + .06 * u * (1 if n % 2 else -1); w, d = .20 + .225 * u ** .85, .15 + .165 * u ** .9
+        return (w * f * cos(a), .86 - .56 * u + (torn[n] if k == 4 else 0), d * f * sin(a) - .02 * u)
+    p.drape((5, 14), long, 'cloth', .016, .84)
+    for q, w in ((((375, 480, .02), (330, 530, -.01), (285, 640, -.02), (232, 790, -.03)), (.060, .075, .070, .050)), (((590, 500, .08), (640, 570, .125), (690, 672, .130)), (.045, .062, .060))): cube(p, [(b(*v), e, .012) for v, e in zip(q, w)], 'cloth', (1, 0, .5) if len(w) > 3 else (1, 0, 0), edge=.006, pull=(.6, .2, .1))
+    for q in (((330, 505, -.02), (385, 488, .080), (460, 495, .140), (522, 520, .170)), ((655, 520, .0), (630, 508, .080), (590, 505, .130), (550, 522, .165))): cube(p, [(b(*v), w, .028) for v, w in zip(q, (.050, .060, .044, .020))], 'cloth', (0, 1, 0), edge=.012, pull=(.3, .2, 0))
+    B = b(535, 535, .195); q = lying(tuple(B), (0, .14, 1)); p.disc(tuple(B), (0, .14, 1), .060, .040, BRASS, 14); p.plate(oval(.046, .046, 12), .023, 'e8b04a', .003, q, 1, .01); p.plate(star(.030, .5), .029, LIGHT, .003, q, 1, .01)
     c = Vector((-.340, .50, -.405)); W, D = '8a5a3a', '6f452c'
     ring = lambda y, r: [(c.x + r * cos(2 * pi * i / 14), c.y + y, c.z + r * .86 * sin(2 * pi * i / 14)) for i in range(14)]
     p.skin(ring(-.170, .100) + ring(-.165, .115) + ring(.17, .165) + ring(.17, .140) + ring(.11, .135), 14, D)
@@ -408,19 +336,20 @@ def moss():
         dome = [(-.18, .80), (-.22, 1.0), (.10, .98), (.45, .74), (.72, .40), (.82, .10)]; p.loft([(q * r, w * r, w * r) for q, w in dome], 'c8413a', 10, 2, m, shade=[.7, .9, 1, 1, 1, 1])
         for a, q, w in ((.3, .22, .90), (1.4, .28, .86), (2.5, .18, .92), (3.7, .25, .88), (4.9, .22, .9), (.9, .56, .60), (2.9, .58, .58), (5.2, .55, .62)): p.ball(m((w * r * cos(a), q * r, w * r * sin(a))), r * .19, 'f6e6d0', 0, (1 - .6 * abs(cos(a)) * w, .8 - .5 * q, 1 - .6 * abs(sin(a)) * w), False)
 
-    p.part('head', (0, .89, 0)); face(p, SKIN, ('b0693f', 'b0653c', 'b06139'), INK, '4a211c', '3b2526', .018, .046, SLIM, 1.35)
-    on = scalp(p, SHORT, HAIR); rnd = random.Random(6)
-    for x, y, z, d, w in ((-.29, 1.38, .23, (-.5, -.35, .8), .075), (-.14, 1.41, .29, (-.15, -.3, 1), .088), (.03, 1.43, .30, (.05, -.2, 1), .080), (.17, 1.41, .28, (.3, -.25, 1), .078), (.29, 1.36, .20, (.8, -.4, .6), .072), (.335, 1.24, .18, (.9, -.7, .5), .060), (-.335, 1.25, .18, (-.7, -1, .4), .060), (-.07, 1.52, .22, (-.1, .25, 1), .075), (.10, 1.52, .22, (.2, .3, 1), .070), (.23, 1.49, .19, (.6, .3, .9), .060)):
-        chunk(p, (x, y, z), d, w, w * .9, .115, HAIR, rnd.uniform(.9, 1.08), .74, sink=.06)
-    # hood: a shell from the rim round the back, pointed at the top
-    vs = []; n = 19
-    def shell(k, i):
-        z, r, up = ((.275, 1.0, 0), (.180, 1.03, .012), (-.02, 1.04, .040), (-.20, .97, .075), (-.34, .75, .095), (-.425, .06, .06))[k]; a = (i / (n - 1) - .5) * 2 * 2.52; e = 2 / 2.25; s, c = sin(a), cos(a)
-        x = .435 * r * math.copysign(abs(s) ** e, s); y = 1.225 + (.318 if c > 0 else .335) * r * math.copysign(abs(c) ** e, c) + up * max(0, c) + .035 * max(0, c) ** 6; low = max(0, abs(a) - 1.9) / .62; return Vector((x * (1 - .16 * low), y, z - (.05 * low if k < 3 else 0) + (.03 * max(0, c) if k == 0 else 0)))
-    rows = [[shell(k, i) for i in range(n)] for k in range(6)]; mid = Vector((0, 1.225, -.05))
-    for i in range(n): vs += [tuple(r[i]) for r in rows] + [tuple(v + Vector((mid.x - v.x, mid.y - v.y, (mid.z - v.z) * (k < 3))).normalized() * .030) for k, v in reversed(list(enumerate(r[i] for r in rows)))]
-    p.skin(vs, 12, 'cloth'); p.block([(.90, .24, .13, 0, -.16), (1.00, .34, .20, 0, -.19), (1.22, .33, .225, 0, -.175), (1.36, .24, .18, 0, -.18)], 'cloth', .1, 3, lip=.02)
-    p.tube([(-.05, 1.54, -.06), (-.070, 1.63, -.05), (-.085, 1.675, -.04)], .021, '8fae3c', 6, (1.2, .8)); p.leaf((-.085, 1.665, -.04), (-.300, 1.655, .02), .062, 'a3c044'); p.leaf((-.085, 1.665, -.04), (.065, 1.765, .01), .054, 'a3c044')
+    p.part('head', (0, .89, 0)); p.hair = HAIR; F = g(540, 225, .33).y
+    visage(p, S, SKIN, INK, '4a3030', '4a211c', (((434, 276), (458, 266), (484, 262)), ((590, 252), (612, 249), (632, 256))), F + .01, 4, ('bd6e43', 'bd6c41', 'be6a3f'), wide=.011)
+    hull(p, [(F - .04, .272, .265, 0, .062), (F + .07, .270, .262, 0, .058), (F + .15, .20, .19, 0, .03)], HAIR, .08, edge=.02, shade=.86); hull(p, [(1.05, .262, .11, 0, .04), (F, .268, .14, 0, .06)], HAIR, .05, edge=.02, shade=.8)
+    tufts(p, S, HAIR, [(525, 78, .060, 545, 118, .066, 548, 158, .050), (600, 95, .044, 612, 125, .044, 610, 160, .036), (425, 150, .050, 452, 205, .070, 448, 258, .046), (540, 140, .072, 553, 196, .078, 552, 252, .058), (615, 145, .050, 640, 190, .056, 648, 246, .040), (670, 150, .044, 694, 185, .046, 690, 232, .036, -.5), (690, 225, .050, 712, 275, .056, 700, 320, .040, -.7),
+                         (375, 205, .056, 385, 262, .060, 385, 292, .036, .7), (362, 280, .044, 368, 322, .046, 380, 357, .028, .7), (675, 300, .036, 678, 325, .036, 672, 350, .024, -.7)], rnd)
+    # the hood: a shell from the rim round the back, the rim where the picture has it
+    rim = [g(*v) for v in ((562, 70, .270), (640, 122, .265), (668, 172, .250), (692, 320, .235), (712, 425, .195), (660, 480, .150), (550, 508, .160), (430, 458, .200), (335, 416, .185), (316, 350, .170), (352, 300, .200), (405, 205, .240), (458, 128, .262))]; m = sum(rim, Vector()) / len(rim)
+    def back(k, z, drop=0, up=1): return [Vector((m.x * 0 + (v.x - 0) * k, m.y + (v.y - m.y) * k * (up if v.y > m.y else 1) - drop, z + (v.z - m.z) * .5)) for v in rim]
+    inner = [m + (v - m) * .93 + Vector((0, 0, -.012)) for v in rim]; deep = [m + (v - m) * .95 + Vector((0, 0, -.26)) for v in rim]
+    rows(p, [deep, inner, rim, back(1.07, .10), back(1.14, -.16, .015), back(1.02, -.38, .035), back(.66, -.52, .06), back(.18, -.56, .06)], 'cloth', edge=.010, sharp=14)
+    line(p, [v + (v - m).normalized() * .004 for v in back(1.09, .035)] + [back(1.09, .035)[0]], shade=.6, r=.004)
+    a = g(328, 148, -.20); q = g(312, 88, -.20); p.tube([tuple(a), tuple(a.lerp(q, .5) + Vector((.012, 0, 0))), tuple(q), tuple(g(290, 72, -.20))], .022, '9db83a', 7, (1.2, .8))
+    for o, c in ((((300, 78), (270, 52), (235, 40), (200, 60), (172, 100), (215, 102), (262, 96)), 'b9c93f'), (((312, 88), (310, 50), (330, 22), (365, 12), (412, 20), (395, 48), (355, 70)), 'b3c53b')): cut(p, S, o, -.19, .030, c, head=True, edge=.010)
+    line(p, [g(295, 80, -.165), g(262, 58, -.165), g(232, 58, -.165)], 'b9c93f', .6, .003); line(p, [g(318, 72, -.165), g(350, 36, -.165), g(382, 26, -.165)], 'b3c53b', .6, .003)
     return p.model({'cloth', SHIRT, VEST, SHORTS})
 
 

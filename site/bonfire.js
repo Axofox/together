@@ -1,100 +1,75 @@
-// The bonfire: what it looks like (placeholder shapes until the models arrive), the things in your hands and the song.
-// Where it stands: site/bonfireplan.js. Play: the Bonfire part of site/main.js. Nothing is saved and it costs nothing.
+// The bonfire: the fire, the things in your hands and the song.
+// Where it stands: site/bonfireplan.js, models: tools/bonfire.py. Play: the Bonfire part of site/main.js. Nothing is saved and it costs nothing.
 import * as THREE from 'three';
-import { FIRE, LOGS, SEAT_UP, STAGE, TREATS } from './bonfireplan.js';
+import { BONFIRE, FIRE } from './bonfireplan.js';
+import { loadShop } from './shops.js';
 
-const mat = (color, more = {}) => {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...more });
-  m.defines = { ...m.defines, NO_SNOW: '' };                    // warm things and things in your hands don't get snowed on
-  return m;
-};
-const mesh = (geometry, material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geometry, material); o.position.set(x, y, z); o.castShadow = true; return o; };
 const flameMat = (color) => { const m = new THREE.MeshBasicMaterial({ color }); m.defines = { NO_SNOW: '' }; return m; };
 const FLAME = new THREE.ConeGeometry(1, 2, 6).translate(0, 1, 0);
 
-// ---- the fire. The group `flames` flickers; a model replaces everything else.
-export function buildBonfire(st, level) {
-  const root = new THREE.Group();
-  root.name = 'bonfire';
-  root.position.set(st.x, level, -st.y); root.rotation.y = st.yaw;
+// ---- the fire: the model, its tongues of flame, the toad's bellows, and one real light so the seats aren't dark at night
+export async function loadBonfire(tools) {
+  const shop = await loadShop(BONFIRE.model, { ...tools, light: false }), root = shop.obj;
+  root.position.set(BONFIRE.x, BONFIRE.level, -BONFIRE.y); root.rotation.y = BONFIRE.yaw;
   root.userData.what = 'bonfire';
-  const stone = mat('#8d877c'), wood = mat('#6f4a2f'), log = mat('#8a6242');
-  for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2; root.add(mesh(new THREE.DodecahedronGeometry(0.2), stone, Math.sin(a) * 0.72, 0.1, Math.cos(a) * 0.72)); }
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, stick = mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.1, 6), wood, Math.sin(a) * 0.26, 0.42, Math.cos(a) * 0.26); stick.rotation.set(-Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55); root.add(stick); }
-  LOGS.forEach(({ deg, r, length }, i) => {
-    const x = r * Math.cos(deg * Math.PI / 180), y = r * Math.sin(deg * Math.PI / 180);
-    const seat = mesh(new THREE.CylinderGeometry(SEAT_UP / 2, SEAT_UP / 2, length, 8).rotateZ(Math.PI / 2), log, x, SEAT_UP / 2, -y);
-    seat.name = 'log_' + (i + 1); seat.rotation.y = Math.atan2(x, -y); root.add(seat);
-  });
-  root.add(mesh(new THREE.CylinderGeometry(STAGE.r, STAGE.r, STAGE.up, 14), log, STAGE.x, STAGE.up / 2, -STAGE.y),
-    mesh(new THREE.CylinderGeometry(0.34, 0.3, 0.8, 10), wood, TREATS.x, 0.4, -TREATS.y));
-  const flames = new THREE.Group(); flames.name = 'flames'; root.add(flames);
-  const tongues = [['#ff7a1f', 0.34, 0.62, 0, 0], ['#ffb02e', 0.24, 0.52, 0.12, 0.08], ['#ffb02e', 0.2, 0.42, -0.16, -0.06], ['#ffe27a', 0.14, 0.34, 0, -0.02]]
-    .map(([color, r, h, x, z]) => { const f = new THREE.Mesh(FLAME, flameMat(color)); f.position.set(x, 0.15, z); f.scale.set(r, h, r); flames.add(f); return { f, r, h }; });
-  // the warm light on the ground, painted: no real light source
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = c.height = 64;
-  const warm = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-  warm.addColorStop(0, 'rgba(255,170,70,0.9)'); warm.addColorStop(1, 'rgba(255,140,40,0)');
-  g.fillStyle = warm; g.fillRect(0, 0, 64, 64);
-  const glowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-  glowMat.defines = { NO_SNOW: '' };
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), glowMat);
-  glow.position.y = 0.05; root.add(glow);
+  const node = (n) => root.getObjectByName(n), flames = ['flames', 'flames_b', 'flames_c'].map(node), throat = node('throat'), sways = ['sway', 'sway_b'].map(node);
+  const light = new THREE.PointLight('#ff9a48', 0, 12, 1.5);
+  light.position.set(0, FIRE.up, 0); root.add(light);
   return {
     obj: root,
-    update(t, lamps) {                                                   // lamps: 0 by day, 1 at night
-      tongues.forEach(({ f, r, h }, i) => { const k = Math.sin(t * (7 + i * 1.7) + i * 2.1) * 0.5 + Math.sin(t * (11 + i) + i) * 0.5; f.scale.set(r * (1 - 0.1 * k), h * (1 + 0.22 * k), r * (1 - 0.1 * k)); f.rotation.z = Math.sin(t * 3 + i) * 0.08; });
-      glowMat.opacity = (0.14 + 0.45 * lamps) * (0.92 + 0.08 * Math.sin(t * 9));
+    update(dt, t, lamps) {                                               // lamps: 0 by day, 1 at night
+      shop.update(dt);
+      const puff = Math.sin(t * 2.1);                                    // the toad breathes, the flames rise just after
+      if (throat) throat.scale.setScalar(1.01 + 0.11 * puff);
+      flames.forEach((f, i) => { if (f) f.scale.y = 1 + 0.09 * Math.sin(t * (6.3 + i * 1.9) + i * 2) + 0.06 * Math.sin(t * 2.1 - 0.7); });
+      sways.forEach((o, i) => { if (o) o.rotation.z = Math.sin(t * 1.4 + i * 2) * 0.06; });
+      light.intensity = (5 + 17 * lamps) * (1 + 0.08 * Math.sin(t * 9) + 0.05 * Math.sin(t * 14.7 + 2));
     },
   };
 }
 
 // ---- the things in your hands. They hang on the villager, so they turn with it.
-function makeStick() {
-  const g = new THREE.Group();
-  const rod = mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.15, 5).rotateX(Math.PI / 2), mat('#7a5433'), 0, 0, 0.575);
-  const sweet = mat('#fbf6ee'), puff = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.15, 10).rotateX(Math.PI / 2), sweet, 0, 0, 1.14);
-  const flame = new THREE.Mesh(FLAME, flameMat('#ff9a2a')); flame.scale.set(0.07, 0.13, 0.07); flame.position.set(0, 0.05, 1.14); flame.visible = false;
-  g.add(rod, puff, flame);
-  g.userData = { sweet, puff, flame };
-  return g;
+// Loaded once with the fire, then every villager gets their own.
+const HELD = { stick: null, guitar: null };
+export async function loadHeld(tools) {
+  for (const k of Object.keys(HELD)) HELD[k] = (await loadShop('bonfire_' + k, { ...tools, prepare: () => {}, light: false })).obj;   // never see-through: they are in your hands
 }
-function makeGuitar() {
-  const g = new THREE.Group(), wood = mat('#c9853f'), dark = mat('#4a3020');
-  const body = (r, y) => mesh(new THREE.CylinderGeometry(r, r, 0.11, 14).rotateX(Math.PI / 2), wood, 0, y, 0);
-  g.add(body(0.2, 0), body(0.15, 0.22), mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 10).rotateX(Math.PI / 2), dark, 0, 0.07, 0.004),
-    mesh(new THREE.BoxGeometry(0.06, 0.5, 0.05), dark, 0, 0.55, 0.02), mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), wood, 0, 0.84, 0.02));
-  g.position.set(0, 0.62, 0.34); g.rotation.z = -1.15;
+const MARSHMALLOWS = ['raw', 'golden', 'burnt'];
+function makeHeld(kind) {
+  const g = HELD[kind].clone();
+  if (kind === 'stick') {
+    const flame = new THREE.Mesh(FLAME, flameMat('#ff9a2a'));
+    const tip = new THREE.Box3().setFromObject(g.getObjectByName('raw')).getCenter(new THREE.Vector3());
+    flame.scale.set(0.07, 0.13, 0.07); flame.position.copy(tip).y += 0.04; flame.visible = false; g.add(flame);
+    g.userData = { flame, tip };
+  } else { g.position.set(0, 0.62, 0.3); g.rotation.z = 0.45; }          // across the body, the neck up to your left
   return g;
 }
 export function holdProp(w, kind) {                 // kind: 'stick', 'guitar' or null
   w.fireProps ??= {};
   for (const [k, o] of Object.entries(w.fireProps)) o.visible = k === kind && o.parent === w.obj;
-  if (!kind) return null;
+  if (!kind || !HELD[kind]) return null;
   let o = w.fireProps[kind];
-  if (!o || o.parent !== w.obj) { o?.removeFromParent(); o = w.fireProps[kind] = kind === 'stick' ? makeStick() : makeGuitar(); w.obj.add(o); }     // a new look is a new villager
+  if (!o || o.parent !== w.obj) { o?.removeFromParent(); o = w.fireProps[kind] = makeHeld(kind); w.obj.add(o); }     // a new look is a new villager
   o.visible = true;
   return o;
 }
 
 // ---- the marshmallow: how done it is after so many seconds over the fire
 export const ROAST = [
-  { until: 4, color: '#fbf6ee', name: 'pale', says: 'Still cold in the middle. Hold it a little longer next time.' },
-  { until: 8, color: '#f0d29a', name: 'warm', says: 'Warm and soft. Nice!' },
-  { until: 13, color: '#c8862f', name: 'golden', says: 'Golden and gooey. Perfect!' },
-  { until: 17, color: '#8a5220', name: 'brown', says: 'Crispy outside, runny inside. Mmh!' },
-  { until: Infinity, color: '#241a16', name: 'burnt', says: 'Burnt black. Some like it just like that!' },
+  { until: 4, says: 'Still cold in the middle. Hold it a little longer next time.' },
+  { until: 8, says: 'Warm and soft. Nice!' },
+  { until: 13, says: 'Golden and gooey. Perfect!' },
+  { until: 17, says: 'Crispy outside, runny inside. Mmh!' },
+  { until: Infinity, says: 'Burnt black. Some like it just like that!' },
 ];
 export const BURNS = ROAST.at(-2).until;            // from here it is on fire
 export const roastOf = (seconds) => ROAST.find((r) => seconds < r.until);
 export function roastLook(stick, seconds) {
-  const { sweet, puff, flame } = stick.userData, i = ROAST.indexOf(roastOf(seconds)), from = ROAST[i - 1], to = ROAST[i];
-  const k = from && to.until !== Infinity ? (seconds - from.until) / (to.until - from.until) : 0;
-  sweet.color.set(to.color).lerp(new THREE.Color(ROAST[Math.min(i + 1, ROAST.length - 1)].color), Math.min(1, Math.max(0, k)) * 0.7);
+  const shown = seconds < 8 ? 'raw' : seconds < BURNS ? 'golden' : 'burnt', { flame } = stick.userData;
+  for (const n of MARSHMALLOWS) { const o = stick.getObjectByName(n); if (o) o.visible = n === shown; }
   flame.visible = seconds >= BURNS && seconds < BURNS + 6;
   flame.scale.y = 0.11 + 0.04 * Math.sin(seconds * 23);
-  puff.scale.setScalar(seconds > BURNS ? 0.9 : 1 + Math.min(0.15, seconds * 0.012));     // it swells, then shrivels
 }
 
 // ---- music notes that float up over whoever plays or sings

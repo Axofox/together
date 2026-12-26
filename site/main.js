@@ -25,7 +25,7 @@ import { createCravings, WISHES, SHORT } from './cravings.js';
 import { buildMarket, TURN, turnOf, gondolaAtStep } from './market.js';
 import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
 import { BONFIRE, SEATS, SEAT_UP, ROAST as ROAST_SPOTS, DANCE, STAGE, SOLID as FIRE_SOLID } from './bonfireplan.js';
-import { buildBonfire, holdProp, roastOf, roastLook, ROAST, BURNS, createNotes, createSong, strumAt } from './bonfire.js';
+import { loadBonfire, loadHeld, holdProp, roastOf, roastLook, ROAST, BURNS, createNotes, createSong, strumAt } from './bonfire.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
@@ -2249,6 +2249,7 @@ async function buildFarPlaces() {
     buildFarm().catch(failed('Farm')).then(() => Promise.all([buildFields().catch(e => console.warn('No fields', e)), buildYard().catch(e => console.warn('No hens', e))])),
     buildPastures().then(buildHerds).catch(e => console.warn('No animal farms', e)),
     buildFarmersMarket().catch(e => console.warn('No farmers market', e)),
+    buildBonfireModels().catch(e => console.warn('No bonfire', e)),
     buildQuarry().catch(failed('Quarry')),
     buildCastle().catch(e => console.warn('No castle', e)),
   ]);
@@ -4094,12 +4095,17 @@ const FIRE_KINDS = ['roast', 'play', 'sing', 'dance', 'sit'], MMH = ['Brrr, cold
 const fireNotes = createNotes(scene), song = createSong();
 let musicOn = localStorage.getItem('together.music') !== 'off';
 addEventListener('pointerdown', () => { if (bonfire && musicOn) song.wake(); }, { capture: true });
+async function buildBonfireModels() {                  // the ground is level and solid before (buildCampfire)
+  if (!STUDIO) return;
+  const tools = { loader, renderer, prepare: (m) => addSeeThrough(m, 'shop-see-through') };
+  await loadHeld(tools);
+  bonfire = await loadBonfire(tools);
+  scene.add(bonfire.obj);
+}
 function buildCampfire() {
   BONFIRE.level = meanLevel(BONFIRE, terrainGroundAt);
   levelPlot(BONFIRE, LEVEL_REACH.bonfire);
   clearTreesFor(BONFIRE);
-  bonfire = buildBonfire(BONFIRE, BONFIRE.level);
-  scene.add(bonfire.obj);
   for (const [x0, y0, x1, y1] of FIRE_SOLID) {
     const nx = Math.max(1, Math.round((x1 - x0) / 0.5)), ny = Math.max(1, Math.round((y1 - y0) / 0.5));
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland(BONFIRE, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.2, 'bonfire');
@@ -4187,11 +4193,11 @@ const danceTurn = (now = Date.now()) => now / 1000 * 0.55 % (Math.PI * 2);
 const DANCE_BEAT = () => Date.now() / 1000 * Math.PI * 2 * (92 / 60);       // in time with the song
 function fireTickOne(w, dt) {
   const [kind] = w.fire;
-  if (kind === 'roast') { const stick = holdProp(w, 'stick'); stick.position.set(-0.24, 0.88, 0.12); stick.rotation.x = 0.16; roastLook(stick, (Date.now() - w.fire[1]) / 1000); }
+  if (kind === 'roast') { const stick = holdProp(w, 'stick'); if (stick) { stick.position.set(-0.24, 0.88, 0.24); stick.rotation.x = 0.16; roastLook(stick, (Date.now() - w.fire[1]) / 1000); } }
   else holdProp(w, kind === 'play' ? 'guitar' : null);
 }
 function bonfireTick(dt) {
-  bonfire.update(performance.now() / 1000, lampLevel());
+  bonfire.update(dt, performance.now() / 1000, lampLevel());
   fireNotes.update(dt);
   if (player?.fire) {
     // you walked off, sat or waved: the fire game is over
@@ -4396,7 +4402,7 @@ async function bonfireTest(test) {
   log.friends = { guitar: !!ada.fireProps?.guitar?.visible, moved: Math.hypot(bo.x - where[0], bo.y - where[1]) > 1, ring: Math.abs(fromFire(bo) - DANCE.r) < 0.2, notes: fireNotes.count() > 0 };
   goFire('roast'); log.roasting = await until(() => player.fire?.[0] === 'roast');
   await run(0.3);
-  const stick = player.fireProps.stick, tip = stick.userData.puff.getWorldPosition(new THREE.Vector3());
+  const stick = player.fireProps.stick, tip = stick.localToWorld(stick.userData.tip.clone());
   log.tip = +Math.hypot(tip.x - BONFIRE.x, -tip.z - BONFIRE.y).toFixed(1);
   player.fire[1] -= 10000; await run(0.3); log.eatPill = nextAction()?.text; nextAction().run(); log.ate = $('toast').textContent;
   await run(2);

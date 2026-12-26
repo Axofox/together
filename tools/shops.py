@@ -39,6 +39,7 @@ MATS = {
     'cliff': ('block', (1.06, .93, .77)), 'grit': ('block', (.78, .62, .44)), 'mole': ('metal', (.17, .125, .15)), 'turf': (None, (.135, .25, .045)), 'quarrysign': ('quarrysign', (1, 1, 1)),       # the quarry (tools/quarry.py)
     'marketsign': ('marketsign', (1, 1, 1)), 'sky': ('cloth', (.42, .74, .86)), 'meadow': ('plaster', (.34, .55, .15)),       # the farmers market (tools/market.py)
     'castlesign': ('castlesign', (1, 1, 1)), 'nightcap': ('cloth', (.13, .20, .52)),       # the castle (tools/castle.py)
+    'toad': ('metal', (.17, .36, .085)), 'ember': (None, (.95, .13, .015)), 'blaze': (None, (1.0, .33, .025)), 'flare': (None, (1.0, .70, .12)), 'puff': (None, (.90, .85, .78)), 'toast': (None, (.80, .50, .20)), 'char': (None, (.045, .028, .022)),       # the bonfire (tools/bonfire.py): fire and marshmallows
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
     'clover': ('plaster', (.30, .66, .13)), 'sprig': ('plaster', (.70, .96, .20)), 'dew': (None, (.035, .30, .40)),       # the forester (tools/forester.py): green enamel, water
     'soil': (None, (.090, .048, .024)), 'frond': (None, (.115, .30, .17)), 'carrot': (None, (.82, .20, .015)), 'beet': (None, (.33, .018, .10)), 'corn': (None, (.86, .50, .035)),
@@ -1007,6 +1008,9 @@ def materials(mode, name=''):
             nm = node('NormalMap', uv_map='UVMap'); nm.inputs['Strength'].default_value = 1.3
             L.new(maps['normal'].outputs[0], nm.inputs['Color']); L.new(nm.outputs[0], b.inputs['Normal'])
         shade = mix(rgb.outputs[0], (*SHADE, 1), (1, 1, 1, 1))
+        if mat in ('ember', 'blaze', 'flare'):                           # fire
+            b.inputs['Emission Color'].default_value, b.inputs['Emission Strength'].default_value = (*tint, 1), .45
+            continue
         if mat == 'glow':
             b.inputs['Base Color'].default_value = (.12, .06, .02, 1); b.inputs['Emission Strength'].default_value = 2.0
             L.new(mix(1.0, shade, (1, .50, .14, 1), 'MULTIPLY'), b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 2.0

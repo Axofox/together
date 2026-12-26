@@ -97,7 +97,7 @@ Each level: exterior plus a one-room interior from the shared kit.
 - [x] Lantern on a post, glowing at night (`assets/props/lantern_post.glb`)
 - [ ] Fences, gates, signposts, banners, benches
 - [ ] Hay bales, carts, wheelbarrow, sacks, firewood stack
-- [ ] Festival stuff: bunting, bonfire, maypole
+- [ ] Festival stuff: [x] bunting, [x] bonfire (`tools/bonfire.py`), maypole
 
 ## 10. Effects (P3)
 

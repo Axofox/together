@@ -23,7 +23,7 @@ import { layShells } from './shells.js';
 import { SHELL_BOOK } from './shellbook.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
 import { buildMarket, TAP, TURN, turnOf, gondolaAtStep } from './market.js';
-import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
+import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, MARKET_LAMPS, onMarketStones, thingSite, thingToIsland } from './marketplan.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
@@ -2188,6 +2188,11 @@ function levelFarPlaces() {
   MARKET.level = hs.reduce((a, h) => a + h, 0) / hs.length;
   levelPlot(MARKET, LEVEL_REACH.market);
   clearTreesFor(MARKET);
+  for (const [x, y, up] of MARKET_LAMPS) {                 // its lamps join the street lights: a pool of light each, the one real light goes to the nearest
+    const lamp = new THREE.Object3D(), [ix, iy] = siteToIsland(MARKET, x, y);
+    lamp.name = 'hook_light'; lamp.position.set(ix, MARKET.level + up, -iy);
+    streetLights.push(lamp);
+  }
   QUARRY.level = QUARRY.yard;
   levelPlot(QUARRY, LEVEL_REACH.quarry);
   clearTreesFor(QUARRY);
@@ -4133,13 +4138,15 @@ function countDown(who = null) {
 function takePhoto() {
   const view = new THREE.PerspectiveCamera(40, camera.aspect, 0.3, 900);
   const at = ([x, y, up]) => { const [ix, iy] = thingToIsland(PHOTO, x, y); return new THREE.Vector3(ix, MARKET.level + up, -iy); };
-  const eye = at(PHOTO.lens), look = at(PHOTO.aim), across = 5.4;
+  const eye = at(PHOTO.lens), look = at(PHOTO.aim), across = 6.5;
   view.fov = THREE.MathUtils.radToDeg(2 * Math.atan(across / 2 / eye.distanceTo(look) / Math.min(camera.aspect, 4 / 3)));     // the whole booth fits across
   view.position.copy(eye); view.lookAt(look); view.updateProjectionMatrix();
   const see = [SEE_U.uRadius.value, SEE_U.uNear.value];
-  SEE_U.uRadius.value = SEE_U.uNear.value = 0; market.camera.visible = false;       // the picture is taken from where the camera stands
+  const tags = [player, ...friendsHere()].map(w => w.tag).filter(t => t?.visible);
+  SEE_U.uRadius.value = SEE_U.uNear.value = 0; market.camera.visible = false;       // the picture is taken from where the camera stands, without names over the faces
+  tags.forEach(t => { t.visible = false; });
   renderer.render(scene, view);
-  market.camera.visible = true;
+  market.camera.visible = true; tags.forEach(t => { t.visible = true; });
   const src = renderer.domElement, w = Math.min(src.width, src.height * 4 / 3), h = w * 3 / 4;       // the middle of it, 4 to 3
   const c = document.createElement('canvas'), g = c.getContext('2d'), edge = 24;
   c.width = 960; c.height = 720 + 72;
@@ -5969,7 +5976,7 @@ async function spawnPeople() {
   }
   // the sheets of light on the ground have a point every metre: over paving they lie just above the border, or the stones would hide them
   const paved = (x, y) => [-1, 0, 1].some(i => [-1, 0, 1].some(j => stonesAt?.(x + i, y + j) > 0));
-  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
+  streetGlow = lightStreet({ scene, lights: streetLights, groundAt: (x, y) => (paved(x, y) || STUDIO && onMarketStones(x, y) ? terrainGroundAt(x, y) + 0.21 : groundAt(x, y)) });     // after the plots are level
   if (ice && SNOW.lies > 0.5) freeze(true);                                     // before you arrive: you may have left on the ice
   buildNav();
   if (!VILLAGE) await buildPigeons().catch(e => console.warn('No pigeons', e));
@@ -6168,6 +6175,7 @@ function seeThroughUpdate() {
   SEE_U.uDepth.value = -head.clone().applyMatrix4(camera.matrixWorldInverse).z;
   const dist = camera.position.distanceTo(head);
   SEE_U.uRadius.value = size.y * 0.13 * THREE.MathUtils.clamp(13 / dist, 0.55, 1.6);
+  if (player.ride) SEE_U.uRadius.value = 0;                                        // on the Ferris wheel your gondola stays whole around you
   SEE_U.uNear.value = Math.min(dist * 0.55, 7);
 }
 

@@ -1000,5 +1000,6 @@ test('bonfire: friends play and dance, you roast a marshmallow, play, sing, danc
   expect(r.tip, 'the marshmallow reaches the flames').toBeLessThan(0.8);
   expect([r.playing, r.guitar, r.singing, r.dancing, r.ring, r.left]).toEqual([true, true, true, true, true, true]);
   expect(r.stage, 'the free stage lifts you up').toBeGreaterThan(0.1);
+  expect([r.danceDown, r.walkOff], 'you can dance and walk away from the stage').toEqual([true, true]);
   expect(errors).toEqual([]);
 });

@@ -6,6 +6,7 @@ medieval): shields, long banners, steam knights at the gate. Nothing here shows 
 
 Run: python3 tools/market.py [--macro --export] [--shots clay|paint] [--only market_eggs,market_wheel]     (same flags as tools/shops.py)
      python3 tools/market.py --sheet /tmp/market.png [hero|front|top]                                        the whole market as it stands (site/marketplan.js)
+After --macro: python3 tools/market.py --pack     (all baked sheets into site/assets/shops/market_macro.webp)
 Name boards: python3 tools/shop_signs.py --only marketsign
 Places and solid parts: site/marketplan.js, the same sizes as here, change both. Moved by site/shops.js: gear, handwheel, spool, swing, board.
 Moved by site/market.js: wheel, gondola_1 to gondola_8. The node camera is the photographer's camera.
@@ -13,6 +14,7 @@ Moved by site/market.js: wheel, gondola_1 to gondola_8. The node camera is the p
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from math import cos, pi, sin
@@ -112,7 +114,7 @@ def gauge(k, M, r=.12, a=.6):
     """A dial, looking to -y."""
     X = M @ T(rx=pi / 2)
     k.lathe([(r * 1.02, -.03), (r * 1.08, .035), (r * .88, .055), (.0005, .05)], X, 'brass', 14, False); k.lathe([(r * .84, .030), (r * .84, .062), (.0005, .063)], X, 'plaster', 14, False)
-    k.beam(X @ Vector((-.1 * r * sin(a), -.1 * r * cos(a), .066)), X @ Vector((r * .72 * sin(a), r * .72 * cos(a), .066)), .018, .012, 'dark', 0, (0, -1, 0))
+    k.beam(X @ Vector((-.1 * r * sin(a), -.1 * r * cos(a), .060)), X @ Vector((r * .72 * sin(a), r * .72 * cos(a), .060)), .018, .012, 'dark', 0, (0, -1, 0))
 
 
 def stud(k, M, r=.022): k.lathe([(r, 0), (r * .8, r * .6), (.0005, r * .8)], M, 'brass', 6, False)
@@ -175,10 +177,10 @@ def eggs():
     """An egg as big as a barrel in a brass egg cup; a clockwork spoon wheel taps it every now and then."""
     k = Kit(311, lean=0); k.light = True; stall(k, 'tape', lambda M: egg(k, M @ T(0, .02, -.13), .30, 'gold'))
     X = T(0, .46, TOPZ); k.lathe([(.36, 0), (.36, .05), (.16, .12), (.12, .22), (.20, .32), (.46, .48), (.52, .66), (.47, .66), (.40, .52), (.0005, .42)], X, 'brass', 16)
-    k.lathe([(.53, .60), (.56, .64), (.53, .68)], X, 'softcopper', 16, False)
+    k.lathe([(.50, .60), (.56, .64), (.46, .68)], X, 'softcopper', 16, False)
     E = X @ T(0, 0, .42, ry=.10); k.lathe([(r * 1.32, z * 1.32) for r, z in ((.0005, 0), (.24, .06), (.36, .22), (.385, .40), (.31, .66), (.17, .90), (.0005, 1.0))], E, 'plaster', 18, False)
     for i in range(10):                                                 # the crack, mended with a copper strap
-        a, b = 2 * pi * i / 10, 2 * pi * (i + 1) / 10; h = lambda j: .80 + .07 * (j % 2); k.beam(E @ Vector((.432 * cos(a), .432 * sin(a), h(i))), E @ Vector((.432 * cos(b), .432 * sin(b), h(i + 1))), .06, .03, 'softcopper', 0, (cos(a), sin(a), 0))
+        a, b = 2 * pi * i / 10, 2 * pi * (i + 1) / 10; h = lambda j: .80 + .07 * (j % 2); k.beam(E @ Vector((.422 * cos(a), .422 * sin(a), h(i))), E @ Vector((.422 * cos(b), .422 * sin(b), h(i + 1))), .06, .05, 'softcopper', 0, (cos(a), sin(a), 0))
     k.block((.22, .24, .30), T(-1.02, .46, TOPZ + .12)); k.box((.11, .11, .50), T(-1.02, .46, TOPZ + .42), 'timber', .02)
     k.moving('gear', (-1.02, .30, TOPZ + .62)); k.gear(.36, 11, .08, T(-1.02, .26, TOPZ + .62), 'softcopper'); still(k); k.cyl(.05, .30, T(-1.02, .46, TOPZ + .62, rx=pi / 2), 'steel', 8)
     k.pipe([(.44, .60, TOPZ), (.92, .60, TOPZ + .02), (.92, .60, TOPZ + .72)], .055, 'copper'); k.lathe([(.07, 0), (.13, .12), (.13, .16), (.07, .16)], T(.92, .60, TOPZ + .70), 'brass', 10); k.hook('steam', (.92, .60, TOPZ + .95)); gauge(k, T(.92, .545, TOPZ + .36), .12)
@@ -213,7 +215,7 @@ def milk():
     # cheese: a wheel with a slice out, and a small one on top of a cake stand
     C = T(.88, -.72, .985); k.lathe([(.27, 0), (.27, .03), (.0005, .035)], C, 'boards', 14)
     pie = [(0, 0)] + [(.215 * sin(a), .215 * cos(a)) for a in (-.35 + (2 * pi - .85) * i / 12 for i in range(13))]
-    k.prism(pie, .15, C @ T(0, 0, .035, rx=pi / 2, rz=pi) @ T(0, -.15, 0), 'cheese'); k.lathe([(.12, 0), (.13, .03), (.13, .07), (.12, .10), (.0005, .10)], C @ T(-.02, .06, .160), 'comb', 12)
+    k.prism(pie, .15, C @ T(0, 0, .035, rx=pi / 2, rz=pi) @ T(0, -.15, 0), 'cheese'); k.lathe([(.12, 0), (.13, .03), (.13, .07), (.12, .10), (.0005, .10)], C @ T(-.02, .06, .135), 'comb', 12)
     for x in (-1.15, -.72, .92): milk_can(k, x, .52, 1.325, .52, x)
     k.lathe([(.16, 0), (.17, .02), (.17, .10), (.16, .12), (.0005, .12)], T(.10, .52, 1.325), 'cheese', 12); k.lathe([(.14, 0), (.15, .02), (.15, .08), (.0005, .09)], T(.10, .52, 1.445), 'cheese', 12)
     milk_can(k, 1.92, -.95, 0, .92, .5); milk_can(k, 2.18, -.45, 0, .74, 1.2)
@@ -247,7 +249,7 @@ def truffles():
         for a in (0, 2.1, 4.2): k.beam(s @ Vector((t, 0, h)), s @ Vector((t + .10 * cos(a), .10 * sin(a), h - .21)), .010, .010, 'iron', 0, (sin(a), -cos(a), .01))
         k.lathe([(.04, 0), (.12, .025), (.125, .035), (.0005, .012)], s @ T(t, 0, h - .235), 'brass', 12)
     truffle(k, s @ T(-.26, 0, .145), .07); k.lathe([(.035, 0), (.035, .06), (.0005, .07)], s @ T(.26, 0, .205), 'iron', 8)
-    for x, h, r in ((-1.0, .16, .10), (-.80, .11, .07), (.62, .13, .09), (.98, .18, .12)): k.lathe([(r * .42, 0), (r * .34, h * .8)], T(x, .52, 1.318), 'linen', 8); k.lathe([(r * .34, -.005), (r, 0), (r * .92, r * .42), (r * .5, r * .75), (.0005, r * .84)], T(x, .52, 1.325 + h * .72), 'mud' if r > .08 else 'comb', 11)
+    for x, h, r in ((-1.0, .16, .10), (-.80, .11, .07), (.62, .13, .09), (.98, .18, .12)): k.lathe([(r * .42, 0), (r * .34, h * .8)], T(x, .52, 1.318), 'linen', 8); k.lathe([(r * .34, -.005), (r, 0), (r * .92, r * .42), (r * .5, r * .75), (.0005, r * .84)], T(x, .52, 1.318 + h * .72), 'mud' if r > .08 else 'comb', 11)
     for x in (-.36, .16): k.lathe([(.075, 0), (.08, .02), (.08, .15), (.055, .19), (.055, .22), (.0005, .22)], T(x, .52, 1.318), 'softcopper', 10); k.lathe([(.062, 0), (.062, .04), (.0005, .045)], T(x, .52, 1.535), 'boards', 10)
     green(k); return k
 
@@ -330,7 +332,8 @@ def kiss():
     for i in range(7): a = i * .9; q = v @ Vector((.11 * cos(a) * (i > 0), .11 * sin(a) * (i > 0), .42 + .07 * (i % 3))); bar(k, [v @ Vector((0, 0, .20)), q], .010, 'leaf', 4); k.lathe([(.0005, -.045), (.045, -.02), (.058, .02), (.036, .05), (.0005, .035)], T(*q), 'comb' if i % 3 else 'pink', 8, False)
     j = T(.52, .14, .89); k.lathe([(.10, 0), (.13, .03), (.13, .17), (.09, .22)], j, 'linen', 12); k.lathe([(.10, 0), (.10, .03), (.03, .05), (.0005, .08)], j @ T(0, 0, .205), 'brass', 10)
     for i in range(5): ball(k, 'comb' if i % 2 else 'fleece', T(.74 + .05 * (i % 3), .06 + .06 * (i // 3), .925), .038, 7)
-    k.signboard(T(0, -.31, 2.625), 2.46, .42, 1, 'marketsign', 3)
+    k.signboard(T(0, -.50, 2.64), 2.46, .42, 1, 'marketsign', 3)
+    for s in (-1, 1): k.box((.09, .34, .09), T(s * 1.12, -.30, 2.47), 'timber', .02)
     # the heart on its pivot: brass rim, red coat, a dial in the middle and a row of lamps
     z, y = 3.92, .22; H = T(0, y, z)
     k.block((.40, .44, .22), T(0, y, 3.03)); k.cyl(.10, .30, T(0, y, 3.02), 'brass', 10)
@@ -375,7 +378,7 @@ def photo():
         C = T(px, y - .136, pz) @ S.Matrix.Scale(q, 4)
         for i in range(5): u = -.25 + i * .10; k.prism([(u, -.22), (u + .10, -.22), ((u + .10) * .92, .14), (u * .92, .14)], .032, C, (m, 'linen')[i % 2])
         k.prism([(-.32, .13), (.32, .13), (.12, .32), (0, .52), (-.12, .32)], .036, C @ T(0, -.012), m); k.prism([(-.06, -.22), (.06, -.22), (0, .08)], .02, C @ T(0, -.014), 'dark')
-        k.prism([(-.012, .48), (.012, .48), (.012, .70), (-.012, .70)], .02, C, 'brass'); k.prism([(0, .60), (.16, .65), (0, .70)], .02, C @ T(0, -.012), 'tape' if m != 'tape' else 'comb')
+        k.prism([(-.012, .48), (.012, .48), (.012, .70), (-.012, .70)], .02, C, 'brass'); k.prism([(-.01, .60), (.16, .65), (-.01, .70)], .02, C @ T(0, -.008), 'tape' if m != 'tape' else 'comb')
     # sun: a gear that turns; it hangs on the frame's beam
     k.moving('gear', (1.52, y - .10, 2.20)); k.gear(.40, 14, .05, T(1.52, y - .12, 2.20), 'gold', .60); k.lathe([(.26, -.05), (.26, -.012), (.0005, -.0)], T(1.52, y - .10, 2.20, rx=pi / 2) @ T(0, 0, .055), 'tape', 18, False); still(k); k.cyl(.04, .16, T(1.52, y + .03, 2.20, rx=pi / 2), 'brass', 8)
     # two clouds and a balloon on strings
@@ -396,11 +399,11 @@ def photo():
     # the camera
     c = Vector((0, -5.30, 1.50)); k.moving('camera', (0, -5.30, 0)); O = T(*c)
     for a in (-2.35, -.79, pi / 2): k.beam(c + Vector((.08 * cos(a), .08 * sin(a) - .05, -.24)), (.46 * cos(a), -5.35 + .46 * sin(a), 0), .075, .06, 'boards', .012, (-sin(a), cos(a), 0))
-    k.lathe([(.14, 0), (.17, .03), (.12, .07)], O @ T(0, -.05, -.29), 'brass', 12); k.box((.44, .80, .05), O @ T(0, 0, -.215), 'door', .012)
+    k.lathe([(.14, 0), (.17, .03), (.12, .07)], O @ T(0, -.05, -.29), 'brass', 12); k.box((.44, .80, .07), O @ T(0, 0, -.205), 'door', .012)
     k.box((.50, .24, .46), O @ T(0, -.26, .02), 'door', .025); k.box((.34, .10, .34), O @ T(0, .30, .02), 'door', .02)
-    for i in range(6): t = i / 5; q = .42 - .13 * t; k.box((q, .065, q), O @ T(0, -.12 + .36 * t, .02), 'leather', .012, 0)
+    for i in range(6): t = i / 5; q = .42 - .13 * t; k.box((q, .085, q), O @ T(0, -.12 + .36 * t, .02), 'leather', .012, 0)
     L = O @ T(0, .34, .02, rx=-pi / 2); k.lathe([(.115, 0), (.115, .10), (.14, .11), (.14, .20), (.115, .20), (.10, .12), (.0005, .12)], L, 'brass', 16, False); k.lathe([(.098, .10), (.06, .155), (.0005, .17)], L, 'dark', 14, False)
-    for s in (-1, 1): k.box((.03, .03, .50), O @ T(s * .235, -.14, .02), 'brass', .004); k.lathe([(.05, 0), (.05, .03), (.0005, .035)], O @ T(s * .25, -.26, .02, ry=s * pi / 2), 'brass', 8)
+    for s in (-1, 1): k.box((.03, .03, .50), O @ T(s * .235, -.14, .02), 'brass', .004); k.lathe([(.05, 0), (.05, .03), (.0005, .035)], O @ T(s * .24, -.26, .02, ry=s * pi / 2), 'brass', 8)
     curtain(k, .25, 1, 1.02, 1.79, -5.70, 'plum', .50); k.box((.56, .10, .05), O @ T(0, -.40, .275), 'plum', .015)
     bar(k, [O @ Vector((.25, -.26, .10)), O @ Vector((.42, -.26, .20)), O @ Vector((.42, -.26, .72))], .018, 'iron', 6); k.lathe([(.05, 0), (.09, .04), (.24, .12), (.25, .15), (.10, .10), (.0005, .09)], O @ T(.42, -.26, .70, rx=-.8), 'steel', 14); k.lathe([(.07, .08), (.08, .15), (.0005, .19)], O @ T(.42, -.26, .70, rx=-.8), 'glow', 9)
     still(k); k.hook('serve', (0, -2.6, 0)); k.hook('light', (0, -2.4, 2.8)); return k
@@ -505,10 +508,10 @@ def arch():
     for x in (-1.5, 1.5): k.box((.13, .13, .80), T(x, .02, h + .50), ch=.02)
     z = h + .90; k.box((1.5, .42, .10), T(0, .10, z), 'boards', .02); P = T(0, .12, z + .05); pumpkin(k, P, .46, stem=False)
     k.lathe([(.462, .285), (.485, .30), (.485, .36), (.462, .375)], P, 'iron', 16, False); k.lathe([(.12, .60), (.12, .72), (.20, .84), (.20, .90), (.12, .90), (.09, .84), (.0005, .74)], P, 'softcopper', 10, False); k.hook('steam', P @ Vector((0, 0, 1.0)))
-    gauge(k, P @ T(0, -.47, .36), .15, .5)
+    gauge(k, P @ T(0, -.47, .36), .15, .6)
     for s, name, r, n in ((-1, 'gear', .34, 11), (1, 'gear_b', .24, 8)):
         q = Vector((s * (.62 if s < 0 else .56), .0, z + (.40 if s < 0 else .32))); k.moving(name, q); k.gear(r, n, .07, T(q.x, -.035, q.z), 'brass' if s > 0 else 'softcopper'); still(k); k.cyl(.04, .20, T(q.x, .16, q.z, rx=pi / 2), 'steel', 7); k.box((.09, .10, q.z - z), T(q.x, .13, (q.z + z) / 2), 'iron', .01)
-    bunting(k, (-w + .34, -.14, h - .14), (w - .34, -.14, h - .14), .34, 9, 0, .26)
+    bunting(k, (-w + .34, -.115, h - .11), (w - .34, -.115, h - .11), .34, 9, 0, .26)
     k.hook('serve', (0, -1.5, 0)); k.hook('light', (0, -1.2, 2.6)); return k
 
 
@@ -604,7 +607,7 @@ def knight():
     # left hand on the shield, right hand on the lance
     tube(k, [(-.38, .0, z + 1.24), (-.50, -.06, z + .98), (-.42, -.24, z + .88)], [.085, .08, .07], 'steel', 8); shield(k, T(-.40, -.325, z + .92, rz=-.10), .50, 'plum', 'tape', lambda M: k.gear(.12, 8, .035, M @ T(0, -.03, 0), 'gold'))
     tube(k, [(.38, .0, z + 1.24), (.56, -.04, z + 1.02), (.58, -.16, z + 1.10)], [.085, .08, .07], 'steel', 8); ball(k, 'steel', T(.59, -.19, z + 1.12), .085, 9)
-    k.lathe([(.030, 0), (.032, 2.55), (.026, 2.72)], T(.60, -.20, .14), 'boards', 8); k.lathe([(.05, 0), (.075, .05), (.02, .34), (.0005, .40)], T(.60, -.20, 2.80), 'steel', 7, False)
+    k.lathe([(.030, 0), (.032, 2.69), (.026, 2.86)], T(.60, -.20, 0), 'boards', 8); k.lathe([(.024, 0), (.05, .01), (.075, .06), (.02, .35), (.0005, .41)], T(.60, -.20, 2.79), 'steel', 7, False)
     k.prism([(0, 0), (.66, -.03), (.46, .14), (.66, .31), (0, .36)], .022, T(.62, -.21, 2.42), 'comb')
     # helmet with a visor, lamp light behind the slits, a plume of steam
     H = T(0, -.01, z + 1.40); k.lathe([(.12, -.06), (.20, .0), (.215, .20), (.17, .34), (.0005, .40)], H, 'steel', 14); k.lathe([(.207, .125), (.222, .135), (.222, .215), (.207, .225)], H, 'lit', 14, False)
@@ -657,6 +660,17 @@ def plan():
     return json.loads(subprocess.run(['node', '-e', body + '\nconsole.log(JSON.stringify(THINGS))'], capture_output=True, text=True, check=True).stdout)
 
 
+def pack():
+    """One sheet of baked shade and dirt for the whole market, in the order of SHEETS in site/shops.js. Run it after every --macro."""
+    from PIL import Image
+    src = open(os.path.join(S.ROOT, 'site', 'shops.js')).read(); names = re.findall(r"'(market_\w+)'", src[src.index('const SHEETS ='):].split('\n')[0]); out = Image.new('RGB', (2048, 2048), (255, 0, 128))
+    for i, n in enumerate(names): out.paste(Image.open(os.path.join(S.TEX, n + '_macro.png')).convert('RGB').resize((512, 512), Image.LANCZOS), (i % 4 * 512, i // 4 * 512))
+    out.save(os.path.join(S.ROOT, 'site', 'assets', 'shops', 'market_macro.webp'), quality=82, method=6)
+    for n in names:
+        f = os.path.join(S.ROOT, 'site', 'assets', 'shops', n + '_macro.webp')          # the single sheets are not used in the game
+        if os.path.exists(f): os.remove(f)
+
+
 def sheet(path, view='hero', mode='library', size=(1600, 1000)):
     bpy = S.bpy; bpy.ops.wm.read_factory_settings(use_empty=True); mats = S.materials(mode)
     for t in plan():
@@ -668,7 +682,8 @@ def sheet(path, view='hero', mode='library', size=(1600, 1000)):
 
 
 if __name__ == '__main__':
-    if '--sheet' in sys.argv: i = sys.argv.index('--sheet'); rest = sys.argv[i + 2:]; sheet(sys.argv[i + 1], next((r for r in rest if r in ('hero', 'front', 'top', 'eye')), 'hero'), 'clay' if 'clay' in rest else 'library')
+    if '--pack' in sys.argv: pack()
+    elif '--sheet' in sys.argv: i = sys.argv.index('--sheet'); rest = sys.argv[i + 2:]; sheet(sys.argv[i + 1], next((r for r in rest if r in ('hero', 'front', 'top', 'eye')), 'hero'), 'clay' if 'clay' in rest else 'library')
     else:
         names = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else list(BUILD)
         for n in names:                    # each from its own distance

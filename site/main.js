@@ -22,7 +22,7 @@ import { layFinds, placeOfFind, loadStand, STAND } from './finds.js';
 import { layShells } from './shells.js';
 import { SHELL_BOOK } from './shellbook.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
-import { buildMarket, TURN, turnOf, gondolaAtStep } from './market.js';
+import { buildMarket, TAP, TURN, turnOf, gondolaAtStep } from './market.js';
 import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
@@ -4015,7 +4015,7 @@ function cravingTick(dt) {
 }
 
 // ---------------------------------------------------------------- farmers market: stalls with what the farms make, the kissing booth, the photo booth, the Ferris wheel
-// Places, placeholder shapes and the wheel's turning: site/market.js. Prices: RULES.market in site/net.js. Friends get `ride` with every position, acts `kiss`, `photo` and `sold`.
+// Places: site/marketplan.js, models and the wheel's turning: site/market.js. Prices: RULES.market in site/net.js. Friends get `ride` with every position, acts `kiss`, `photo` and `sold`.
 let market = null, ride = null, shot = null, lastKiss = 0;     // ride: your round on the wheel, shot: the photo countdown
 async function buildFarmersMarket() {
   const hs = plotGrid(MARKET.fp).map(p => terrainGroundAt(...siteToIsland(MARKET, ...p)));
@@ -4026,7 +4026,8 @@ async function buildFarmersMarket() {
   scene.add(paving.obj);
   pavedTiles.push(...paving.tiles);
   stonesAt = pavingHeights(pavedTiles);
-  market = buildMarket({ level: MARKET.level });
+  clearFlowers((x, y) => { const [u, v] = islandToSite(MARKET, x, y), [x0, y0, x1, y1] = MARKET.fp; return u > x0 && u < x1 && v > y0 && v < y1; });
+  market = await buildMarket({ level: MARKET.level, load: (model) => loadShop(model, homeTools) });
   scene.add(market.obj);
   for (const t of THINGS) {
     const st = thingSite(t);
@@ -4089,6 +4090,7 @@ function openStall(good) {
       buyButton('Buy', k.price, me.coins, (e) => gardenDo(e, async () => {
         const { owner, share } = await WORLD.buyGood(good);
         if (owner && share) WORLD.sendAct('sold', { to: owner, good });
+        market.kick(STALLS.find(t => GOOD_OF[t.id] === good));               // the machine on its roof gets going
       }, () => { act(player, 'cheer', 0.8); WORLD.sendAct('cheer'); openStall(good); }))),
   ]);
 }
@@ -4116,8 +4118,9 @@ function takePhoto() {
   view.fov = THREE.MathUtils.radToDeg(2 * Math.atan(across / 2 / eye.distanceTo(look) / Math.min(camera.aspect, 4 / 3)));     // the whole booth fits across
   view.position.copy(eye); view.lookAt(look); view.updateProjectionMatrix();
   const see = [SEE_U.uRadius.value, SEE_U.uNear.value];
-  SEE_U.uRadius.value = SEE_U.uNear.value = 0;
+  SEE_U.uRadius.value = SEE_U.uNear.value = 0; market.camera.visible = false;       // the picture is taken from where the camera stands
   renderer.render(scene, view);
+  market.camera.visible = true;
   const src = renderer.domElement, w = Math.min(src.width, src.height * 4 / 3), h = w * 3 / 4;       // the middle of it, 4 to 3
   const c = document.createElement('canvas'), g = c.getContext('2d'), edge = 24;
   c.width = 960; c.height = 720 + 72;
@@ -4148,8 +4151,8 @@ function endRide() {
   ride = null; setRide(player, null);
   playerView();
 }
-function marketTick() {
-  market.update();
+function marketTick(dt) {
+  market.update(Date.now(), dt, player);
   // somebody stands where you are going: you stop beside them
   if (task?.shared && Math.hypot(player.x - task.at[0], player.y - task.at[1]) < 1.3 && friendsHere().some(w => !w.ride && Math.hypot(w.x - task.at[0], w.y - task.at[1]) < 0.7)) { player.target = null; player.path = []; }
   if (ride?.waiting) {
@@ -6175,6 +6178,7 @@ document.getElementById('island').addEventListener('click', islandView);
 // tap the ground to walk (a tap is a short press that barely moves; drags still turn the camera)
 const hint = document.getElementById('hint');
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+ray.layers.enable(TAP);
 let press = null;
 const fingers = new Set();          // pointers that are down right now (by id), so a lost event can't jam taps
 const marker = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.7, 6).rotateX(-Math.PI / 2),
@@ -6356,7 +6360,7 @@ function tick(dt) {
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   updatePastures(dt);
-  if (market) marketTick();
+  if (market) marketTick(dt);
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {

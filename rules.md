@@ -173,7 +173,8 @@ Bought once, kept forever.
 
 ## Farmers market
 
-- **Decided (Tina, 2026-12-26):** a farmers market where the farms are: players buy goods that are made at the farms, a kissing booth, a group photo booth, a Ferris wheel and decorations, steampunk as everywhere.
+- **Decided (Tina, 2026-12-26):** a farmers market where the farms are: players buy goods that are made at the farms, a kissing booth, a group photo booth, a Ferris wheel and decorations, steampunk and medieval.
+- **Proposal:** the cow and the pig farm stand next door now, a little further west, on a road of their own. The hen farm, the goat farm and the fields stayed. Whoever owned a farm still owns it.
 - **Proposal:** all numbers below, that the stalls never run out, and that the booths and the wheel are free.
 
 | Stall | Coins | Half goes to |

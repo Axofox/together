@@ -96,6 +96,10 @@ function weather(m, macro, coat = null) {
   };
   m.customProgramCacheKey = () => key + '-weather' + SNOW_OPEN(m);        // each amount of snow is a shader of its own
 }
+// Models that stand close together share one sheet of baked shade and dirt (tools/market.py --pack, 4 by 4 squares in this order), and so their materials:
+// what stands still can then be drawn together (site/market.js).
+const SHEETS = { market: ['market_eggs', 'market_milk', 'market_truffles', 'market_wool', 'market_kiss', 'market_photo', 'market_wheel', 'market_arch', 'market_lights', 'market_cart', 'market_harvest', 'market_table', 'market_knight', 'market_spit'] };
+const sheetOf = (name) => { for (const [sheet, names] of Object.entries(SHEETS)) { const i = names.indexOf(name); if (i >= 0) return { sheet, x: i % 4 / 4, y: Math.floor(i / 4) / 4 }; } return null; };
 function material(shop, src, renderer, prepare, coat = null) {
   const id = shop + ':' + src.name + (coat ? ':' + coat : '');
   if (!mats.has(id)) {
@@ -139,17 +143,18 @@ async function loadModel(name, tools) {
 }
 async function readModel(name, { loader, renderer, prepare }) {
   const { scene: obj } = await loader.loadAsync(`${DIR}${name}.glb`);
-  const meshes = [];
+  const meshes = [], on = sheetOf(name);
   obj.traverse(o => { if (o.isMesh) meshes.push(o); });
   await Promise.all(meshes.map(async o => {
     o.geometry.setAttribute('macroUv', o.geometry.attributes.uv1);
     o.geometry.deleteAttribute('uv1');
+    if (on) { const uv = o.geometry.attributes.macroUv, at = new Float32Array(uv.count * 2); for (let i = 0; i < uv.count; i++) { at[i * 2] = on.x + uv.getX(i) / 4; at[i * 2 + 1] = on.y + uv.getY(i) / 4; } o.geometry.setAttribute('macroUv', new THREE.BufferAttribute(at, 2)); }
     if (PLANTS.has(o.material.name)) {                    // how far each point sways: the plain uv, root 0 to tip 1 (glTF counts v downwards)
       const uv = o.geometry.attributes.uv, b = new Float32Array(uv.count);
       for (let i = 0; i < b.length; i++) b[i] = 1 - uv.getY(i);
       o.geometry.setAttribute('bend', new THREE.BufferAttribute(b, 1));
     }
-    o.material = await material(name, o.material, renderer, prepare);
+    o.material = await material(on?.sheet ?? name, o.material, renderer, prepare);
     o.castShadow = o.receiveShadow = o.material.name !== 'glass';
   }));
   setShopLight(mood);

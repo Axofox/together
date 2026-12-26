@@ -2583,6 +2583,7 @@ function showHelp() {
       `Chopping makes you tired: ${R.stamina.chop.pine} stamina a tree, ${R.stamina.chop.oak} for an oak, out of ${R.stamina.full}. Below ${R.stamina.tired} you walk slowly, at 0 you can't chop. The Stamina bar under your coins shows how much you have.`,
       `Sleep at home is free: tap your home. A better home has a better bed, ${R.stamina.sleep[0]} seconds in a hut, ${R.stamina.sleep.at(-1)} in a manor. No home yet? Sit down (Actions) and rest for up to ${R.stamina.sit / 60} minutes. Time away from the island counts as rest too.`]),
     `The tavern sells food and drinks: ${drinksOnSale().map(([, d]) => `${d.name} ${d.price} coins${WORLD.stamina == null ? '' : ` (+${d.gives} stamina)`}`).join(', ')}.`,
+    ...(market ? ['At the farmers market the soup pot and the barrel tables serve the same, at the same prices.'] : []),
     ...(WORLD.me?.craveNext == null ? [] : [
       `Now and then a bubble over your villager shows what they fancy: a dish from the tavern, or somebody to eat with. Get it and you are happy for ${R.craving.happy / 60} minutes, and chopping costs you ${R.craving.less} stamina less. Miss it and nothing bad happens.`,
       'A bubble over a friend? Treat them at the tavern, or eat there with them: then you are both happy.']),
@@ -3951,17 +3952,22 @@ const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 
 const howToRest = () => (WORLD.sleepLevel() ? 'Sleep at home, or get a drink at the tavern.' : 'Get a drink at the tavern, or sit down for a while (Actions).');
 const tooTired = (what = 'chop') => `You are too tired to ${what}. ${howToRest()}`;
 const fancied = (id) => (WORLD.craving === id ? 'This is what you fancy! ' : '');
-function openBar() {
-  const me = WORLD.me, rows = drinksOnSale().map(([id, d]) => [id, sheetRow(null, d.name, `${fancied(id)}${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
+function drinkRows(list, kick) {
+  const me = WORLD.me;
+  return list.map(([id, d]) => [id, sheetRow(null, d.name, `${fancied(id)}${d.what}.${WORLD.stamina == null ? '' : ` Gives ${d.gives} stamina.`}`,
     buyButton(d.food ? 'Eat' : 'Drink', d.price, me.coins, (e) => gardenDo(e, async () => {
       await tellPlace();
       e.want = WORLD.craving;
       if (await WORLD.drink(id) == null) throw new Error('That didn\'t go through. Try again.');
     }, () => {
-      closeShop(); cheers(id, e.want); tavern?.kick();                      // the kettle stirs faster
-    })))]).concat(omeletteRow().map(row => ['omelette', row]), keptRow().map(row => ['kept', row]));
-  rows.sort(([a], [b]) => (b === WORLD.craving) - (a === WORLD.craving));
-  showSheet(`Kettle & Keg   ·   ${me.coins} coins`, [...treatRows(), ...rows.map(([, row]) => row)]);
+      closeShop(); cheers(id, e.want); kick();
+    })))]);
+}
+const fanciedFirst = (rows) => rows.sort(([a], [b]) => (b === WORLD.craving) - (a === WORLD.craving)).map(([, row]) => row);
+function openBar() {
+  const rows = drinkRows(drinksOnSale(), () => tavern?.kick())          // the kettle stirs faster
+    .concat(omeletteRow().map(row => ['omelette', row]), keptRow().map(row => ['kept', row]));
+  showSheet(`Kettle & Keg   ·   ${WORLD.me.coins} coins`, [...treatRows(), ...fanciedFirst(rows)]);
 }
 function keptRow() {                       // what the kitchen left in your bag because an order needs it
   const { kept } = WORLD.goods(), worth = goodsWorth(kept);
@@ -3997,15 +4003,15 @@ const guests = [];                          // the innkeeper, when everybody els
 WORLD.company = () => [...peers.values()].filter(Boolean).map(w => ({ id: w.netId, name: w.name || 'a friend', d: Math.hypot(w.x - player.x, w.y - player.y) }));
 const tellPlace = () => (WORLD.craving === 'company' ? WORLD.savePos(player.x, player.y) : null);     // the database looks who sits with you
 const dishOf = (id) => (id === 'omelette' ? RULES.omelette : RULES.drinks[id]);
-function treatRows() {                      // friends who fancy something the tavern has
+function treatRows(sold = () => true, kick = () => tavern?.kick()) {     // friends who fancy something that is sold here
   if (WORLD.me.craveNext == null) return [];
-  return [...peers.values()].filter(w => w?.craves && w.craves !== 'company' && (w.craves !== 'omelette' || WORLD.kitchen)).map(w => {
+  return [...peers.values()].filter(w => w?.craves && w.craves !== 'company' && (w.craves !== 'omelette' || WORLD.kitchen) && sold(w.craves)).map(w => {
     const what = w.craves, { price } = dishOf(what), name = w.name || 'Your friend';
     return sheetRow(null, `${name} fancies ${WISHES[what]}`, `Your treat? Then you are both happy for ${RULES.craving.happy / 60} minutes.`,
       buyButton('Treat', price, WORLD.me.coins, (e) => gardenDo(e, async () => {
         if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
       }, () => {
-        closeShop(); tavern?.kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what });
+        closeShop(); kick(); delight(); WORLD.sendAct('treat', { to: w.netId, what });
         toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
       })));
   });
@@ -4095,6 +4101,7 @@ function goMarket(part) {
     if (i < 0) return toast('The photo booth is full.');
     walkOnMarket(PHOTO, PHOTO.stands[i], PHOTO.lens, () => toast('Stand still and smile. When everyone is in, take the photo with the button beside your coins.', 5000));
   }
+  if (part.kind === 'pot' || part.kind === 'table') walkOnMarket(part.thing, part.thing.stand, [0, 0], () => openMarketFood(part), true);
   if (part.kind === 'wheel') walkOnMarket(WHEEL, WHEEL.board, [0, 0], () => { ride = { waiting: true }; toast('Here comes a gondola.'); }, true);
 }
 function atMarket(tk) { return tk.then(); }
@@ -4110,6 +4117,13 @@ function marketAction() {
   }
   if (inBooth(player)) return { text: 'Take photo', run: () => { WORLD.sendAct('photo'); countDown(); } };
   return null;
+}
+// ---- soup at the pot, drinks at the barrel tables: the tavern's own food, at its prices
+function openMarketFood({ kind, thing }) {
+  const sold = (id) => (kind === 'pot' ? !!RULES.drinks[id]?.food : RULES.drinks[id] && !RULES.drinks[id].food), kick = () => market.kick(thing);
+  const rows = fanciedFirst(drinkRows(drinksOnSale().filter(([id]) => sold(id)), kick));
+  if (!rows.length) return toast('The market opens soon.');
+  showSheet(`${kind === 'pot' ? 'Soup pot' : 'Market table'}   ·   ${WORLD.me.coins} coins`, [...treatRows(sold, kick), ...rows]);
 }
 // ---- the stalls
 const goodsHad = (good) => (good === 'egg' ? WORLD.me.eggs : WORLD.me.goods?.[good]) || 0;
@@ -4239,6 +4253,15 @@ async function marketTest(test) {
     closeShop();
   }
   log.bought = { coins: WORLD.me.coins, eggs: WORLD.me.eggs, goods: WORLD.me.goods };
+  log.food = [];
+  for (const thing of THINGS.filter(t => /spit|table/.test(t.model))) {
+    const kind = thing.model === 'market_spit' ? 'pot' : 'table', coins = WORLD.me.coins;
+    await go({ kind, thing });
+    const near = standsAt(player, thing, thing.stand, 1.2), rows = $('shopList').children.length;
+    $('shopList').querySelector('button').click(); await wait(80); await run(0.2);
+    log.food.push({ kind, near, rows, paid: coins - WORLD.me.coins });
+    closeShop(); player.stopActing();
+  }
   const pal = await friend('pal', 'Pal', 2, ...thingToIsland(KISS, ...KISS.stands[0]));
   await go({ kind: 'kiss' }); log.kissPill = nextAction()?.text; nextAction().run(); await run(0.5);
   log.hearts = [!!wishes.of(player)?.joy, !!wishes.of(pal)?.joy];

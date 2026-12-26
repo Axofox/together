@@ -973,3 +973,16 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
 test('the small copy of the Blender collection matches the big one', () => {
   require('child_process').execFileSync('node', ['../tools/collection_lite.mjs', '--check'], { cwd: __dirname });
 });
+
+test('farmers market: buy from all four stalls, kiss a friend in the booth, take a photo, one round on the Ferris wheel', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'markettest', 'MARKET ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice(7));
+  expect(r.reach, 'you can walk to every stall').toEqual([true, true, true, true]);
+  expect(r.bought, 'one of each, for twice what the tavern pays').toEqual({ coins: 32, eggs: 1, goods: { milk: 1, truffle: 1, wool: 1 } });
+  expect([r.kissPill, r.hearts, r.photoPill, r.photo]).toEqual(['Kiss Pal', [true, true], 'Take photo', true]);
+  expect([r.boarded, r.off], 'on at the bottom, off at the bottom').toEqual([true, true]);
+  expect(r.high, 'the gondola goes high up').toBeGreaterThan(6);
+  expect(r.together, 'a friend sits beside you, both where you see them').toEqual({ moved: true, seen: true, apart: 0.7 });
+  expect([r.full, r.next], 'two to a gondola, the third takes another one').toEqual([true, true]);
+  expect(errors).toEqual([]);
+});

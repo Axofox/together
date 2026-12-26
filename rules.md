@@ -171,6 +171,24 @@ Bought once, kept forever.
 
 - Eight colours: teal, sky, plum, rose, berry, honey, moss, slate. The house shows a colour before you pay. The first colour comes back for free. Paint stays when the home grows, and is gone when you take the home down (no coins back for it).
 
+## Farmers market
+
+- **Decided (Tina, 2026-12-26):** a farmers market where the farms are: players buy goods that are made at the farms, a kissing booth, a group photo booth, a Ferris wheel and decorations, steampunk as everywhere.
+- **Proposal:** all numbers below, that the stalls never run out, and that the booths and the wheel are free.
+
+| Stall | Coins | Half goes to |
+|---|---|---|
+| Fresh egg | 6 | one of the hen farmers |
+| Milk | 18 | the owner of the cow farm |
+| Truffle | 32 | the owner of the pig farm |
+| Wool | 12 | the owner of the goat farm |
+
+- A stall asks twice what the tavern pays, so buying and selling again earns nothing. Nobody gets a share of what they buy from their own farm; without an owner the whole price is gone.
+- What you buy is in your basket like your own: for the tavern, the orders and the castle.
+- **Kissing booth:** when two stand in it, either can give the kiss. Both lean in and hearts float. Alone you can blow a kiss.
+- **Photo booth:** up to six. Anyone in it takes the photo, everyone in it gets it after three seconds and can save it. The game keeps no copy.
+- **Ferris wheel:** eight gondolas for two, so up to 16 ride at once and see each other. One round takes 48 seconds, the same turn for everyone. You can get off at any time.
+
 ## Special finds
 
 - **Decided (Tina, 2026-12-23):** special things turn up on the island from time to time, worth more or less, and disappear if nobody picks them up. You sell them, or show them off at home.

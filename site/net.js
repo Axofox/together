@@ -20,10 +20,12 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
     soup: { name: 'Garden soup', price: 4, gives: 45, food: true, what: 'Whatever the gardens gave today, slowly cooked' },
     // menu: on sale once the database knows this menu (World.menu)
     beer: { name: 'Beer', price: 3, gives: 32, menu: 2, what: 'Golden, under a good hat of foam' },
-    vodka: { name: 'Vodka', price: 6, gives: 68, menu: 2, what: 'Clear as lake ice, in a small glass' },
-    tequila: { name: 'Tequila', price: 7, gives: 78, menu: 2, what: 'Sunny gold, with a slice of lime' },
-    palinca: { name: 'Pălincă', price: 8, gives: 88, menu: 2, what: 'Plum brandy from Transylvania, warms you to the toes' },
+    vodka: { name: 'Vodka', price: 6, gives: 68, menu: 2, strong: true, what: 'Clear as lake ice, in a small glass' },
+    tequila: { name: 'Tequila', price: 7, gives: 78, menu: 2, strong: true, what: 'Sunny gold, with a slice of lime' },
+    palinca: { name: 'Pălincă', price: 8, gives: 88, menu: 2, strong: true, what: 'Plum brandy from Transylvania, warms you to the toes' },
   },
+  // a strong drink makes your feet unsteady for so many seconds, more of them for longer, up to `most`. For show only: nobody walks slower or anywhere else
+  tipsy: { lasts: 40, most: 90 },
   // Cravings: now and then your villager fancies one of the dishes or company. first, every: until the first and the next one, lasts: then the bubble fades,
   // happy: so long you are happy when you got it, and chopping costs `less`. near: metres, so close counts as eating together. Same numbers as crave() and _glow in the database.
   craving: { first: 4 * 60, every: 20 * 60, lasts: 8 * 60, happy: 5 * 60, less: 1, near: 20 },

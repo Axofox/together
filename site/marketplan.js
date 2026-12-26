@@ -22,16 +22,18 @@ export const PHOTO = { model: 'market_photo', x: -12.7, y: 4.8, yaw: Math.PI / 2
   stands: [[-0.42, -1.25], [0.42, -1.25], [-1.26, -1.10], [1.26, -1.10], [-2.05, -0.85], [2.05, -0.85]], solid: [[-2.9, 0.1, 2.9, 0.7], [-0.3, -5.6, 0.3, -5.0]] };
 // The wheel turns round its own y axis (the node `wheel`), gondola_1 to gondola_8 are children of the root and hang from the rim:
 // number i hangs at angle (i - 1) * 45 degrees from the bottom. seats: where two sit, in a gondola's own metres from where it hangs (x, y, height of the seat).
-export const WHEEL = { model: 'market_wheel', x: 0, y: 9.8, yaw: 0, axle: 6.0, radius: 4.2, gondolas: 8, seats: [[-0.34, 0.14, -0.98], [0.34, 0.14, -0.98]],
-  board: [0, -2.7], solid: [[-3.3, -1.5, -2.2, 1.7], [2.2, -1.5, 3.3, 1.7], [-1.6, 1.0, 1.6, 1.6]] };
+export const WHEEL = { model: 'market_wheel', x: 0, y: 9.8, yaw: 0, axle: 6.0, radius: 4.2, gondolas: 8, seats: [[-0.34, 0.14, -1.01], [0.34, 0.14, -1.01]],
+  board: [0, -2.7], solid: [[-3.3, -1.5, -2.2, 1.7], [2.2, -1.5, 3.3, 1.7], [-0.2, 1.8, 2.2, 2.3], [-1.0, -1.9, 1.0, -1.0], [1.6, -1.7, 1.6, -1.7]] };
 export const DECOR = [
-  { model: 'market_arch', x: 0, y: -13.0, yaw: 0, solid: [[-2.3, -0.1, -2.1, 0.1], [2.1, -0.1, 2.3, 0.1]] },
+  { model: 'market_arch', x: 0, y: -13.0, yaw: 0, solid: [[-2.5, -0.1, -2.4, 0.1], [2.4, -0.1, 2.5, 0.1]] },
   { model: 'market_lights', x: 0, y: -6, yaw: 0, solid: [[0, 0, 0, 0], ...[-1, 1].flatMap(s => [-6, 0, 6].map(y => [s * 5, y, s * 5, y]))] },
   { model: 'market_cart', x: 9.2, y: -12.0, yaw: 0.35, solid: [[-1.2, -0.5, 1.2, 0.5]] },
   { model: 'market_harvest', x: -9.0, y: -12.0, yaw: -0.2, solid: [[-1.3, -0.4, 1.3, 0.6]] },
-  { model: 'market_table', x: 8.4, y: 8.4, yaw: 0.3, solid: [[-0.1, -0.1, 0.1, 0.1]] },
+  { model: 'market_table', x: 11.2, y: 9.4, yaw: 0.3, solid: [[-0.1, -0.1, 0.1, 0.1]] },
   { model: 'market_table', x: -7.6, y: 10.2, yaw: 1.2, solid: [[-0.1, -0.1, 0.1, 0.1]] },
-  { model: 'market_balloons', x: 7.2, y: 5.4, yaw: 0, solid: [[0, 0, 0, 0]] },
+  { model: 'market_spit', x: 7.8, y: 9.4, yaw: 0, solid: [[-0.3, -0.3, 0.3, 0.3], [1.1, -0.2, 1.1, -0.2], [-1.1, 0.1, -1.1, 0.1]] },
+  { model: 'market_knight', x: -4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
+  { model: 'market_knight', x: 4.5, y: -12.9, yaw: 0, solid: [[-0.1, -0.1, 0.1, 0.1]] },
 ];
 export const THINGS = [...STALLS, KISS, PHOTO, WHEEL, ...DECOR];
 

@@ -45,6 +45,7 @@ Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds e
 | `20261224090000_castle.sql` | The castle's gate: tables `castle` (stage), `castle_tasks`, `castle_helpers`; `stones`, `built_at` on players; `castle_needs`, `castle_tools`, `castle_prices`, `castle` (what is open, and does what fell due), `my_castle`, `buy_castle_tool`, `break_castle_stone`, `castle_stones_back`, `castle_build`, `castle_give` (shells: only spare ones, from `players.shells`). Goes live together with pull request 83, 2026-12-24. Test: `tests/castle.sql` |
 | `20261226100000_market.sql` | The farmers market: `buy_goods` (egg, milk, truffle or wool for twice what the tavern pays, half to the farm's owner) and the market's plot in `_shop_plots`. Applied 2026-12-26. Test: `tests/market.sql` |
 | `20261226130000_shoes.sql` | Shoes from the tailor: `shoes`, `shoe` on players, `buy_shoes`, `wear_shoes`, `my_shoes`. New columns and functions only. Applied 2026-12-26. Test: `tests/shoes.sql` |
+| `20261227090000_more_drinks.sql` | Beer, vodka, tequila and pălincă in `buy_drink` and `treat_friend`, and as cravings: `crave` got `p_menu` (which wishes the game can draw) and answers with `menu`. **Not applied yet**: goes live together with its pull request, in either order. Test: `tests/drinks.sql` |
 
 ## Island accounts
 

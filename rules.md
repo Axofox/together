@@ -89,11 +89,16 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | Cider | gives 20 | 2 coins |
 | Hot kettle brew | gives 60 | 5 coins |
 | Garden soup | gives 45 | 4 coins |
+| Beer | gives 32 | 3 coins |
+| Vodka | gives 68 | 6 coins |
+| Tequila | gives 78 | 7 coins |
+| Pălincă | gives 88 | 8 coins |
 | Fresh omelette, while there are [farm](#the-farm-cluck--cog) eggs | fills you up to 100 | 6 coins |
 | Sleep at home | from empty to full in 120, 100, 80, 60 or 40 seconds (level 1 to 5) | free |
 | Sit down, anywhere | from empty to full in 6 minutes | free |
 | Away from the game | the same as sitting down | free |
 
+- **Decided (Tina, 2026-12-26):** more drinks: tequila, vodka, beer, pălincă. **Proposal:** their prices and stamina above. A coin buys about as much stamina as with the old drinks, the strong ones save you a second round, and the omelette stays the best deal. Nobody gets drunk.
 - Below 20 you walk at about half speed. Without enough stamina for a tree you can't chop it. Nothing is ever lost.
 - Walking, building, gardening and chatting cost nothing.
 - Tap your home to sleep. You are inside, friends see Zzz over your door. A tap gets you up, and so does being fully rested.
@@ -116,6 +121,7 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 | While you are happy | chopping costs 1 stamina less (a pine 2, an oak 3) |
 | Eating together | a friend within 20 m when you eat or drink at the tavern |
 
+- **Proposal:** villagers also crave the four new drinks. Omelettes and company come up about as often as before.
 - Villagers only crave what the tavern has. When the omelettes run out, the wish turns into another dish.
 - "Somebody to eat with" only comes up while another player is on the island. If everybody leaves, the innkeeper joins you instead.
 - **Treat a friend:** the tavern lists friends who crave a dish. You pay, they get the dish and its stamina, and you are both happy.
@@ -198,7 +204,7 @@ Bought once, kept forever.
 | Wool | 12 | the owner of the goat farm |
 
 - **Decided (Tina, 2026-12-26):** the pot and the table give soups and drinks.
-- **Proposal:** the pot over the fire serves the tavern's Garden soup, both barrel tables its Cider and Hot kettle brew, at the tavern's prices and with the same stamina and cravings. Nothing new in the database.
+- **Proposal:** the pot over the fire serves the tavern's Garden soup, both barrel tables its drinks (Cider, Hot kettle brew, Beer, Vodka, Tequila, Pălincă), at the tavern's prices and with the same stamina and cravings. Nothing new in the database.
 - A stall asks twice what the tavern pays, so buying and selling again earns nothing. Nobody gets a share of what they buy from their own farm; without an owner the whole price is gone.
 - What you buy is in your basket like your own: for the tavern, the orders and the castle.
 - **Kissing booth:** when two stand in it, either can give the kiss. Both lean in and hearts float. Alone you can blow a kiss.
@@ -436,7 +442,7 @@ You can detach Glim, Lug and Gust, in your bag or at the store: a detached robot
 ## Tavern (Kettle & Keg)
 
 - **Decided:** a bar where you spend money on drinks.
-- Cider, hot kettle brew and garden soup, prices under [Stamina](#stamina).
+- Cider, hot kettle brew, garden soup, beer, vodka, tequila and pălincă, prices under [Stamina](#stamina).
 - Fresh omelettes while the kitchen has eggs from the farm, see [The farm](#the-farm-cluck--cog).
 - The first tap sells your harvest, fish and eggs, the next one opens the bar.
 

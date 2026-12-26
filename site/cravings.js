@@ -2,12 +2,18 @@
 // Rules and times: RULES.craving in site/net.js. People are Walkers: `craves` (a key of WISHES or null) and `happy`, set by site/main.js.
 import * as THREE from 'three';
 
-export const WISHES = { cider: 'a cold cider', kettle: 'a hot kettle brew', soup: 'a bowl of garden soup', omelette: 'a fresh omelette', company: 'somebody to eat with' };
-export const SHORT = { cider: 'cider', kettle: 'hot brew', soup: 'soup', omelette: 'an omelette' };        // for the pill
+export const WISHES = { cider: 'a cold cider', kettle: 'a hot kettle brew', soup: 'a bowl of garden soup', omelette: 'a fresh omelette', beer: 'a cold beer', vodka: 'a small vodka', tequila: 'a tequila with lime', palinca: 'a glass of pălincă', company: 'somebody to eat with' };
+export const SHORT = { cider: 'cider', kettle: 'hot brew', soup: 'soup', omelette: 'an omelette', beer: 'beer', vodka: 'vodka', tequila: 'tequila', palinca: 'pălincă' };        // for the pill
 
 // ---- pictures, drawn once: ink outline, flat warm colours, 200 x 200 with the middle at 0, 0
 const INK = '#2e4a63';
 function shape(g, fill, path, width = 7) { g.beginPath(); path(g); if (fill) { g.fillStyle = fill; g.fill(); } g.lineWidth = width; g.strokeStyle = INK; g.stroke(); }
+const shine = (g, x, y, h) => { g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.roundRect(x, y, 10, h, 5); g.fill(); };
+function shot(g, drink) {                    // a small glass with a thick bottom
+  shape(g, '#e6f1f2', () => { g.moveTo(-46, -52); g.lineTo(-34, 66); g.lineTo(34, 66); g.lineTo(46, -52); g.closePath(); });
+  g.fillStyle = drink; g.beginPath(); g.moveTo(-39, -26); g.lineTo(-31, 46); g.lineTo(31, 46); g.lineTo(39, -26); g.closePath(); g.fill();
+  shine(g, -26, -14, 46);
+}
 function steam(g, x, y) { for (const dx of [-24, 2, 28]) shape(g, null, () => { g.moveTo(x + dx, y); g.bezierCurveTo(x + dx - 14, y - 12, x + dx + 14, y - 22, x + dx, y - 36); }, 6); }
 const DRAW = {
   cider(g) {
@@ -36,6 +42,33 @@ const DRAW = {
     shape(g, '#f0bd3e', () => { g.moveTo(-58, 28); g.bezierCurveTo(-56, -44, 56, -44, 58, 28); g.bezierCurveTo(30, 42, -30, 42, -58, 28); g.closePath(); });
     g.fillStyle = '#fbe08a'; g.beginPath(); g.ellipse(-14, -10, 24, 8, -0.2, 0, 7); g.fill();
     for (const [x, y] of [[-30, 14], [0, 8], [26, 16], [14, -10]]) { g.fillStyle = '#5b8540'; g.beginPath(); g.ellipse(x, y, 7, 4, x, 0, 7); g.fill(); }
+  },
+  beer(g) {                                 // taller than the cider, with a wooden foot and foam running over
+    shape(g, null, () => g.ellipse(50, 8, 26, 32, 0, -1.5, 1.6), 12);
+    shape(g, '#f0b93a', () => g.roundRect(-46, -44, 92, 100, 8));
+    shape(g, '#b9793a', () => g.roundRect(-54, 48, 108, 22, 8));
+    for (const x of [-16, 14]) { g.lineWidth = 5; g.strokeStyle = '#c98a22'; g.beginPath(); g.moveTo(x, -10); g.lineTo(x, 38); g.stroke(); }
+    shine(g, -36, -8, 42);
+    shape(g, '#fffaf0', () => { g.moveTo(-52, -36); g.bezierCurveTo(-76, -64, -46, -88, -26, -72); g.bezierCurveTo(-14, -96, 20, -94, 26, -72); g.bezierCurveTo(52, -86, 74, -58, 52, -36); g.bezierCurveTo(44, -28, 40, 0, 28, -4); g.bezierCurveTo(16, -8, 24, -30, 8, -32); g.closePath(); });
+  },
+  vodka(g) {                                // clear and ice cold
+    shot(g, '#b9deec');
+    for (const [x, y, a] of [[-6, -8, 0.3], [14, 14, -0.25]]) { g.save(); g.translate(x, y); g.rotate(a); shape(g, '#f4fbfd', () => g.roundRect(-13, -13, 26, 26, 5), 4); g.restore(); }
+  },
+  tequila(g) {
+    shot(g, '#eeb83c');
+    shape(g, '#5f9a3a', () => g.arc(46, -50, 30, 0, 7));
+    g.fillStyle = '#d9ec9c'; g.beginPath(); g.arc(46, -50, 21, 0, 7); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#5f9a3a'; for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(46 - 20 * Math.cos(a), -50 - 20 * Math.sin(a)); g.lineTo(46 + 20 * Math.cos(a), -50 + 20 * Math.sin(a)); g.stroke(); }
+  },
+  palinca(g) {                              // a round flask with a red ribbon, and the plum it is made from
+    shape(g, '#d58a3a', () => { g.moveTo(-30, -72); g.lineTo(-24, -30); g.bezierCurveTo(-74, -6, -68, 68, -36, 68); g.lineTo(20, 68); g.bezierCurveTo(52, 68, 58, -6, 8, -30); g.lineTo(14, -72); g.closePath(); });
+    shape(g, '#e6f1f2', () => g.roundRect(-38, -82, 60, 16, 7));
+    shape(g, '#b8323c', () => g.roundRect(-30, -40, 44, 13, 5), 5);
+    shine(g, -46, 4, 38);
+    shape(g, '#6b4a86', () => g.ellipse(52, 46, 25, 29, 0.25, 0, 7));
+    shape(g, '#7fa548', () => { g.moveTo(56, 16); g.quadraticCurveTo(66, -10, 90, -4); g.quadraticCurveTo(82, 18, 56, 16); g.closePath(); }, 5);
+    g.fillStyle = '#a98bc0'; g.beginPath(); g.ellipse(43, 38, 5, 9, 0.4, 0, 7); g.fill();
   },
   company(g) {
     for (const [x, hair, coat] of [[-42, '#8a5a34', '#4f8f8b'], [42, '#d9a441', '#b8566a']]) {

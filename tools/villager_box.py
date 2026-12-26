@@ -158,9 +158,9 @@ def boots(p, s, BOOT, TOE, SOLE, SEAM='5f3d2e', STITCH='b98246', top=.300, strap
 def trousers(p, s, col, hem=.246, cuff=.0, deep=.0, wide=1, seam=.70):
     """One leg of the shorts, wider at the hem; cuff: how high it is turned up."""
     q = lambda x: s * x; p.part('leg_R' if s < 0 else 'leg_L', (q(.122), .42, 0)); w = wide
-    hull(p, [(hem, .148 * w, .168 * w, q(.158), .004), (.300 if hem < .28 else hem + .05, .142 * w, .162 * w, q(.153), .002), (.400, .128, .152, q(.134), 0), (.470, .112, .140, q(.114), 0)], col, .030, edge=.012)
+    hull(p, [(hem, .148 * w, .168 * w, q(.158), .004), (hem + .054, .142 * w, .162 * w, q(.153), .002), (.400, .128, .152, q(.134), 0), (.470, .112, .140, q(.114), 0)], col, .030, edge=.012)
     if cuff: hull(p, [(hem - .004, .158 * w, .178 * w, q(.159), .004), (hem + cuff, .150 * w, .171 * w, q(.154), .003)], col, .032, edge=.010)
-    elif seam: line(p, [(q(.1535) + x, hem + .054, z) for x, z in ((-.1445, .1345), (-.1145, .1645), (.1145, .1645), (.1445, .1345), (.1445, -.1345), (.1145, -.1645), (-.1145, -.1645), (-.1445, -.1345), (-.1445, .1345))], col, seam); line(p, [(q(.155), hem + .054, .1665), (q(.158), hem + .004, .1725)], col, seam)
+    elif seam: line(p, [(q(.1535) + x * w, hem + .054, z * w) for x, z in ((-.1445, .1345), (-.1145, .1645), (.1145, .1645), (.1445, .1345), (.1445, -.1345), (.1145, -.1645), (-.1145, -.1645), (-.1445, -.1345), (-.1445, .1345))], col, seam); line(p, [(q(.155), hem + .054, .1665 * w), (q(.158), hem + .004, .1725 * w)], col, seam)
 
 
 REST = Vector((-.287, .685, .0)), Vector((-.360, .500, .040))              # elbow and hand of a right arm that hangs
@@ -347,6 +347,6 @@ def tuck(p, first, t, r0, low=-.014, slope=.075, high=.36, room=.27):
     for i in range(first, len(p.now['v'])):
         v = back @ (Vector(p.now['v'][i]) + py - o); r = math.hypot(v.x, v.z); top = low - slope * max(0, r - r0)
         if v.y <= top: continue
-        if r > r0 + .03 or v.y < .02: v.y = top
+        if r > room - .02 or v.y < .02: v.y = top
         else: k = min(1, room / max(r, 1e-6)); v = Vector((v.x * k, min(v.y, high), v.z * k))
         p.now['v'][i] = tuple(Vector(t(v)) - py)

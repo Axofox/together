@@ -13,3 +13,7 @@ assets/textures/
 
 # written by Netlify with every deploy
 site/version.json
+
+# written by a deploy (tools/pack.mjs); site/packed.js is committed with false
+site/files.json
+site/**/*.glb.gz

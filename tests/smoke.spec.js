@@ -932,3 +932,7 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(s.sell, 'spares, then the collection in two taps').toEqual({ spares: 18, once: 18, full: 318, bag: { windup: 1 }, sold: { storybook: 1 } });
   expect(errors).toEqual([]);
 });
+
+test('the small copy of the Blender collection matches the big one', () => {
+  require('child_process').execFileSync('node', ['../tools/collection_lite.mjs', '--check'], { cwd: __dirname });
+});

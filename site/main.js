@@ -2747,6 +2747,19 @@ function say(w, text) {
 const LOG = new THREE.Mesh(paint(at(new THREE.CylinderGeometry(0.13, 0.13, 1.3, 7), 0, 0, 0, Math.PI / 2, 0, 0), C.trunk, 0.06, C.plank), MAT);
 const MUG = new THREE.Mesh(mergeGeometries([paint(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 7), C.plank, 0.04),
   paint(at(new THREE.CylinderGeometry(0.05, 0.05, 0.01, 7), 0, 0.066, 0), C.flower_white, 0)]), MAT);
+// beer in a big mug, the strong ones in small glasses, pălincă in its round flask
+const GLASSES = (() => {
+  const tube = (top, bottom, h, y, color, side = 10) => paint(at(new THREE.CylinderGeometry(top, bottom, h, side), 0, y, 0), new THREE.Color(color), 0);
+  const shot = (drink, ...more) => [tube(0.05, 0.042, 0.03, -0.045, '#dcebee'), tube(0.058, 0.05, 0.075, 0.008, drink), tube(0.061, 0.058, 0.02, 0.055, '#eef6f6'), ...more];
+  const flask = new THREE.LatheGeometry([[0, -0.075], [0.05, -0.075], [0.068, -0.045], [0.06, -0.005], [0.026, 0.035], [0.023, 0.075], [0.036, 0.095], [0, 0.095]].map(p => new THREE.Vector2(...p)), 10);
+  const lime = at(new THREE.CylinderGeometry(0.036, 0.036, 0.012, 10), 0.055, 0.075, 0, Math.PI / 2, 0, 0), pith = at(new THREE.CylinderGeometry(0.027, 0.027, 0.016, 10), 0.055, 0.075, 0, Math.PI / 2, 0, 0);
+  const models = {
+    beer: [tube(0.075, 0.08, 0.15, 0, '#e2982c'), tube(0.084, 0.084, 0.02, -0.075, '#b9793a'), tube(0.086, 0.078, 0.04, 0.09, '#fff6e0'), paint(at(new THREE.SphereGeometry(0.035, 7, 5), 0.035, 0.11, 0.02), new THREE.Color('#fff6e0'), 0), paint(at(new THREE.SphereGeometry(0.04, 7, 5), -0.025, 0.11, -0.015), new THREE.Color('#fff6e0'), 0),
+      paint(at(new THREE.TorusGeometry(0.045, 0.012, 5, 10), 0.09, 0, 0), new THREE.Color('#b9793a'), 0)],
+    vodka: shot('#bfe0ec'), tequila: shot('#e8b23a', paint(lime, new THREE.Color('#5f9a3a'), 0), paint(pith, new THREE.Color('#cfe58a'), 0)), palinca: [paint(flask, new THREE.Color('#c9772e'), 0), tube(0.03, 0.03, 0.014, 0.036, '#a8323a')],
+  };
+  return Object.fromEntries(Object.entries(models).map(([id, parts]) => [id, new THREE.Mesh(mergeGeometries(parts), MAT)]));
+})();
 function setCarrying(w, on) {
   w.carrying = on;
   if (!w.log) {
@@ -2757,11 +2770,13 @@ function setCarrying(w, on) {
   }
   w.log.visible = on;
 }
-function act(w, kind, dur, done) {
+function act(w, kind, dur, done, what) {      // what: the drink in their hand
   if (w.acting) w.stopActing();
   w.acting = { kind, t: 0, dur, done, loop: dur === Infinity };
   if (kind === 'drink') {
-    if (!w.mug && w.parts.arm_R) { w.mug = MUG.clone(); w.mug.position.set(0, -0.44, 0.05); w.parts.arm_R.add(w.mug); }
+    const glass = Object.hasOwn(GLASSES, what) ? GLASSES[what] : MUG;
+    if (w.mug && w.mug.geometry !== glass.geometry) { w.mug.removeFromParent(); w.mug = null; }
+    if (!w.mug && w.parts.arm_R) { w.mug = glass.clone(); w.mug.position.set(0, -0.46, 0.12); w.mug.rotation.x = 1.7; w.mug.scale.setScalar(1.35); w.parts.arm_R.add(w.mug); }
     if (w.mug) w.mug.visible = true;
   }
 }
@@ -4011,7 +4026,7 @@ function orderNews() {                      // the notes on the board, and a wor
 
 // ---------------------------------------------------------------- stamina: drinks, sleep, tired feet
 // The numbers are in RULES.stamina and RULES.drinks (site/net.js); WORLD.stamina is null on a database without stamina, then all of this stays quiet.
-const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id]) => id === 'cider' || (id === 'soup' ? WORLD.me?.craveNext != null : WORLD.stamina != null));     // what this database knows
+const drinksOnSale = () => Object.entries(RULES.drinks).filter(([id, d]) => id === 'cider' || (d.menu ? WORLD.menu >= d.menu : id === 'soup' ? WORLD.me?.craveNext != null : WORLD.stamina != null));     // what this database knows
 const howToRest = () => (WORLD.sleepLevel() ? 'Sleep at home, or get a drink at the tavern.' : 'Get a drink at the tavern, or sit down for a while (Actions).');
 const tooTired = (what = 'chop') => `You are too tired to ${what}. ${howToRest()}`;
 const fancied = (id) => (WORLD.craving === id ? 'This is what you fancy! ' : '');
@@ -4054,8 +4069,8 @@ function omeletteRow() {                    // only while the kitchen has eggs f
     })))];
 }
 function cheers(id, want) {
-  act(player, 'drink', 3.2);
-  WORLD.sendAct('drink');
+  act(player, 'drink', 3.2, null, id);
+  WORLD.sendAct('drink', { what: id });
   toast(`${RULES.drinks[id].food ? 'Mmh!' : 'Cheers!'} -${RULES.drinks[id].price} coins.${WORLD.stamina == null ? '' : ` Stamina ${Math.floor(WORLD.stamina)}.`}${afterMeal(want)}`, want ? 6000 : 3200);
 }
 
@@ -5254,7 +5269,7 @@ function hookNetwork() {
     const w = peers.get(p.id);
     if (!w) return;
     if (p.act === 'chop') { act(w, 'chop', p.axe ? 1.2 : 2.4); if (p.axe) holdTool(w, 'axe', 1.2); }
-    if (p.act === 'drink') act(w, 'drink', 3.2);
+    if (p.act === 'drink') act(w, 'drink', 3.2, null, p.what);
     if (p.act === 'feast' || (p.act === 'treat' && p.to === WORLD.id)) askCraving().then(cheered => {
       if (!cheered) return;
       delight();
@@ -8110,7 +8125,7 @@ async function craveDemo(test) {
   const how = () => ({ craves: WORLD.craving, happy: WORLD.happy, coins: WORLD.me.coins });
   stand(...freeSpot(spot[0], spot[1] - 5)); player.yaw = Math.PI; playerView();
   WORLD.me.coins = 60; WORLD.me.tools = ['axe', 'hammer']; WORLD.setStamina(40); refreshHud();
-  window.__crave = { WORLD, player, peers, wishes, run, wish, friend, stand, spot, openBar, setMood, innkeeper, freeSpot, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
+  window.__crave = { camera, WORLD, player, peers, wishes, run, wish, friend, stand, spot, openBar, setMood, innkeeper, freeSpot, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); },
     cam: (at, from) => { camMode = 'free'; controls.minDistance = 0.5; controls.target.set(...at); camera.position.set(...from); controls.update(); } };
   if (!test) {
     const [fx, fy] = freeSpot(player.x + 2.4, player.y + 1.5), [gx, gy] = freeSpot(player.x - 2.4, player.y + 1.2);
@@ -8122,12 +8137,14 @@ async function craveDemo(test) {
   }
   log.quiet = { ...how(), due: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
   WORLD.me.craveNext = Date.now() - 1; await run(0.2); await wait(20); await run(0.2);
-  log.comes = { dish: ['cider', 'kettle', 'soup'].includes(WORLD.craving), bubble: !!wishes.of(player)?.bubble.visible, says: $('toast').textContent.includes('fancy') };
+  log.comes = { dish: Object.hasOwn(RULES.drinks, WORLD.craving), bubble: !!wishes.of(player)?.bubble.visible, says: $('toast').textContent.includes('fancy') };
   await wish('soup'); log.pill = nextAction()?.text;
   openBar(); log.first = $('shopList').children[0].textContent.includes('what you fancy');
   await press('Cider'); log.wrong = how();
   openBar(); await press('Garden soup'); log.right = how(); log.hearts = !!wishes.of(player)?.joy;
   log.cost = [WORLD.costOf('pine'), WORLD.costOf('oak')];
+  { const { coins } = WORLD.me; WORLD.setStamina(0); openBar(); await press('Pălincă'); log.strong = { paid: coins - WORLD.me.coins, stamina: Math.floor(WORLD.stamina), glass: player.mug?.geometry === GLASSES.palinca.geometry }; WORLD.me.coins = coins; }
+  log.drawn = Object.keys(RULES.drinks).filter(id => !WISHES[id] || !SHORT[id]);
   WORLD.me.happyUntil = Date.now() - 1; await run(0.1); log.after = WORLD.costOf('pine');
   await wish('cider'); WORLD.me.craving.until = Date.now() - 1; await run(0.1); await wait(20); log.missed = { ...how(), next: Math.round((WORLD.me.craveNext - Date.now()) / 60000) };
   await friend('pal', 'Pal', 2, player.x + 40, player.y, { craves: 'kettle' });

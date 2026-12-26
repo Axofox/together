@@ -1,5 +1,5 @@
 // Friends: the mailbox in front of every home, letters with a small present, watering a friend's garden, hearts and the scarf two friends share.
-// Rules and numbers: RULES.hearts, RULES.letters and RULES.garden.water in site/net.js = the migration 20261227090000_letters_help_hearts.sql.
+// Rules and numbers: RULES.hearts, RULES.letters and RULES.garden.water in site/net.js = the migration 20261227100000_letters_help_hearts.sql.
 // Models: mailbox() and watering_can() in tools/street.py; the scarf is knitted in site/scarf.js.
 import * as THREE from 'three';
 import { loadPiece } from './shops.js';

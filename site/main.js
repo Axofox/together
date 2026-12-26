@@ -37,6 +37,7 @@ import { CASTLE, CASTLE_LAWN, BUILD_SPOTS, castleBank, castleSolid, castleSpot, 
 import * as BR from './bridge.js';
 import { STONES as STONES_LAID, LAMPS as STEP_LAMPS, POSTS as STEP_POSTS, layBeds, stepAt, drawStones } from './steps.js';
 import { tidyIsland } from './tidy.js';
+import { drawTogether } from './batch.js';
 import { ANIMAL_FARMS, FOR_SALE, letGraze, layGoods } from './livestock.js';
 import { createFishing, FISH } from './fishing.js';
 import { createAir } from './air.js';
@@ -1299,7 +1300,7 @@ if (STUDIO) {                                                     // objects pla
     if (STREET_KIT[o.type]) { for (const c of solidSpots(o)) addObstacle(...c, 'studio'); continue; }
     for (let x = box.min.x + 0.5; x < box.max.x; x += 1) for (let z = box.min.z + 0.5; z < box.max.z; z += 1) addObstacle(x, -z, 0.6, 'studio');
   }
-  scene.add(things);
+  scene.add(things, drawTogether(things, TAP));
   stonesAt = pavingHeights(pavedTiles);
   console.log('STUDIO ' + JSON.stringify({ trees: L.trees.length, numbers: L.trees.map(t => t[3]), objects: things.children.length, blocking, land: Object.keys(LIVE.land || {}).length }));
 }
@@ -8213,7 +8214,9 @@ async function streetTest() {
   player.walkTo(gate.x + 2, gate.y + 3);
   let through = null;
   for (let i = 0; i < 40; i++) { const y = player.y; await run(0.1); if (y < gate.y && player.y >= gate.y) through = +(player.x - gate.x).toFixed(2); }
-  console.log('STREET ' + JSON.stringify({ drawn: things.children.length, solid, lamps, posts: streetGlow.spots.length, lanterns: streetGlow.spots.flat().length, swinging: streetGlow.sways.length,
+  const together = scene.getObjectByName('drawn together'), down = new THREE.Raycaster(), fence = things.children[0];
+  down.layers.enable(TAP); down.set(new THREE.Box3().setFromObject(fence).getCenter(new THREE.Vector3()).setY(99), new THREE.Vector3(0, -1, 0));
+  console.log('STREET ' + JSON.stringify({ drawn: things.children.length, together: together.children.length, tapped: down.intersectObjects([things, together], true)[0]?.object.parent !== together, solid, lamps, posts: streetGlow.spots.length, lanterns: streetGlow.spots.flat().length, swinging: streetGlow.sways.length,
     through, left: +Math.hypot(player.x - gate.x - 2, player.y - gate.y - 3).toFixed(2) }));
 }
 

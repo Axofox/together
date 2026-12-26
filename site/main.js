@@ -4423,7 +4423,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, MARKET]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));

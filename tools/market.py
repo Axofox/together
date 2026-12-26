@@ -144,7 +144,7 @@ def stall(k, dye, crest=None):
     shield(k, T(0, f - .125, .53), .42, dye, 'linen', crest)
     # cloth
     x0, x1, n = -1.72, 1.72, 9; q = (x1 - x0) / n
-    path = [(.30, TOPZ + .02), (.12, TOPZ + .035), (-.02, TOPZ + .005), (-.36, 2.52), (-.72, 2.325), (-1.02, 2.20), (-1.34, 2.09)]
+    path = [(.30, TOPZ - .025), (.12, TOPZ - .02), (-.02, TOPZ - .03), (-.36, 2.52), (-.72, 2.325), (-1.02, 2.20), (-1.34, 2.09)]
     for i in range(n): strip(k, x0 + i * q, x0 + (i + 1) * q, path, .035, (dye, 'linen')[i % 2])
     ye, ze = path[-1]
     for i in range(n):
@@ -178,19 +178,19 @@ def eggs():
     k.lathe([(.53, .60), (.56, .64), (.53, .68)], X, 'softcopper', 16, False)
     E = X @ T(0, 0, .42, ry=.10); k.lathe([(r * 1.32, z * 1.32) for r, z in ((.0005, 0), (.24, .06), (.36, .22), (.385, .40), (.31, .66), (.17, .90), (.0005, 1.0))], E, 'plaster', 18, False)
     for i in range(10):                                                 # the crack, mended with a copper strap
-        a, b = 2 * pi * i / 10, 2 * pi * (i + 1) / 10; h = lambda j: .80 + .07 * (j % 2); k.beam(E @ Vector((.445 * cos(a), .445 * sin(a), h(i))), E @ Vector((.445 * cos(b), .445 * sin(b), h(i + 1))), .06, .03, 'softcopper', 0, (cos(a), sin(a), 0))
+        a, b = 2 * pi * i / 10, 2 * pi * (i + 1) / 10; h = lambda j: .80 + .07 * (j % 2); k.beam(E @ Vector((.432 * cos(a), .432 * sin(a), h(i))), E @ Vector((.432 * cos(b), .432 * sin(b), h(i + 1))), .06, .03, 'softcopper', 0, (cos(a), sin(a), 0))
     k.block((.22, .24, .30), T(-1.02, .46, TOPZ + .12)); k.box((.11, .11, .50), T(-1.02, .46, TOPZ + .42), 'timber', .02)
     k.moving('gear', (-1.02, .30, TOPZ + .62)); k.gear(.36, 11, .08, T(-1.02, .26, TOPZ + .62), 'softcopper'); still(k); k.cyl(.05, .30, T(-1.02, .46, TOPZ + .62, rx=pi / 2), 'steel', 8)
-    k.pipe([(.44, .60, TOPZ), (.92, .60, TOPZ + .02), (.92, .60, TOPZ + .72)], .055, 'copper'); k.lathe([(.07, 0), (.13, .12), (.13, .16), (.07, .16)], T(.92, .60, TOPZ + .70), 'brass', 10); k.hook('steam', (.92, .60, TOPZ + .95)); gauge(k, T(.92, .52, TOPZ + .36), .12)
+    k.pipe([(.44, .60, TOPZ), (.92, .60, TOPZ + .02), (.92, .60, TOPZ + .72)], .055, 'copper'); k.lathe([(.07, 0), (.13, .12), (.13, .16), (.07, .16)], T(.92, .60, TOPZ + .70), 'brass', 10); k.hook('steam', (.92, .60, TOPZ + .95)); gauge(k, T(.92, .545, TOPZ + .36), .12)
     for x in (-.74, .10):
         C = tray(k, x, -.74, .70, .44)
-        k.box((.62, .36, .05), C @ T(0, 0, .02), 'straw', .015, .01)
+        k.box((.62, .36, .05), C @ T(0, 0, .012), 'straw', .015, .004)
         for i in range(4):
             for j in range(2): egg(k, C @ T(-.225 + i * .15, -.08 + j * .16, .03, rx=.10 * (i - 1), ry=.14 * (j * 2 - 1)), .17, 'gold' if (i, j, x) == (2, 0, .10) else 'plaster' if (i + j) % 3 else 'rosy')
     k.lathe([(.20, 0), (.24, .04), (.27, .16), (.29, .17), (.27, .20), (.0005, .15)], T(.94, -.74, .985), 'straw', 12)
     for i in range(5): a = i * 2 * pi / 5; egg(k, T(.94 + .12 * cos(a), -.74 + .12 * sin(a), 1.13, rx=.2 * sin(a), ry=.2 * cos(a)), .18, 'plaster')
     egg(k, T(.94, -.74, 1.20), .19, 'rosy')
-    for x in (-.9, -.3, .35, 1.0): egg(k, T(x, .50, 1.325), .20, 'plaster' if x != .35 else 'rosy')
+    for x in (-.9, -.3, .35, 1.0): egg(k, T(x, .50, 1.318), .20, 'plaster' if x != .35 else 'rosy')
     green(k); return k
 
 
@@ -213,7 +213,7 @@ def milk():
     # cheese: a wheel with a slice out, and a small one on top of a cake stand
     C = T(.88, -.72, .985); k.lathe([(.27, 0), (.27, .03), (.0005, .035)], C, 'boards', 14)
     pie = [(0, 0)] + [(.215 * sin(a), .215 * cos(a)) for a in (-.35 + (2 * pi - .85) * i / 12 for i in range(13))]
-    k.prism(pie, .15, C @ T(0, 0, .035, rx=pi / 2, rz=pi) @ T(0, -.15, 0), 'cheese'); k.lathe([(.12, 0), (.13, .03), (.13, .07), (.12, .10), (.0005, .10)], C @ T(-.02, .06, .178), 'comb', 12)
+    k.prism(pie, .15, C @ T(0, 0, .035, rx=pi / 2, rz=pi) @ T(0, -.15, 0), 'cheese'); k.lathe([(.12, 0), (.13, .03), (.13, .07), (.12, .10), (.0005, .10)], C @ T(-.02, .06, .160), 'comb', 12)
     for x in (-1.15, -.72, .92): milk_can(k, x, .52, 1.325, .52, x)
     k.lathe([(.16, 0), (.17, .02), (.17, .10), (.16, .12), (.0005, .12)], T(.10, .52, 1.325), 'cheese', 12); k.lathe([(.14, 0), (.15, .02), (.15, .08), (.0005, .09)], T(.10, .52, 1.445), 'cheese', 12)
     milk_can(k, 1.92, -.95, 0, .92, .5); milk_can(k, 2.18, -.45, 0, .74, 1.2)
@@ -240,15 +240,15 @@ def truffles():
     k.lathe([(.17, 0), (.20, .04), (.13, .10), (.20, .16), (.13, .22), (.20, .28), (.17, .32), (.05, .35), (.05, .46)], T(-1.08, .48, TOPZ - .005), 'leather', 12); k.pipe([(-1.08, .48, TOPZ + .42), (-1.08, .48, TOPZ + .62), (-.52, .48, TOPZ + .62)], .045, 'brass'); k.hook('steam', (-1.08, .48, TOPZ + .85))
     # truffles in trays, brass scales in the middle, mushrooms
     for x in (-.86, .88):
-        C = tray(k, x, -.74, .66, .44); k.box((.58, .36, .05), C @ T(0, 0, .02), 'soil', .015, .01)
-        for i, (a, b, r) in enumerate(((-.19, -.07, .085), (.0, -.09, .070), (.18, -.06, .090), (-.10, .09, .080), (.10, .10, .090), (.0, .01, .075))): truffle(k, C @ T(a, b, .03 + .05 * (i == 5), rz=i), r)
+        C = tray(k, x, -.74, .66, .44); k.box((.58, .36, .05), C @ T(0, 0, .012), 'soil', .015, .004)
+        for i, (a, b, r) in enumerate(((-.19, -.07, .085), (.0, -.09, .070), (.18, -.06, .090), (-.10, .09, .080), (.10, .10, .090), (.0, .01, .075))): truffle(k, C @ T(a, b, .022 + .05 * (i == 5), rz=i), r)
     s = T(0, -.72, .985); k.lathe([(.16, 0), (.16, .03), (.05, .06), (.03, .10), (.03, .42), (.05, .44), (.0005, .50)], s, 'brass', 12); k.beam(s @ Vector((-.27, 0, .37)), s @ Vector((.27, 0, .43)), .035, .03, 'brass', .005)
     for t, h in ((-.26, .37), (.26, .43)):
         for a in (0, 2.1, 4.2): k.beam(s @ Vector((t, 0, h)), s @ Vector((t + .10 * cos(a), .10 * sin(a), h - .21)), .010, .010, 'iron', 0, (sin(a), -cos(a), .01))
         k.lathe([(.04, 0), (.12, .025), (.125, .035), (.0005, .012)], s @ T(t, 0, h - .235), 'brass', 12)
     truffle(k, s @ T(-.26, 0, .145), .07); k.lathe([(.035, 0), (.035, .06), (.0005, .07)], s @ T(.26, 0, .205), 'iron', 8)
-    for x, h, r in ((-1.0, .16, .10), (-.80, .11, .07), (.62, .13, .09), (.98, .18, .12)): k.lathe([(r * .42, 0), (r * .34, h * .8)], T(x, .52, 1.325), 'linen', 8); k.lathe([(r * .34, -.005), (r, 0), (r * .92, r * .42), (r * .5, r * .75), (.0005, r * .84)], T(x, .52, 1.325 + h * .72), 'mud' if r > .08 else 'comb', 11)
-    for x in (-.36, .16): k.lathe([(.075, 0), (.08, .02), (.08, .15), (.055, .19), (.055, .22), (.0005, .22)], T(x, .52, 1.325), 'softcopper', 10); k.lathe([(.062, 0), (.062, .04), (.0005, .045)], T(x, .52, 1.535), 'boards', 10)
+    for x, h, r in ((-1.0, .16, .10), (-.80, .11, .07), (.62, .13, .09), (.98, .18, .12)): k.lathe([(r * .42, 0), (r * .34, h * .8)], T(x, .52, 1.318), 'linen', 8); k.lathe([(r * .34, -.005), (r, 0), (r * .92, r * .42), (r * .5, r * .75), (.0005, r * .84)], T(x, .52, 1.325 + h * .72), 'mud' if r > .08 else 'comb', 11)
+    for x in (-.36, .16): k.lathe([(.075, 0), (.08, .02), (.08, .15), (.055, .19), (.055, .22), (.0005, .22)], T(x, .52, 1.318), 'softcopper', 10); k.lathe([(.062, 0), (.062, .04), (.0005, .045)], T(x, .52, 1.535), 'boards', 10)
     green(k); return k
 
 
@@ -270,8 +270,8 @@ def wool():
         C = tray(k, x, -.74, .74, .46)
         for i in range(4):
             for j in range(2): yarn(k, C @ T(-.26 + i * .172, -.095 + j * .18, .085), .088, W[(i + j + t) % 4])
-        if t == 0: yarn(k, C @ T(.0, .0, .215), .09, 'wool_gold')
-    for i, m in enumerate(('wool_teal', 'linen', 'wool_red', 'wool_gold')): k.box((.48 - .02 * i, .40, .072), T(.92, -.73, 1.02 + i * .067, rz=.06 * (i % 2 * 2 - 1)), m, .025, .006)
+        if t == 0: yarn(k, C @ T(.0, .0, .195), .09, 'wool_gold')
+    for i, m in enumerate(('wool_teal', 'linen', 'wool_red', 'wool_gold')): k.box((.48 - .02 * i, .40, .072), T(.92, -.73, 1.018 + i * .062, rz=.06 * (i % 2 * 2 - 1)), m, .025, .006)
     for i, x in enumerate((-1.14, -.86, -.58, -.02, .28, .86, 1.12)): yarn(k, T(x, .52, 1.425), .105, W[i % 4])
     at = pulled(k, (1.44, -.65, 1.98), (-1.44, -.65, 1.98), .05, .012, 'rope', 5)
     for t, m in ((.13, 'wool_red'), (.23, 'wool_gold'), (.33, 'wool_teal')):
@@ -328,8 +328,8 @@ def kiss():
     k.prism([(a * .30, c * .30) for a, c in heart(1, 20)], .05, T(0, .005, .50), 'comb')
     v = T(-.55, .14, .89); k.lathe([(.07, 0), (.11, .06), (.10, .16), (.06, .22), (.08, .25), (.0005, .22)], v, 'softcopper', 12)
     for i in range(7): a = i * .9; q = v @ Vector((.11 * cos(a) * (i > 0), .11 * sin(a) * (i > 0), .42 + .07 * (i % 3))); bar(k, [v @ Vector((0, 0, .20)), q], .010, 'leaf', 4); k.lathe([(.0005, -.045), (.045, -.02), (.058, .02), (.036, .05), (.0005, .035)], T(*q), 'comb' if i % 3 else 'pink', 8, False)
-    j = T(.52, .14, .89); k.lathe([(.10, 0), (.13, .03), (.13, .17), (.09, .22)], j, 'linen', 12); k.lathe([(.10, 0), (.10, .03), (.03, .05), (.0005, .08)], j @ T(0, 0, .215), 'brass', 10)
-    for i in range(5): ball(k, 'comb' if i % 2 else 'fleece', T(.74 + .05 * (i % 3), .06 + .06 * (i // 3), .945), .038, 7)
+    j = T(.52, .14, .89); k.lathe([(.10, 0), (.13, .03), (.13, .17), (.09, .22)], j, 'linen', 12); k.lathe([(.10, 0), (.10, .03), (.03, .05), (.0005, .08)], j @ T(0, 0, .205), 'brass', 10)
+    for i in range(5): ball(k, 'comb' if i % 2 else 'fleece', T(.74 + .05 * (i % 3), .06 + .06 * (i // 3), .925), .038, 7)
     k.signboard(T(0, -.31, 2.625), 2.46, .42, 1, 'marketsign', 3)
     # the heart on its pivot: brass rim, red coat, a dial in the middle and a row of lamps
     z, y = 3.92, .22; H = T(0, y, z)
@@ -339,7 +339,7 @@ def kiss():
     for i, (a, c) in enumerate(heart(1.085, 20)):
         if i != 10: bulb(k, T(a, y - .14, c + z + .025, rx=pi / 2), .040)
     M = T(0, y - .25, z + .10, rx=pi / 2); k.lathe([(.37, -.04), (.40, .02), (.36, .06), (.33, .03), (.0005, .03)], M, 'brass', 22, False); k.lathe([(.325, .025), (.0005, .036)], M, 'plaster', 22, False)
-    for i in range(7): a = -1.2 + i * .4; k.beam(M @ Vector((.24 * sin(a), .24 * cos(a), .036)), M @ Vector((.30 * sin(a), .30 * cos(a), .036)), .022, .014, 'comb' if i > 4 else 'dark', 0, (0, -1, 0))
+    for i in range(7): a = -1.2 + i * .4; k.beam(M @ Vector((.24 * sin(a), .24 * cos(a), .030)), M @ Vector((.30 * sin(a), .30 * cos(a), .030)), .022, .014, 'comb' if i > 4 else 'dark', 0, (0, -1, 0))
     k.prism([(-.025, -.05), (.025, -.05), (.008, .25), (-.008, .25)], .018, T(0, y - .310, z + .10, ry=.62), 'dark'); k.lathe([(.05, .03), (.05, .075), (.0005, .085)], M, 'brass', 10, False)
     k.moving('gear', (0, y + .36, z + .05)); k.gear(.46, 13, .07, T(0, y + .32, z + .05), 'softcopper'); still(k); k.cyl(.05, .20, T(0, y + .42, z + .05, rx=pi / 2), 'steel', 8)
     for s in (-1, 1):                                                   # two horns blow the news over the market
@@ -372,7 +372,7 @@ def photo():
     hill(1.02, .15, 1.5, .4, -.075, 'frond'); hill(.70, .13, 1.9, 2.0, -.125, 'meadow'); hill(.36, .05, 5.2, 0, -.175, 'enamel'); hill(.24, .04, 6.1, 1.0, -.215, 'wool_teal')
     # painted tents of a tournament on the hill, pennants on top
     for px, pz, q, m in ((1.36, .84, 1.0, 'comb'), (.78, .80, .66, 'enamel'), (1.86, .74, .60, 'tape')):
-        C = T(px, y - .148, pz) @ S.Matrix.Scale(q, 4)
+        C = T(px, y - .136, pz) @ S.Matrix.Scale(q, 4)
         for i in range(5): u = -.25 + i * .10; k.prism([(u, -.22), (u + .10, -.22), ((u + .10) * .92, .14), (u * .92, .14)], .032, C, (m, 'linen')[i % 2])
         k.prism([(-.32, .13), (.32, .13), (.12, .32), (0, .52), (-.12, .32)], .036, C @ T(0, -.012), m); k.prism([(-.06, -.22), (.06, -.22), (0, .08)], .02, C @ T(0, -.014), 'dark')
         k.prism([(-.012, .48), (.012, .48), (.012, .70), (-.012, .70)], .02, C, 'brass'); k.prism([(0, .60), (.16, .65), (0, .70)], .02, C @ T(0, -.012), 'tape' if m != 'tape' else 'comb')
@@ -381,15 +381,15 @@ def photo():
     # two clouds and a balloon on strings
     for cx, cz, s in ((-1.62, 2.28, 1.0), (.62, 2.46, .72)):
         o = [(-.42, 0), (.42, 0), (.46, .09), (.36, .19), (.24, .19), (.16, .32), (-.02, .36), (-.16, .26), (-.27, .27), (-.40, .18), (-.48, .08)]; k.prism([(a * s, c * s) for a, c in o], .04, T(cx, y - .20, cz), 'fleece')
-        for t in (-.2, .2): k.beam((cx + t * s, y - .18, cz + .20 * s), (cx + t * s, y - .085, h - .10), .014, .014, 'rope', 0, (1, 0, 0))
+        for t in (-.2, .2): k.beam((cx + t * s, y - .18, cz + .20 * s), (cx + t * s, y - .05, h - .05), .014, .014, 'rope', 0, (1, 0, 0))
     B = T(-.62, y - .24, 2.32); k.lathe([(.05, -.30), (.15, -.18), (.24, .0), (.22, .14), (.12, .23), (.0005, .26)], B @ S.Matrix.Diagonal((1, .45, 1, 1)), 'pumpkin', 14); pull_ribs(k, B, 14, .10); k.box((.13, .08, .10), B @ T(0, 0, -.43), 'boards', .01)
     for t in (-1, 1): k.beam(B @ Vector((t * .055, 0, -.40)), B @ Vector((t * .055, 0, -.27)), .012, .012, 'rope', 0, (1, 0, 0))
-    k.beam((-.62, y - .24, 2.56), (-.62, y - .085, h - .10), .014, .014, 'rope', 0, (1, 0, 0))
+    k.beam((-.62, y - .24, 2.56), (-.62, y - .05, h - .05), .014, .014, 'rope', 0, (1, 0, 0))
     for s, m in ((-1, 'enamel'), (1, 'plum')): banner(k, s * (w + .46), y - .02, h - .25, .50, 1.55, m, 'tape', 0, lambda M: k.lathe([(.11, -.01), (.11, .02), (.0005, .025)], M @ T(rx=pi / 2), 'gold', 10, False)); k.box((.62, .09, .09), T(s * (w + .38), y + .06, h - .23), ch=.015)
     # name, lamps over the stage, a rug to stand on
     for s in (-1, 1): k.box((.12, .12, .62), T(s * 1.15, y, h + .30), ch=.02)
     k.signboard(T(0, y - .12, h + .42, rx=-.05), 3.0, .52, 2, 'marketsign', 3)
-    for i in range(9): bulb(k, T(-2.4 + i * .6, y - .13, h - .02, rx=pi / 2 + .5), .055)
+    for i in range(9): bulb(k, T(-2.4 + i * .6, y - .11, h - .02, rx=pi / 2 + .5), .055)
     k.hook('bulb_a', (-1.2, y - .3, h)); k.hook('bulb_b', (1.2, y - .3, h))
     k.box((5.0, 1.55, .022), T(0, -.88, .010), 'plum', .008, 0); k.box((4.7, 1.27, .012), T(0, -.88, .022), 'linen', .004, 0); k.box((4.5, 1.09, .012), T(0, -.88, .029), 'plum', .004, 0)
     for x, yy, s, b in ((-3.3, .2, .38, 1), (3.32, .25, .36, 0), (3.2, .8, .40, 1), (-3.25, .9, .34, 0), (.4, .85, .34, 0)): k.tuft(x, yy, 0, s, 6, 'broad' if b else 'grass')
@@ -462,8 +462,8 @@ def wheel():
         for u in (.30, .66): k.beam(on(u, -1), on(u, 1), .15, .13, 'timber', .03, (0, -1, 0)) if s > 0 or u > .5 else None
         k.box((.62, .26, .52), T(0, y, AXLE + .02), 'timber', .06); k.lathe([(.24, -.17), (.27, -.15), (.27, .15), (.24, .17)], T(0, y, AXLE, rx=pi / 2), 'brass', 14)
     for t in (-1, 1): k.beam((t * 2.36, -1.30, .95), (t * 2.36, 1.30, .95), .13, .13, 'timber', .03, (0, 0, 1))
-    for t, a, b in ((-1, 'plum', 'tape'), (1, 'comb', 'linen')): banner(k, t * 1.14, -1.36, 3.72, .56, 1.75, a, b, 0, lambda M: k.gear(.13, 8, .03, M @ T(0, -.03, 0), 'gold'))
-    shield(k, T(0, -1.36, 3.86), .62, 'enamel', 'tape', lambda M: pumpkin(k, M @ T(0, .02, -.16), .19))
+    for t, a, b in ((-1, 'plum', 'tape'), (1, 'comb', 'linen')): banner(k, t * 1.14, -1.335, 3.72, .56, 1.75, a, b, 0, lambda M: k.gear(.13, 8, .03, M @ T(0, -.03, 0), 'gold'))
+    shield(k, T(0, -1.285, 4.02), .62, 'enamel', 'tape', lambda M: pumpkin(k, M @ T(0, .02, -.16), .19))
     # engine behind: boiler, pulley and belt
     k.moving('gear', (0, 1.70, .86)); k.lathe([(.36, -.05), (.46, -.05), (.42, 0), (.42, .06), (.46, .11), (.36, .11), (.36, -.05)], T(0, 1.73, .86, rx=pi / 2), 'softcopper', 18, False)
     for a in (0, pi / 2): k.box((.80, .05, .08), T(0, 1.70, .86, ry=a), 'brass', .01)
@@ -488,21 +488,21 @@ def arch():
     """The way in. On top sits the pumpkin that keeps the steam for the whole market."""
     k = Kit(351, lean=0); k.light = True; w, h = 2.45, 2.92
     for s in (-1, 1):
-        z = -.12                                                       # two small towers of dressed stone with battlements
+        k.box((.56, .56, 3.0), T(s * w, 0, 1.4), 'stone', .03); z = -.12       # two small towers of dressed stone with battlements
         for i in range(7): c = .74 - .02 * i; d = .43; [k.block((c * q, c * (1 - .0 * q), d - .015), T(s * w + o * c / 2, 0, z + d / 2, rz=0)) for q, o in (((.58, -.42), (.42, .58)) if i % 2 else ((.42, -.58), (.58, .42)))]; z += d
         k.box((.84, .84, .13), T(s * w, 0, z + .05), 'block', .035); z += .11
         for a in (-1, 1):
             for b in (-1, 1): k.block((.25, .25, .26), T(s * w + a * .28, b * .28, z + .12))
         k.lathe([(.05, 0), (.045, .95), (.08, 1.0), (.0005, 1.12)], T(s * w, 0, z), 'brass', 8); k.prism([(0, 0), (s * .72, -.04), (s * .50, .15), (s * .72, .34), (0, .38)][::s], .024, T(s * (w + .03), -.012, z + .56), 'comb')
-        banner(k, s * w, -.46, 2.60, .50, 1.40, 'plum', 'tape', 0, lambda M: k.gear(.13, 8, .03, M @ T(0, -.03, 0), 'gold')); k.box((.09, .20, .09), T(s * w, -.40, 2.60), 'iron', .015)
+        banner(k, s * w, -.46, 2.60, .50, 1.40, 'plum', 'tape', 0, lambda M: k.gear(.13, 8, .03, M @ T(0, -.03, 0), 'gold')); k.box((.09, .20, .09), T(s * w, -.38, 2.60), 'iron', .015)
         k.beam((s * (w - .30), 0, h - .85), (s * (w - 1.0), 0, h - .02), .15, .15, out=(0, -1, 0))
         k.box((.62, .11, .11), T(s * (w + .50), 0, h - .42), ch=.02); k.beam((s * (w + .28), 0, h - .92), (s * (w + .68), 0, h - .46), .08, .08, out=(0, -1, 0)); k.plain((.02, .02, .14), T(s * (w + .74), 0, h - .53), 'iron')
         S.hang_lantern(k, T(s * (w + .74), 0, h - .58) @ S.Matrix.Scale(.72, 4)); k.hook('bulb_' + 'ab'[s > 0], (s * (w + .74), 0, h - .94))
-        k.ivy([(s * (w + .42), -.16, .10), (s * (w + .40), -.10, .85), (s * (w + .40), -.18, 1.5), (s * (w + .38), -.08, 2.1)], (s, 0, 0), .10, .15, .14)
+        k.ivy([(s * (w + .39), -.16, .05), (s * (w + .37), -.10, .85), (s * (w + .37), -.18, 1.5), (s * (w + .35), -.08, 2.1)], (s, 0, 0), .10, .15, .14)
         pumpkin(k, T(s * (w + .70), -.30, 0, rz=s), .27); pumpkin(k, T(s * (w + .38), -.62, 0, rz=2 * s), .19)
         k.tuft(s * (w + .92), .10, 0, .36, 6, 'broad'); k.tuft(s * (w + .10), .42, 0, .32, 6, 'grass')
-    k.box((2 * w - .20, .24, .24), T(0, 0, h - .02), ch=.05); k.box((2 * w - .20, .20, .16), T(0, .02, h + .22), ch=.03); k.signboard(T(0, -.16, h + .53, rx=-.04), 3.7, .64, 0, 'marketsign', 3)
-    for x in (-1.5, 1.5): k.box((.13, .13, .80), T(x, .04, h + .50), ch=.02)
+    k.box((2 * w - .10, .24, .24), T(0, 0, h - .02), ch=.05); k.box((2 * w - .10, .20, .16), T(0, .02, h + .16), ch=.03); k.signboard(T(0, -.13, h + .53, rx=-.04), 3.7, .64, 0, 'marketsign', 3)
+    for x in (-1.5, 1.5): k.box((.13, .13, .80), T(x, .02, h + .50), ch=.02)
     z = h + .90; k.box((1.5, .42, .10), T(0, .10, z), 'boards', .02); P = T(0, .12, z + .05); pumpkin(k, P, .46, stem=False)
     k.lathe([(.462, .285), (.485, .30), (.485, .36), (.462, .375)], P, 'iron', 16, False); k.lathe([(.12, .60), (.12, .72), (.20, .84), (.20, .90), (.12, .90), (.09, .84), (.0005, .74)], P, 'softcopper', 10, False); k.hook('steam', P @ Vector((0, 0, 1.0)))
     gauge(k, P @ T(0, -.47, .36), .15, .5)
@@ -526,7 +526,7 @@ def lights():
     for i, (x, y) in enumerate(ends):
         stone_foot(k, x, y, .36); k.box((.15, .15, P - .1), T(x, y, P / 2 + .05), ch=.03); k.lathe([(.11, 0), (.12, .03), (.05, .08), (.075, .14), (.0005, .22)], T(x, y, P - .012), 'brass', 8)
         n = 8 if abs(y) > 1 else 6; bunting(k, (x * .02, y * .02, H - .10), (x, y, P - .10), .62 if abs(y) > 1 else .42, n, n - 1, .30, i)
-        k.lathe([(.09, 0), (.105, .02), (.105, .09), (.09, .11)], T(x, y, P - .17), 'softcopper', 8); q = -1 if x > 0 else 1; banner(k, x + q * .0, y - .13, P - .42, .42, 1.15, FLAGS[i % 5], 'linen' if i % 5 != 2 else 'comb'); k.tuft(x + .25 * (1 if x > 0 else -1), y + .14, 0, .30, 6, 'grass')
+        k.lathe([(.09, 0), (.105, .02), (.105, .09), (.09, .11)], T(x, y, P - .17), 'softcopper', 8); banner(k, x, y - .085, P - .42, .42, 1.15, FLAGS[i % 5], 'linen' if i % 5 != 2 else 'comb'); k.tuft(x + .25 * (1 if x > 0 else -1), y + .14, 0, .30, 6, 'grass')
     for s in (-1, 1):
         for a, b in ((-6, 0), (0, 6)): bunting(k, (s * 5, a, P - .12), (s * 5, b, P - .12), .40, 8, 0, .27, 2)
     k.hook('serve', (0, -1.4, 0)); k.hook('light', (0, -1, 3)); k.hook('bulb_a', (-2.5, -3, 3.2)); k.hook('bulb_b', (2.5, 3, 3.2)); k.hook('bulb_c', (-2.5, 3, 3.2)); k.hook('bulb_d', (2.5, -3, 3.2)); return k
@@ -585,7 +585,7 @@ def table():
     for i, a in enumerate((-.5, 1.7, 3.7)):
         x, y = 1.02 * cos(a), 1.02 * sin(a); k.lathe([(.21, 0), (.22, .02), (.22, .06), (.20, .075), (.0005, .076)], T(x, y, .38), ('boards', 'plum', 'boards')[i], 12)
         for j in range(3): b = a + j * 2 * pi / 3; k.beam((x + .11 * cos(b), y + .11 * sin(b), .39), (x + .19 * cos(b), y + .19 * sin(b), 0), .055, .055, 'timber', .01, (-sin(b), cos(b), 0))
-    t = .803; k.lathe([(.075, 0), (.10, .06), (.085, .16), (.06, .20), (.07, .25), (.055, .25), (.0005, .20)], T(.10, .14, t), 'softcopper', 12); bar(k, [(.16, .14, t + .20), (.25, .14, t + .18), (.24, .14, t + .09), (.19, .14, t + .06)], .013, 'brass', 5)
+    t = .796; k.lathe([(.075, 0), (.10, .06), (.085, .16), (.06, .20), (.07, .25), (.055, .25), (.0005, .20)], T(.10, .14, t), 'softcopper', 12); bar(k, [(.16, .14, t + .20), (.25, .14, t + .18), (.24, .14, t + .09), (.19, .14, t + .06)], .013, 'brass', 5)
     k.lathe([(.17, 0), (.17, .02), (.0005, .025)], T(-.18, -.14, t), 'door', 12); k.prism([(0, 0), (.13, .03), (.13, .10), (0, .10)][::-1], .10, T(-.25, -.19, t + .02, rz=.4), 'cheese'); [ball(k, 'grape', T(-.10 + .035 * (i % 3), -.10 + .032 * (i // 3), t + .045 + .02 * (i % 2)), .026, 6) for i in range(7)]
     for x, y in ((.24, -.20), (-.06, .30)): k.lathe([(.05, 0), (.06, .12), (.052, .12), (.04, .02), (.0005, .02)], T(x, y, t), 'steel', 9)
     k.tuft(-.34, .42, 0, .26, 6, 'grass'); k.hook('serve', (0, -1.3, 0)); k.hook('light', (0, 0, 2)); return k
@@ -595,16 +595,16 @@ def knight():
     """A suit of armour that runs on steam. It guards the gate, never sleeps and leaks a little."""
     k = Kit(356, lean=0); k.light = True; k.block((.92, .84, .20), T(0, 0, .05)); z = .14
     for s in (-1, 1):
-        k.lathe([(.12, 0), (.13, .05), (.10, .10), (.095, .34), (.115, .40), (.085, .46), (.12, .72), (.10, .80)], T(s * .15, .02, z), 'steel', 10); k.box((.17, .32, .11), T(s * .15, -.06, z + .05), 'steel', .035); k.lathe([(.02, .06), (.075, .06), (.05, .10), (.0005, .12)], T(s * .15, -.03, z + .42, rx=pi / 2), 'brass', 8)
+        k.lathe([(.12, 0), (.13, .05), (.10, .10), (.095, .34), (.115, .40), (.085, .46), (.12, .72), (.10, .80)], T(s * .15, .02, z), 'steel', 10); k.box((.17, .32, .11), T(s * .15, -.06, z + .05), 'steel', .035); k.lathe([(.02, .06), (.075, .06), (.05, .10), (.0005, .12)], T(s * .15, .0, z + .42, rx=pi / 2), 'brass', 8)
     k.lathe([(.30, 0), (.27, .10), (.20, .22)], T(0, .0, z + .62) @ S.Matrix.Diagonal((1, .78, 1, 1)), 'plum', 12); k.lathe([(.21, 0), (.215, .05), (.21, .07)], T(0, 0, z + .80) @ S.Matrix.Diagonal((1.05, .85, 1, 1)), 'leather', 12)
     k.lathe([(.20, 0), (.30, .16), (.33, .34), (.27, .50), (.12, .56)], T(0, 0, z + .84) @ S.Matrix.Diagonal((1.05, .86, 1, 1)), 'steel', 14)
     gauge(k, T(0, -.255, z + 1.10), .11, .7)
-    for i in range(4): stud(k, T((-.17, .17, -.13, .13)[i], -.225 + .03 * (i > 1), z + (1.24, 1.24, .97, .97)[i], rx=pi / 2), .022)
+    for i in range(4): stud(k, T((-.17, .17, -.13, .13)[i], -.205 + .02 * (i > 1), z + (1.24, 1.24, .97, .97)[i], rx=pi / 2), .022)
     for s in (-1, 1): k.lathe([(.0005, .11), (.13, .07), (.19, -.02), (.175, -.07)], T(s * .36, 0, z + 1.30, ry=s * .35), 'softcopper', 12, False)
     # left hand on the shield, right hand on the lance
-    tube(k, [(-.38, .0, z + 1.24), (-.50, -.06, z + .98), (-.42, -.24, z + .88)], [.085, .08, .07], 'steel', 8); shield(k, T(-.40, -.36, z + .92, rz=-.10), .50, 'plum', 'tape', lambda M: k.gear(.12, 8, .035, M @ T(0, -.03, 0), 'gold'))
+    tube(k, [(-.38, .0, z + 1.24), (-.50, -.06, z + .98), (-.42, -.24, z + .88)], [.085, .08, .07], 'steel', 8); shield(k, T(-.40, -.325, z + .92, rz=-.10), .50, 'plum', 'tape', lambda M: k.gear(.12, 8, .035, M @ T(0, -.03, 0), 'gold'))
     tube(k, [(.38, .0, z + 1.24), (.56, -.04, z + 1.02), (.58, -.16, z + 1.10)], [.085, .08, .07], 'steel', 8); ball(k, 'steel', T(.59, -.19, z + 1.12), .085, 9)
-    k.lathe([(.030, 0), (.032, 2.55), (.026, 2.72)], T(.60, -.20, .14), 'boards', 8); k.lathe([(.05, 0), (.075, .05), (.02, .34), (.0005, .40)], T(.60, -.20, 2.84), 'steel', 7, False)
+    k.lathe([(.030, 0), (.032, 2.55), (.026, 2.72)], T(.60, -.20, .14), 'boards', 8); k.lathe([(.05, 0), (.075, .05), (.02, .34), (.0005, .40)], T(.60, -.20, 2.80), 'steel', 7, False)
     k.prism([(0, 0), (.66, -.03), (.46, .14), (.66, .31), (0, .36)], .022, T(.62, -.21, 2.42), 'comb')
     # helmet with a visor, lamp light behind the slits, a plume of steam
     H = T(0, -.01, z + 1.40); k.lathe([(.12, -.06), (.20, .0), (.215, .20), (.17, .34), (.0005, .40)], H, 'steel', 14); k.lathe([(.207, .125), (.222, .135), (.222, .215), (.207, .225)], H, 'lit', 14, False)
@@ -636,7 +636,7 @@ def spit():
     k.lathe([(.016, 0), (.016, .55), (.0005, .56)], T(.10, .10, .95, ry=.50, rx=-.3), 'boards', 6); still(k)
     # the sausage turner beside it
     k.box((.13, .13, 1.05), T(1.12, -.20, .50), ch=.02); k.block((.30, .30, .16), T(1.12, -.20, .03)); k.box((.24, .22, .26), T(1.12, -.20, 1.08), 'brass', .03); k.lathe([(.10, 0), (.10, .06), (.03, .09), (.03, .16), (.06, .17), (.0005, .21)], T(1.12, -.20, 1.20), 'softcopper', 10)
-    k.moving('gear', (1.12, -.36, 1.08)); k.gear(.19, 9, .05, T(1.12, -.39, 1.08), 'softcopper'); still(k)
+    k.moving('gear', (1.12, -.36, 1.08)); k.gear(.19, 9, .05, T(1.12, -.362, 1.08), 'softcopper'); still(k)
     k.cyl(.014, .74, T(.40, -.20, 1.09, ry=pi / 2) @ T(0, 0, 0), 'steel', 6)
     k.lathe([(.24, 0), (.26, .02), (.26, .30), (.24, .32), (.0005, .32)], T(-1.12, .10, 0), 'boards', 12); k.lathe([(.262, .10), (.272, .12), (.272, .17), (.262, .19)], T(-1.12, .10, 0), 'iron', 12, False)
     for i in range(3): k.lathe([(.09, 0), (.13, .055), (.12, .055), (.0005, .015)], T(-1.12, .10, .315 + i * .028), 'boards', 10)

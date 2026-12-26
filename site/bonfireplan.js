@@ -24,7 +24,8 @@ const spot = ([x, y], h = 0.12) => [x - h, y - h, x + h, y + h].map(v => +v.toFi
 export const SOLID = [
   [-0.95, -0.95, 0.95, 0.95], [-1.25, -0.4, 1.25, 0.4], [-0.4, -1.25, 0.4, 1.25],                                                       // the fire
   ...LOGS.flatMap(l => [-10, -5, 0, 5, 10].map(d => spot(at(l.deg + d, l.r)))),
-  [-0.8, 4.2, 0.8, 5.3],                                                                                                                // the toad
+  [-0.8, 4.2, 0.8, 5.5], spot([0, 3.96]),                                                                                                                // the toad and its pipe
   spot([STAGE.x, STAGE.y], 0.6), spot([TREATS.x, TREATS.y], 0.4),
+  spot(at(123, 5.3), 0.2), spot(at(44, 5.25), 0.4),                                                                                     // the horn, the firewood
   spot(at(247, 4.7)), spot(at(293, 4.7)),                                                                                             // lantern poles at the way in
 ];

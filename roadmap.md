@@ -16,6 +16,7 @@ The plan. Finished work moves to `done.md`, Tina's ideas live in `ideas.md`. Rul
 
 ## Next
 - [ ] Castle, second part (wall, great hall or tower), and market day at the gate (both only ideas in `rules.md`)
+- [ ] Small games with friends (Tina, 2026-12-26): hide and seek, a race around the lake, a snowball fight, a fishing contest
 - [ ] Movable HUD buttons: players put their buttons where they like (Tina, 2026-12-22; the parts already sit on their own and panels follow their button, see `site/hud.js`)
 - [ ] Village projects (balance review, 2026-12-22)
 - [ ] Tavern inside: walk in, sit by the hearth (the outside and the open bar are done)

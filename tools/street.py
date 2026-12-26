@@ -331,6 +331,39 @@ def find_stand(k):
     k.tuft(-.98, -.22, 0, .26, 6, 'grass'); k.tuft(.96, .10, 0, .26, 6, 'broad'); k.flower(-.94, .16, 0, .22, .055)
 
 
+# ------------------------------------------------------------------ mailbox, left of the path in front of every home
+def mailbox(k):
+    """A small copper boiler on a crooked post, its round door is the letter box. The flag is a node of its own ('flag') and goes up when
+    a letter waits (site/letters.js). Keep its foot at the middle and nothing further out than .40: people walk past it."""
+    k.block((.30, .30, .26), T(0, 0, .02))
+    k.box((.13, .13, .82), T(0, 0, .42), ch=.035)
+    k.beam((0, -.04, .50), (0, -.23, .77), .06, .06, out=(1, 0, 0))                          # carries the shelf
+    k.box((.42, .60, .055), T(0, -.03, .815), 'boards', .016, .003)
+    for y in (-.20, .14): k.box((.30, .07, .07), T(0, y, .865), 'timber', .014)               # two saddles for the kettle
+    k.lathe([(.0005, 0), (.10, .012), (.165, .05), (.178, .09), (.178, .44), (.165, .48), (.10, .515), (.0005, .53)], T(0, .245, 1.045, rx=pi / 2), 'softcopper', 14)
+    for y in (.13, -.17): k.lathe([(.176, 0), (.190, .006), (.190, .034), (.176, .04)], T(0, y + .02, 1.045, rx=pi / 2), 'brass', 14, False)
+    k.lathe([(.0005, 0), (.128, 0), (.132, .022), (.116, .034), (.0005, .038)], T(0, -.262, 1.045, rx=pi / 2), 'paint', 14, False)      # the teal door
+    k.box((.150, .022, .030), T(0, -.300, 1.085), 'brass', .006)                             # the slot and a round knob
+    k.lathe([(.012, 0), (.012, .018), (.026, .026), (.022, .046), (.0005, .052)], T(0, -.294, .990, rx=pi / 2), 'brass', 8, False)
+    k.lathe([(.040, 0), (.040, .13), (.058, .15), (.058, .165), (.030, .19), (.0005, .195)], T(0, .12, 1.195), 'softcopper', 9)          # a chimney no bigger than a cup
+    k.moving('flag', (.198, .03, 1.045))
+    k.lathe([(.030, 0), (.030, .046), (.0005, .052)], T(.160, .03, 1.045, ry=pi / 2), 'brass', 8, False)
+    k.box((.020, .030, .34), T(.206, .03, 1.195), 'brass', .005)
+    k.box((.022, .19, .115), T(.206, -.055, 1.315), 'berry', .008)
+    still(k)
+    k.tuft(-.24, -.10, 0, .24, 6, 'grass'); k.tuft(.22, .14, 0, .22, 5, 'broad')
+
+
+# ------------------------------------------------------------------ watering can, in the hand of whoever helps in a friend's garden
+def watering_can(k):
+    """Copper, a hand high. It hangs from the zero point (the grip), the spout looks to -y."""
+    k.lathe([(.0005, -.235), (.098, -.235), (.104, -.225), (.090, -.09), (.082, -.075), (.0005, -.070)], T(), 'softcopper', 12)
+    k.lathe([(.100, -.215), (.110, -.21), (.106, -.19), (.098, -.185)], T(), 'brass', 12, False)
+    bar(k, [(0, .075, -.10), (0, .055, -.02), (0, 0, 0), (0, -.050, -.03), (0, -.070, -.085)], .011, 'brass')
+    bar(k, [(0, -.090, -.19), (0, -.170, -.135), (0, -.235, -.055)], .017, 'softcopper', 7)
+    k.lathe([(.017, 0), (.045, .040), (.045, .050), (.0005, .056)], T(0, -.225, -.066, rx=radians(52)), 'brass', 10, False)
+
+
 # ------------------------------------------------------------------ order board, on the arrival square
 def order_board(k):
     """A notice board with today's three orders: oak frame, boards, a small tiled-over roof, and a brass bell that a cog rings.
@@ -367,7 +400,7 @@ THINGS = {'streetlight': street_light, 'streetlight2': street_light_double, 'pat
           'picket': picket_fence, 'picketgate': picket_gate, 'stonewall': stone_wall,
           'bench': bench, 'parkbench': park_bench, 'logbench': log_bench,
           'crate': crate, 'applecrate': apple_crate, 'cratestack': crate_stack, 'chest': chest,
-          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign, 'orderboard': order_board, 'findstand': find_stand}
+          'stonewallmid': stone_wall_middle, 'stonewallright': stone_wall_right, 'namesign': name_sign, 'orderboard': order_board, 'findstand': find_stand, 'mailbox': mailbox, 'wateringcan': watering_can}
 BUILD = {name: S.solo(200 + i, make) for i, (name, make) in enumerate(THINGS.items())}
 TALL = ('streetlight', 'streetlight2')
 HALF = ('orderboard',)

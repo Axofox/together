@@ -22,6 +22,8 @@ import { layFinds, placeOfFind, loadStand, STAND } from './finds.js';
 import { layShells } from './shells.js';
 import { SHELL_BOOK } from './shellbook.js';
 import { createCravings, WISHES, SHORT } from './cravings.js';
+import { buildMarket, TURN, turnOf, gondolaAtStep } from './market.js';
+import { MARKET, STALLS, KISS, PHOTO, WHEEL, THINGS, MARKET_CELLS, MARKET_GATES, thingSite, thingToIsland } from './marketplan.js';
 import { lightStreet } from './street.js';
 import { growFlowers } from './flowers.js';
 import { loadShop, loadCoin, loadPiece, setShopLight, easeShopLight, lampLevel } from './shops.js';
@@ -1548,7 +1550,15 @@ class Walker {
     this.goal = [x, y];
     return !!path;
   }
+  // on the Ferris wheel: the gondola carries you, legs tucked in
+  ridePose() {
+    market.seatAt(this.ride[0], this.ride[1], this.obj.position);
+    this.yS = null; this.move = 0; this.yaw = market.yaw; this.obj.rotation.set(0, this.yaw, 0);
+    for (const [n, x] of [['leg_L', -1.45], ['leg_R', -1.45], ['arm_L', -0.5], ['arm_R', -0.5]]) if (this.parts[n]) this.parts[n].rotation.x = x;
+    if (this.blob) this.blob.visible = false;
+  }
   update(dt, steer = null) {
+    if (this.ride && market) return this.ridePose();
     if (this.remote) return this.remoteUpdate(dt);
     let dx = 0, dy = 0;
     if (steer) { [dx, dy] = steer; }
@@ -2174,6 +2184,10 @@ function levelFarPlaces() {
     levelPlot(st, LEVEL_REACH.pasture);
     clearTreesFor(st);
   }
+  const hs = plotGrid(MARKET.fp).map(p => terrainGroundAt(...siteToIsland(MARKET, ...p)));      // after the animal farms, as in the Studio
+  MARKET.level = hs.reduce((a, h) => a + h, 0) / hs.length;
+  levelPlot(MARKET, LEVEL_REACH.market);
+  clearTreesFor(MARKET);
   QUARRY.level = QUARRY.yard;
   levelPlot(QUARRY, LEVEL_REACH.quarry);
   clearTreesFor(QUARRY);
@@ -2187,6 +2201,7 @@ async function buildFarPlaces() {
     buildFishHut().catch(failed('Fishing hut')),
     buildFarm().catch(failed('Farm')).then(() => Promise.all([buildFields().catch(e => console.warn('No fields', e)), buildYard().catch(e => console.warn('No hens', e))])),
     buildPastures().then(buildHerds).catch(e => console.warn('No animal farms', e)),
+    buildFarmersMarket().catch(e => console.warn('No farmers market', e)),
     buildQuarry().catch(failed('Quarry')),
     buildCastle().catch(e => console.warn('No castle', e)),
   ]);
@@ -2859,6 +2874,8 @@ function nextAction() {
   const beam = !task && player && !placing && !delivering && !drop && WORLD.me.carrying === 'wood' && castleOpen() && !castleOver(WORLD.castle) && nearCastle() && !atWork && WORLD.me.tools.includes(stageNow().tool) && WORLD.castle.tasks.find(t => t.item === 'wood');
   if (beam) return { icon: 'log', text: 'Build it in', run: () => goBuild(beam.nr) };
   if (atWork) return { text: 'Stop', run: stopBuilding };
+  const fun = marketAction();
+  if (fun) return fun;
   if (logOrder) return { icon: 'log', text: 'Hand in', coins: `+${logOrder.pay}`, run: () => visitBoard(logOrder.slot) };
   if (player && !placing && !delivering && !drop && storeObj && WORLD.me.carrying === 'wood') return { icon: 'log', text: 'Deliver wood', coins: `+${payOf(WORLD.me)}`, run: visitStore };
   if (placing || task || shopping || delivering || fishing.of(player) || drop || !player || (player.acting && !player.acting.loop)) return null;
@@ -2952,7 +2969,7 @@ function skateTick(dt) {
 // what did the tap hit? friends, flowers, trees, the storehouse, the bar
 function onTapThing(ray, groundHit) {
   const people = [...peers.values()].filter(w => w && !w.asleep);
-  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, castle?.obj, ...(shells?.objs ?? []), ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
+  const hits = ray.intersectObjects([...treeMeshes, ...stumpMeshes, storeObj, barObj, ...fishingGroups, ...waystones, workshopObj, greenhouse?.obj, robotStore?.obj, tailor?.obj, orderBoard?.obj, clover?.obj, ...(finds?.objs ?? []), fishHut?.obj, farm?.obj, quarry?.obj, castle?.obj, market?.obj, ...(shells?.objs ?? []), ...(nests?.meshes ?? []), ...pastures.flatMap(p => [p.shop.obj, p.sign?.obj, p.goods?.mesh, ...(p.herd?.meshes ?? [])]), lanternTree?.tree, ...[...homes.values()].flatMap(h => [h.model?.obj, h.frame, h.sign?.obj, h.stand?.obj]), ...[...gardens.values(), ...fields.values()].flatMap(h => [h.model?.obj, h.sign?.obj])].filter(Boolean), true)
     .filter(h => h.object !== lanternTree?.tree || (h.face.materialIndex === 0 && h.point.y < lanternTree.obj.position.y + 4.5));   // only its trunk: under the crown you tap to walk
   const mate = friendAt(ray, people);                       // before the flowers: friends often stand among them
   if (mate && !(hits[0]?.distance < mate.distance) && !(groundHit?.distance < mate.distance - 0.5)) {
@@ -2995,6 +3012,7 @@ function onTapThing(ray, groundHit) {
   let o = h.object;
   while (o && !o.userData.what) o = o.parent;
   if (!o) return false;
+  if (o.userData.what === 'market') { goMarket(o.userData.part); return true; }
   if (o.userData.what === 'find') { goFind(o.userData.find); return true; }
   if (o.userData.what === 'shell') { goShell(o.userData.shell); return true; }
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
@@ -3138,6 +3156,7 @@ async function doTask(tk) {
     player.yaw = Math.atan2(FARM.x - player.x, -(FARM.y - player.y)); farm.kick();
     return openFarm();
   }
+  if (tk.kind === 'market') return atMarket(tk);
   if (tk.kind === 'dig') return startDigging(tk.spot, tk.castle);
   if (tk.kind === 'castle') { player.yaw = Math.atan2(CASTLE.x - player.x, -(CASTLE.y - player.y)); return openCastle(); }
   if (tk.kind === 'build') return startBuilding(tk.spot, tk.nr);
@@ -4016,6 +4035,219 @@ function cravingTick(dt) {
   }
   wishes.update([player, ...peers.values()].filter(Boolean), dt);
 }
+
+// ---------------------------------------------------------------- farmers market: stalls with what the farms make, the kissing booth, the photo booth, the Ferris wheel
+// Places, placeholder shapes and the wheel's turning: site/market.js. Prices: RULES.market in site/net.js. Friends get `ride` with every position, acts `kiss`, `photo` and `sold`.
+let market = null, ride = null, shot = null, lastKiss = 0;     // ride: your round on the wheel, shot: the photo countdown
+async function buildFarmersMarket() {
+  if (!STUDIO) return;                                                    // levelled in levelFarPlaces
+  const paving = await layPaving({ cells: MARKET_CELLS, gates: MARKET_GATES, at: MARKET, ground: terrainGroundAt, tools: { loader, renderer, prepare: () => {} } });
+  scene.add(paving.obj);
+  pavedTiles.push(...paving.tiles);
+  stonesAt = pavingHeights(pavedTiles);
+  market = buildMarket({ level: MARKET.level });
+  scene.add(market.obj);
+  for (const t of THINGS) {
+    const st = thingSite(t);
+    for (const [x0, y0, x1, y1] of t.solid) {
+      if (!(x1 - x0) && !(y1 - y0) && !x0 && !y0) continue;                // a point in the middle: nothing to bump into
+      const nx = Math.max(1, Math.round((x1 - x0) / 0.7)), ny = Math.max(1, Math.round((y1 - y0) / 0.7));
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) addObstacle(...siteToIsland(st, x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny), 0.42, 'market');
+    }
+  }
+}
+const standsAt = (w, t, p, r = 0.55) => { if (!w || w.ride) return false; const [x, y] = thingToIsland(t, ...p); return Math.hypot(w.x - x, w.y - y) < r; };
+const friendsHere = () => [...peers.values()].filter(Boolean);
+const freeOf = (t) => t.stands.findIndex(s => !friendsHere().some(w => standsAt(w, t, s)));
+const inBooth = (w) => PHOTO.stands.some(s => standsAt(w, PHOTO, s));
+const kissSide = (w) => KISS.stands.findIndex(s => standsAt(w, KISS, s));
+function walkOnMarket(t, spot, look, then, shared = false) {      // shared: others may stand on that spot, close by is enough
+  task = { kind: 'market', at: thingToIsland(t, ...spot), near: 0.4, shared, look: thingToIsland(t, ...look), then };
+  player.walkTo(...task.at);
+  const end = player.path.at(-1) ?? player.target;                    // the way ends on a 1 m grid: the last step goes to the very spot
+  if (Math.hypot(end[0] - task.at[0], end[1] - task.at[1]) > 0.1) player.path.push(task.at);
+}
+const GOOD_OF = { hen: 'egg', cow: 'milk', pig: 'truffle', goat: 'wool' };
+function goMarket(part) {
+  if (ride) return;
+  if (part.kind === 'stall') { const t = STALLS.find(o => o.id === part.id); walkOnMarket(t, t.stand, [0, 0], () => openStall(GOOD_OF[t.id]), true); }
+  if (part.kind === 'kiss') {
+    const i = freeOf(KISS);
+    if (i < 0) return toast('Two are in the kissing booth already.');
+    walkOnMarket(KISS, KISS.stands[i], KISS.stands[1 - i], () => toast('You are in the kissing booth. When a friend steps up on the other side, you can kiss.', 5000));
+  }
+  if (part.kind === 'photo') {
+    const i = freeOf(PHOTO);
+    if (i < 0) return toast('The photo booth is full.');
+    walkOnMarket(PHOTO, PHOTO.stands[i], PHOTO.lens, () => toast('Stand still and smile. When everyone is in, take the photo with the button beside your coins.', 5000));
+  }
+  if (part.kind === 'wheel') walkOnMarket(WHEEL, WHEEL.board, [0, 0], () => { ride = { waiting: true }; toast('Here comes a gondola.'); }, true);
+}
+function atMarket(tk) { return tk.then(); }
+// the next thing to do, for the pill beside the coins
+function marketAction() {
+  if (!market || !player) return null;
+  if (ride) return { text: ride.waiting ? 'Stop waiting' : 'Get off', run: endRide };
+  if (task || player.target || shot) return null;
+  const side = kissSide(player);
+  if (side >= 0) {
+    const other = friendsHere().find(w => kissSide(w) === 1 - side);
+    return { text: other ? `Kiss ${other.name}` : 'Blow a kiss', run: () => kiss(other) };
+  }
+  if (inBooth(player)) return { text: 'Take photo', run: () => { WORLD.sendAct('photo'); countDown(); } };
+  return null;
+}
+// ---- the stalls
+const goodsHad = (good) => (good === 'egg' ? WORLD.me.eggs : WORLD.me.goods?.[good]) || 0;
+const sellersOf = (good) => (good === 'egg' ? (WORLD.farms ?? []) : (WORLD.pastures ?? []).filter(p => KINDS_OF[good] === p.id)).filter(f => f.owner && f.owner !== WORLD.id);
+const KINDS_OF = { milk: 'cow', truffle: 'pig', wool: 'goat' };
+function openStall(good) {
+  const k = RULES.market.goods[good], me = WORLD.me, from = sellersOf(good).map(f => WORLD.nameOf(f.owner) || f.name || 'a friend');
+  showSheet(`${k.name} stall   ·   ${me.coins} coins`, [
+    sheetRow(good, `${k.name} · ${k.price} coins`, `${k.what}. In your basket: ${goodsHad(good)}.${from.length ? ` Half the price goes to ${listed(from)}.` : ''}`,
+      buyButton('Buy', k.price, me.coins, (e) => gardenDo(e, async () => {
+        const { owner, share } = await WORLD.buyGood(good);
+        if (owner && share) WORLD.sendAct('sold', { to: owner, good });
+      }, () => { act(player, 'cheer', 0.8); WORLD.sendAct('cheer'); openStall(good); }))),
+  ]);
+}
+// ---- the kissing booth: only two who both stepped up can kiss
+function showKiss(a, b) {
+  for (const w of [a, b]) { if (!w) continue; act(w, 'bow', 1.4); w.loved = performance.now() + 6000; }
+}
+function kiss(other) {
+  if (performance.now() - lastKiss < 3000) return;
+  lastKiss = performance.now();
+  showKiss(player, other);
+  WORLD.sendAct('kiss', { to: other?.netId ?? null });
+}
+// ---- the photo booth: everyone's own screen takes the same picture
+function countDown(who = null) {
+  if (shot) return;
+  shot = { at: performance.now() + 3000, said: 0 };
+  closeShop();
+  if (who) toast(`${who} takes a photo. Smile!`, 1500);
+}
+function takePhoto() {
+  const view = new THREE.PerspectiveCamera(40, camera.aspect, 0.3, 900);
+  const at = ([x, y, up]) => { const [ix, iy] = thingToIsland(PHOTO, x, y); return new THREE.Vector3(ix, MARKET.level + up, -iy); };
+  const eye = at(PHOTO.lens), look = at(PHOTO.aim), across = 5.4;
+  view.fov = THREE.MathUtils.radToDeg(2 * Math.atan(across / 2 / eye.distanceTo(look) / Math.min(camera.aspect, 4 / 3)));     // the whole booth fits across
+  view.position.copy(eye); view.lookAt(look); view.updateProjectionMatrix();
+  const see = [SEE_U.uRadius.value, SEE_U.uNear.value];
+  SEE_U.uRadius.value = SEE_U.uNear.value = 0;
+  renderer.render(scene, view);
+  const src = renderer.domElement, w = Math.min(src.width, src.height * 4 / 3), h = w * 3 / 4;       // the middle of it, 4 to 3
+  const c = document.createElement('canvas'), g = c.getContext('2d'), edge = 24;
+  c.width = 960; c.height = 720 + 72;
+  g.fillStyle = '#f6efe2'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, edge, edge, 960 - 2 * edge, 720 - edge);
+  g.fillStyle = '#4a3527'; g.font = '600 34px Bitter, serif'; g.textAlign = 'center';
+  g.fillText(`Farmers market · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`, c.width / 2, c.height - 30);
+  [SEE_U.uRadius.value, SEE_U.uNear.value] = see;
+  return c;
+}
+function showPhoto(canvas) {
+  const url = canvas.toDataURL('image/jpeg', 0.92), li = document.createElement('li'), img = document.createElement('img');
+  img.src = url; img.alt = 'Your photo from the farmers market'; img.id = 'photo'; img.style.cssText = 'width:100%;display:block';
+  li.append(img);
+  showSheet('Your photo', [li, sheetRow(null, 'Keep it', 'It is not saved anywhere else.', sheetButton('Save', async () => {
+    const file = new File([await (await fetch(url)).blob()], 'together-market.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* closed */ } return; }
+    Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  }))]);
+}
+// ---- the Ferris wheel: one round, then you step off
+function setRide(w, on) {
+  if (!on && w.ride) { w.ride = null; w.yS = null; w.stopActing(); for (const n of ['leg_L', 'leg_R']) if (w.parts[n]) w.parts[n].rotation.x = 0; w.place(); }
+  else if (on) w.ride = on;
+}
+function endRide() {
+  if (!ride) return;
+  ride = null; setRide(player, null);
+  playerView();
+}
+function marketTick() {
+  market.update();
+  // somebody stands where you are going: you stop beside them
+  if (task?.shared && Math.hypot(player.x - task.at[0], player.y - task.at[1]) < 1.3 && friendsHere().some(w => !w.ride && Math.hypot(w.x - task.at[0], w.y - task.at[1]) < 0.7)) { player.target = null; player.path = []; }
+  if (ride?.waiting) {
+    if (task || player.target) ride = null;                       // you walked off
+    else {
+      const g = gondolaAtStep();
+      if (g >= 0) {
+        const taken = friendsHere().filter(w => w.ride?.[0] === g).map(w => w.ride[1]), seat = [0, 1].find(s => !taken.includes(s));
+        if (seat != null) {
+          player.stopActing(); player.path = []; player.ride = [g, seat]; ride = { gondola: g, since: performance.now(), last: turnOf(g) };
+          player.ridePose(); playerView(); zoomBy(1.8);
+        }
+      }
+    }
+  } else if (ride && player.target) endRide();                    // a tap somewhere else: you get off
+  else if (ride) {
+    // two who boarded in the same moment took the same seat: whoever has the higher id moves over, or waits for the next gondola
+    const [g, seat] = player.ride, there = friendsHere().filter(w => w.ride?.[0] === g);
+    if (there.some(w => w.ride[1] === seat && w.netId < WORLD.id)) {
+      const free = [0, 1].find(k => !there.some(w => w.ride[1] === k));
+      if (free == null) { setRide(player, null); ride = { waiting: true }; playerView(); return; }
+      player.ride = [g, free];
+    }
+    const t = turnOf(ride.gondola), round = performance.now() - ride.since > TURN.ms / 2 && (t < ride.last || t > 0.99);       // back at the step
+    ride.last = t;
+    if (round) { endRide(); toast('What a view! Tap the wheel to go again.'); }
+  }
+  if (shot) {
+    const left = Math.ceil((shot.at - performance.now()) / 1000);
+    if (left > 0 && left !== shot.said) { shot.said = left; toast(`${left}…`, 900); }
+    if (left <= 0) { shot = null; if (inBooth(player)) { act(player, 'cheer', 1.2); showPhoto(takePhoto()); } }
+  }
+}
+// ?demo=market: stand at the market with full pockets and a made-up friend, nothing is saved. ?demo=markettest: buy, kiss, take the photo and ride; logs what happened.
+async function marketTest(test) {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms)), log = {};
+  if (test) TURN.ms /= 4;                                     // a quicker round for the test
+  const stand = (p) => { const [x, y] = siteToIsland(MARKET, ...p); Object.assign(player, { x, y, yS: null, path: [], target: null }); player.place(); };
+  const friend = async (id, name, look, x, y) => { addPeer({ id, name, look, x, y }); for (let t = 0; t < 200 && !peers.get(id); t++) await wait(50); WORLD.emit('peer', { id, x, y, yaw: 0 }); return peers.get(id); };
+  WORLD.me.coins = 100; refreshHud();
+  stand([0, -12]); player.yaw = Math.atan2(MARKET.x - player.x, -(MARKET.y - player.y)); playerView();
+  if (!test) return toast('The farmers market. Tap a stall, the booths or the wheel. Nothing is saved.', 8000);
+  const until = async (ok) => { for (let i = 0; i < 2400 && !ok(); i++) await run(0.1); return ok(); };
+  const go = async (part) => { goMarket(part); return until(() => !task && !player.target); };
+  log.reach = [];
+  for (const t of STALLS) {
+    await go({ kind: 'stall', id: t.id });
+    log.reach.push(standsAt(player, t, t.stand, 1.2));
+    $('shopList').querySelector('button').click(); await wait(80); await run(0.2);
+    closeShop();
+  }
+  log.bought = { coins: WORLD.me.coins, eggs: WORLD.me.eggs, goods: WORLD.me.goods };
+  const pal = await friend('pal', 'Pal', 2, ...thingToIsland(KISS, ...KISS.stands[0]));
+  await go({ kind: 'kiss' }); log.kissPill = nextAction()?.text; nextAction().run(); await run(0.5);
+  log.hearts = [!!wishes.of(player)?.joy, !!wishes.of(pal)?.joy];
+  WORLD.emit('peer', { id: 'pal', ...Object.fromEntries(['x', 'y'].map((k, i) => [k, thingToIsland(PHOTO, ...PHOTO.stands[0])[i]])), yaw: 0 });
+  await run(8);
+  await go({ kind: 'photo' }); log.photoPill = nextAction()?.text; nextAction().run(); await wait(3200); await run(0.2);
+  log.photo = !!$('photo') && $('photo').src.length > 5000; closeShop();
+  goMarket({ kind: 'wheel' }); log.boarded = await until(() => !!player.ride);
+  log.high = 0;
+  const floor = player.obj.position.y;
+  for (let i = 0; i < 8; i++) { await wait(TURN.ms / 10); await run(0.1); log.high = Math.max(log.high, Math.round(player.obj.position.y - floor)); }
+  await wait(TURN.ms / 4); await run(0.3); log.off = !player.ride && Math.abs(player.obj.position.y - floor) < 1.5;
+  // friends on the wheel: they sit where they say, and two who took the same seat sort it out
+  const sits = (w) => w.obj.position.distanceTo(market.seatAt(...w.ride)) < 0.05;
+  const board = () => thingToIsland(WHEEL, ...WHEEL.board);
+  await friend('!ada', 'Ada', 3, ...board()); await friend('!bo', 'Bo', 4, ...board());
+  const says = (id, ride) => { const [x, y] = board(); WORLD.emit('peer', { id, x, y, yaw: 0, ride }); };
+  stand([0, -12]); goMarket({ kind: 'wheel' }); await until(() => !!player.ride);
+  const [g, mine] = player.ride;
+  says('!ada', [g, mine]); await run(0.1);
+  const ada = peers.get('!ada');
+  log.together = { moved: player.ride?.[1] !== mine, seen: !!player.ride && sits(ada) && sits(player), apart: +ada.obj.position.distanceTo(player.obj.position).toFixed(1) };
+  says('!bo', [g, player.ride[1]]); await run(0.1);
+  log.full = !player.ride && ride?.waiting === true;
+  log.next = await until(() => !!player.ride) && player.ride[0] !== g;
+  console.log('MARKET ' + JSON.stringify(log));
+}
 const homeDoor = (h) => siteToIsland(h.st, -1, -2.9);
 function goSleep(h) {
   closeShop();
@@ -4109,6 +4341,7 @@ function siteProblem(x, y, yaw, fp = PLOT) {
   if (SHOPS.some(s => tooClose(st, s))) return 'Too close to a shop';      // room to walk around it
   if (fishHut && plotGrid(fp).some(c => outside(...islandToSite(HUT_LANDING, ...siteToIsland(st, ...c)), HUT_LANDING.fp) < 4)) return 'Too close to the fishing hut';
   if (Math.hypot(TREE.x - x, TREE.y - y) < TREE.keepOff) return 'Too close to the lantern tree';
+  if (market && tooClose(st, MARKET)) return 'Too close to the market';
   if (STUDIO && onDirtRoad(st)) return 'Keep the road free';
   for (let gx = Math.floor((x - 9) / CELL); gx <= Math.floor((x + 9) / CELL); gx++) for (let gy = Math.floor((y - 9) / CELL); gy <= Math.floor((y + 9) / CELL); gy++) {
     for (const [ox, oy, r, tag] of grid.get(key(gx, gy)) || []) {
@@ -4231,7 +4464,7 @@ function renameSigns(id) {
 }
 function levelPlot(st, reach = LEVEL_REACH.home) {      // flat a step beyond the plot, then graded back to the natural slope
   const cx = st.x, cy = st.y, plots = [...homes.values(), ...gardens.values()].map(h => h.st);
-  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS]) if (s.level != null) plots.push(s);
+  for (const s of [...PAVED, ...SHOPS, HUT_LANDING, FARM, ...FIELDS, QUARRY, CASTLE, CASTLE_LAWN, ...ANIMAL_FARMS, MARKET]) if (s.level != null) plots.push(s);
   STUDIO.land.level(cx, cy, reach, graded(plots));
   hcache.clear();
   instanced.forEach(m => settle(m, sl => Math.hypot(sl.x - cx, sl.y - cy) < reach + 2));
@@ -4690,6 +4923,7 @@ function hookNetwork() {
     if ('craves' in p) { w.craves = Object.hasOwn(WISHES, p.craves) ? p.craves : null; w.happy = !!p.happy; }
     if ('skates' in p) w.hasSkates = Object.hasOwn(RULES.skates, p.skates) ? p.skates : null;
     w.tired = !!p.tired; w.speed = WALK * paceOf(w.robots, w.tired);
+    if ('ride' in p) setRide(w, Array.isArray(p.ride) && p.ride[0] >= 0 && p.ride[0] < WHEEL.gondolas ? p.ride : null);
   });
   WORLD.on('leave', (id) => {
     if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
@@ -4716,6 +4950,12 @@ function hookNetwork() {
     if (p.act === 'jar' && p.n > 0) toast(`${w.name || 'A friend'} put ${Math.floor(p.n)} coins into the jar for ${RULES.forester.name}.`);
     if (p.act === 'found' && FINDS[p.kind]) { act(w, 'cheer', 1.2); toast(`${w.name || 'A friend'} found ${/^[aeiou]/i.test(FINDS[p.kind].name) ? 'an' : 'a'} ${FINDS[p.kind].name.toLowerCase()}!`); }
     if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
+    if (p.act === 'kiss') showKiss(w, p.to === WORLD.id ? player : peers.get(p.to));
+    if (p.act === 'photo' && inBooth(player)) countDown(w.name || 'A friend');
+    if (p.act === 'sold' && p.to === WORLD.id && Object.hasOwn(RULES.market.goods, p.good)) {            // the database has paid you already
+      const share = RULES.market.goods[p.good].price / 2;
+      WORLD.me.coins += share; refreshHud(); toast(`${w.name || 'A friend'} bought your ${p.good} at the market. +${share} coins!`, 5000);
+    }
     if (p.act === 'swaps' && WORLD.swaps) {
       WORLD.askSwaps();
       if (SHELLS[p.give] && SHELLS[p.want] && !WORLD.me.shells[p.give] && spare(p.want)) toast(`${w.name || 'A friend'} would swap a ${aShell(p.give)} for your spare ${aShell(p.want)}. Look in your bag, under Sea shells.`, 6000);
@@ -4769,7 +5009,7 @@ function hookNetwork() {
 
 let sendT = 0, saveT = 0, regrowT = 0, growT = 0, lastSent = '';
 function separate() {                // villagers gently push apart instead of walking through each other
-  const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep);
+  const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep && !w.ride);
   for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
     const a = ws[i], b = ws[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
     if (d > 0.7 || d < 1e-4) continue;
@@ -5413,6 +5653,7 @@ function buildPlaces() {
     if (castle) { addPlace('Building site', ...castle.obj.userData.spot, { stone: false }); PLACES.at(-1).castle = true; if (WORLD?.castle) renamePlace(WORLD.castle); }
     for (const { st, shop } of pastures) addPlace(st.place, ...shop.obj.userData.spot, { stone: false, group: 'Farms' });
     if (ice?.frozen && !PLACES.some(p => p.name === SKATING)) addPlace(SKATING, ...RINK, { stone: false });
+    if (market) addPlace('Farmers market', ...siteToIsland(MARKET, 0, -11), { stone: false, group: 'Farms' });
     if (bridge) addPlace('Bridge', ...siteToIsland(BR.BRIDGE, 0, -11), { stone: false });
     if (lanternTree) addPlace('Lantern tree', TREE.x - 7, TREE.y + 5, { stone: false });
     return;
@@ -5557,6 +5798,7 @@ $('placesBtn').addEventListener('click', () => ($('placeSheet').hidden ? openPla
 function teleport(x, y, name, mine = false) {
   if (WORLD.me.carrying) return toast('A log is too heavy to teleport with. Take it to the wood workshop first.');
   stopFishing();
+  endRide();
   const fade = $('fade');
   fade.style.opacity = 1;
   setTimeout(() => {
@@ -5705,7 +5947,7 @@ function playTick(dt) {
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   if ((sendT += dt) > 0.15) {
     sendT = 0;
-    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy };
+    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy, ride: player.ride ?? null };
     const k = JSON.stringify(msg);
     heartT += 0.15; trackT += 0.15;
     if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
@@ -6142,6 +6384,7 @@ function tick(dt) {
   if (pigeons && player && Math.hypot(camera.position.x - CAMP.x, camera.position.z + CAMP.y) < 110) pigeons.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel());
   if (hens && player && Math.hypot(camera.position.x - FARM.x, camera.position.z + FARM.y) < 90) { hens.update(dt, [player, ...peers.values()].filter(Boolean), lampLevel()); nests.show((WORLD.farms ?? []).map(f => [f.taken, eggsLaid(f)])); }
   updatePastures(dt);
+  if (market) marketTick();
   if (player) { updateHomes(dt); updateGardens(dt); }
   if (shopping && !atCounter()) closeShop();
   if (player) {
@@ -6208,6 +6451,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=quarry(test)?\b/.test(location.search)) return quarryTest(/demo=quarrytest/.test(location.search));
   if (/demo=animals(test)?\b/.test(location.search)) return animalsTest(/demo=animalstest/.test(location.search));
   if (/demo=farm(test)?\b/.test(location.search)) return farmTest(/demo=farmtest/.test(location.search));
+  if (/demo=market(test)?\b/.test(location.search)) return marketTest(/demo=markettest/.test(location.search));
   if (/demo=fish(test)?\b/.test(location.search)) return fishTest(/demo=fishtest/.test(location.search));
   if (/demo=skate(test)?\b/.test(location.search)) return skateTest(/demo=skatetest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));

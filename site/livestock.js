@@ -1,5 +1,6 @@
 // The cow farm, the pig farm and the goat farm, out in the countryside, and the animals that live there.
 // Models: tools/farms.py (buildings), tools/livestock.py (animals, one file for all three). They can be bought: rules and prices are RULES.pastures in site/net.js, play is the Animal farms part of site/main.js.
+// The cow and pig farm look to the back of the farmers market (site/marketplan.js), which stands where they stood until 2026-12-26.
 // Every farm has its own metres: front at -y, the building looks to -x, the paddock is on its right.
 import * as THREE from 'three';
 import { painted } from './pigeons.js';
@@ -8,11 +9,11 @@ import { siteToIsland } from './plots.js';
 // solid: the parts that block walking. paddock: where the animals walk, [x0, y0, x1, y1]. herd: size and tint of each one.
 // posts: animals that stay in one place, [x, y, height, yaw, size, what they stand on: a rock or mud].
 export const ANIMAL_FARMS = [
-  { x: -59.5, y: -54, yaw: Math.PI / 2, fp: [-6.0, -5.4, 9.8, 2.8], margin: 1, model: 'cowfarm', name: 'Moo & Motor', place: 'Cow farm', animal: 'cow', says: 'Mooo!',
+  { x: -93, y: -62.9, yaw: Math.PI / 2, fp: [-6.0, -5.4, 9.8, 2.8], margin: 1, model: 'cowfarm', name: 'Moo & Motor', place: 'Cow farm', animal: 'cow', says: 'Mooo!',
     solid: [[-2.6, -1.4, 2.3, 1.3], [-1.1, -4.2, 0.1, -2.9], [1.1, -2.9, 2.6, -2.9], [2.2, -3.4, 2.5, -3.1], [-4.7, -3.6, -1.9, -3.6],     // cow, stairs, counter, milk crates, name board
       [2.9, 1.4, 3.0, 1.7], [4.1, 1.5, 6.2, 1.8], [3.5, -5.1, 9.5, -5.1], [9.5, -5.0, 9.5, 2.4], [3.9, 2.4, 9.5, 2.4]],                  // boiler, hay, fence
     paddock: [4.2, -4.2, 8.7, 0.8], herd: [[1.08, [1, 1, 1]], [1.0, [0.95, 0.66, 0.45]], [0.64, [1, 0.9, 0.78]]], posts: [] },
-  { x: -62, y: -72.5, yaw: Math.PI / 2, fp: [-6.4, -6.0, 9.4, 3.0], margin: 1, model: 'pigfarm', name: 'Snout & Steam', place: 'Pig farm', animal: 'pig', says: 'Oink!',
+  { x: -93, y: -84, yaw: Math.PI / 2, fp: [-6.4, -6.0, 9.4, 3.0], margin: 1, model: 'pigfarm', name: 'Snout & Steam', place: 'Pig farm', animal: 'pig', says: 'Oink!',
     solid: [[-3.6, -1.2, 2.9, 1.8], [-2.4, -2.6, 2.2, -1.2], [-2.2, 1.8, 1.4, 2.6], [-1.1, -3.5, 0, -2.8], [0.4, -3.0, 2.0, -2.9],        // pig, porch, window
       [-6.3, -3.5, -3.3, -3.5], [2.0, -3.6, 2.5, -3.5], [4.0, -0.3, 5.0, 2.2], [3.6, -3.4, 5.7, -1.0],                                    // name board, crates, boiler, mud bath
       [2.9, -5.7, 9.1, -5.7], [9.1, -5.6, 9.1, 2.6], [5.7, 2.6, 9.1, 2.6]],

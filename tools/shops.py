@@ -37,6 +37,7 @@ MATS = {
     'linen': ('cloth', (1.0, .90, .72)), 'plum': ('cloth', (.34, .095, .27)), 'tape': ('cloth', (.95, .56, .10)), 'enamel': ('plaster', (.085, .30, .30)),      # the tailor (tools/tailor.py)
     'paving': ('block', (.60, .68, .71)), 'kerb': ('block', (.86, .96, 1.0)), 'joint': (None, (.060, .056, .050)),       # stone paths (tools/paving.py)
     'cliff': ('block', (1.06, .93, .77)), 'grit': ('block', (.78, .62, .44)), 'mole': ('metal', (.17, .125, .15)), 'turf': (None, (.135, .25, .045)), 'quarrysign': ('quarrysign', (1, 1, 1)),       # the quarry (tools/quarry.py)
+    'marketsign': ('marketsign', (1, 1, 1)), 'sky': ('cloth', (.42, .74, .86)), 'meadow': ('plaster', (.34, .55, .15)),       # the farmers market (tools/market.py)
     'castlesign': ('castlesign', (1, 1, 1)), 'nightcap': ('cloth', (.13, .20, .52)),       # the castle (tools/castle.py)
     # the garden (tools/garden.py); 'tomato' and 'grape' glow in the evening
     'clover': ('plaster', (.30, .66, .13)), 'sprig': ('plaster', (.70, .96, .20)), 'dew': (None, (.035, .30, .40)),       # the forester (tools/forester.py): green enamel, water

@@ -8,7 +8,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | inside | the villager walks through the door to a spot inside the tavern |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | flowers | patches grow on the grass, a tap near a bloom finds it, three can be picked, none float or stand inside a shop |
-| friends | a tap on a friend, close beside them, among flowers, or while they walk away: you walk up and hand over the bouquet; three simulated friends show up at once |
+| friends | a tap on a friend, close beside them, among flowers, or while they walk away: you walk up and hand over the bouquet; three simulated friends show up at once; few messages go out while you stand or walk, a newcomer gets one at once |
 | bridge | crossing the bridge keeps you up on the deck |
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |

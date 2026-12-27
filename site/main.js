@@ -2559,7 +2559,7 @@ function speak(text) {
   WORLD.sendChat(text).then(sent => sent ? row.classList.add('sent') : notSent(row, text));
   closeSheet();
 }
-// The log holds what was said since your last login and everything new. Append only new lines for screen readers.
+// The log holds what was said during this visit. Append only new lines for screen readers.
 let readingBack = false;                      // you scrolled up to read: new messages leave you there
 function scrollChatToBottom() {
   const box = $('chat');
@@ -2573,14 +2573,10 @@ $('sayForm').addEventListener('focusin', scrollChatToBottom);
 $('sayForm').addEventListener('focusout', scrollChatToBottom);
 
 const CHAT_ROWS = 200;
-function chatTime(at) {
-  const t = new Date(at), clock = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return t.toDateString() === new Date().toDateString() ? clock : `${t.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${clock}`;
-}
-function chatRow(name, text, mine, at = Date.now()) {
+function chatRow(name, text, mine) {
   const row = document.createElement('div'), label = document.createElement('b'), when = document.createElement('time');
   label.textContent = name + ': ';
-  when.textContent = chatTime(at);
+  when.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   row.append(when, label, text);
   if (mine) row.classList.add('mine');
   return row;
@@ -2595,11 +2591,6 @@ function notSent(row, text) {
   row.classList.add('failed');
   row.append(again);
   if (!readingBack) scrollChatToBottom();
-}
-function chatHistory(messages) {
-  const rows = messages.map(m => { const row = chatRow(m.name, m.body, m.mine, m.sent_at); row.classList.add('past'); if (m.mine) row.classList.add('sent'); return row; });
-  $('chat').prepend(...rows);
-  scrollChatToBottom();
 }
 function chatLine(name, text, mine = false) {
   const box = $('chat');
@@ -6412,7 +6403,6 @@ async function spawnPeople() {
     context: nextAction,
     fitView
   });
-  chatHistory(me.chat ?? []);
   watchUpdates(announceUpdate);
   minutesAway();
   refreshHud();

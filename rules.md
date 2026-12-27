@@ -457,7 +457,7 @@ You can detach Glim, Lug and Gust, in your bag or at the store: a detached robot
 
 - **Flowers (Decided):** pick up to 9 in the meadows, tap a friend to give them. They grow back after 5 minutes. No coins, just for fun.
 - **Actions (Decided):** wave, cheer, dance, sit, bow, and speech bubbles of up to 60 characters. Walking ends sitting and dancing.
-- **Chat:** everyone on the island reads it. You see what was said since your last login. A message is deleted once everyone who was here in the last 7 days has seen it, after 7 days at the latest.
+- **Chat:** everyone on the island reads it. Nothing is saved: you see what is said while you are here, not what you missed (Tina, 2026-12-27).
 - **Game updates (Decided, Tina, 2026-12-23):** when a new version is live, everyone who is playing gets one line in the chat, asking to reload. It never says what changed.
 - **Friends list (Decided):** Go to (walk), Look (the camera follows them), Teleport. Watching is not secret: your friend gets a message and everyone sees 👀 over their head.
 

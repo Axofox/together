@@ -189,3 +189,4 @@ Everything that has landed, in the order it was built. The plan is in `roadmap.m
 - [x] Farmers market, Pumpkin & Piston (2026-12-26): four stalls with what the farms make, a kissing booth, a group photo booth, a pumpkin Ferris wheel, a gate with towers, steam knights, a cauldron, lights and pennants (`tools/market.py`, `site/marketplan.js`, `site/market.js`)
 - [x] Beer, vodka, tequila and pălincă at the tavern and the market tables, each with its own glass in the hand and its own craving (`RULES.drinks`, `GLASSES` in `site/main.js`, 2026-12-26)
 - [x] A short tipsy walk after vodka, tequila and pălincă (`Walker.stagger` in `site/main.js`, `RULES.tipsy`, 2026-12-26)
+- [x] Chat is live only: messages are no longer saved, so the history since your last login is gone (`supabase/migrations/20261227130000_chat_not_saved.sql`, 2026-12-27)

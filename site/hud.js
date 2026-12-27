@@ -130,9 +130,9 @@ export function installHud({context,clearPanels,fitView}){
   });
   new MutationObserver(list=>{
     if(document.body.dataset.chat!=='closed')return;
-    const rows=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.nodeType===1&&!n.seen&&!n.classList.contains('past'));
+    const rows=list.flatMap(m=>[...m.addedNodes]).filter(n=>n.nodeType===1&&!n.seen);
     if(!rows.length)return;
-    for(const row of $('chat').children)row.classList.toggle('old',!!row.seen||row.classList.contains('past'));
+    for(const row of $('chat').children)row.classList.toggle('old',!!row.seen);
     missed+=rows.filter(n=>!n.classList.contains('mine')).length;
     showMissed();
     $('chat').classList.add('fresh');

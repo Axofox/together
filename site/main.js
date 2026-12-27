@@ -5241,6 +5241,7 @@ function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
   for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
+    if (!peers.has(p.id)) lastSent = '';                                      // somebody new: tell them at once where you are and what you do
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
@@ -5341,6 +5342,8 @@ function hookNetwork() {
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
 
+const SEND = { every: 0.3, still: 10, track: 60 };       // seconds between two messages to friends: while something changes, while nothing does, and for the place newcomers find you at first
+let tracked = [NaN, NaN];                                // NaN: not told yet since the start
 let sendT = 0, saveT = 0, regrowT = 0, growT = 0, lastSent = '';
 function separate() {                // villagers gently push apart instead of walking through each other
   const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep && !w.ride && w.fire?.[0] !== 'dance');
@@ -6311,13 +6314,13 @@ function playTick(dt) {
   }
   if (growing.size && (growT += dt) > 0.1) { growT = 0; growTrees(); }
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
-  if ((sendT += dt) > 0.15) {
-    sendT = 0;
+  // Every message counts, once for you and once for each friend who gets it, and the database's plan has a limit (2 million a month).
+  if ((sendT += dt) > SEND.every) {
+    heartT += sendT; trackT += sendT; sendT = 0;
     const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy, ride: player.ride ?? null, fire: player.fire ?? null };
     const k = JSON.stringify(msg);
-    heartT += 0.15; trackT += 0.15;
-    if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
-    if (trackT > 15) { trackT = 0; WORLD.retrack(msg.x, msg.y); }
+    if (k !== lastSent || heartT > SEND.still) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }
+    if (trackT > SEND.track && !(Math.hypot(msg.x - tracked[0], msg.y - tracked[1]) < 3)) { trackT = 0; tracked = [msg.x, msg.y]; WORLD.retrack(msg.x, msg.y); }
   }
   if ((saveT += dt) > 5) { saveT = 0; WORLD.savePos(player.x, player.y); }
 }
@@ -8321,6 +8324,13 @@ async function giveTest() {
   WORLD.emit('leave', 'g1');
   await friendsTest();                      // and three friends at once
   out.friends = peers.size;
+  let told = 0; const tell = WORLD.sendPos.bind(WORLD);                     // what friends hear from you: few messages, but a newcomer hears you at once
+  WORLD.sendPos = (p) => { told++; tell(p); };
+  task = null; player.target = null; player.path = []; await run(1);
+  told = 0; await run(20); out.still = told;
+  told = 0; WORLD.emit('peer', { id: 'new', name: 'Ida', look: 5, x: player.x + 3, y: player.y, yaw: 0 }); await run(0.5); out.newcomer = told; WORLD.emit('leave', 'new');
+  player.walkTo(sx, sy - 9); await run(0.5); told = 0; await run(3); out.walking = told;
+  WORLD.sendPos = tell;
   console.log('GIVE ' + JSON.stringify(out));
 }
 

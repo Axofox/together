@@ -1,7 +1,7 @@
 -- Run in an isolated database after migrations. Test data rolls back.
 begin;
 do $$
-declare me text := 'test-forester'; k text := 'test-forester-secret'; pal text := 'test-foresterpal'; k2 text := 'test-foresterpal-secret'; said text; s jsonb;
+declare me text := 'test-forester'; k text := 'test-forester-secret'; pal text := 'test-foresterpal'; k2 text := 'test-foresterpal-secret'; said text; s jsonb; was tid;
 begin
   perform join_island(me, k, 'Rowan', 2::smallint, 8, 7); perform join_island(pal, k2, 'Pal', 2::smallint, 8, 7);
   delete from island_edits where slot = 'live'; delete from cut_trees; delete from buildings; delete from gardens; delete from forester_givers;
@@ -49,6 +49,12 @@ begin
   -- a home on its stump: nothing to plant there
   insert into buildings (owner, kind, x, y, yaw) values (me, 'home', 190, 100, 0);
   update forester set due = now(); assert forester() ->> 'tree' is null and forester() ->> 'planted' = '3', forester()::text;
+
+  -- the stump under the home can't be planted: asking again writes nothing, or all screens would ask each other for ever
+  assert exists (select 1 from cut_trees where tree = 9 and regrow_at is null);
+  update forester set jar = jar; select ctid into was from forester;
+  perform forester(); perform forester();
+  assert (select ctid from forester) = was, 'nothing new, nothing written';
 
   assert not has_table_privilege('anon', 'public.forester_givers', 'SELECT') and not has_table_privilege('anon', 'public.forester', 'UPDATE');
   assert not has_function_privilege('anon', 'public._forester_work()', 'EXECUTE') and has_function_privilege('anon', 'public.forester()', 'EXECUTE');

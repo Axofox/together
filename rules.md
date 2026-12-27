@@ -75,6 +75,11 @@ Buy a seed at the greenhouse, tap a stump, and the tree grows. You choose the ki
 - You can still plant yourself: you choose the kind, and the tree is yours first. If you plant the stump it is on its way to, it takes the next one.
 - The jar says who gave how much. Coins in the jar don't come back.
 
+## When you are away
+
+- **Decided (Tina, 2026-12-27):** nobody taps for 30 minutes, 60 at the bonfire: the villager leaves the island. Two minutes before, the game asks "Still here?". In another tab or with a locked phone it takes 5 minutes, and you come back by yourself when you look again.
+- One tap brings you back to the same place, without a login. Nothing you own is lost; a dance has to be started again.
+
 ## Stamina
 
 - **Decided (Tina, 2026-12-22):** villagers have stamina. Drinks give stamina and cost some money. With low stamina you go to sleep or walk slowly.

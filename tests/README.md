@@ -47,6 +47,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | quarry | the wagon goes one smooth round and tips, the ground is level, rock and rails block, all three places at the heap can be reached, four stones in a row after one tap, walking or tired arms end it, a friend keeps their place, level 4 of a home takes 40 stone |
 | castle | every stage draws 10 to 35 tasks that add up, its building spots can be reached, no home fits there; nothing gives the secret away before the end; tool, giving, coins, stones from the quarry, two rounds of building, a task that runs out keeps what was brought; the dragon arrives when stage 3 is finished, lies down, blocks and melts the snow, and at the end flies home and thanks everyone; the warm scale beside a shell |
 | farmers market | walk to all four stalls and buy one of each, kiss a friend in the booth, take a group photo, one round on the Ferris wheel |
+| away | after half an hour (an hour at the bonfire) the game asks "Still here?", a tap starts the time again and does not stop a dance, no answer and you leave the island; one tap brings you back with your flowers |
 | mirror | the Studio draws the same objects and trees on the same ground as the game, with the shops, paths, lantern tree and a friend's home |
 | studio island | a published Studio island (`fixtures-live-island.json`) is drawn: its trees and objects, its raised land is the ground, the tavern stands in the warehouse's place and blocks; its trees keep the numbers Publish gave them |
 

@@ -196,6 +196,7 @@
   <p>Hold your finger on anything to look at it (Alt+click on a computer). Esc or ⟲ brings you back.</p>
 </div>
 <button id="lookBar" class="modebar" hidden></button>
+<button id="stillHere" class="modebar" hidden>Still here? Tap to stay</button>
 <div id="fade" style="position:fixed;inset:0;background:#f6efe2;opacity:0;pointer-events:none;transition:opacity .28s"></div>
 <div id="edges"></div>
 <button class="actbtn" id="bagBtn" aria-controls="bagSheet" aria-expanded="false">🎒 Bag</button>
@@ -216,6 +217,13 @@
     <button data-say="On my way!">On my way!</button><button data-say="Meet at the wood workshop?">Wood workshop?</button><button data-say="Wait for me!">Wait for me!</button>
     <button data-say="Hi!">Hi!</button><button data-say="Follow me">Follow me</button><button data-say="Drinks at the tavern?">Drinks?</button>
     <button data-say="Help me build">Help me build</button><button data-say="Thanks!">Thanks!</button><button data-say="Good night">Good night</button>
+  </div>
+</div>
+<div class="join" id="dozed" role="dialog" aria-modal="true" aria-labelledby="dozedTitle" hidden>
+  <div class="card">
+    <h1 id="dozedTitle">You dozed off</h1>
+    <p id="dozedText">Everything you own is safe.</p>
+    <button class="go" type="button" id="dozedBack">Come back</button>
   </div>
 </div>
 <div class="join" id="help" hidden>

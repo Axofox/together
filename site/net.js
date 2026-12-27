@@ -472,6 +472,7 @@ export async function loadWorld() {
     if (!/demo=animalstest/.test(location.search)) for (const k of Object.values(RULES.pastures.kinds)) k.everyMs /= 20;
     return new TrialWorld(id, secret, 'trying out the animal farms');
   }
+  if (/[?&]demo=away(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out being away');
   if (/[?&]demo=crave(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out cravings');
   if (/[?&]demo=castle(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the castle');
   if (/[?&]demo=quarry(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the quarry');
@@ -791,6 +792,14 @@ class OnlineWorld extends World {
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
     await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x: this.me.x, y: this.me.y });
     return this.me;
+  }
+  // Nobody is at this screen any more (site/away.js): friends see you leave, and nothing is sent, asked or received until the game starts again.
+  async leave(x, y) {
+    this.askFinds = this.askCastle = this.askShells = this.askForester = this.countForest = async () => {};       // an answer on its way must not set the next clock
+    for (const t of [this.nextFind, this.nextTask, this.nextTide, this.nextSeed, this.counting]) clearTimeout(t);
+    this.savePos(x, y);
+    await this.sb.removeAllChannels();
+    this.channel = null;
   }
   retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving; nobody else here: nobody to tell
@@ -1785,6 +1794,7 @@ class TrialWorld extends OfflineWorld {
     }, 15000);
   }
   get trial() { return true; }
+  async leave() { this.left = true; }                      // ?demo=away
   fillPockets() {                     // ?demo=orders: what today's orders ask for, except logs
     const { me } = this;
     Object.assign(me, { basket: {}, fish: [], eggs: 0 });

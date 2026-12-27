@@ -564,6 +564,27 @@ test('garden thieves: signs show the names, you pick next door, the owner hears 
   expect(errors).toEqual([]);
 });
 
+test('friends: read a letter, write one with a present, water a garden, hearts and the scarf', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'palstest', 'PALS ', require('./fixtures-live-island.json'));
+  const r = JSON.parse(text.slice('PALS '.length));
+  expect(r, 'the flag is up at your home only, mailboxes block walking').toMatchObject({ flags: [true, false], solid: true });
+  expect(r.helped, 'who watered your garden, told once').toEqual(['Juno', 'Moss']);
+  expect(r).toMatchObject({ helpSheet: { title: 'Somebody helped you!' }, again: null });
+  expect(r.mine).toEqual({ title: 'Your mailbox   ·   1 new', rows: ['A letter from Moss', 'From Juno'] });
+  expect(r.opened, 'the present is yours, once').toEqual({ got: 12, unread: 0, flag: false, text: true, twice: 'This letter is open already' });
+  expect(r.thrown).toBe(1);
+  expect(r.write).toMatchObject({ title: 'Letter to Moss', empty: true });
+  expect(r.sent).toEqual({ to: 'moss', body: 'See you at the lake!', gift: { kind: 'shell', item: 'whelk', n: 1 }, shells: 1, open: false, toast: 'Your letter is in Moss’s mailbox, with a Rose whelk.', points: 70 });
+  expect(r.early).toBe('You need three hearts together first');
+  expect(r.friends).toEqual(['4 of 5 hearts', '2 of 5 hearts']);
+  expect(r.scarf, 'it stays on in other clothes').toEqual({ worn: 'moss', drawn: true, kept: true });
+  expect(r.watered, 'every growing bed a quarter sooner, the ripe one is left alone').toEqual({ sooner: [25, 25, 0, null, 25, null, 25, null, null], toast: 'You watered 4 beds for Moss. The harvest is ripe a quarter sooner.', twice: 'This bed has had its water', points: 74 });
+  expect(r.dry).toContain('It has had its water.');
+  expect(r.day, 'twelve points a day').toBe(12);
+  expect(r, 'a friend\'s scarf shows, nonsense from the network does not').toMatchObject({ off: true, peer: [true, false], gone: 1 });
+  expect(errors).toEqual([]);
+});
+
 test('robot store: walk to the counter, buy Glim, Lug and Gust, deliver two logs, friends bring theirs', async ({ page }) => {
   const { text, errors } = await openGame(page, 'robotstest', 'ROBOTS ', require('./fixtures-live-island.json'));
   const r = JSON.parse(text.slice('ROBOTS '.length));

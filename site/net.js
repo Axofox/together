@@ -195,12 +195,19 @@ export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins
   // Paint for your home, paid each time; the first colour comes back for free. home: from this level on (a hut has no tiled roof). Same numbers and names as paint_home.
   paint: { door: { name: 'Door and shutters', price: 25, home: 1 }, roof: { name: 'Roof', price: 75, home: 2 },
     colors: { teal: '#2c8a86', sky: '#5a93cf', plum: '#80498f', rose: '#dc7391', berry: '#b32f45', honey: '#e2a02c', moss: '#6f8f30', slate: '#566273' } },
+  // Hearts between two friends: points from which each heart is full, and at most `day` points a day (UTC). for: what counts. scarf: hearts for the scarf you share, gold: for golden stripes on it.
+  // The same numbers as _befriend, friend_deed, wear_scarf and the functions that call _befriend in the database.
+  hearts: { points: [5, 15, 35, 70, 120], day: 12, for: { water: 1, flowers: 1, letter: 2, treat: 3, swap: 3, game: 3 }, scarf: 3, gold: 5 },
+  // Letters for the mailbox in front of every home: how long, how many of yours may wait unread at one friend, and the biggest present of each kind. Same numbers as send_letter.
+  letters: { long: 240, wait: 3, coins: 20, crop: 5, shell: 1 },
   // your garden: six vegetable beds and three fruit beds. Same numbers as crops() and the garden functions in the database.
   // The greenhouse sells the plot and the seeds (shed: what you bought there and still have to plant or place). wood: for the fence, from the village.
   garden: { coins: 20, wood: 5, crate: 18, crateVeg: 12, crateFruit: 6, robot: { name: 'Pip', price: 150, home: 2 },
     // seed: coins per bed at the greenhouse, pay: coins at the tavern, minutes: until ripe. Fruit stays and grows again, vegetables are sown anew.
     // thieves take only part of a crop: this many ripe beds of a kind stay with the owner, more for what sells for more ([pay from, beds that stay], the first that fits). Same as _beds_left.
     leave: [[20, 3], [10, 2], [0, 1]],
+    // friends can water what grows, every bed once for each harvest: it is ripe this part of its time sooner. Same as garden_water.
+    water: 0.25,
     crops: {
       carrot: { name: 'Carrots', seed: 1, pay: 3, minutes: 3, what: 'Plain, honest and quick' },
       beet: { name: 'Gear beets', seed: 2, pay: 5, minutes: 6, what: 'Every root wears a brass cog' },
@@ -322,6 +329,17 @@ export const canSteal = (g, crop, now = Date.now()) => g.beds.filter(b => b?.cro
 export const stealLimit = (crop) => (bedsLeft(crop) > 1 ? `The last ${bedsLeft(crop)} ripe beds of this stay with the owner` : 'The last ripe bed of this stays with the owner');
 const put = (basket, crop, n = 1) => ({ ...basket, [crop]: (basket[crop] || 0) + n });
 const take = (shed, item, n = 1) => { const { [item]: had = 0, ...rest } = shed; return had > n ? { ...rest, [item]: had - n } : rest; };
+// watered already for the harvest that grows now?
+export const isWet = (bed) => bed?.wet != null && bed.wet === bed.n;
+// ---- hearts. How many are full, and how far the next one is (0 to 1)
+export const heartsOf = (points) => RULES.hearts.points.filter(p => points >= p).length;
+// The scarf two friends share: a colour worked out from both ids, so both see the same, and golden stripes with five hearts. [colour, gold] is what goes to everyone.
+export const SCARVES = 8;
+export function scarfOf(a, b, points) {
+  let n = 2166136261;
+  for (const c of [a, b].sort().join(':')) n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+  return [((n ^ (n >>> 13)) >>> 0) % SCARVES, heartsOf(points) >= RULES.hearts.gold ? 1 : 0];
+}
 export const seedText = (n, crop) => `${n} ${RULES.garden.crops[crop].fruit ? 'plant' : 'seed'}${n > 1 ? 's' : ''}`;
 const isFruit = (crop) => !!RULES.garden.crops[crop]?.fruit;
 // how much room the crate has left: vegetables and fruit have their own part, so fruit never pushes vegetables out
@@ -391,6 +409,15 @@ class World extends Emitter {
     if (me?.stamina == null) return null;
     return Math.min(RULES.stamina.full, me.stamina + (Date.now() - me.staminaAt) / 1000 * RULES.stamina.full / this.fillSeconds());
   }
+  // ---- friends. friends: [{ id, name, points, today }], the closest first; null on a database without hearts, and when you play alone. me.scarf: the friend whose scarf you wear
+  friends = null;
+  friend(id) { return this.friends?.find(f => f.id === id) ?? null; }
+  get scarf() { const f = this.friend(this.me?.scarf); return f ? scarfOf(this.id, f.id, f.points) : null; }
+  setFriends({ friends, scarf }) { const old = this.friends; this.friends = friends; this.me.scarf = scarf ?? null; for (const f of friends) this.heard(f.id, f.name); this.emit('friends', friends, old); }
+  // letters in your mailbox: [{ id, from, name, at, opened, body, gift: { kind, item, n } }], closed ones first and without what is in them; null on a database without letters
+  letters = null;
+  get unread() { return (this.letters ?? []).filter(l => !l.opened).length; }
+  setLetters(list) { this.letters = list; this.emit('letters', list); }
   // ---- special finds. finds: what lies on the island now, [{ slot, kind, until }]; null on a database without them. me.finds: { kind: how many } in your bag; shown on a home: the kinds on its stand
   finds = null;
   myHome() { return this.buildings.find(b => b.owner === this.id && b.kind === 'home') ?? null; }
@@ -457,6 +484,7 @@ export async function loadWorld() {
     return new TrialWorld(id, secret, 'trying out gardens');
   }
   if (/[?&]demo=thief(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out garden thieves');
+  if (/[?&]demo=pals(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out letters and hearts');
   if (/[?&]demo=plant(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out planting');
   if (/[?&]demo=clover(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out the forester');
   if (/[?&]demo=fish(test)?\b/.test(location.search)) return new TrialWorld(id, secret, 'trying out fishing');
@@ -612,6 +640,7 @@ class OnlineWorld extends World {
     await this.sb.rpc('my_castle', { p_id: this.id, p_secret: this.secret }).then(({ data }) => { if (data) this.keepMine(data); });
     await this.askShells();
     if (this.me.shellPick) await this.askSwaps();
+    await this.askFriends(); if (this.friends) await this.askLetters();
     this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
@@ -623,7 +652,7 @@ class OnlineWorld extends World {
           if (pid === this.id) continue;
           const m = metas[0];
           this.heard(pid, m.name);
-          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y, yaw: 0 }); }
+          if (!this.peers.has(pid)) { this.peers.set(pid, m); this.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, scarf: m.scarf, x: m.x, y: m.y, yaw: 0 }); }
         }
         this.here = Object.keys(here).length;
         this.emit('count', this.here);
@@ -667,7 +696,7 @@ class OnlineWorld extends World {
     if (this.pastures) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pasture' }, ({ new: r }) => this.keepPasture(r));
     if (this.farms) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'farm' }, ({ new: r }) => this.keepFarm(r));
     await new Promise(res => this.channel.subscribe(st => { if (st === 'SUBSCRIBED') res(); }));
-    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y });
+    await this.channel.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, scarf: this.scarf, x, y });
     await this.countForest(0);
     await this.askForester();
     if (mine) await this.askFinds();
@@ -750,7 +779,34 @@ class OnlineWorld extends World {
     const s = this.swaps.find(o => o.id === id);
     try { await this.swapCall('take_swap', { p_swap: id }); }
     catch (e) { this.askSwaps(); throw e; }
-    this.sendAct('swaps', { to: s?.owner });
+    this.sendAct('swaps', { to: s?.owner }); this.askFriends();
+  }
+  // ---- friends: hearts, scarves, letters and help in the garden
+  async friendCall(name, args = {}) {
+    const { data, error } = await this.sb.rpc(name, { p_id: this.id, p_secret: this.secret, ...args });
+    if (error) throw new Error(error.code === 'P0001' ? error.message : 'That didn\'t go through. Try again.');
+    return data;
+  }
+  async askFriends() { const data = await this.friendCall('my_friends').catch(() => null); if (data) this.setFriends(data); }
+  async deed(friend, what) { if (this.friends) { const data = await this.friendCall('friend_deed', { p_friend: friend, p_what: what }).catch(() => null); if (data) this.setFriends(data); } }
+  async wearScarf(friend = null) { this.setFriends(await this.friendCall('wear_scarf', { p_friend: friend })); }
+  async askLetters() { const data = await this.friendCall('my_letters').catch(() => null); if (data) this.setLetters(data.map(l => ({ ...l, at: Date.parse(l.at) }))); }
+  async sendLetter(to, body, gift = null) {
+    Object.assign(this.me, await this.friendCall('send_letter', { p_to: to, p_body: body, p_gift: gift }));
+    this.sendAct('letter', { to }); this.askFriends();
+  }
+  async openLetter(id) {
+    const { body, gift, ...bag } = await this.friendCall('open_letter', { p_letter: id });
+    Object.assign(this.me, bag); await this.askLetters();
+    return { body, gift };
+  }
+  async burnLetter(id) { await this.friendCall('burn_letter', { p_letter: id }); await this.askLetters(); }
+  async water(garden, bed) { const g = this.keepGarden(await this.friendCall('garden_water', { p_garden: garden, p_bed: bed })); this.askFriends(); return g; }
+  // who watered your garden: like thefts()
+  async helpers(seen = 0) {
+    if (!this.friends) return [];
+    const data = await this.friendCall('garden_helpers', { p_seen: seen }).catch(() => null);
+    return (data || []).map(t => ({ ...t, at: Date.parse(t.at) }));
   }
   // How many trees are left: the database counts, so everyone sees the same number. Several changes at once are one question.
   async countForest(wait = 300) {
@@ -789,13 +845,13 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
-    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x: this.me.x, y: this.me.y });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, scarf: this.scarf, x: this.me.x, y: this.me.y });
     return this.me;
   }
-  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
+  retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, scarf: this.scarf, x, y }); }   // keep presence up to date for late joiners
   sendPos(p) {            // a few times a second while moving; nobody else here: nobody to tell
     if (!this.peers.size) return;
-    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, ...p } });
+    this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, scarf: this.scarf, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).
   async sendChat(text) {
@@ -1441,6 +1497,53 @@ class OfflineWorld extends World {
     }
     this.persist();
   }
+  // hearts and letters need friends: only the test mode has any here (TrialWorld)
+  async askFriends() {} async askLetters() {}
+  befriend(id, n) {
+    const { day } = RULES.hearts, friends = this.friends.map(f => { const more = f.id === id ? Math.min(n, day - f.today) : 0; return { ...f, points: f.points + more, today: f.today + more }; });
+    this.setFriends({ friends: friends.sort((a, b) => b.points - a.points), scarf: this.me.scarf });
+  }
+  async deed(friend, what) { if (this.friend(friend)) this.befriend(friend, RULES.hearts.for[what]); }
+  async wearScarf(friend = null) {
+    if (friend && heartsOf(this.friend(friend)?.points ?? 0) < RULES.hearts.scarf) throw new Error('You need three hearts together first');
+    this.setFriends({ friends: this.friends, scarf: friend });
+  }
+  async sendLetter(to, body, gift = null) {
+    const { me } = this, R = RULES.letters, said = body.trim();
+    if (!said || said.length > R.long) throw new Error('A letter has 1 to 240 letters');
+    this.posted ??= [];
+    if (this.posted.filter(p => p.to === to).length >= R.wait) throw new Error('Three of your letters still wait there. Let your friend read them first.');
+    if (gift && !(gift.n >= 1 && gift.n <= R[gift.kind])) throw new Error('That does not fit into a letter');
+    if (gift?.kind === 'coins') this.pay({ coins: gift.n, wood: 0 });
+    if (gift?.kind === 'crop') { if (!(me.basket[gift.item] >= gift.n)) throw new Error('You don\'t have that many'); me.basket = take(me.basket, gift.item, gift.n); }
+    if (gift?.kind === 'shell') this.useSpare(gift.item);
+    this.posted.push({ to, body: said, gift }); await this.befriendIf(to, RULES.hearts.for.letter);
+  }
+  async befriendIf(id, n) { if (this.friend(id)) this.befriend(id, n); }
+  async openLetter(id) {
+    const l = this.letters.find(o => o.id === id), { me } = this;
+    if (!l || l.opened) throw new Error('This letter is open already');
+    if (l.gift?.kind === 'coins') me.coins += l.gift.n;
+    if (l.gift?.kind === 'crop') me.basket = put(me.basket, l.gift.item, l.gift.n);
+    if (l.gift?.kind === 'shell') me.shells = put(me.shells, l.gift.item);
+    this.setLetters(this.letters.map(o => (o === l ? { ...l, opened: true } : o)).sort((a, b) => !!a.opened - !!b.opened || b.id - a.id));
+    return { body: l.body, gift: l.gift };
+  }
+  async burnLetter(id) { this.setLetters(this.letters.filter(l => l.id !== id || !l.opened)); }
+  async water(garden, i) {
+    const old = this.gardens.find(g => g.id === garden);
+    if (!old) throw new Error('This garden is gone');
+    if (old.owner === this.id) throw new Error('Only a friend can water your garden');
+    const g = tend(old), bed = g.beds[i];
+    if (!bed) throw new Error('Nothing grows here');
+    if (ripeAt(bed) <= Date.now()) throw new Error('This is ripe already');
+    if (isWet(bed)) throw new Error('This bed has had its water');
+    const at = bed.at - RULES.garden.crops[bed.crop].minutes * 60000 * RULES.garden.water;
+    await this.befriendIf(old.owner, RULES.hearts.for.water);
+    return this.saveGarden({ ...g, beds: g.beds.map((b, k) => (k === i ? { ...bed, at, wet: bed.n } : b)) });
+  }
+  helped = [];
+  async helpers(seen = 0) { return this.helped = this.helped.filter(h => h.id > seen); }
   // swaps need friends: only the test mode has any here (TrialWorld)
   useSpare(kind) { if (!(this.me.shells[kind] > 1)) throw new Error('You have no spare one of these'); this.me.shells = take(this.me.shells, kind); }
   async askSwaps(seen = []) { if (this.swaps) this.setSwaps(this.swaps, this.swapsDone.filter(s => !seen.includes(s.id))); }
@@ -1763,11 +1866,22 @@ class TrialWorld extends OfflineWorld {
     this.taken = []; this.askFinds(); this.picked = { tide: 0, taken: 0 }; this.askShells(); this.trySwaps();
     if (/demo=castle/.test(location.search)) { Object.assign(this.me, { stones: 0 }); this.askCastle(); }          // in the other test modes nobody builds
     if (/demo=orders/.test(location.search)) this.me.orders = { day: 0, done: [], skew: 0 };
+    this.tryFriends();
     this.setStamina(RULES.stamina.full, null); this.keepCraving({ what: null, left: 0, next: RULES.craving.first, happy: 0 });
     this.emit('count', 1);
     return this.me;
   }
   persist() {}
+  // ?demo=pals: two friends who are not really there, two letters and somebody who watered your garden
+  tryFriends() {
+    if (!/demo=pals/.test(location.search)) return;
+    const ago = (minutes) => Date.now() - minutes * 60000;
+    Object.assign(this.me, { basket: { carrot: 3, tomato: 1 }, shells: { whelk: 2, fan_rose: 3, clam: 1 } });
+    this.setFriends({ friends: [{ id: 'moss', name: 'Moss', points: 68, today: 0 }, { id: 'juno', name: 'Juno', points: 33, today: 0 }], scarf: null });
+    this.setLetters([{ id: 2, from: 'moss', name: 'Moss', at: ago(50), body: 'Thank you for the pumpkins! Shall we sit by the fire tonight?', gift: { kind: 'coins', item: null, n: 12 } },
+      { id: 1, from: 'juno', name: 'Juno', at: ago(60 * 26), opened: true, body: 'I found this on the beach and thought of you.', gift: { kind: 'shell', item: 'whelk', n: 1 } }]);
+    this.helped = [0, 1, 2].map(i => ({ id: i + 1, name: i < 2 ? 'Juno' : 'Moss', crop: 'carrot', at: ago(90) }));
+  }
   // ?demo=shells: a complete collection, some spares, and two friends who swap (they are not really there)
   trySwaps() {
     if (!/demo=shells/.test(location.search)) return;

@@ -13,6 +13,8 @@ import './pack.js';
 import { loadWorld, loadLiveIsland, RULES, goodsWaiting, goodsPay, pastureOf, pastureRefund, homeRefund, VEG_BEDS, countOf, worthOf, gardenRefund, ripeAt, canSteal, stealLimit, tend, seedText, logsOf, payOf, paceOf, treeState, treeOwner, crateRoom, shedOf, fishPay, fishWorth, netsOf, fishBag, eggsLaid, farmRefund, canFill, lineFrom, countItem, goodsWorth, findWorth, BUILT, DISHES, shellsOf, spareShells, castleHas, castleOver } from './net.js';
 import { HOME_SIGN, PLOT, APART, designOf, designsOf, solidParts, outside, scaffold, plotOutline, paintOf } from './homes.js';
 import { loadNameSign } from './namesign.js';
+import { createFriends, loadMailbox, pour, MAILBOX } from './friends.js';
+import { wearScarf, isScarf } from './scarf.js';
 import { BOARD, drawNote, loadOrderBoard } from './orders.js';
 import { CLIMB, DIRT_ROADS, dirtRoad } from './dirtroads.js';
 import { LANDING, LEVEL_REACH, landingPlots, landingMiddle, oldPath, plotUnder, clearsTree, graded, plotGrid, meanLevel, homePlot, bushPlaces, bushShade, snapshot, siteToIsland, islandToSite } from './plots.js';
@@ -1556,6 +1558,7 @@ class Walker {
   }
   swapModel(obj) {                 // a new villager look, same place, same tags
     const old = this.obj;
+    wearScarf(obj, this.scarf);
     obj.visible = old.visible;
     for (const c of [...old.children]) if (c.isSprite || c === this.log) obj.add(c);
     if (this.tag) this.tag.position.y = tagHeight(obj);
@@ -3128,6 +3131,7 @@ function onTapThing(ray, groundHit) {
   if (o.userData.what === 'find') { goFind(o.userData.find); return true; }
   if (o.userData.what === 'shell') { goShell(o.userData.shell); return true; }
   if (o.userData.what === 'home') { openHome(o.userData.home); return true; }
+  if (o.userData.what === 'mailbox') { friends.goMailbox(o.userData.mailbox); return true; }
   if (o === castle?.obj) { visitCastle(); return true; }
   if (o === clover?.obj) { if (foresterPaid()) showSheet('Clover, the forester', [foresterRow()]); else visitRobots(); return true; }
   if (o.userData.what === 'field') { tapField(o.userData.field, h.point); return true; }
@@ -3201,7 +3205,7 @@ async function doTask(tk) {
     if (tk.kind === 'greet') { act(player, 'wave', EMOTE_TIME.wave || 1.6); WORLD.sendAct('wave'); if (w.craves) toast(`${w.name || 'Your friend'} fancies ${WISHES[w.craves]}. ${w.craves === 'company' ? 'Go to the tavern together.' : 'Treat them at the tavern!'}`, 5000); return; }
     const n = bouquet;
     act(player, 'bow', 1.0);
-    WORLD.sendAct('give', { to: w.netId ?? w.id, n });
+    WORLD.sendAct('give', { to: w.netId ?? w.id, n }); WORLD.deed(w.netId, 'flowers');
     setBouquet(player, 0);
     say(player, n > 1 ? `For you, ${w.name || 'friend'}! 💐` : `For you! 🌸`);
     toast(`You gave ${w.name || 'your friend'} ${n} flower${n > 1 ? 's' : ''}.`);
@@ -3285,6 +3289,8 @@ async function doTask(tk) {
   if (tk.kind === 'egg') return takeEgg(tk.got);
   if (tk.kind === 'sleep') return goToBed(tk.home);
   if (tk.kind === 'harvest') return pickBed(tk.garden, tk.bed);
+  if (tk.kind === 'water') return friends.water(tk.garden, tk.bed, tk.first);
+  if (tk.kind === 'mailbox') return friends.atMailbox(tk.home);
   if (tk.kind === 'crate') return takeCrate(tk.garden);
   if (tk.kind === 'bar' && toSell()) return sellGoods();
   if (tk.kind === 'bar') {
@@ -4115,7 +4121,7 @@ function treatRows(sold = () => true, kick = () => tavern?.kick()) {     // frie
       buyButton('Treat', price, WORLD.me.coins, (e) => gardenDo(e, async () => {
         if (await WORLD.treat(w.netId, what) == null) throw new Error(`${name} doesn't need it any more.`);
       }, () => {
-        closeShop(); kick(); delight(); getTipsy(w, what); WORLD.sendAct('treat', { to: w.netId, what });
+        closeShop(); kick(); delight(); getTipsy(w, what); WORLD.sendAct('treat', { to: w.netId, what }); WORLD.deed(w.netId, 'treat');
         toast(`You treat ${name} to ${WISHES[what]}. You are both happy!`, 5000);
       })));
   });
@@ -4762,6 +4768,7 @@ async function raiseHome(b) {
   if (STUDIO) levelPlot(st);
   clearTreesFor(st);
   putSign(h, homes, b, HOME_SIGN, 'home');
+  putMailbox(h);
   await showHome(h);
 }
 // the sign with the owner's name: h is an entry of `all` (homes or gardens), row what the network knows about it
@@ -4776,6 +4783,15 @@ async function putSign(h, all, row, at, what) {
   sign.obj.userData.what = what; sign.obj.userData[what] = h;
   h.sign = sign; h.owner = row.owner; nameSign(h, what);
   scene.add(sign.obj);
+}
+async function putMailbox(h) {
+  const box = await loadMailbox(homeTools).catch(e => console.warn('Mailbox could not load', e));
+  if (!box) return;
+  if (homes.get(h.b.id) !== h) return box.remove();                        // gone while loading
+  const [x, y] = siteToIsland(h.st, ...MAILBOX);
+  box.obj.position.set(x, h.st.level, -y); box.obj.rotation.y = h.st.yaw;
+  box.obj.userData.what = 'mailbox'; box.obj.userData.mailbox = h;
+  h.mailbox = box; scene.add(box.obj); friends.flags();
 }
 const nameSign = (h, what) => h.sign?.set(ownerName(h.owner), what.toUpperCase());
 function renameSigns(id) {
@@ -4821,7 +4837,7 @@ function updateHomes(dt) {
       showHome(h).then(() => { if (h.b.owner === WORLD.id) { act(player, 'cheer', 1.2); toast(`Your ${RULES.homes[h.b.level - 1].name.toLowerCase()} is finished${designOf(h.b).name ? `. Surprise, it is the ${designOf(h.b).name.toLowerCase()} design` : ''}!`); } });
     }
     const near = Math.hypot(h.st.x - player.x, h.st.y - player.y) < 70, o = h.model?.obj;
-    if (near) { h.sign?.update(dt); h.stand?.update(dt); }
+    if (near) { h.sign?.update(dt); h.stand?.update(dt); h.mailbox?.update(dt); }
     if (!o) continue;
     if (h.pop && !h.frame) {                                              // it settles with a little bounce
       h.pop = Math.max(0, h.pop - dt * 1.6);
@@ -4834,7 +4850,7 @@ function removeHome(id) {
   const h = homes.get(id);
   if (!h) return;
   homes.delete(id);
-  h.model?.remove(); h.frame?.removeFromParent(); h.sign?.remove(); h.stand?.remove();
+  h.model?.remove(); h.frame?.removeFromParent(); h.sign?.remove(); h.stand?.remove(); h.mailbox?.remove();
   removeObstacles(o => o[3] === 'home:' + id);
   if (STUDIO) levelPlot(h.st);
   treesBack(h.st);
@@ -4845,6 +4861,20 @@ $('cancelBtn').addEventListener('click', stopPlacing);
 $('placeBtn').addEventListener('click', confirmPlacing);
 $('turnBtn').addEventListener('click', () => { if (placing) { placing.yaw += Math.PI / 4; movePlacement(placing.x, placing.y); } });
 
+// ---------------------------------------------------------------- friends: mailboxes, letters, watering, hearts, scarves (site/friends.js)
+function setScarf(w, scarf) {
+  const next = isScarf(scarf) ? scarf : null;
+  if (String(w.scarf ?? '') === String(next ?? '')) return;
+  w.scarf = next; wearScarf(w.obj, next);
+}
+const friends = createFriends({
+  WORLD, toast, showSheet, closeShop, gardenDo, agoText: (ms) => agoText(ms), homes, crops: RULES.garden.crops, refreshHud, closeFriends, showFriends: () => openFriends(),
+  shellName: (k) => aShell(k), shellPicture: (k) => shellPic(k),
+  act: (kind, secs, then) => act(player, kind, secs, then), pour: (secs) => pour(player, secs, homeTools).catch(e => console.warn('No watering can', e)),
+  busy: () => !!task || !!player.target || player.path?.length > 0, waterNext: (h, bed) => walkWater(h, bed, false),
+  placeAt: (h, at) => siteToIsland(h.st, ...at), walk: (tk, at, look) => { task = { ...tk, at, look }; playerView(); player.walkTo(...at); },
+  wear: (scarf) => { if (player) setScarf(player, scarf); },
+});
 // ---------------------------------------------------------------- gardens
 // One per player: six vegetable beds and three fruit beds (site/garden.js). You sow, wait and pick by hand, or Pip the
 // robot picks for you and fills the crate. The tavern's kitchen buys the harvest. Rules: RULES.garden in site/net.js.
@@ -4933,8 +4963,9 @@ function tapBed(h, part) {                  // in your garden or in your field
 function tapFriendsGarden(h, part) {          // ripe things are anyone's, but the owner will hear about it
   const whose = possessive(ownerName(h.g.owner)), bed = tend(h.g).beds[part];
   if (part === 'crate') return toast(h.g.robotAt ? `${PIP} keeps an eye on this crate. Only what is still on a bed can be picked.` : `${whose} crate. Nothing in it for you.`);
-  if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.`);
-  if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.`);
+  if (!bed) return toast(`${whose} garden. What is ripe can be picked, but ${ownerName(h.g.owner)} will hear about it.${WORLD.friends ? ' What still grows can be watered.' : ''}`);
+  if (friends.canWater(h.g, part)) return walkWater(h, part, true);
+  if (ripeAt(bed) > Date.now()) return toast(`${whose} ${CROPS[bed.crop].name.toLowerCase()}. Ripe in ${waitText(ripeAt(bed) - Date.now())}.${WORLD.friends ? ' It has had its water.' : ''}`);
   if (!canSteal(tend(h.g), bed.crop)) return toast(`${stealLimit(bed.crop)}.`);
   walkBed(h, part);
 }
@@ -4966,6 +4997,10 @@ async function caughtThief() {
 }
 function walkBed(h, bed) {
   task = { kind: 'harvest', garden: h, bed, at: gardenAt(h, bedSpot(bed)), near: 1.2, look: gardenAt(h, BEDS[bed]) };
+  player.walkTo(...task.at);
+}
+function walkWater(h, bed, first) {          // in a friend's garden
+  task = { kind: 'water', garden: h, bed, first, at: gardenAt(h, bedSpot(bed)), near: 1.2, look: gardenAt(h, BEDS[bed]) };
   player.walkTo(...task.at);
 }
 function walkCrate(h) {
@@ -5221,7 +5256,7 @@ async function addPeer(p) {
   pendingPeers.delete(p.id);
   const w = new Walker(model, p.x ?? 0, p.y ?? 0, WALK);
   w.remote = true; w.netId = p.id; w.name = p.name || 'friend'; w.look = p.look || 1; w.hat = p.hat ?? null; w.shoe = p.shoe ?? null; w.net = { x: p.x ?? 0, y: p.y ?? 0, yaw: p.yaw ?? 0 };
-  addTag(w, p.name || 'friend');
+  addTag(w, p.name || 'friend'); setScarf(w, p.scarf);
   setCarrying(w, !!p.carrying);
   buddies.set(w, w.robots = p.robots); w.speed = WALK * paceOf(w.robots, false);
   peers.set(p.id, w);
@@ -5239,7 +5274,7 @@ function removePeer(id) {
 let heartT = 0, trackT = 0, placeT = 0;
 function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
-  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y });
+  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, scarf: m.scarf, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
     if (!peers.has(p.id)) lastSent = '';                                      // somebody new: tell them at once where you are and what you do
     const w = peers.get(p.id) || await addPeer(p);
@@ -5250,6 +5285,7 @@ function hookNetwork() {
     if (look !== w.look || hat !== w.hat || shoe !== w.shoe) { Object.assign(w, { look, hat, shoe }); dress(w, look, hat, shoe).then(() => { if (peers.get(p.id) !== w) scene.remove(w.obj); }); }
     if (p.carrying != null && w.carrying !== !!p.carrying) setCarrying(w, !!p.carrying);
     if (p.robots) buddies.set(w, w.robots = p.robots);
+    if ('scarf' in p) setScarf(w, p.scarf);
     if ('asleep' in p) setAsleep(w, !!p.asleep);
     if ('craves' in p) { w.craves = Object.hasOwn(WISHES, p.craves) ? p.craves : null; w.happy = !!p.happy; }
     if ('skates' in p) w.hasSkates = Object.hasOwn(RULES.skates, p.skates) ? p.skates : null;
@@ -5273,6 +5309,7 @@ function hookNetwork() {
       delight();
       if (p.act === 'treat') getTipsy(player, p.what);
       toast(p.act === 'treat' && Object.hasOwn(WISHES, p.what) ? `${w.name || 'A friend'} treats you to ${WISHES[p.what]}! You are both happy.` : `You eat with ${w.name || 'a friend'}. You are both happy!`, 6000);
+      if (p.act === 'treat') WORLD.askFriends();
       if (p.act === 'treat') WORLD.rest(WORLD.me.rest ?? null);               // the meal gave you stamina: ask how much
     });
     if (p.act === 'cheer') { act(w, 'cheer', 1.2); setCarrying(w, false); }
@@ -5284,6 +5321,8 @@ function hookNetwork() {
     if (p.act === 'jar' && p.n > 0) toast(`${w.name || 'A friend'} put ${Math.floor(p.n)} coins into the jar for ${RULES.forester.name}.`);
     if (p.act === 'found' && FINDS[p.kind]) { act(w, 'cheer', 1.2); toast(`${w.name || 'A friend'} found ${/^[aeiou]/i.test(FINDS[p.kind].name) ? 'an' : 'a'} ${FINDS[p.kind].name.toLowerCase()}!`); }
     if (p.act === 'steal' && p.to === WORLD.id) caughtThief();
+    if (p.act === 'water') { act(w, 'bow', 1.8); pour(w, 1.7, homeTools).catch(() => {}); friends.helpedNow(); }
+    if (p.act === 'letter' && p.to === WORLD.id) WORLD.askLetters().then(() => WORLD.askFriends());
     if (p.act === 'marshmallow' && ROAST[p.done]) { act(w, 'munch', 1.6); say(w, MMH[p.done]); }
     if (p.act === 'kiss') showKiss(w, p.to === WORLD.id ? player : peers.get(p.to));
     if (p.act === 'photo' && inBooth(player)) countDown(w.name || 'A friend');
@@ -5336,6 +5375,9 @@ function hookNetwork() {
   WORLD.on('forester', foresterNews);
   WORLD.on('castle', castleNews);
   WORLD.on('garden', gardenNews);
+  WORLD.on('letters', friends.letterNews); WORLD.on('friends', friends.heartNews);
+  if (WORLD.letters) friends.letterNews(WORLD.letters);
+  setScarf(player, WORLD.scarf);
   WORLD.on('ungarden', removeGarden);
   WORLD.on('named', renameSigns);
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
@@ -5388,7 +5430,7 @@ function openFriends() {
     const two = document.createElement('span'); two.className = 'two'; two.append(b, look, tp);
     li.append(two);
     return li;
-  }) : [Object.assign(document.createElement('li'), { textContent: WORLD.online ? 'Only you right now.' : 'Solo mode: friends meet on the live site.' })]));
+  }) : [Object.assign(document.createElement('li'), { textContent: WORLD.online ? 'Only you right now.' : 'Solo mode: friends meet on the live site.' })]), ...friends.friendRows());
   $('friendSheet').hidden = false;
   $('online').setAttribute('aria-expanded', 'true');
 }
@@ -5726,6 +5768,10 @@ function openBag() {
     slot('flower',item==='plot'?'Garden plot':(CROPS[item].fruit?'Plants: ':'Seeds: ')+CROPS[item].name.toLowerCase(),n,item==='plot'?'Place it with Build':fruitWaits(item)??'Plant them in your garden');
     const img=document.createElement('img');img.src=`./assets/shops/${item==='plot'?'garden':'crop_'+item}.webp`;img.alt='';img.width=img.height=44;img.style.borderRadius='12px';
     rows[rows.length-1].querySelector('svg').replaceWith(img);
+  }
+  if(WORLD.letters&&friends.homeOf(WORLD.id)){
+    slot('chat','Letters',WORLD.unread||'',WORLD.unread?'New ones wait in your mailbox':'Your mailbox is empty');
+    rows[rows.length-1].append(sheetButton('Go there',()=>{closeBag();friends.goMailbox(friends.homeOf(WORLD.id))}));
   }
   if(me.hats?.length){
     slot('flower','Hats',me.hats.length,me.hat?`You wear the ${RULES.hats[me.hat].name.toLowerCase()}`:'None on your head');
@@ -6695,7 +6741,7 @@ function fitView({ hidden = picture.sheet } = {}) {
 }
 function sizePicture() {
   if (picture.width === innerWidth && picture.height === innerHeight) return;
-  if (innerWidth === picture.width && innerHeight < picture.height && document.activeElement === $('sayIn') && matchMedia('(pointer:coarse)').matches) return;   // a keyboard is coming
+  if (innerWidth === picture.width && innerHeight < picture.height && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && matchMedia('(pointer:coarse)').matches) return;   // a keyboard is coming
   Object.assign(picture, { width: innerWidth, height: innerHeight });
   camera.aspect = innerWidth / innerHeight;
   slideView(0);
@@ -6811,7 +6857,8 @@ spawnPeople().finally(endLoading).then(async () => {
   for (const b of WORLD.buildings) await raiseHome(b).catch(e => console.warn('Home could not load', e));
   for (const g of WORLD.gardens || []) await raiseGarden(g).catch(e => console.warn('Garden could not load', e));
   if (/demo=thief(test)?\b/.test(location.search)) return thiefTest(/demo=thieftest/.test(location.search));
-  if (!/[?&]demo/.test(location.search)) showThieves().catch(e => console.warn('Garden news could not load', e));
+  if (!/[?&]demo/.test(location.search)) showThieves().then(names => friends.helpers(!names)).then(names => { if (!names && WORLD.unread) toast(`${WORLD.unread > 1 ? `${WORLD.unread} letters wait` : 'A letter waits'} in your mailbox at home!`, 6000); }).catch(e => console.warn('Garden news could not load', e));
+  if (/demo=pals(test)?\b/.test(location.search)) return palsTest(/demo=palstest/.test(location.search));
   if (/demo=plant(test)?\b/.test(location.search)) return plantTest(/demo=planttest/.test(location.search));
   if (/demo=clover(test)?\b/.test(location.search)) return foresterTest(/demo=clovertest/.test(location.search));
   if (/demo=finds(test)?\b/.test(location.search)) return findsTest(/demo=findstest/.test(location.search));
@@ -7453,6 +7500,49 @@ async function thiefTest(test) {
   log.renamed = all.map(h => h.sign.text); WORLD.me.name = name;
   removeGarden(moss.g.id); removeHome(house.b.id); log.left = scene.children.filter(o => o.userData.what && ['home', 'garden'].includes(o.userData.what)).length;
   console.log('THIEF ' + JSON.stringify(log));
+}
+// ?demo=pals: your home with a letter in the mailbox, and Moss's home and garden to write to and to water. Nothing is saved.
+// ?demo=palstest: read, write with a present, water every bed, hearts and the scarf; logs what happened.
+async function palsTest(test) {
+  const log = {}, wait = (ms) => new Promise(r => setTimeout(r, ms)), until = async (done, most = 90) => { for (let t = 0; t < most && !done(); t += 0.5) { await run(0.5); await wait(5); } };
+  const now = Date.now(), bed = (crop, share, n = 0) => ({ crop, n, at: now - share * CROPS[crop].minutes * 60000 });
+  async function put(kind, owner, more) {
+    const fp = kind === 'garden' ? GARDEN : PLOT, at = freePlotNear(player.x, player.y, fp), row = { id: `${owner}-${kind}`, owner, x: at[0], y: at[1], yaw: Math.atan2(player.x - at[0], at[1] - player.y) };
+    if (kind === 'garden') { WORLD.saveGarden({ ...row, crate: {}, seeds: {}, robotAt: null, rev: 0, ...more }); await wait(0); return gardens.get(row.id); }
+    const b = { ...row, kind, level: 2, doneAt: 0, ...more }; WORLD.buildings.push(b); await raiseHome(b); return homes.get(b.id);
+  }
+  const home = await put('home', WORLD.id), moss = await put('home', 'moss', { level: 3 }), plot = await put('garden', 'moss', { beds: [bed('carrot', 0.2), bed('tomato', 0.5), bed('corn', 2), null, bed('pumpkin', 0.1), null, bed('strawberry', 0.9, 2), null, null] });
+  for (let i = 0; i < 200 && !(home.mailbox && moss.mailbox && plot.model); i++) await wait(50);
+  const look = (h, at, turn, up, far, high = 0.9) => { camMode = 'free'; const [x, y] = siteToIsland(h.st, ...at), a = h.st.yaw + turn; controls.minDistance = 0.5; controls.target.set(x, h.st.level + high, -y); camera.position.set(x + Math.sin(a) * far, h.st.level + high + up, -y + Math.cos(a) * far); controls.update(); };
+  window.__pals = { WORLD, home, moss, plot, run, friends, player, look, MAILBOX, openFriends, openBag, walkWater, setMood, pour: () => pour(player, 60, homeTools), addPeer, peers, setScarf, act };
+  if (!test) return toast('A letter waits in your mailbox. Moss lives next door: write back, and water their garden. Nothing is saved.', 9000);
+  const sheet = () => ({ title: $('shopTitle').textContent, rows: [...$('shopList').children].map(li => li.querySelector('strong, label')?.textContent) }), press = async (word) => { [...$('shopList').querySelectorAll('button')].find(b => b.textContent.startsWith(word)).click(); await wait(30); };
+  log.flags = [home.mailbox.waits, moss.mailbox.waits];
+  log.solid = [home, moss].every(h => { const p = siteToIsland(h.st, ...MAILBOX); return blocked(...p, groundAt(...p)); });
+  log.helped = await friends.helpers(true); log.helpSheet = sheet(); log.again = await friends.helpers(true); closeShop();
+  // your own mailbox: walk there, open the letter
+  friends.goMailbox(home); await until(() => !$('shopSheet').hidden); log.mine = sheet();
+  const coins = WORLD.me.coins; await press('Open'); log.opened = { got: WORLD.me.coins - coins, unread: WORLD.unread, flag: home.mailbox.waits, text: $('shopList').textContent.includes('sit by the fire'), twice: await WORLD.openLetter(2).then(() => 'open', e => e.message) };
+  await press('Throw away'); log.thrown = WORLD.letters.length; closeShop();
+  // a letter for Moss with a shell in it
+  friends.goMailbox(moss); await until(() => !$('shopSheet').hidden); log.write = { ...sheet(), empty: [...$('shopList').querySelectorAll('button')].at(-1).disabled };
+  $('letterText').value = 'See you at the lake!'; $('letterText').dispatchEvent(new Event('input')); await press('Rose whelk');
+  await press('Post letter'); log.sent = { ...WORLD.posted[0], shells: WORLD.me.shells.whelk, open: !$('shopSheet').hidden, toast: $('toast').textContent, points: WORLD.friend('moss').points };
+  // three hearts with Juno come next; the scarf with Moss is there
+  log.early = await WORLD.wearScarf('juno').then(() => 'worn', e => e.message);
+  openFriends(); log.friends = [...$('friendList').querySelectorAll('.hearts')].map(e => e.getAttribute('aria-label')); [...$('friendList').querySelectorAll('button')].find(b => b.textContent === 'Wear scarf').click(); await wait(30);
+  log.scarf = { worn: WORLD.me.scarf, drawn: !!player.obj.getObjectByName('scarf') }; closeFriends();
+  await dress(player, 5, 'beanie', null); log.scarf.kept = !!player.obj.getObjectByName('scarf');
+  // water: one tap, then bed after bed, never the ripe one
+  const before = plot.g.beds.map(b => b?.at), [tx, ty] = gardenAt(plot, BEDS[0]); task = null; player.path = []; player.target = null;
+  tapGarden(plot, new THREE.Vector3(tx, 0, -ty)); await until(() => /You watered/.test($('toast').textContent), 120);
+  log.watered = { sooner: plot.g.beds.map((b, i) => (b ? Math.round((before[i] - b.at) / (CROPS[b.crop].minutes * 60000) * 100) : null)), toast: $('toast').textContent, twice: await WORLD.water(plot.g.id, 0).then(() => 'wet', e => e.message), points: WORLD.friend('moss').points };
+  task = null; tapGarden(plot, new THREE.Vector3(tx, 0, -ty)); log.dry = $('toast').textContent;
+  for (let i = 0; i < 9; i++) await WORLD.deed('moss', 'game'); log.day = WORLD.friend('moss').today;
+  await WORLD.wearScarf(null); log.off = !player.obj.getObjectByName('scarf');
+  await addPeer({ id: 'moss', name: 'Moss', look: 4, x: player.x + 2, y: player.y, scarf: [2, 1] }); const w = peers.get('moss'); log.peer = [!!w.obj.getObjectByName('scarf')]; WORLD.emit('peer', { id: 'moss', x: w.x, y: w.y, yaw: 0, scarf: ['<b>', 9] }); await wait(20); log.peer.push(!!w.obj.getObjectByName('scarf'));
+  removeHome(moss.b.id); log.gone = scene.children.filter(o => o.userData.what === 'mailbox').length;
+  console.log('PALS ' + JSON.stringify(log));
 }
 // ?demo=plant: only 12 trees are left, full pockets; plant and watch.
 // ?demo=planttest: cut down to the last 10, buy seeds, plant, let it grow, cut it; logs what happened.

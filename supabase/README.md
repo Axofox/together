@@ -47,6 +47,7 @@ Project `together` (id `roxfwtxfertonpfxecjl`, Frankfurt). Moved here on 2026-12
 | `20261226100000_market.sql` | The farmers market: `buy_goods` (egg, milk, truffle or wool for twice what the tavern pays, half to the farm's owner) and the market's plot in `_shop_plots`. Applied 2026-12-26. Test: `tests/market.sql` |
 | `20261226130000_shoes.sql` | Shoes from the tailor: `shoes`, `shoe` on players, `buy_shoes`, `wear_shoes`, `my_shoes`. New columns and functions only. Applied 2026-12-26. Test: `tests/shoes.sql` |
 | `20261227090000_more_drinks.sql` | Beer, vodka, tequila and pălincă in `buy_drink` and `treat_friend`, and as cravings: `crave` got `p_menu` (which wishes the game can draw) and answers with `menu`. Goes live together with pull request 115. Test: `tests/drinks.sql` |
+| `20261227100000_letters_help_hearts.sql` | Letters (`send_letter`, `my_letters`, `open_letter`, `burn_letter`), watering a friend's garden (`garden_water`, `garden_helpers`), hearts (`my_friends`, `friend_deed`, `wear_scarf`, private table `friendships`), `scarf` on players; `take_swap` counts for hearts. **Not applied yet**: goes live together with its pull request. Test: `tests/friends.sql` |
 
 ## Island accounts
 

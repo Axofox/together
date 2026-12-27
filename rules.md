@@ -456,6 +456,26 @@ You can detach Glim, Lug and Gust, in your bag or at the store: a detached robot
 - **Game updates (Decided, Tina, 2026-12-23):** when a new version is live, everyone who is playing gets one line in the chat, asking to reload. It never says what changed.
 - **Friends list (Decided):** Go to (walk), Look (the camera follows them), Teleport. Watching is not secret: your friend gets a message and everyone sees 👀 over their head.
 
+## Letters, help and hearts
+
+- **Decided (Tina, 2026-12-26):** letters in a mailbox at every home, helping in a friend's garden while they are away, and friendship hearts that unlock something. Small games follow.
+- **Proposal:** all numbers below.
+
+| What | Number |
+|---|---|
+| A letter | up to 240 characters, 3 unread ones from you to the same friend |
+| Present in a letter | up to 20 coins, 5 of one crop, or 1 spare shell |
+| Watering a friend's bed | ripe a quarter of its time sooner, once for each harvest |
+| Hearts 1 to 5 | 5, 15, 35, 70 and 120 points together |
+| Most in one day | 12 points for each pair of friends |
+| Points | watering a bed 1, giving flowers 1, a letter 2, treating a friend 3, a shell swap 3, a small game 3 |
+| Three hearts | a scarf you share: both can wear it, the colour belongs to the two of you |
+| Five hearts | golden stripes in the scarf |
+
+- Only the owner of a mailbox can read what is in it. A red flag goes up while a letter waits. The last 20 opened letters are kept.
+- Tap a growing bed in a friend's garden to water it, you go on with the next one by yourself. The friend is told who helped.
+- Hearts never go down.
+
 ## Your villager (Decided)
 
 - Pick a name and a villager, change both at any time. **Decided (Tina, 2026-12-22):** no two players share a name; capitals and extra spaces make no difference. Guests are remembered in the browser. An account restores your villager on another device.

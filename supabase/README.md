@@ -1,6 +1,6 @@
 # Database (Supabase)
 
-Project `together` (id `gchsnjqwenqoqnsjkjtz`, Frankfurt). `migrations/` holds every change ever applied, in order. Together they rebuild the database from empty.
+Project `together` (id `roxfwtxfertonpfxecjl`, Frankfurt). Moved here on 2026-12-27 from the project `gchsnjqwenqoqnsjkjtz` in the organization Neruma, so the game has its own limits: same structure, all data, only the Studio sign-in was set up again. `migrations/` holds every change ever applied, in order. Together they rebuild the database from empty.
 
 | File | What it does |
 |---|---|

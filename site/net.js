@@ -7,8 +7,8 @@
 import { SHELL_BOOK } from './shellbook.js';
 import { createClient } from './vendor/supabase.js';
 
-export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
+export const SUPABASE_URL = 'https://roxfwtxfertonpfxecjl.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_uD4TcjPM6eLIvRqMp9jgeg_CDOmf9CS';   // publishable: safe in the page
 // wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe.
 export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
   // Stamina, 0 to 100. Same numbers as chop_cost, buy_drink and _stamina_now in the database. Below `tired` you walk slowly, without enough left you can't chop.

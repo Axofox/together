@@ -54,6 +54,7 @@ import { createAutumn, autumnAt, turns } from './autumn.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
 import { wearSkates, turnCogs, BLADE } from './skates.js';
 import { watchUpdates } from './updates.js';
+import { SEND, follow, catchUp, readGo, createTeller } from './ways.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
 import { waterLife } from './waterlife.js';
@@ -1626,6 +1627,7 @@ class Walker {
       }
       if (!moving) { this.target = null; this.path = []; }        // stuck: give up quietly
     }
+    this.going = moving;                                         // site/ways.js tells friends
     if (moving && this.acting?.loop) this.stopActing();          // walking ends sitting and dancing
     this.move += ((moving ? 1 : 0) - this.move) * Math.min(1, dt * 8);
     this.phase += dt * (this.onIce ? this.stride() : moving ? this.speed * 3.1 * stepsOf(this) : 1.6);
@@ -1703,19 +1705,19 @@ class Walker {
     return false;
   }
   stride() { return !this.hasSkates ? 1.6 + 7 * this.move : 1.5 + 3.2 * (this.push || 0) * Math.min(1, this.pace ?? Math.hypot(...(this.v ?? [0, 0])) / 3); }
-  remoteUpdate(dt) {            // other players: glide toward where the network says they are
-    const n = this.net;
+  remoteUpdate(dt) {            // other players: glide toward where the network says they are; `net` walks the way they told us
+    const n = follow(this.net, dt, groundAt);
     this.onIce = ice?.at(this.x, this.y) != null && hutFloor(this.x, this.y) == null;
     const dx = n.x - this.x, dy = n.y - this.y, d = Math.hypot(dx, dy);
     let moving = false;
     if (d > 12) { this.x = n.x; this.y = n.y; }
     else if (d > 0.05) {
       const step = this.onIce ? Math.min(d, Math.max(0.6, d * 3.5) * dt) : Math.min(d, Math.max(this.speed, d * 2) * dt);      // on the ice they don't stop at every step
-      this.x += dx / d * step; this.y += dy / d * step; moving = d > 0.25;
+      this.x += dx / d * step; this.y += dy / d * step; moving = d > (n.go ? 0.25 : 0.5);      // the last bit backwards needs no turning round
       if (moving) { const want = Math.atan2(dx / d, -dy / d); let dY = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += dY * Math.min(1, dt * 10); }
     }
     if (moving && this.acting?.loop) this.stopActing();
-    if (!moving && n.yaw != null) { let dY = Math.atan2(Math.sin(n.yaw - this.yaw), Math.cos(n.yaw - this.yaw)); this.yaw += dY * Math.min(1, dt * 6); }
+    if (!moving && n.yaw != null && this.acting?.kind !== 'dance') { let dY = Math.atan2(Math.sin(n.yaw - this.yaw), Math.cos(n.yaw - this.yaw)); this.yaw += dY * Math.min(1, dt * 6); }
     // Animate every step, even near a network target. Bridge brief packet
     // gaps without extrapolating position or interrupting a new emote.
     const stepped = d > 0.05 && d <= 12;
@@ -2528,7 +2530,7 @@ async function editProfile() {
     addTag(player, WORLD.me.name, true); renameSigns(WORLD.id);
     if (v.look !== oldLook) await dress(player, v.look, WORLD.me.hat, WORLD.me.shoe);
     $('meName').textContent = WORLD.me.name;
-    lastSent = '';
+    teller.again();
     toast(WORLD.me.name === v.name ? `You're ${WORLD.me.name} now.` : `That name was just taken. You're still ${WORLD.me.name}.`);
   } catch (e) { toast(e.message); }
 }
@@ -5228,7 +5230,7 @@ async function addPeer(p) {
   return w;
 }
 function removePeer(id) {
-  pendingPeers.delete(id);
+  pendingPeers.delete(id); heard.delete(id);
   const key = 'p' + id;
   edgeEls.get(key)?.remove();
   edgeEls.delete(key);
@@ -5236,15 +5238,21 @@ function removePeer(id) {
   if (w) { setFire(w, null); buddies.remove(w); scene.remove(w.obj); w.zzz?.removeFromParent(); if (w.blob) scene.remove(w.blob); walkers.splice(walkers.indexOf(w), 1); }
   peers.delete(id);
 }
-let heartT = 0, trackT = 0, placeT = 0;
+let trackT = 0, placeT = 0;
+const heard = new Map();                                 // the last word from each friend, and when: their villager may still be loading
 function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
-  for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y });
+  const before = () => { for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) WORLD.emit('peer', { id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, x: m.x, y: m.y }); };
   WORLD.on('peer', async (p) => {
-    if (!peers.has(p.id)) lastSent = '';                                      // somebody new: tell them at once where you are and what you do
-    const w = peers.get(p.id) || await addPeer(p);
-    if (!w) return;
-    Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
+    if (!peers.has(p.id)) teller.again();                                     // somebody new: tell them at once where you are and what you do
+    let w = peers.get(p.id);
+    if (!w) {                                                                 // their villager loads: what they say meanwhile counts too
+      heard.set(p.id, { p: { ...heard.get(p.id)?.p, ...p }, at: performance.now() });
+      if (peers.has(p.id) || !(w = await addPeer(p))) return;
+      const late = heard.get(p.id);
+      heard.delete(p.id);
+      if (late) { p = late.p; Object.assign(w.net, catchUp({ x: p.x, y: p.y, yaw: p.yaw, go: readGo(p.go) }, (performance.now() - late.at) / 1000, groundAt)); Object.assign(w, { x: w.net.x, y: w.net.y }); }
+    } else Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw, go: readGo(p.go) });
     if (p.name && p.name !== w.name) addTag(w, p.name);
     const look = p.look || w.look, hat = 'hat' in p ? p.hat ?? null : w.hat, shoe = 'shoe' in p ? p.shoe ?? null : w.shoe;
     if (look !== w.look || hat !== w.hat || shoe !== w.shoe) { Object.assign(w, { look, hat, shoe }); dress(w, look, hat, shoe).then(() => { if (peers.get(p.id) !== w) scene.remove(w.obj); }); }
@@ -5257,6 +5265,7 @@ function hookNetwork() {
     if ('fire' in p) setFire(w, Array.isArray(p.fire) && FIRE_KINDS.includes(p.fire[0]) && Number.isFinite(p.fire[1]) ? p.fire : null);
     if ('ride' in p) setRide(w, Array.isArray(p.ride) && p.ride[0] >= 0 && p.ride[0] < WHEEL.gondolas ? p.ride : null);
   });
+  before();
   WORLD.on('leave', (id) => {
     if (watching && watching.netId === id) { watching = null; $('watchBar').hidden = true; playerView(); }
     for (const [to, m] of watchers) if (m.delete(id)) { const t = to === WORLD.id ? player : peers.get(to); if (t) eyeTag(t, m.size); }
@@ -5342,9 +5351,9 @@ function hookNetwork() {
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
 
-const SEND = { every: 0.3, still: 10, track: 60 };       // seconds between two messages to friends: while something changes, while nothing does, and for the place newcomers find you at first
 let tracked = [NaN, NaN];                                // NaN: not told yet since the start
-let sendT = 0, saveT = 0, regrowT = 0, growT = 0, lastSent = '';
+let saveT = 0, regrowT = 0, growT = 0;
+const teller = createTeller((x, y) => groundAt(x, y));                                         // what friends hear from you, and when: site/ways.js
 function separate() {                // villagers gently push apart instead of walking through each other
   const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep && !w.ride && w.fire?.[0] !== 'dance');
   for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) {
@@ -5871,7 +5880,7 @@ function openHats(kind) {
         : [sheetButton(short > 0 ? `Need ${short} more` : 'Buy', (e) => gardenDo(e, async () => { if (await WORLD.buyTool(id) == null) throw new Error('That didn\'t go through. Try again.'); pickSkates(id); }, () => { tailor?.kick(); act(player, 'cheer', 1.2); WORLD.sendAct('cheer'); toast(`${S.name}: yours! ${ice?.frozen ? 'Off to the frozen lake!' : 'Now wait for winter!'}`); openHats('skates'); }), short > 0)]));
     }));
   } else {
-    const K = WARDROBE[kind], put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(); }, () => { lastSent = ''; toast(said); openHats(kind); });
+    const K = WARDROBE[kind], put = (work, said) => (e) => gardenDo(e, async () => { await work(); await show(); }, () => { teller.again(); toast(said); openHats(kind); });
     rows.push(sheetRow(null, ...K.head, sheetButton('Switch villager', async () => { closeShop(); await editProfile(); openHats(kind); })));
     for (const [id, h] of Object.entries(K.rules)) {
       const mine = me[K.own].includes(id), on = me[K.worn] === id;
@@ -6202,7 +6211,7 @@ function goFishing(want) {                 // to the spot you tapped, or the fre
 const skatesOf = (me) => Object.keys(RULES.skates).filter(id => me?.tools?.includes(id)), skatesFrom = () => Math.min(...Object.values(RULES.skates).map(s => s.price));
 let skatesPick = null; try { skatesPick = localStorage.getItem('together.skates'); } catch { /* fine */ }
 const mySkates = () => { const mine = skatesOf(WORLD.me); return mine.includes(skatesPick) ? skatesPick : mine.at(-1) ?? null; };
-function pickSkates(id) { skatesPick = id; lastSent = ''; if (!/demo=/.test(location.search)) try { localStorage.setItem('together.skates', id); } catch { /* fine */ } }
+function pickSkates(id) { skatesPick = id; teller.again(); if (!/demo=/.test(location.search)) try { localStorage.setItem('together.skates', id); } catch { /* fine */ } }
 let netPick = null; try { netPick = localStorage.getItem('together.net'); } catch { /* fine */ }
 const myNet = () => { const mine = netsOf(WORLD.me); return mine.find(n => n.id === netPick) ?? mine.at(-1); };
 function pickNet(id) { netPick = id; if (!/demo=fish/.test(location.search)) try { localStorage.setItem('together.net', id); } catch { /* fine */ } }
@@ -6278,6 +6287,11 @@ async function caughtFish(all) {
   refreshHud();
 }
 
+function tellFriends(dt, pause = false) {
+  const state = { carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy, ride: player.ride ?? null, fire: player.fire ?? null };
+  const msg = teller.tick(dt, player, state, { fixed: !!player.ride || player.fire?.[0] === 'dance', pause });
+  if (msg) WORLD.sendPos(msg);
+}
 function playTick(dt) {
   pointersUpdate(dt);
   smokeUpdate(dt);
@@ -6315,13 +6329,8 @@ function playTick(dt) {
   if (growing.size && (growT += dt) > 0.1) { growT = 0; growTrees(); }
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
   // Every message counts, once for you and once for each friend who gets it, and the database's plan has a limit (2 million a month).
-  if ((sendT += dt) > SEND.every) {
-    heartT += sendT; trackT += sendT; sendT = 0;
-    const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy, ride: player.ride ?? null, fire: player.fire ?? null };
-    const k = JSON.stringify(msg);
-    if (k !== lastSent || heartT > SEND.still) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }
-    if (trackT > SEND.track && !(Math.hypot(msg.x - tracked[0], msg.y - tracked[1]) < 3)) { trackT = 0; tracked = [msg.x, msg.y]; WORLD.retrack(msg.x, msg.y); }
-  }
+  tellFriends(dt);
+  if ((trackT += dt) > SEND.track && !(Math.hypot(player.x - tracked[0], player.y - tracked[1]) < 3)) { trackT = 0; tracked = [player.x, player.y]; WORLD.retrack(+player.x.toFixed(2), +player.y.toFixed(2)); }
   if ((saveT += dt) > 5) { saveT = 0; WORLD.savePos(player.x, player.y); }
 }
 
@@ -6639,6 +6648,7 @@ addEventListener('pointerup', () => { lastMove = null; });
 addEventListener('blur', () => { fingers.clear(); press = null; });
 document.addEventListener('visibilitychange', () => {
   fingers.clear(); press = null;
+  if (document.hidden && player && WORLD.me) tellFriends(SEND.every, true);     // the game stands still now, so friends must not see you walk on
   if (!document.hidden && player && WORLD.me) WORLD.rest(WORLD.me.rest);       // the time the game was in the background counts as rest
 });
 
@@ -8325,11 +8335,28 @@ async function giveTest() {
   await friendsTest();                      // and three friends at once
   out.friends = peers.size;
   let told = 0; const tell = WORLD.sendPos.bind(WORLD);                     // what friends hear from you: few messages, but a newcomer hears you at once
-  WORLD.sendPos = (p) => { told++; tell(p); };
+  // Ida is you on a friend's screen: she only knows your messages. She walks 2 m beside you, or you would push each other away
+  const hear = (p) => WORLD.emit('peer', { ...structuredClone(p), x: p.x + 2, go: p.go && { ...p.go, way: p.go.way.map(([x, y]) => [x + 2, y]) }, id: 'ida', name: 'Ida', look: 5 });
+  WORLD.sendPos = (p) => { told++; tell(p); if (peers.get('ida')) hear(p); };
   task = null; player.target = null; player.path = []; await run(1);
   told = 0; await run(20); out.still = told;
   told = 0; WORLD.emit('peer', { id: 'new', name: 'Ida', look: 5, x: player.x + 3, y: player.y, yaw: 0 }); await run(0.5); out.newcomer = told; WORLD.emit('leave', 'new');
-  player.walkTo(sx, sy - 9); await run(0.5); told = 0; await run(3); out.walking = told;
+  // a walk with a new goal every few seconds, one of them given up halfway, then with the keys: few messages, and Ida stays with you
+  hear({ x: player.x, y: player.y, yaw: player.yaw }); for (let i = 0; i < 100 && !peers.get('ida'); i++) await new Promise(r => setTimeout(r, 50));
+  const ida = peers.get('ida'), off = () => Math.hypot(ida.x - 2 - player.x, ida.y - player.y), beside = async (seconds) => { let far = 0; for (let t = 0; t < seconds; t += 0.1) { await run(0.1); far = Math.max(far, off()); } return +far.toFixed(2); };
+  await run(1); out.walks = {};
+  const walk = async (name, seconds, start) => {
+    const from = [player.x, player.y]; told = 0; start();
+    const far = await beside(seconds), sent = told, walked = Math.hypot(player.x - from[0], player.y - from[1]);
+    player.target = null; player.path = []; keys.clear(); await run(1.5);
+    out.walks[name] = { seconds, sent, far, walked: +walked.toFixed(1), end: +off().toFixed(2) };
+  };
+  $('join').hidden = true;
+  await walk('goal', 6, () => player.walkTo(sx, sy - 24));
+  await walk('back', 4, () => player.walkTo(sx, sy + 2));
+  await walk('keys', 4, () => keys.add('KeyW'));
+  await walk('curve', 4, () => { keys.add('KeyW'); keys.add('KeyA'); });
+  WORLD.emit('leave', 'ida');
   WORLD.sendPos = tell;
   console.log('GIVE ' + JSON.stringify(out));
 }

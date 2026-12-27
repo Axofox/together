@@ -66,6 +66,7 @@ test('walking, HUD and chat: you walk on load, nothing covers anything else in a
             $('buildbar').hidden = state !== 'building';
             $('buildBtn').hidden = state === 'building';
             $('watchBar').hidden = state !== 'watching';
+            $('stillHere').hidden = state !== 'bag' && state !== 'watching';
             $('watchBar').textContent = 'Watching Mia · tap to come back';
             if ((state === 'bag') === $('bagSheet').hidden) $('bagBtn').click();
             $('toast').textContent = 'Mia gave you 3 flowers!';
@@ -86,7 +87,7 @@ test('walking, HUD and chat: you walk on load, nothing covers anything else in a
         }
         netlify.remove();
         document.body.dataset.layout = before;                 // tidy up for the chat step
-        $('buildbar').hidden = true; $('buildBtn').hidden = false; $('chat').innerHTML = ''; $('toast').classList.remove('on');
+        $('buildbar').hidden = true; $('buildBtn').hidden = false; $('chat').innerHTML = ''; $('toast').classList.remove('on'); $('stillHere').hidden = true;
         return found;
       });
       expect(clashes).toEqual([]);
@@ -1041,5 +1042,20 @@ test('bonfire: friends play and dance, you roast a marshmallow, play, sing, danc
   expect([r.playing, r.guitar, r.singing, r.dancing, r.ring, r.left]).toEqual([true, true, true, true, true, true]);
   expect(r.stage, 'the free stage lifts you up').toBeGreaterThan(0.1);
   expect([r.danceDown, r.walkOff], 'you can dance and walk away from the stage').toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('away: after half an hour the game asks, then leaves; the bonfire gives you longer; one tap brings you back', async ({ page }) => {
+  const { text, errors } = await openGame(page, 'awaytest', 'AWAY ');
+  const r = JSON.parse(text.slice(5));
+  expect(r.idle).toEqual(['here', 'asked']);
+  expect(r.tapped, 'a tap starts the time again').toEqual(['here', 'here']);
+  expect(r.fire, 'an hour at the bonfire').toEqual(['here', 'asked']);
+  expect(r.dancing, 'the tap does not stop your dance').toEqual(['here', 'dance']);
+  expect(r.hidden, 'a short look at another tab').toEqual(['here', 'here']);
+  expect([r.gone, r.left, r.card]).toEqual([['asked', 'gone'], true, true]);
+  const back = page.waitForEvent('console', { predicate: (c) => c.text().startsWith('AWAY back'), timeout: 0 });
+  await page.getByRole('button', { name: 'Come back' }).click();
+  expect(JSON.parse((await back).text().slice(10)), 'your flowers come back with you').toEqual({ bouquet: 3, here: 'here' });
   expect(errors).toEqual([]);
 });

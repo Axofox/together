@@ -54,6 +54,7 @@ import { createAutumn, autumnAt, turns } from './autumn.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
 import { wearSkates, turnCogs, BLADE } from './skates.js';
 import { watchUpdates } from './updates.js';
+import { AWAY, watchAway, online } from './away.js';
 import { SEND, follow, catchUp, readGo, createTeller } from './ways.js';
 import { loadRoadKit, autotile, placeRoads } from './roads.js';
 import { makeSea, WATER_TIME } from './waterlook.js';
@@ -2620,6 +2621,37 @@ function announceUpdate() {
   row.append(reload);
   if (!readingBack) scrollChatToBottom();
 }
+// Nobody at this screen for a while: leave the island, so friends' messages are not sent to an empty chair (site/away.js).
+let away = null, skipped = 0;                 // skipped: the tests move this clock on
+function minutesAway() {
+  if (!WORLD.online && !/demo=away/.test(location.search)) return;               // alone nothing is sent
+  const comeBack = async () => {
+    if (comeBack.on) return;
+    comeBack.on = true;
+    $('dozedBack').disabled = true; $('dozedBack').textContent = 'Coming back...';
+    await online();
+    location.reload();
+  };
+  away = watchAway({
+    now: () => Date.now() + skipped,
+    limit: () => (player.fire ? AWAY.fire : AWAY.idle),
+    warn: (on) => { $('stillHere').hidden = !on; },
+    leave: (byItself) => {
+      song.set(0, 0); keys.clear();
+      try { sessionStorage.setItem('together.bouquet', bouquet); } catch { /* then the flowers are gone */ }      // the only thing in your hands the database does not know
+      WORLD.leave(player.x, player.y).catch(e => console.warn('Left without a goodbye', e));
+      $('dozed').hidden = false;
+      if (!byItself) $('dozedBack').focus({ preventScroll: true });
+    },
+    back: comeBack,
+  });
+  $('dozed').addEventListener('click', comeBack);
+}
+function bouquetBack() {
+  let n = 0;
+  try { n = Number(sessionStorage.getItem('together.bouquet')); sessionStorage.removeItem('together.bouquet'); } catch { /* fine */ }
+  if (n > 0) setBouquet(player, Math.min(RULES.bouquetMax, n));
+}
 function clearPanels() {
   closeSheet(); closeShop(); closeBag(); closePlaces();
   $('viewSheet').hidden = true;
@@ -2699,6 +2731,7 @@ function showHelp() {
       ...(WORLD.pastures ? [`They are for sale once your home has level ${R.pastures.home}: ${listed(Object.values(R.pastures.kinds).map(k => `${k.name} ${k.coins} coins`))}, and ${R.pastures.kinds.cow.wood} village wood each. The cows give milk, the pigs dig up truffles, the goats give wool. Collect it and sell it at the tavern.`,
         'Everyone can have one farm only: hens, cows, pigs or goats.'] : [])] : []),
     ...(bonfire ? ['Under the lantern tree burns the bonfire. Tap it to roast a marshmallow, play the guitar, sing along, dance round the fire or just sit and rest. Friends see and hear you.'] : []),
+    ...(WORLD.online ? [`Away for ${AWAY.idle / 60000} minutes (${AWAY.fire / 60000} at the bonfire)? Then your villager leaves the island. One tap brings you back to the same place.`] : []),
     'Tap a friend with empty hands to wave hello.',
     'Actions: wave, cheer, dance, sit, bow, or say something. Friends see it.',
     'Open the island menu, then Social and My profile to change your villager.',
@@ -3510,7 +3543,7 @@ function castleTell(text, who = 'Building site') {
   if (document.hidden) document.title = '● Island news · ' + TITLE;
 }
 const TITLE = document.title;
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = TITLE; if (castleOpen()) WORLD.askCastle(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { document.title = TITLE; if (castleOpen() && !away?.gone) WORLD.askCastle(); } });
 const castleSeen = { get() { try { return JSON.parse(localStorage.getItem('together.castleSeen')); } catch { return null; } }, set(c) { if (!WORLD.trial) try { localStorage.setItem('together.castleSeen', JSON.stringify({ stage: c.stage, done: c.done })); } catch { /* storage off: fine */ } } };
 function castleNews(c, old) {
   if (!c || !player) return;
@@ -5348,7 +5381,7 @@ function hookNetwork() {
   WORLD.on('ungarden', removeGarden);
   WORLD.on('named', renameSigns);
   WORLD.on('count', (n) => { refreshHud.count = n; refreshHud(); });
-  addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
+  addEventListener('pagehide', () => { if (!away?.gone) WORLD.savePos(player.x, player.y); });
 }
 
 let tracked = [NaN, NaN];                                // NaN: not told yet since the start
@@ -6381,6 +6414,7 @@ async function spawnPeople() {
   });
   chatHistory(me.chat ?? []);
   watchUpdates(announceUpdate);
+  minutesAway();
   refreshHud();
   playerView();
   endLoading();                                                  // you can play: the rest of the island follows
@@ -6391,6 +6425,7 @@ async function spawnPeople() {
     if (free) { [player.x, player.y] = centerOf(...free); player.target = null; player.path = []; player.yS = null; player.place(); }
   }
   buildSpringFlowers();
+  bouquetBack();
   await buildForester().catch(e => console.warn('Clover could not load', e));
   buildPlaces();
   await buildFinds().catch(e => console.warn('No special finds', e));
@@ -6648,6 +6683,7 @@ addEventListener('pointerup', () => { lastMove = null; });
 addEventListener('blur', () => { fingers.clear(); press = null; });
 document.addEventListener('visibilitychange', () => {
   fingers.clear(); press = null;
+  if (away?.gone) return;
   if (document.hidden && player && WORLD.me) tellFriends(SEND.every, true);     // the game stands still now, so friends must not see you walk on
   if (!document.hidden && player && WORLD.me) WORLD.rest(WORLD.me.rest);       // the time the game was in the background counts as rest
 });
@@ -6727,8 +6763,7 @@ const clock = new THREE.Clock();
 const last = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   const passed = clock.getDelta(), dt = Math.min(passed, 0.05);
-  tick(dt);
-  controls.update();
+  if (!away?.gone) { tick(dt); controls.update(); }              // away: the island stands still
   slideView(passed);             // real time: a slow phone slides just as fast
   if (!window.__still) renderer.render(scene, camera);      // the smoke tests hold the picture still: without a GPU drawing takes most of their time
 });
@@ -6840,6 +6875,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
   if (/demo=prints\b/.test(location.search)) return printsDemo();
+  if (/demo=away/.test(location.search)) return awayTest(/demo=awaytest/.test(location.search));
   if (/demo=manners(test)?\b/.test(location.search)) return mannersTest(/demo=mannerstest/.test(location.search));
   if (/demo=dress(test)?\b/.test(location.search)) return dressTest(/demo=dresstest/.test(location.search));
   if (/demo=crave(test)?\b/.test(location.search)) return craveDemo(/demo=cravetest/.test(location.search));
@@ -8030,6 +8066,23 @@ async function printsDemo() {
   window.__prints = { all, spot, at, run, PRINTS, SNOW, camera, controls, groundAt, setMood, free: () => { camMode = 'free'; }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
   toast('Every pair leaves its own footprints. Nothing is saved.', 9000);
 }
+// ?demo=away: half an hour takes a minute, then the game asks and leaves. ?demo=awaytest: jumps through the times; the smoke test comes back by itself.
+async function awayTest(test) {
+  const min = 60000, seen = () => { away.look(); return away.gone ? 'gone' : $('stillHere').hidden ? 'here' : 'asked'; }, after = (m) => { skipped += m * min; return seen(); };
+  if (!test) { setInterval(() => { skipped += 29000; }, 1000); return; }
+  if (sessionStorage.getItem('away.back')) { sessionStorage.removeItem('away.back'); console.log('AWAY back ' + JSON.stringify({ bouquet, here: seen() })); return; }
+  const tap = () => dispatchEvent(new Event('pointerdown')), log = {};
+  tap(); log.idle = [after(27), after(1.5)];
+  $('stillHere').dispatchEvent(new Event('pointerdown', { bubbles: true })); log.tapped = [seen(), after(27)];
+  tap(); setFire(player, ['dance', 0]); log.fire = [after(45), after(13.5)];
+  tap(); log.dancing = [seen(), player.fire?.[0]]; setFire(player, null);
+  const hide = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); };
+  hide(true); log.hidden = [after(4)]; hide(false); log.hidden.push(seen());
+  setBouquet(player, 3); sessionStorage.setItem('away.back', 1);
+  log.gone = [after(28.5), after(2)]; log.left = !!WORLD.left; log.card = !$('dozed').hidden;
+  console.log('AWAY ' + JSON.stringify(log));
+}
+
 // ?demo=manners: all 16 villagers around you, each at the work of their trade. ?demo=mannerstest: a scene, walking off in the middle of it, other gestures; logs what happened.
 async function mannersTest(test) {
   const log = {}, start = [player.x, player.y], face = Math.PI;

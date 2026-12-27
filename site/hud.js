@@ -76,7 +76,7 @@ export function installHud({context,clearPanels,fitView}){
   document.body.append(root);
   // One column for notices, so they never lie on top of each other. The toast comes last:
   // it can come and go without moving the bars you tap.
-  $('notices').append($('watchBar'),$('lookBar'),$('toast'));
+  $('notices').append($('stillHere'),$('watchBar'),$('lookBar'),$('toast'));
   const near=document.createElement('button');
   near.id='nearAction';near.type='button';near.hidden=true;
   $('bagBtn').innerHTML=icon('bagBtn')+' Bag';

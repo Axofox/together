@@ -203,8 +203,9 @@ body[data-layout] .sheet[data-side=bottom]{top:auto;bottom:var(--panel-bottom)}
 }
 #notices>*{position:static;margin:0;box-sizing:border-box;max-width:min(100%,420px)}
 #islandHud #notices .modebar{pointer-events:auto;min-height:38px;padding:6px 14px;background:#2e2a28e0;color:#f6efe2;border-radius:24px;font-size:13px}
+#islandHud #notices #stillHere{background:#e2b23c;color:#2e2a28;box-shadow:0 2px 10px #0004}
 /* A panel is open: the chat log gives its place to the notices. The compass wheel needs that place too. */
-body:has(.sheet:not([hidden])) :is(.dock .chat,.modebar),
+body:has(.sheet:not([hidden])) :is(.dock .chat,.modebar:not(#stillHere)),
 body[data-layout=compass]:has(.wheelOpen) .dock .chat{display:none}
 body:has(.sheet:not([hidden],[data-side=bottom])) #notices{top:auto;bottom:calc(var(--panel-bottom) + 4px)}
 /* Building: the build bar takes the place of the chat. */

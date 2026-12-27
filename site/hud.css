@@ -326,7 +326,7 @@ body[data-layout=classic] :is(.actbtn,.big){height:42px;padding:0 14px;font-size
  .dock .chat.faded{transition-duration:.6s}
  body[data-chat=closed] .dock .chat:not(.fresh){opacity:0}
  @starting-style{.dock .chat{opacity:0}}
- .chat .mine:not(.past):last-child{animation:said 1.2s ease-out}
+ .chat .mine:last-child{animation:said 1.2s ease-out}
  @keyframes said{from{background:#bfe3a8a0}}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button,.actbtn,.big{transition:scale .1s ease-out}
  :is(#islandHud,.sheet,.dock,.buildbar,.hud,.zoom) button:active:not(:disabled),.actbtn:active,.big:active{scale:.94}

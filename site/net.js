@@ -613,7 +613,6 @@ class OnlineWorld extends World {
     await this.sb.rpc('my_castle', { p_id: this.id, p_secret: this.secret }).then(({ data }) => { if (data) this.keepMine(data); });
     await this.askShells();
     if (this.me.shellPick) await this.askSwaps();
-    this.me.chat = (await this.sb.rpc('chat_since_login', { p_id: this.id, p_secret: this.secret })).data || [];   // empty on a database without the chat history
     this.channel = this.sb.channel('island', { config: { presence: { key: this.id }, broadcast: { self: false } } })
       .on('broadcast', { event: 'pos' }, ({ payload }) => { if (this.peers.has(payload.id)) { this.heard(payload.id, payload.name); this.emit('peer', payload); } })
       .on('broadcast', { event: 'act' }, ({ payload }) => this.emit('act', payload))
@@ -806,15 +805,10 @@ class OnlineWorld extends World {
     if (!this.peers.size) return;
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, ...p } });
   }
-  // To friends at once, and into the history. True when it left this phone (status 0: no connection).
+  // To the friends who are here now; no message is saved anywhere (Tina, 2026-12-27). True when it left this phone.
   async sendChat(text) {
-    try {
-      const [sent, saved] = await Promise.all([
-        this.sendAct('say', { text }),
-        this.sb.rpc('save_chat', { p_id: this.id, p_secret: this.secret, p_text: text }),
-      ]);
-      return sent === 'ok' && saved.status !== 0;
-    } catch { return false; }
+    if (navigator.onLine === false) return false;         // the live channel notices a lost connection only after a while
+    try { return await this.sendAct('say', { text }) === 'ok'; } catch { return false; }
   }
   sendAct(act, extra = {}) { return this.channel?.send({ type: 'broadcast', event: 'act', payload: { id: this.id, act, ...extra } }); }
   savePos(x,y) {

@@ -7,8 +7,8 @@
 import { SHELL_BOOK } from './shellbook.js';
 import { createClient } from './vendor/supabase.js';
 
-export const SUPABASE_URL = 'https://gchsnjqwenqoqnsjkjtz.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_DCIR567YfDxjdmPeMRCM2Q_O8DNoP6m';   // publishable: safe in the page
+export const SUPABASE_URL = 'https://roxfwtxfertonpfxecjl.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_uD4TcjPM6eLIvRqMp9jgeg_CDOmf9CS';   // publishable: safe in the page
 // wood: coins for one log of each tree (tree_pay in the database). An oak needs an axe.
 export const RULES = { wood: { pine: 5, apple: 5, birch: 6, oak: 8 }, startCoins: 20, buildMs: 20 * 1000, flowerRegrowMs: 5 * 60 * 1000, bouquetMax: 9,
   // Stamina, 0 to 100. Same numbers as chop_cost, buy_drink and _stamina_now in the database. Below `tired` you walk slowly, without enough left you can't chop.
@@ -687,7 +687,10 @@ class OnlineWorld extends World {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'gardens' }, ({ old: r }) => {
         this.gardens = this.gardens.filter(g => g.id !== r.id); this.emit('ungarden', r.id);
       });
-    if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
+    if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, ({ new: r }) => {
+      const f = this.forester;
+      if (f.tree !== r.tree || f.planted !== r.planted || f.jar !== r.jar) this.askForester();             // asking can write that row: only ask when it says something new, or all screens keep each other busy for ever
+    });
     if (this.me.stones != null) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'castle' }, ({ new: r }) => { if (!(this.castle?.rev >= r.rev)) this.askCastle(); });
     if (mine) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'finds' }, ({ new: r }) => { if (r.taken) this.setFinds((this.finds ?? []).filter(f => f.slot !== Number(r.slot))); });
     if (this.pastures) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pasture' }, ({ new: r }) => this.keepPasture(r));
@@ -842,11 +845,12 @@ class OnlineWorld extends World {
     if (error) throw new Error(error.message);
     Object.assign(this.me, { name: data[0].name, look });
     if(!this.account){store.set('name', this.me.name); store.set('look', look);}
-    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x: this.me.x, y: this.me.y });
+    await this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, scarf: this.scarf, x: this.me.x, y: this.me.y });
     return this.me;
   }
   retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, scarf: this.scarf, x, y }); }   // keep presence up to date for late joiners
-  sendPos(p) {            // a few times a second while moving
+  sendPos(p) {            // a few times a second while moving; nobody else here: nobody to tell
+    if (!this.peers.size) return;
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, scarf: this.scarf, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).

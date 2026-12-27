@@ -49,7 +49,8 @@ import { growLanternTree, TREE } from './lanterntree.js';
 import { layPaving, pavingHeights, pieceTile, verge, PAVING, TILE } from './paving.js';
 import { letPigeons } from './pigeons.js';
 import { createSky, MOODS, PASSING } from './sky.js';
-import { createSnow, createPrints, winterAt, snowfallAt, WARM } from './snow.js';
+import { createSnow, winterAt, snowfallAt, WARM } from './snow.js';
+import { createPrints, SOLES } from './footprints.js';
 import { createSpring, springAt } from './spring.js';
 import { createAutumn, autumnAt, turns } from './autumn.js';
 import { freezeLake, iceEdge, RINK } from './ice.js';
@@ -256,8 +257,18 @@ document.getElementById('season').addEventListener('click', () => {
   if (!/[?&]demo/.test(location.search)) try { localStorage.setItem('together.season', season); } catch { /* fine */ }
   toast(SEASONS[season].says);
 });
-// footprints: on open ground, not on stones, planks, roads or the beach
-const PRINTS = createPrints({ scene, groundAt, snowy: (x, y) => { const h = terrainGroundAt(x, y); return h > 0.4 && Math.abs(groundAt(x, y) - h) < 0.01 && dirtRoad(x, y) < 0.4 && !(STUDIO?.land.river.depth(x, y) > 0); } });
+// footprints: in snow, on the beach and on the dirt roads; grass, stones and planks keep none (site/footprints.js)
+function softAt(x, y) {
+  const h = terrainGroundAt(x, y);
+  if (h < SEA_WALK || Math.abs(groundAt(x, y) - h) > 0.01 || STUDIO?.land.river.depth(x, y) > 0) return null;
+  const road = dirtRoad(x, y) > 0.4;
+  if (SNOW.lies > 0.5 && h > 0.4 && !road) return Math.hypot(x - WARM[0], y + WARM[1]) < WARM[2] ? null : 'snow';
+  if (road) return STUDIO ? 'road' : null;
+  if (!STUDIO || h > 3) return null;
+  const c = parseInt(STUDIO.land.sample(x, y).slice(1), 16), r = c >> 16, g = c >> 8 & 255, b = c & 255;      // sand is yellow: more red than green, little blue
+  return r > g + 8 && r > b + 40 ? (h < 0.1 ? 'wet' : 'sand') : null;
+}
+const PRINTS = createPrints({ scene, groundAt, softAt, shoeOf: (w) => w.obj.userData.shoe });
 let moodName = 'golden';
 const moodHooks = [];
 function setMood(name) {            // a mood, or 'auto': the island's own slow day, the same for every friend
@@ -5265,6 +5276,7 @@ function hookNetwork() {
   // friends who were here before you: presence told us before we were listening, so add them now
   for (const [pid, m] of WORLD.peers || []) if (pid !== WORLD.id) addPeer({ id: pid, name: m.name, look: m.look, hat: m.hat, shoe: m.shoe, robots: m.robots, scarf: m.scarf, x: m.x, y: m.y });
   WORLD.on('peer', async (p) => {
+    if (!peers.has(p.id)) lastSent = '';                                      // somebody new: tell them at once where you are and what you do
     const w = peers.get(p.id) || await addPeer(p);
     if (!w) return;
     Object.assign(w.net, { x: p.x, y: p.y, yaw: p.yaw });
@@ -5372,6 +5384,8 @@ function hookNetwork() {
   addEventListener('pagehide', () => WORLD.savePos(player.x, player.y));
 }
 
+const SEND = { every: 0.3, still: 10, track: 60 };       // seconds between two messages to friends: while something changes, while nothing does, and for the place newcomers find you at first
+let tracked = [NaN, NaN];                                // NaN: not told yet since the start
 let sendT = 0, saveT = 0, regrowT = 0, growT = 0, lastSent = '';
 function separate() {                // villagers gently push apart instead of walking through each other
   const ws = walkers.filter(w => w.obj.parent === scene && !w.asleep && !w.ride && w.fire?.[0] !== 'dance');
@@ -6346,13 +6360,13 @@ function playTick(dt) {
   }
   if (growing.size && (growT += dt) > 0.1) { growT = 0; growTrees(); }
   if ((regrowT += dt) > 5) { regrowT = 0; regrowTrees(); regrowFlowers(); }
-  if ((sendT += dt) > 0.15) {
-    sendT = 0;
+  // Every message counts, once for you and once for each friend who gets it, and the database's plan has a limit (2 million a month).
+  if ((sendT += dt) > SEND.every) {
+    heartT += sendT; trackT += sendT; sendT = 0;
     const msg = { x: +player.x.toFixed(2), y: +player.y.toFixed(2), yaw: +player.yaw.toFixed(2), carrying: !!player.carrying, asleep: !!player.asleep, tired: !!WORLD.tired, skates: player.hasSkates || false, craves: WORLD.craving, happy: WORLD.happy, ride: player.ride ?? null, fire: player.fire ?? null };
     const k = JSON.stringify(msg);
-    heartT += 0.15; trackT += 0.15;
-    if (k !== lastSent || heartT > 3) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }   // standing still: a heartbeat every 3 s
-    if (trackT > 15) { trackT = 0; WORLD.retrack(msg.x, msg.y); }
+    if (k !== lastSent || heartT > SEND.still) { lastSent = k; heartT = 0; WORLD.sendPos(msg); }
+    if (trackT > SEND.track && !(Math.hypot(msg.x - tracked[0], msg.y - tracked[1]) < 3)) { trackT = 0; tracked = [msg.x, msg.y]; WORLD.retrack(msg.x, msg.y); }
   }
   if ((saveT += dt) > 5) { saveT = 0; WORLD.savePos(player.x, player.y); }
 }
@@ -6824,7 +6838,7 @@ function tick(dt) {
   SKY.update(dt, dist);
   seasonTick(dt);
   SNOW.update(dt, controls.target, SKY.state);
-  if (player) PRINTS.update(dt, [player, ...peers.values()], SNOW.lies);
+  if (player) PRINTS.update(dt, [player, ...peers.values()], SNOW.lies > 0.5);
   skateTick(dt);
   easeShopLight(dt);
   if (player) (AIR ??= makeAir()).update(dt, player.x, player.y, SKY.state.flies, SKY.state.mist, scene.fog.color);
@@ -6862,6 +6876,7 @@ spawnPeople().finally(endLoading).then(async () => {
   if (/demo=skate(test)?\b/.test(location.search)) return skateTest(/demo=skatetest/.test(location.search));
   if (/demo=garden(test)?\b/.test(location.search)) return gardenTest(/demo=gardentest/.test(location.search));
   if (/demo=stamina(test)?\b/.test(location.search)) return staminaDemo(/demo=staminatest/.test(location.search));
+  if (/demo=prints\b/.test(location.search)) return printsDemo();
   if (/demo=manners(test)?\b/.test(location.search)) return mannersTest(/demo=mannerstest/.test(location.search));
   if (/demo=dress(test)?\b/.test(location.search)) return dressTest(/demo=dresstest/.test(location.search));
   if (/demo=crave(test)?\b/.test(location.search)) return craveDemo(/demo=cravetest/.test(location.search));
@@ -6901,9 +6916,15 @@ spawnPeople().finally(endLoading).then(async () => {
     for (const p of free) { player.walkTo(...p); await run(4); }
     renderer.render(scene, camera);
     const log = { lies: SNOW.lies, falling: SNOW.flakes.visible, prints: PRINTS.shown };
+    log.soles = [];                                        // each pair from the tailor has a sole of its own, on both feet of the trail
+    const step = async (at, m) => { Object.assign(player, { x: at[0], y: at[1], yS: null, path: [], target: null }); await run(0.1); player.target = null; for (let d = 0; d < m; d += 0.1) { player.x += at[2] * 0.1; player.y += at[3] * 0.1; PRINTS.update(0.03, [player], SNOW.lies > 0.5); } };
+    const inSnow = softPlace('snow');
+    for (const shoe of SOLES.slice(1)) { await dress(player, 1, null, shoe); await step(inSnow, 2); log.soles.push(PRINTS.newest.sole); }
     SNOW.hold = { lies: 0, falls: 1 };
     await run(0.2); renderer.render(scene, camera);
     Object.assign(log, { summer: [SNOW.lies, SNOW.flakes.visible, PRINTS.mesh.visible] });
+    log.grounds = [];                                      // sand and dirt roads keep prints without snow too
+    for (const kind of ['sand', 'road']) { const at = softPlace(kind); if (at) { await step(at, 2); log.grounds.push([PRINTS.newest.soft, PRINTS.mesh.visible]); } }
     const pick = $('season');
     log.seasons = [];
     setSeason('auto');
@@ -8063,6 +8084,32 @@ async function dressTest(test) {
   removePeer('pal');
   console.log('DRESS ' + JSON.stringify(log));
 }
+// ?demo=prints: six friends, each in another pair, walk up and down beside each other in the snow and leave their footprints (&at=sand on the beach, &at=road on a dirt road). Nothing is saved.
+// A place where `n` can walk side by side for `long` metres on one kind of ground: [x, y, dx, dy], or null.
+function softPlace(kind, n = 1, long = 5, apart = 0.75) {
+  const around = [[player.x, player.y], ...DIRT_ROADS.filter(r => !r.stairs).flatMap(r => r.pts)];
+  for (const [a, b] of around) for (let r = 0; r <= 12; r += 3) for (let k = 0; k < (r ? 8 : 1); k++) for (let t = 0; t < 8; t++) {
+    const x = a + r * Math.cos(k * Math.PI / 4), y = b + r * Math.sin(k * Math.PI / 4), dx = Math.cos(t * Math.PI / 4), dy = Math.sin(t * Math.PI / 4);
+    let ok = true;
+    for (let i = 0; ok && i < n; i++) for (let d = 0; ok && d <= long; d += 0.5) { const u = (i - (n - 1) / 2) * apart, p = [x + dx * d - dy * u, y + dy * d + dx * u]; ok = softAt(...p) === kind && !blocked(...p, groundAt(...p)); }
+    if (ok) return [x, y, dx, dy];
+  }
+  return null;
+}
+async function printsDemo() {
+  const kind = (/at=(sand|road)/.exec(location.search) || [0, 'snow'])[1], shoes = SOLES.map((s, i) => (i ? s : null)), long = 7, apart = kind === 'road' ? 0.6 : 0.95;
+  SNOW.hold = { lies: kind === 'snow' ? 1 : 0, falls: 0 }; await run(0.1);
+  const at = softPlace(kind, shoes.length, long, apart);
+  if (!at) return toast('No free place for the walk here.', 9000);
+  const [x, y, dx, dy] = at, spot = (i, d) => { const u = (i - (shoes.length - 1) / 2) * apart; return { x: x + dx * d - dy * u, y: y + dy * d + dx * u }; };
+  const all = await Promise.all(shoes.map((shoe, i) => addPeer({ id: 'p' + i, name: shoe ? RULES.shoes[shoe].name : 'Own boots', look: i + 1, shoe, ...spot(i, 0), yaw: Math.atan2(dx, -dy) })));
+  Object.assign(player, { x: x + dx * (long / 2) - dy * 5.5, y: y + dy * (long / 2) + dx * 5.5, yS: null, path: [], target: null }); player.place(); playerView();
+  let far = false;
+  const go = () => { far = !far; all.forEach((w, i) => Object.assign(w.net, spot(i, far ? long : 0))); };
+  go(); setInterval(go, 6000);
+  window.__prints = { all, spot, at, run, PRINTS, SNOW, camera, controls, groundAt, setMood, free: () => { camMode = 'free'; }, draw: () => { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/jpeg', 0.92); } };
+  toast('Every pair leaves its own footprints. Nothing is saved.', 9000);
+}
 // ?demo=manners: all 16 villagers around you, each at the work of their trade. ?demo=mannerstest: a scene, walking off in the middle of it, other gestures; logs what happened.
 async function mannersTest(test) {
   const log = {}, start = [player.x, player.y], face = Math.PI;
@@ -8367,6 +8414,13 @@ async function giveTest() {
   WORLD.emit('leave', 'g1');
   await friendsTest();                      // and three friends at once
   out.friends = peers.size;
+  let told = 0; const tell = WORLD.sendPos.bind(WORLD);                     // what friends hear from you: few messages, but a newcomer hears you at once
+  WORLD.sendPos = (p) => { told++; tell(p); };
+  task = null; player.target = null; player.path = []; await run(1);
+  told = 0; await run(20); out.still = told;
+  told = 0; WORLD.emit('peer', { id: 'new', name: 'Ida', look: 5, x: player.x + 3, y: player.y, yaw: 0 }); await run(0.5); out.newcomer = told; WORLD.emit('leave', 'new');
+  player.walkTo(sx, sy - 9); await run(0.5); told = 0; await run(3); out.walking = told;
+  WORLD.sendPos = tell;
   console.log('GIVE ' + JSON.stringify(out));
 }
 

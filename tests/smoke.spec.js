@@ -288,6 +288,10 @@ test('friends: a tap on a friend, beside them, among flowers or while they walk 
     expect(g[how].apart, how + ': you stand in front of your friend').toBeLessThan(2);
   }
   expect(g.friends, 'three simulated friends show up').toBe(3);
+  expect(g.still, '20 seconds standing still: a sign of life now and then').toBeLessThanOrEqual(3);
+  expect(g.newcomer, 'somebody new hears at once where you are').toBeGreaterThan(0);
+  expect(g.walking, '3 seconds walking: friends still see it').toBeGreaterThan(4);
+  expect(g.walking, 'at most about three messages a second').toBeLessThanOrEqual(11);
   expect(errors).toEqual([]);
 });
 
@@ -895,6 +899,8 @@ test('snow: it lies and falls in winter, you leave footprints, nothing of it is 
   const s = JSON.parse(text.slice('SNOW '.length));
   expect(s, text).toMatchObject({ lies: 1, falling: true, summer: [0, false, false] });
   expect(s.prints, 'footprints').toBeGreaterThan(8);
+  expect(s.soles, 'every pair from the tailor leaves its own print').toEqual(['clogs', 'bunnies', 'ducks', 'frogs', 'wings', 'steamers']);
+  expect(s.grounds, 'sand and dirt roads keep prints without snow').toEqual([['sand', true], ['road', true]]);
   expect(s.seasons.slice(0, 4), 'each player can choose the season').toEqual([['spring', 0], ['summer', 0], ['autumn', 0], ['winter', 1]]);
   expect(s.seasons[4][0]).toBe('auto');
   expect(s.year).toMatchObject({ nov: 0, dec: 1, jan: 1, feb: 1, apr: 0, jul: 0 });

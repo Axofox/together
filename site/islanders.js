@@ -208,7 +208,7 @@ export function takeOut(group,k){
 }
 function make(model,tint,preview=false,hat=null,box=null,shoe=null,shop=null){
   const group=new T.Group();
-  group.userData.hat=!!hat;
+  group.userData.hat=!!hat;group.userData.shoe=shoe;
   const color=dyes[tint-1]||model.base;
   if(!fabrics.has(color)){const m=new T.MeshStandardMaterial({color:'#'+color,vertexColors:true,roughness:.84});m.defines.NO_SNOW='';fabrics.set(color,m)}
   model.meshes??=geometry(model);

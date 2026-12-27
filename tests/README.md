@@ -8,7 +8,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | inside | the villager walks through the door to a spot inside the tavern |
 | beach | walking toward the sea stops on the sand at the waterline, never in the water |
 | flowers | patches grow on the grass, a tap near a bloom finds it, three can be picked, none float or stand inside a shop |
-| friends | a tap on a friend, close beside them, among flowers, or while they walk away: you walk up and hand over the bouquet; three simulated friends show up at once |
+| friends | a tap on a friend, close beside them, among flowers, or while they walk away: you walk up and hand over the bouquet; three simulated friends show up at once; few messages go out while you stand or walk, a newcomer gets one at once |
 | bridge | crossing the bridge keeps you up on the deck |
 | long walk | a path to the hidden cave exists |
 | ground | buildings, props, trees and rocks touch the ground, nothing floats |
@@ -39,7 +39,7 @@ Open the game in a real browser, run the test modes (`?demo=...`) and check what
 | trees | every planted tree is drawn with one of the five models, an oak needs an axe, chopping gives wood and leaves a stump, no teleport with a log, the stump stays |
 | lantern tree | the giant tree stands free, its lanterns light up at night and hang high enough, the trunk blocks and the path leads around it, no home fits under it |
 | light | the light button goes through all moods, one island day passes without a jump, fireflies at dusk and mist in the morning at the lake, the sky compiles |
-| snow | it lies and falls in winter, you leave footprints, nothing of it is left in summer, it melts slowly, the Season button goes through spring, summer, autumn, winter and the calendar, the shaders compile |
+| snow | it lies and falls in winter, you leave footprints, each pair of shoes its own, on sand and dirt roads without snow too, nothing of it is left in summer, it melts slowly, the Season button goes through spring, summer, autumn, winter and the calendar, the shaders compile |
 | spring | petals fall and lie under the apple trees and go when a tree is cut, tulips, daffodils and crocuses come up where nothing stands and can be picked, nothing of it is left in summer, it comes slowly, the calendar |
 | autumn | oaks, birches and apple trees turn, pines stay green, leaves fall and lie in the grass near you and go when a tree is cut, nothing of it is left in summer, it comes slowly, the calendar |
 | skating | in winter the lake carries you, the hut's water and the river stay open, in boots you slither, the tailor sells five pairs, each once, you wear the one you choose and friends see it, you walk from the shore onto the ice, skate faster than you walk and glide on, three tricks, the cheapest pair is slow and falls over, the dearest is fastest and jumps highest, never into open water, special finds lie in the same places; in summer you stand on the shore and a skating friend swims |

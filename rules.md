@@ -167,6 +167,7 @@ Bought once, kept forever.
 | Steam boots, with a gear that turns | 850 |
 
 - A pair is bought once and stays yours. Every pair fits every villager, trying on is free, change in your bag. On skates you wear your own boots, the shoes come back on land.
+- **Decided (Tina, 2026-12-26):** each kind of shoe leaves its own marks on the ground. **Proposal:** in snow for about a minute, on sand a minute (14 seconds close to the water), on dirt roads 40 seconds; grass and stones keep none.
 
 ## Ice skating (winter)
 

@@ -658,7 +658,10 @@ class OnlineWorld extends World {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'gardens' }, ({ old: r }) => {
         this.gardens = this.gardens.filter(g => g.id !== r.id); this.emit('ungarden', r.id);
       });
-    if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, () => this.askForester());
+    if (this.forester) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'forester' }, ({ new: r }) => {
+      const f = this.forester;
+      if (f.tree !== r.tree || f.planted !== r.planted || f.jar !== r.jar) this.askForester();             // asking can write that row: only ask when it says something new, or all screens keep each other busy for ever
+    });
     if (this.me.stones != null) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'castle' }, ({ new: r }) => { if (!(this.castle?.rev >= r.rev)) this.askCastle(); });
     if (mine) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'finds' }, ({ new: r }) => { if (r.taken) this.setFinds((this.finds ?? []).filter(f => f.slot !== Number(r.slot))); });
     if (this.pastures) this.channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pasture' }, ({ new: r }) => this.keepPasture(r));
@@ -790,7 +793,8 @@ class OnlineWorld extends World {
     return this.me;
   }
   retrack(x, y) { this.channel?.track({ name: this.me.name, look: this.me.look, hat: this.me.hat, shoe: this.me.shoe, robots: this.me.robots, x, y }); }   // keep presence up to date for late joiners
-  sendPos(p) {            // a few times a second while moving
+  sendPos(p) {            // a few times a second while moving; nobody else here: nobody to tell
+    if (!this.peers.size) return;
     this.channel?.send({ type: 'broadcast', event: 'pos', payload: { id: this.id, name: this.me.name, look: this.me.look, hat: this.me.hat ?? null, shoe: this.me.shoe ?? null, robots: this.me.robots, ...p } });
   }
   // To friends at once, and into the history. True when it left this phone (status 0: no connection).

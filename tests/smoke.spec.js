@@ -290,8 +290,13 @@ test('friends: a tap on a friend, beside them, among flowers or while they walk 
   expect(g.friends, 'three simulated friends show up').toBe(3);
   expect(g.still, '20 seconds standing still: a sign of life now and then').toBeLessThanOrEqual(3);
   expect(g.newcomer, 'somebody new hears at once where you are').toBeGreaterThan(0);
-  expect(g.walking, '3 seconds walking: friends still see it').toBeGreaterThan(4);
-  expect(g.walking, 'at most about three messages a second').toBeLessThanOrEqual(11);
+  for (const [how, w] of Object.entries(g.walks)) {
+    expect(w.walked, how + ': you really walked').toBeGreaterThan(how === 'curve' ? 0.5 : 5);
+    expect(w.sent, how + ': friends hear of it').toBeGreaterThan(0);
+    expect(w.sent, how + ': few messages, not one for every step (only running in circles needs many)').toBeLessThanOrEqual(how === 'curve' ? 13 : 4);
+    expect(w.far, how + ': on a friend\'s screen you walk where you really are').toBeLessThan(1.6);
+    expect(w.end, how + ': and stop where you stop').toBeLessThan(0.4);
+  }
   expect(errors).toEqual([]);
 });
 

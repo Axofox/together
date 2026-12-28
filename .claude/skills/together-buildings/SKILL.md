@@ -1,11 +1,16 @@
 ---
-name: "together-blender-modeling"
-description: "Use when building any 3D model, prop, building or character for Tina's Together game (repo Axofox/together): the locked cosy storybook style with one steampunk machine, built from the shared kit in tools/shops.py."
+name: "together-buildings"
+description: "Use for any building or prop in Together: modeling, colours and materials, light and check renders, in Blender or in the game. The locked cosy storybook style with one steampunk machine, built from the shared kit in tools/shops.py."
 ---
 
 # Together: Blender modeling (v5, from 2026-12-20)
 
 The style changed on 2026-12-20. Older notes about a faceted vertex-colour world, crooked-on-purpose cottages, `wonk()` or medieval style are OUT OF DATE. `style/STYLE.md` in the repo is the source of truth; this skill is how to apply it.
+
+One building goes through three steps. Read the file for the step you are on:
+1. **Shape:** this file.
+2. **Colours and materials:** `texturing.md`, next to this file.
+3. **Light and check renders:** `lighting.md`, next to this file.
 
 ## Locked on 2026-12-21: start here
 Tina locked the style of the two shops. Read `style/SHOPS_STYLE.md` first; where the notes below disagree, it wins.
@@ -67,7 +72,7 @@ Pastel crooked houses (too childish), leaning without a reason, tall white serio
 10. Measure, don't guess: place on real surfaces (vertices, ray casts), after `bpy.context.view_layer.update()`.
 
 ## Characters
-The 16 villagers are box modelled after their pictures: `tools/villagers.py`, with `tools/villager_box.py` and `tools/villager_kit.py`. Use the model-from-picture skill and read the villager notes in the repo (`docs/notes/villagers.md`, or CLAUDE.md if that file is not there). After a change run `python3 tools/hats.py`. Don't redesign villagers without Tina.
+The 16 villagers are box modelled after their pictures: `tools/villagers.py`, with `tools/villager_box.py` and `tools/villager_kit.py`. Use the together-characters skill and read the villager notes in the repo (`docs/notes/villagers.md`, or CLAUDE.md if that file is not there). After a change run `python3 tools/hats.py`. Don't redesign villagers without Tina.
 
 ## Budgets
 The two locked shops have about 13,000 triangles each (rounded edges and plants). Proposal, not decided: up to 14,000 for a main shop, 6,000 for homes. Small prop under 300; villager 400 to 700. Reuse meshes. Bevels on small parts are the usual budget leak.

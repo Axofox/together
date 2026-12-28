@@ -1,6 +1,6 @@
 ---
-name: "together-road-kit"
-description: "Use when making, changing or placing dirt roads or paths for Tina's Together game (repo Axofox/together): wobbly 4 m road tiles with roadside rocks and walkable physics."
+name: "together-roads"
+description: "Use when making, changing or placing dirt roads or paths in Together: wobbly 4 m road tiles with roadside rocks and walkable physics."
 ---
 
 # Together road kit

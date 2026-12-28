@@ -1,8 +1,3 @@
----
-name: "together-lighting"
-description: "Use when lighting, rendering, framing or checking a render of Together game assets or scenes (repo Axofox/together), in Blender or in the Three.js game: warm soft light, 3/4 view, few small check images."
----
-
 # Together: lighting and rendering
 
 One lighting setup for every check render, mirrored in the game so assets look the same in both places. Style is v5 since 2026-12-20 (`style/STYLE.md`): judge renders against `style/references/ours-v5-test-painted-house.png`.

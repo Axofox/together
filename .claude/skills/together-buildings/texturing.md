@@ -1,8 +1,3 @@
----
-name: "together-texturing"
-description: "Use when colouring, texturing or choosing materials for Together game assets (repo Axofox/together): the locked look (sculpted and baked wood, stone, brick, tiles, plaster, chipped paint, rust) and how the game gets it."
----
-
 # Together: texturing (locked style, 2026-12-21)
 
 **Tina locked the look on 2026-12-21** ("I am loving it"): wood and stones included. Source of truth: `style/SHOPS_STYLE.md` in the repo, pictures `style/references/ours-shops-*.jpg`. Where the notes below disagree with it, it wins.
@@ -21,7 +16,7 @@ The old rule "no image textures, detail is geometry, colour per face only" is re
 ## Status
 - Painted-look procedural materials in Blender: Decided as the look.
 - Buildings in the game: shared painted maps plus one shade and dirt map per building (Decided, `site/shops.js`). Vertex colours (`COLOR_0`, `TogetherFlat`) are only for villagers, trees and roads.
-- Roads: colour is baked into vertex colours by `tools/road_kit.py` (see the together-road-kit skill).
+- Roads: colour is baked into vertex colours by `tools/road_kit.py` (see the together-roads skill).
 
 ## The painted look
 - Detail in the texture where geometry would be too heavy: roof tiles, stones, wood grain, dark gaps, light edges.

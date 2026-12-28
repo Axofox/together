@@ -42,7 +42,7 @@ Not sure which one? `grep -rn "<word>" docs/notes`. A new feature gets its note 
 - Play test modes: `?demo=forest` (stand in a dense clump, checks the see-through), `?demo=play` (chop, deliver, drink, build, logs `PLAY ...`), `?demo=friends` (three simulated players).
 - Build checks: the old `build_check.py` and `eave_check.py` were removed with the old models; the kit gate replaces them. Rules in STYLE.md, Built like in real life.
 - Tests: `tests/` (Playwright smoke tests over the demo modes, see `tests/README.md`). GitHub runs them on every pull request (`.github/workflows/checks.yml`). Run `cd tests && npm run test:chrome` before pushing a change to `site/`. They hold the picture still (`window.__still`, set only by the tests) and draw once at the end: without a GPU drawing takes most of the time. Keep tests few: only the core loop and fragile spots. When something breaks and gets fixed, add a test for it.
-- Skills: the old repo skills (modeling, texturing, lighting) were removed with the old approach.
+- Skills for this game live in `.claude/skills/` (modeling, texturing, lighting, roads, characters from a picture) and are changed here by pull request. General Blender and 3D rules are in the skill `blender-3d` in Tina's account; where they disagree, this repo wins.
 - Scripts list: `scenes/README.md`. `archive/`: old things, reference only. Move things there instead of deleting.
 
 Working rules:

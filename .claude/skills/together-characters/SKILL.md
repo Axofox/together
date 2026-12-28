@@ -1,6 +1,6 @@
 ---
-name: "model-from-picture"
-description: "Use when a 3D character or prop in Together must match a reference picture: box modelling through the picture's own camera, laid over the picture to check."
+name: "together-characters"
+description: "Use when making or changing a villager, hat or other character part in Together, or a prop that must match a reference picture: box modelling through the picture's own camera, laid over the picture to check."
 ---
 
 # Model from a picture

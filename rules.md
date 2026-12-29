@@ -233,7 +233,7 @@ Bought once, kept forever.
 | Fallen star | 6 | 100 |
 
 - One every 6 minutes, the same for everyone, gone after 10. Whoever is there first has it. It lies on open ground, at most 45 m from a place with a name.
-- A notice says roughly where it is, the bag does too. Friends read who found what.
+- A notice says roughly where it is, also when you arrive and something lies there already. The bag says it too. Friends read who found what.
 - The tool shop buys them. Average 18 coins, so a player who runs after every single one gets about 3 coins a minute on top.
 - **At home:** a stand in front of your home, right of the name sign, holds one of each kind. It comes with the first thing you show. You can take things back any time, and they go into your bag when the home is taken down.
 
@@ -247,6 +247,7 @@ Bought once, kept forever.
 | A new tide | every 12 minutes, day and night |
 | It brings | 10 shells to one stretch of beach, another one each time |
 | They stay | until the next tide |
+| The notice | not in the last 2 minutes of a tide, nobody would get there in time |
 | Common, special, rare | 75, 20 and 5 of 100 |
 | Collections | 4: Storybook Shore, Deep Blue, Moonlight, Clockwork |
 | In each collection | 9 common, 4 special and 2 rare kinds |

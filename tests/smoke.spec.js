@@ -993,6 +993,26 @@ test('special finds: one turns up on open ground, you pick it up, sell it at the
   expect(errors).toEqual([]);
 });
 
+test('arriving: a special find that lies there gets its own word, before the word about the shells', async ({ page }) => {
+  await page.route(/supabase\.co/, (r) => (/island_edits/.test(r.request().url()) ? r.fulfill({ json: [{ state: require('./fixtures-live-island.json') }] }) : r.abort()));
+  await holdStill(page);
+  await page.setViewportSize({ width: 360, height: 240 });
+  await page.addInitScript(() => {                          // a player who has been here before, not a test mode
+    localStorage.setItem('together.name', JSON.stringify('Tester'));
+    const now = Date.now.bind(Date), tide = 12 * 60000, skew = tide + 30000 - now() % tide;      // a find and a tide came half a minute ago
+    Date.now = () => now() + skew;
+    window.__said = [];
+    new MutationObserver(() => {
+      const said = document.getElementById('toast')?.textContent;
+      if (said && said !== window.__said.at(-1)) window.__said.push(said);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.goto('/index.html');
+  await page.waitForFunction(() => window.__said.some((s) => /Shells lie on the beach/.test(s)), null, { timeout: 170_000, polling: 250 });
+  const said = await page.evaluate(() => window.__said.map((s) => (/^Something special turned up/.test(s) ? 'find' : /Shells lie on the beach/.test(s) ? 'shells' : null)).filter(Boolean));
+  expect(said).toEqual(['find', 'shells']);
+});
+
 test('sea shells: every tide brings ten to a beach, the word says where, you pick them up, the bag shows the collection', async ({ page }) => {
   const { text, errors } = await openGame(page, 'shellstest', 'SHELLS ', require('./fixtures-live-island.json'));
   const s = JSON.parse(text.slice('SHELLS '.length));
@@ -1001,6 +1021,7 @@ test('sea shells: every tide brings ten to a beach, the word says where, you pic
   expect(s.lie).toEqual({ n: 10, float: 0, gulls: true });
   expect(s.detail, 'the fine shell close by, the light one far away').toEqual({ close: 'fine', off: 'light' });
   expect(s.word).toMatch(/The tide brought something in! Shells lie on the beach, .+\. Look for the gulls\./);
+  expect(s.late, 'no word when the tide turns in a minute').toBe('');
   expect(s.pill, 'one tap picks up the nearest').toBe('Pick up shell');
   expect(s.walk.left, text).toBe(0);
   expect({ kinds: s.kinds, mine: s.mine, twice: s.twice, gullsLeft: s.gullsLeft, bag: s.bag }).toEqual({ kinds: true, mine: true, twice: 'You have this one already', gullsLeft: true, bag: true });

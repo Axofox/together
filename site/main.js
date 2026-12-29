@@ -3639,14 +3639,14 @@ async function buildFinds() {
     return !!end && Math.hypot(end[0] - x, end[1] - y) < 0.5;
   };
   finds = await layFinds({ scene, loader, groundAt, placeOf: (slot) => placeOfFind(slot, [NAV.x0, NAV.y0, NAV.x0 + NAV.w * NAV.size, NAV.y0 + NAV.h * NAV.size], ok) });
-  findNews(WORLD.finds, true);
+  findNews(WORLD.finds, { quiet: WORLD.trial, after: 5000 });                // you have just arrived: told before the shells, or you would take their word for this one
 }
 const nearFind = (reach) => [...(finds?.all.values() ?? [])].filter(f => f.until > Date.now()).map(f => ({ f, d: Math.hypot(f.x - player.x, f.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.f;
 function whereIs({ x, y }) {                                               // near the tavern, or: 60 m from the tavern
   const [p, d] = PLACES.filter(q => !q.hidden && !q.name.startsWith('My ')).map(q => [q, Math.hypot(q.x - x, q.y - y)]).sort((a, b) => a[1] - b[1])[0] ?? [];
   return !p ? 'on the island' : `${d < 25 ? 'near' : `about ${Math.round(d / 10) * 10} m from`} the ${p.name.toLowerCase()}`;
 }
-function findNews(list, quiet = false) {
+function findNews(list, { quiet = false, after = 600 } = {}) {
   if (!finds) return;
   finds.set(list);
   const newest = Math.max(...(list ?? []).map(f => f.slot), -1);
@@ -3659,7 +3659,7 @@ function findNews(list, quiet = false) {
     if ($('toast').classList.contains('on')) return setTimeout(tell, 600);
     toast(`Something special turned up ${whereIs(f)}. Whoever is there first may keep it!`, 6000);
   };
-  setTimeout(tell, 600);
+  setTimeout(tell, after);
 }
 function goFind(f) {
   const d = Math.hypot(player.x - f.x, player.y - f.y) || 1;
@@ -3699,16 +3699,17 @@ async function buildShells() {
   if (WORLD.swapsDone.length) setTimeout(() => swapNews(WORLD.swaps, WORLD.swapsDone), 5000);         // taken while you were away
 }
 const nearShell = (reach) => (shells?.all ?? []).map(s => ({ s, d: Math.hypot(s.x - player.x, s.y - player.y) })).filter(o => o.d < reach).sort((a, b) => a.d - b.d)[0]?.s;
-function tideNews() {                                                        // waits until the notice before it is gone, like the finds' word
-  if (!shells?.at || !shells.all.length || tideWord === WORLD.shells.tide || player.asleep) return;
-  if ($('toast').classList.contains('on')) return setTimeout(tideNews, 600);
+const TIDE_LATE = 2 * 60000;                                                 // ms: with less time than this left nobody gets to the beach before the sea takes the shells back, so no word
+function tideNews(late = !WORLD.trial) {                                     // waits until the notice before it is gone, like the finds' word
+  if (!shells?.at || !shells.all.length || tideWord === WORLD.shells.tide || (late && WORLD.shells.until < Date.now() + TIDE_LATE) || player.asleep) return;
+  if ($('toast').classList.contains('on')) return setTimeout(() => tideNews(late), 600);
   tideWord = WORLD.shells.tide;
   toast(`The tide brought something in! Shells lie on the beach, ${whereIs({ x: shells.at[0], y: shells.at[1] })}. Look for the gulls.`, 7000);
 }
 function shellNews(now, news) {
   if (!shells) return;
   shells.set(now);
-  if (news) setTimeout(tideNews, 600);
+  if (news) setTimeout(() => tideNews(), 600);
 }
 function goShell(s) {
   if (WORLD.me.carrying) return toast('Your hands are full of wood.');
@@ -7777,7 +7778,8 @@ async function shellsTest(test) {
   log.lie = { n: all.length, float: +Math.max(...all.map(s => Math.abs(s.obj.position.y - groundAt(s.x, s.y)))).toFixed(2), gulls: shells.sky.visible };
   const lod = all[0].lod, eye = (d) => { const c = camera.clone(); c.position.copy(all[0].obj.position); c.position.x += d; c.updateMatrixWorld(); lod.updateWorldMatrix(true, false); lod.update(c); return lod.levels[0].object.visible ? 'fine' : 'light'; };
   log.detail = { close: eye(3), off: eye(15) };
-  $('toast').classList.remove('on'); tideNews(); log.word = $('toast').textContent; log.pill = nextAction()?.text;
+  $('toast').classList.remove('on'); $('toast').textContent = ''; const until0 = WORLD.shells.until; WORLD.shells.until = Date.now() + 60000; tideNews(true); log.late = $('toast').textContent; WORLD.shells.until = until0;      // a minute left: no word
+  tideNews(); log.word = $('toast').textContent; log.pill = nextAction()?.text;
   WORLD.nextShell = null; const kinds = WORLD.shells.kinds; log.kinds = kinds.every(k => SHELLS[k]); log.hasDuplicates = new Set(kinds).size < kinds.length;
   const last = [player.x, player.y]; let way = 0, seconds = 0;
   while (all.length && seconds < 400) {                                    // from one to the next, like somebody who strolls along
